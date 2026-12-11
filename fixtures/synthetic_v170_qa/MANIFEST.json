@@ -1,0 +1,65 @@
+{
+  "is_synthetic": true,
+  "note": "SYNTHETIC TEST FIXTURES for ajslice tests — not prints, not measurements, never data",
+  "generator": "fixtures/make_links_v170.py --qa",
+  "units": "mm",
+  "_doc": "v1.7 work-package: three of blind QA wave 3's linked models, rebuilt by their construction (holes that take a pin as designed). Drawn at µm scale; QA's heights 346 / 354 / 225 µm.",
+  "files": {
+    "SYNTH_v170_qa_chain3.stl": {
+      "is_synthetic": true,
+      "construction": "hexagon ring A (part 1, flat, hole inscribed 155.9 µm) – upright hexagon ring B (part 2, round body to −y) – hexagon ring C (part 3, flat, hole 155.9 µm); each on an arm from a round body",
+      "parts": 3,
+      "native_height_um": 346.41,
+      "part_volumes_um3": [
+        17894383.0,
+        31785814.0,
+        17894383.0
+      ],
+      "extents_mm": [
+        1.46,
+        0.79,
+        0.3464
+      ],
+      "faces": 1002,
+      "watertight": true,
+      "sha256": "72989131f34918f8bde0efd041f4e20a7e4e630bfbcd00e7c3a8b0af68e7c96c"
+    },
+    "SYNTH_v170_qa_ring_angle.stl": {
+      "is_synthetic": true,
+      "construction": "an upright hexagon ring (part 2) on an arm from a round body; a flat hexagon ring (part 1, hole inscribed 190.5 µm, top view 157.9 µm) turned 25° about the y axis where it passes the upright ring, with its arm and body",
+      "parts": 2,
+      "native_height_um": 353.95,
+      "part_volumes_um3": [
+        26568637.0,
+        21436202.0
+      ],
+      "extents_mm": [
+        1.2189,
+        0.34,
+        0.354
+      ],
+      "faces": 674,
+      "watertight": true,
+      "sha256": "87e6d45bda298b63f33f4b7c4dff7fcef15ff6a8b52d3eb44a37969aaaa85022"
+    },
+    "SYNTH_v170_qa_held_and_hooked.stl": {
+      "is_synthetic": true,
+      "construction": "part 2: a round body with an upright hexagon ring on an arm to +x and an upright U cradle on an arm to −x; part 1: a flat hexagon ring (hole inscribed 173.2 µm) threaded with part 2's ring (locked); part 3: a flat hexagon ring resting in part 2's U, its hole round the U's left post (hooked: lifts up)",
+      "parts": 3,
+      "native_height_um": 225.17,
+      "part_volumes_um3": [
+        13720085.0,
+        19995385.0,
+        11165458.0
+      ],
+      "extents_mm": [
+        2.145,
+        0.36,
+        0.2252
+      ],
+      "faces": 1092,
+      "watertight": true,
+      "sha256": "43d1963fb6f3cb49a65a2582c578e199413af69b8636abfa6c153124b65d5fb4"
+    }
+  }
+}

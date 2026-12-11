@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-labelledby="tartnik-hdr-dark">
+  <title id="tartnik-hdr-dark">Tartnik Header Lockup (Dark Mode)</title>
+  <defs>
+    <clipPath id="sphere-clip-hd">
+      <circle cx="254" cy="264" r="95"/>
+    </clipPath>
+    <clipPath id="band-clip-hd">
+      <path d="M 140 232 Q 254 260 368 232 L 368 292 Q 254 320 140 292 Z"/>
+    </clipPath>
+    <clipPath id="hatch-neck-clip-hd">
+      <path d="M 240 80 L 430 80 L 430 232 Q 332 246 274 190 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Left 08-1 Icon Badge -->
+  <g transform="translate(36, 40) scale(0.46875)">
+    <rect x="0" y="0" width="512" height="512" rx="112" fill="#0F1115" stroke="#C0C5CE" stroke-opacity="0.22" stroke-width="4"/>
+    <g>
+      <path d="M 112 114 Q 114 128 128 130 Q 114 132 112 146 Q 110 132 96 130 Q 110 128 112 114 Z" fill="#C0C5CE"/>
+      <path d="M 402 376 Q 404 390 418 392 Q 404 394 402 408 Q 400 394 386 392 Q 400 390 402 376 Z" fill="#C0C5CE"/>
+      <circle cx="192" cy="92" r="4.2" fill="#C0C5CE"/>
+      <circle cx="396" cy="108" r="3.6" fill="#C0C5CE"/>
+      <circle cx="206" cy="136" r="3.0" fill="#FFFFFF"/>
+      <circle cx="72" cy="206" r="3.2" fill="#C0C5CE"/>
+      <circle cx="122" cy="232" r="4.2" fill="#C0C5CE"/>
+      <circle cx="430" cy="226" r="3.2" fill="#C0C5CE"/>
+      <circle cx="394" cy="272" r="3.6" fill="#C0C5CE"/>
+      <circle cx="426" cy="318" r="4.4" fill="#C0C5CE"/>
+      <circle cx="348" cy="368" r="3.2" fill="#C0C5CE"/>
+      <circle cx="322" cy="424" r="4.2" fill="#C0C5CE"/>
+    </g>
+    <g stroke-linecap="round">
+      <line x1="172" y1="238" x2="74" y2="296" stroke="#0F1115" stroke-width="17"/>
+      <line x1="172" y1="238" x2="74" y2="296" stroke="#C0C5CE" stroke-width="9.5"/>
+      <line x1="164" y1="274" x2="76" y2="328" stroke="#0F1115" stroke-width="17"/>
+      <line x1="164" y1="274" x2="76" y2="328" stroke="#C0C5CE" stroke-width="9.5"/>
+    </g>
+    <circle cx="254" cy="264" r="96" fill="#C0C5CE" stroke="#0F1115" stroke-width="6.5"/>
+    <g clip-path="url(#sphere-clip-hd)">
+      <g transform="rotate(42 254 264)">
+        <path d="M 140 232 Q 254 260 368 232 L 368 292 Q 254 320 140 292 Z" fill="#C41230"/>
+        <g clip-path="url(#band-clip-hd)">
+          <path d="M 140 242 Q 254 270 368 242" fill="none" stroke="#0F1115" stroke-width="4.2"/>
+          <path d="M 140 251 Q 254 279 368 251" fill="none" stroke="#0F1115" stroke-width="3.0"/>
+          <path d="M 140 262 Q 254 290 368 262" fill="none" stroke="#FFFFFF" stroke-width="3.8"/>
+          <path d="M 140 273 Q 254 301 368 273" fill="none" stroke="#0F1115" stroke-width="3.0"/>
+          <path d="M 140 282 Q 254 310 368 282" fill="none" stroke="#0F1115" stroke-width="4.2"/>
+          <g stroke-linecap="butt">
+            <line x1="194" y1="220" x2="188" y2="315" stroke="#0F1115" stroke-width="12"/>
+            <line x1="194" y1="220" x2="188" y2="315" stroke="#FFFFFF" stroke-width="4"/>
+            <line x1="254" y1="225" x2="254" y2="322" stroke="#0F1115" stroke-width="12"/>
+            <line x1="254" y1="225" x2="254" y2="322" stroke="#FFFFFF" stroke-width="4"/>
+            <line x1="314" y1="220" x2="320" y2="315" stroke="#0F1115" stroke-width="12"/>
+            <line x1="314" y1="220" x2="320" y2="315" stroke="#FFFFFF" stroke-width="4"/>
+          </g>
+        </g>
+        <path d="M 140 232 Q 254 260 368 232" fill="none" stroke="#0F1115" stroke-width="5.5"/>
+        <path d="M 140 292 Q 254 320 368 292" fill="none" stroke="#0F1115" stroke-width="5.5"/>
+      </g>
+    </g>
+    <circle cx="254" cy="264" r="96" fill="none" stroke="#0F1115" stroke-width="6.5"/>
+    <g transform="rotate(42 312 204)">
+      <ellipse cx="312" cy="204" rx="54" ry="23" fill="#0F1115"/>
+    </g>
+    <g clip-path="url(#hatch-neck-clip-hd)">
+      <path d="M 272 208 L 304 158 L 306 102 L 327 127 L 343 102 L 348 131 L 374 132 L 382 147 L 414 153 L 406 179 L 391 193 L 381 185 L 371 198 L 359 191 L 350 208 L 340 240 Z"
+            fill="#FFFFFF" stroke="#0F1115" stroke-width="5.5" stroke-linejoin="round"/>
+      <path d="M 401 151 L 416 154 L 410 168 L 400 164 Z" fill="#0F1115"/>
+      <circle cx="360" cy="144" r="7.2" fill="#0F1115"/>
+      <circle cx="357.5" cy="141.6" r="2.3" fill="#FFFFFF"/>
+      <g stroke="#0F1115" stroke-width="4.5" stroke-linejoin="round">
+        <path d="M 290 164 Q 320 198 355 208 L 344 236 Q 304 224 274 186 Z" fill="#C41230"/>
+      </g>
+    </g>
+    <g stroke="#0F1115" stroke-width="4.5" stroke-linejoin="round">
+      <path d="M 290 166 C 276 150, 270 132, 267 120 C 282 130, 290 144, 294 162 Z" fill="#C41230"/>
+      <path d="M 288 170 C 268 166, 248 156, 236 144 C 248 168, 268 178, 289 175 Z" fill="#C41230"/>
+      <ellipse cx="290" cy="169" rx="7.5" ry="6.2" transform="rotate(-35 290 169)" fill="#C41230"/>
+    </g>
+    <path d="M 272 172 C 266 190, 296 222, 328 238 C 344 246, 355 240, 360 230" fill="none" stroke="#0F1115" stroke-width="7" stroke-linecap="round"/>
+    <g stroke-linecap="round">
+      <line x1="226" y1="300" x2="86" y2="414" stroke="#0F1115" stroke-width="17"/>
+      <line x1="226" y1="300" x2="86" y2="414" stroke="#C0C5CE" stroke-width="9.5"/>
+      <line x1="286" y1="346" x2="222" y2="426" stroke="#0F1115" stroke-width="17"/>
+      <line x1="286" y1="346" x2="222" y2="426" stroke="#C0C5CE" stroke-width="9.5"/>
+    </g>
+    <g>
+      <circle cx="170" cy="310" r="4.6" fill="#C41230"/>
+      <circle cx="154" cy="322" r="4.6" fill="#C0C5CE"/>
+      <circle cx="138" cy="334" r="4.6" fill="#C41230"/>
+      <circle cx="122" cy="346" r="4.6" fill="#C41230"/>
+      <circle cx="106" cy="358" r="4.6" fill="#C0C5CE"/>
+      <circle cx="90"  cy="370" r="4.6" fill="#C0C5CE"/>
+      <circle cx="224" cy="348" r="4.6" fill="#C41230"/>
+      <circle cx="211" cy="362" r="4.6" fill="#C41230"/>
+      <circle cx="198" cy="376" r="4.6" fill="#C0C5CE"/>
+      <circle cx="185" cy="390" r="4.6" fill="#C41230"/>
+      <circle cx="172" cy="404" r="4.6" fill="#C0C5CE"/>
+      <circle cx="159" cy="418" r="4.6" fill="#C0C5CE"/>
+    </g>
+  </g>
+
+  <!-- Vertical Hairline Divider -->
+  <line x1="316" y1="68" x2="316" y2="252" stroke="#C0C5CE" stroke-opacity="0.35" stroke-width="2"/>
+
+  <!-- Right Wordmark -->
+  <g transform="translate(360, 74) scale(1.18)">
+    <path d="M 113 64 H 151 L 155 79 H 109 Z" fill="#C41230"/>
+    <g fill="#FFFFFF">
+      <path d="M 0 0 H 76 V 16 H 46 V 100 H 30 V 16 H 0 Z"/>
+      <path d="M 90 100 L 123 0 H 140.4 L 107.4 100 Z"/>
+      <path d="M 174 100 L 141 0 H 123.6 L 156.6 100 Z"/>
+      <path fill-rule="evenodd" d="M 196 0 H 242 A 28 28 0 0 1 242 56 H 212 V 100 H 196 Z M 212 16 V 40 H 242 A 12 12 0 0 0 242 16 Z"/>
+      <path d="M 227 52 H 246 L 274 100 H 255 Z"/>
+      <path d="M 286 0 H 362 V 16 H 332 V 100 H 316 V 16 H 286 Z"/>
+      <path d="M 384 0 H 401 L 446 71 V 0 H 462 V 100 H 445 L 400 29 V 100 H 384 Z"/>
+      <path d="M 488 0 H 504 V 100 H 488 Z"/>
+      <path d="M 530 0 H 546 V 45 L 587 0 H 608 L 560 52 L 609 100 H 587 L 546 58 V 100 H 530 Z"/>
+    </g>
+  </g>
+
+  <g transform="translate(360, 214)">
+    <rect x="0" y="-2" width="144" height="4" rx="2" fill="#C41230"/>
+    <circle cx="162" cy="0" r="3" fill="#C41230"/>
+    <circle cx="178" cy="0" r="3" fill="#C0C5CE"/>
+    <circle cx="194" cy="0" r="3" fill="#C41230"/>
+    <circle cx="210" cy="0" r="3" fill="#C0C5CE"/>
+    <circle cx="226" cy="0" r="2.6" fill="#C0C5CE"/>
+    <line x1="242" y1="0" x2="718" y2="0" stroke="#C0C5CE" stroke-opacity="0.32" stroke-width="2"/>
+  </g>
+
+  <text x="360" y="252" fill="#C0C5CE" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18" font-weight="600" letter-spacing="4.2">AEROSOL JET PRINTING  &#183;  ADDITIVE MANUFACTURING</text>
+</svg>

@@ -1,0 +1,56 @@
+{
+  "is_synthetic": true,
+  "note": "SYNTHETIC TEST FIXTURES (work-package) — not data, never a print or a measurement",
+  "generator": "fixtures/make_j5_fixtures.py",
+  "units": "mm (drawn at µm scale)",
+  "files": {
+    "SYNTH_j5_slot_block.stl": {
+      "what": "one body: a 600 × 300 × 200 µm block with two vertical slots 50 µm wide and 150 µm deep from its top",
+      "parts": 1,
+      "bodies_in_mesh": 1,
+      "extents_um": [
+        600.0,
+        300.0,
+        200.0
+      ],
+      "sha256": "1e5c6c9eab7470f68259b858e2e2c79ac0090785536e4ae73e114f30a2fde30d",
+      "is_synthetic": true
+    },
+    "SYNTH_j5_pad_grid.stl": {
+      "what": "a static arrangement of 9 separate pads, 150 × 150 × 100 µm, 40 µm apart (3 × 3)",
+      "parts": 9,
+      "bodies_in_mesh": 9,
+      "extents_um": [
+        530.0,
+        530.0,
+        100.0
+      ],
+      "sha256": "e42b957dbce18afc7e10de884b0724d14af1ba05331c28af3fecb5199d03f379",
+      "is_synthetic": true
+    },
+    "SYNTH_j5_unlike_row.stl": {
+      "what": "4 unlike bodies 40 µm apart in a row (cylinder Ø150 × 100, block 100 × 220 × 140, an L 150 × 200 × 120, slab 240 × 150 × 40 µm): the contrast case of the pad grid",
+      "parts": 4,
+      "bodies_in_mesh": 4,
+      "extents_um": [
+        760.0,
+        220.0,
+        140.0
+      ],
+      "sha256": "a10e7e72f497d3349a259bf94f37c415a920f855ffc13756fea776e6b0a9a230",
+      "is_synthetic": true
+    },
+    "SYNTH_j5_hooked.stl": {
+      "what": "blind QA wave 3's SYNTH_qa3_hooked.stl, copied: a pentagon ring (part 1) hooked in an open U (part 2); the ring's top-view hole goes round the U's post; part 1 lifts straight up",
+      "parts": 2,
+      "bodies_in_mesh": 2,
+      "extents_um": [
+        1200.0,
+        300.0,
+        220.0
+      ],
+      "sha256": "10fe7540f8e56b58b260e5bdcbdf10fc673ac49fbfb5b6680e2d9c1c87caf651",
+      "is_synthetic": true
+    }
+  }
+}

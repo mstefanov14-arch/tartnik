@@ -1,0 +1,19 @@
+{
+ "is_synthetic": true,
+ "note": "SYNTHETIC TEST FIXTURES for ajslice tests — made-up coupon sheets and a golden fit, not prints, not measurements, never data",
+ "_doc": "work-package (v1.6, 2026-11-11): calibrate-fit round trips. Moved from fixtures/calibration_v160 on 2026-11-12 so the integrity tests (blind/test_b13) see them labelled as synthetic.",
+ "files": {
+  "SYNTH_v15_coupon_sheet_300.csv": {
+   "is_synthetic": true,
+   "what": "a coupon sheet with 1.5's columns only, made-up values (preset 300)"
+  },
+  "SYNTH_v15_fit_on_bb71e8d.json": {
+   "is_synthetic": true,
+   "what": "the preset that sheet fits to on bb71e8d (1.6.0b1): a 1.5 sheet must fit exactly the same"
+  },
+  "SYNTH_v16_coupon_sheet_300.csv": {
+   "is_synthetic": true,
+   "what": "a coupon sheet with the 1.6 rows (ledges, Arc stroke, wall ladder, tall gap comb), made-up values"
+  }
+ }
+}

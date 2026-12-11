@@ -1,0 +1,78 @@
+[build-system]
+requires = ["setuptools>=77.0.3", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tartnik"
+version = "1.8.3"
+description = "STL -> fabrication rules -> AutoLISP (.lsp) slicer for aerosol-jet 3D printing (Optomec AJ300; AutoCAD + the VMTools extension write the .prg)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+authors = [{ name = "Michael Stefanov", email = "mastefan@andrew.cmu.edu" }]
+# Lower bounds = the oldest versions the whole test suite was run against
+# (Python 3.10.20); newest tested set is listed in README.md.
+dependencies = [
+  "numpy>=1.26.4",
+  "scipy>=1.11.4",
+  "trimesh>=4.5.0",
+  "shapely>=2.1",
+  "rtree>=1.3.0",
+  "networkx>=3.2.1",
+  "ezdxf>=1.3.0",
+  "matplotlib>=3.8.4",
+  "pillow>=10.4.0",
+  "plotly>=5.24.1",
+  # v1.0 shape optimizer: skeletons / morphology / marching cubes, quadric decimation, robust mesh booleans
+  "scikit-image>=0.26.0",
+  "fast-simplification>=0.2.0",
+  "manifold3d>=3.5.4",
+  # v1.1: "Watch it print" -> Save as video; bundles an ffmpeg binary
+  "imageio-ffmpeg>=0.6.0",
+  # v1.6: .xlsx height map for calibration from images
+  "openpyxl>=3.1.5",
+]
+
+[project.urls]
+Homepage = "https://github.com/mstefanov14-arch/tartnik"
+Repository = "https://github.com/mstefanov14-arch/tartnik"
+Documentation = "https://mstefanov14-arch.github.io/tartnik/"
+Issues = "https://github.com/mstefanov14-arch/tartnik/issues"
+Changelog = "https://github.com/mstefanov14-arch/tartnik/blob/main/CHANGELOG.md"
+
+[project.optional-dependencies]
+# v0.8: the desktop application (python -m ajslice.gui / tartnik-gui / ajslice-gui); Qt Widgets + pyqtgraph.
+gui = ["PySide6-Essentials>=6.12.0", "pyqtgraph>=0.14.0", "PyOpenGL>=3.1.10"]
+# v1.6: brotli for font subset utilities / tests
+dev = ["pytest>=8.0.0", "brotli>=1.2.1"]
+# v1.2: optional porous-electrode battery model check (PyBaMM, BSD-3-Clause; ~260 MB with casadi / pandas / sympy).
+battery = ["pybamm==26.10.1.1"]
+
+[project.scripts]
+tartnik = "ajslice.cli:main"
+ajslice = "ajslice.cli:main"
+
+[project.gui-scripts]
+# v0.8: the desktop application (native window; needs the gui extra)
+tartnik-gui = "ajslice.gui:main"
+ajslice-gui = "ajslice.gui:main"
+
+[tool.setuptools.packages.find]
+include = ["ajslice*"]
+
+[tool.setuptools.package-data]
+# the nozzle / system preset table is data, not code — it must ship with the wheel
+ajslice = ["config/*.json",
+           # v0.8: the desktop app's fonts (OFL) and icons (Lucide, ISC)
+           "gui/fonts/*.ttf", "gui/fonts/*.txt", "gui/icons/*.svg", "gui/icons/*.txt",
+           # v1.2: the Tartnik icon and the computed per-cell transport table
+           "gui/icons/app/*.ico", "gui/icons/app/*.png"]
+
+[tool.pytest.ini_options]
+testpaths = ["ajslice/tests"]
+addopts = "-q"
+markers = ["slow: takes more than ~20 s (v1.2 item 7 whole-image runs at 3 µm/px)",
+           "tier0: the fast tier (one process, about 5 minutes; ajslice/tests/tiers.py)",
+           "tier1: the middle tier (one file per process, two at once); a test with no entry in tiers.py",
+           "nightly: the nightly run only (full default and command-line optimizer runs, 60 s or more)"]

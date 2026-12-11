@@ -1,0 +1,199 @@
+{
+ "is_synthetic": true,
+ "note": "SYNTHETIC test images for ajslice.calib_images tests \u2014 not prints, not measurements, never data",
+ "generator": "ajslice/calib_images/synth.py",
+ "files": {
+  "SYNTH_lines_1p75um.png": {
+   "truth": {
+    "um_per_px": 1.75,
+    "widths_um": [
+     54.0,
+     58.0,
+     62.0
+    ],
+    "pitch_um": 250.0,
+    "length_um": 1500.0,
+    "angle_deg": 2.0,
+    "bar_um": 250.0,
+    "bar_px": 143,
+    "blur_px": 1.5,
+    "noise": 0.02,
+    "anchors": {
+     "L1:start": [
+      116.70400317717315,
+      407.81319098737043
+     ],
+     "L2:start": [
+      121.68964556324471,
+      265.0430728417853
+     ],
+     "L3:start": [
+      126.67528794931627,
+      122.2729546962002
+     ],
+     "L1:end": [
+      973.3247120506836,
+      437.7270453037998
+     ],
+     "L2:end": [
+      978.3103544367552,
+      294.9569271582147
+     ],
+     "L3:end": [
+      983.2959968228269,
+      152.18680901262957
+     ]
+    }
+   },
+   "features": [
+    "L1",
+    "L2",
+    "L3"
+   ],
+   "sha256": "5577029533a1d64945c08d8d13fbafbf31626841ea79ec7bf650f8da1d77f4a7"
+  },
+  "SYNTH_discs_1p0um.png": {
+   "truth": {
+    "um_per_px": 1.0,
+    "diameters_um": [
+     160.0,
+     190.0,
+     220.0
+    ],
+    "pitch_um": 450.0,
+    "centres_px": [
+     [
+      250.0,
+      200.0
+     ],
+     [
+      700.0,
+      200.0
+     ],
+     [
+      1150.0,
+      200.0
+     ]
+    ],
+    "bar_um": 200.0,
+    "blur_px": 1.5,
+    "noise": 0.02
+   },
+   "features": [
+    "P25",
+    "P50",
+    "P100"
+   ],
+   "sha256": "4e9d4f8be2775a2e672dcd2f6df5cd676331b964cf789f82d591fceb9d279686"
+  },
+  "SYNTH_pair_open30.png": {
+   "truth": {
+    "um_per_px": 0.56,
+    "line_um": 104.0,
+    "opening_um": 30.0,
+    "feature": "G90",
+    "centre_px": [
+     330.0,
+     360.0
+    ],
+    "bar_um": 200.0,
+    "blur_px": 2.0,
+    "noise": 0.02,
+    "total_um": 238.0
+   },
+   "features": [
+    "G90"
+   ],
+   "sha256": "4e9627ee069a2db3411950c12fb045e5b94d5a79897a6cb632cced979fa2a400"
+  },
+  "SYNTH_pair_merged.png": {
+   "truth": {
+    "um_per_px": 0.56,
+    "line_um": 104.0,
+    "opening_um": 0.0,
+    "feature": "G30",
+    "centre_px": [
+     330.0,
+     360.0
+    ],
+    "bar_um": 200.0,
+    "blur_px": 2.0,
+    "noise": 0.02,
+    "total_um": 208.0
+   },
+   "features": [
+    "G30"
+   ],
+   "sha256": "6e23030d461e569eeb05ec6def291123f091c9433bada270173f02dce6bf4ab8"
+  },
+  "SYNTH_side_pillars.png": {
+   "truth": {
+    "um_per_px": 1.8,
+    "heights_um": [
+     100.0,
+     190.0,
+     360.0
+    ],
+    "shaft_um": 45.0,
+    "bases_px": [
+     [
+      422.22222222222223,
+      820.0
+     ],
+     [
+      700.0,
+      803.3333333333334
+     ],
+     [
+      977.7777777777778,
+      786.6666666666666
+     ]
+    ],
+    "pitch_um": 500.0,
+    "blur_px": 2.0,
+    "noise": 0.01
+   },
+   "features": [
+    "P25",
+    "P50",
+    "P100"
+   ],
+   "sha256": "bcd1f2e936fea6bb3c0ef4710a98137382492c4ce7976c545a1b5719e70bd8d1"
+  },
+  "SYNTH_heightmap_pad10.png": {
+   "truth": {
+    "z_range_um": [
+     0.0,
+     50.0
+    ],
+    "pad_um": 10.0,
+    "tilt_um": [
+     0.0,
+     18.0
+    ],
+    "pad_centre_px": [
+     1022.5,
+     767.5
+    ],
+    "pad_r_px": 170,
+    "map_box": [
+     450,
+     340,
+     1594,
+     1194
+    ],
+    "colorbar_box": [
+     15,
+     15,
+     41,
+     377
+    ],
+    "alpha": 0.6
+   },
+   "features": [
+    "D8"
+   ],
+   "sha256": "87e8d04bf0275b06f02cb891fd0ca215aff025376ebb5afec5f59a8176bbad69"
+  }
+ }
+}

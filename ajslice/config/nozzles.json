@@ -1,0 +1,148 @@
+{
+  "_doc": "Nozzle / system preset table. Starting points only: user-supplied droplet_um and layer_height_um ALWAYS win. Add a system by adding an entry (key = nozzle id in um or any string id); no code change. Override the whole table with the AJSLICE_NOZZLES environment variable (path to a JSON file of the same shape). 'notes' maps a field to the marker printed in every header/run sheet that uses the preset value.",
+  "presets": {
+    "300": {
+      "label": "Optomec AJ300, 300 um nozzle",
+      "droplet_um": 30.0,
+      "min_trace_um": 30.0,
+      "layer_height_um": 2.0,
+      "clearance_um": 60.0,
+      "leaning_clearance_um": 300.0,
+      "scan_speed_mm_s": 0.25,
+      "focus_ratio": 2.5,
+      "notes": {
+        "droplet_um": "validated: Panat Lab R15 pillar array (ArcR 15 um) — src: fixtures/reference_prg/Pillar_arrary_4mm_x_4_mm_R15.prg",
+        "layer_height_um": "[ASSUMED] user estimate; pillar-style prints at low atomization ~2 um/layer (typical low-atomization estimate); LFP pillar study ~1.7-2.0 um/layer — for NMC use the measured 300-NMC preset (3.59 um per drop)",
+        "clearance_um": "clearance between separate features ~60 um edge to edge — src: Panat Lab 36 um pillar fusion observation",
+        "leaning_clearance_um": "[ASSUMED] angled sweeps used 300-500 um (angled sweep baseline)",
+        "scan_speed_mm_s": "intended setting stated in Panat Lab fixtures/reference_lsp/VERTICAL_DIAM_ARRAY.lsp header ('Print speed: 0.25 mm/s | Focusing ratio: 2.5') — not a print record [VERIFY against registry/prints.csv]",
+        "focus_ratio": "intended setting stated in Panat Lab fixtures/reference_lsp/VERTICAL_DIAM_ARRAY.lsp header ('Print speed: 0.25 mm/s | Focusing ratio: 2.5') — not a print record [VERIFY against registry/prints.csv]",
+        "min_trace_um": "minimum trace ~30 um with the 300 um nozzle — src: Panat Lab 300 um nozzle baseline (narrower contours are dropped and counted)",
+        "line_width_um": "printed width of ONE continuous trace: a single wall trace makes a 50-60 um wall — src: Panat Lab 50-60 um single-wall midpoint [ASSUMED]",
+        "rapid_speed_mm_s": "machine rapid (travel) speed gDblRapidSpeed — src: Optomec AJ300 rapid travel speed 12 mm/s",
+        "shutter_cycle_s": "time per printed feature beyond deposition and rapid travel (shutter open / close + move overheads), a starting baseline: 0.20 s (0.15-0.23 s across four Panat Lab angle-array sections at 0.25-0.55 mm/s) [ASSUMED] (calibrated)"
+      },
+      "line_width_um": 55.0,
+      "rapid_speed_mm_s": 12.0,
+      "shutter_cycle_s": 0.2
+    },
+    "300-NMC": {
+      "label": "Optomec AJ300, 300 um nozzle — NMC, measured 2026-10-28 (0.25 mm/s, FR 2.5)",
+      "droplet_um": 30.0,
+      "min_trace_um": 30.0,
+      "layer_height_um": 3.59,
+      "pillar_drop_um": 3.59,
+      "path_layer_um": 2.74,
+      "fill_layer_um": 1.35,
+      "line_width_um": 56.3,
+      "line_width_by_layers": {
+        "1": 56.3,
+        "10": 104.0,
+        "25": 133.0,
+        "50": 162.0
+      },
+      "clearance_um": 75.0,
+      "clearance_layers": 10,
+      "leaning_clearance_um": 300.0,
+      "critical_angle_deg": 69.1,
+      "max_lean_step_um": 1.155,
+      "scan_speed_mm_s": 0.25,
+      "focus_ratio": 2.5,
+      "rapid_speed_mm_s": 12.0,
+      "notes": {
+        "droplet_um": "validated: Panat Lab R15 pillar array (ArcR 15 um) — src: fixtures/reference_prg/Pillar_arrary_4mm_x_4_mm_R15.prg (300 preset; not refitted, the droplet is not measured)",
+        "min_trace_um": "300 preset value; not refitted",
+        "layer_height_um": "measured: pillar height per drop 3.59 um = P100 359 um (350-368) over 100 drops, from the tallest pillar (fitted from tallest structures) — NMC coupon 2026-10-28 (0.25 mm/s, FR 2.5), measured from Panat Lab coupon optical/Keyence images",
+        "pillar_drop_um": "measured: 3.59 um per drop from P100 (P25 / P50 / P100 = 92-105 / 172-200 / 350-368 um; slope 3.48 + 11 um foot) — NMC coupon 2026-10-28 (0.25 mm/s, FR 2.5), measured from Panat Lab coupon optical/Keyence images",
+        "path_layer_um": "measured: 2.74 um per layer = single-trace wall W50 137 um over 50 layers (Keyence, 130-141 um); W10 / W25 not measured reliably, assumed from the taller wall (fitted from tallest wall) — NMC coupon 2026-10-28 (0.25 mm/s, FR 2.5), measured from Panat Lab coupon optical/Keyence images",
+        "fill_layer_um": "measured: 1.35 um per layer = spiral pad D8 10.8 um over 8 layers (D4 5.5 um over 4) over 4 / 8 layers; D16 reads 11.5 um (0.72 um/layer) and is left out pending a height profile [VERIFY] — NMC coupon 2026-10-28 (0.25 mm/s, FR 2.5), measured from Panat Lab coupon optical/Keyence images",
+        "line_width_um": "measured: 56.3 um = mean of the single-layer lines 54 / 56 / 59 um (two independent analyses within 2 um) — NMC coupon 2026-10-28 (0.25 mm/s, FR 2.5), measured from Panat Lab coupon optical/Keyence images",
+        "line_width_by_layers": "measured: 1 layer 56.3 um (lines); 10 layers 104 um (gap-comb lines, 103-109 um by calibration; printed gap = designed - 54 um); 25 / 50 layers = wall widths 152 / 181 um minus the 19 um wall-vs-comb difference at 10 layers (123 vs 104 um) [ASSUMED] — optical widths incl. overspray; the 50-layer wall core is ~69 um FWHM — NMC coupon 2026-10-28 (0.25 mm/s, FR 2.5), measured from Panat Lab coupon optical/Keyence images",
+        "clearance_um": "measured: gap comb (10 layers) — 30 / 45 merged, 60 bridged (4-9 um where open), 75 / 90 / 120 open by 20 / 36 / 66 um — NMC coupon 2026-10-28 (0.25 mm/s, FR 2.5), measured from Panat Lab coupon optical/Keyence images",
+        "clearance_layers": "the gap comb's lines are 10 layers — NMC coupon 2026-10-28 (0.25 mm/s, FR 2.5), measured from Panat Lab coupon optical/Keyence images",
+        "leaning_clearance_um": "[ASSUMED] angled sweeps used 300-500 um (angled sweep baseline); not refitted",
+        "critical_angle_deg": "measured printed lean 69.1 deg of A60, the last column that stood (with a second short strand at its foot); A70 77 deg stood, A50 split at 63-67 deg — NMC coupon 2026-10-28 (0.25 mm/s, FR 2.5), measured from Panat Lab coupon optical/Keyence images",
+        "max_lean_step_um": "measured: 1.155 um lateral step per drop stood (A60), 1.678 um split (A50); angle arrays (Sections A-D, 0.25-0.55 mm/s): 1 um/layer stood, 2 leaned beyond design, 3-5 toppled — NMC coupon 2026-10-28 (0.25 mm/s, FR 2.5), measured from Panat Lab coupon optical/Keyence images",
+        "scan_speed_mm_s": "the coupon's print speed (file name SPEED0.25)",
+        "focus_ratio": "the coupon's focus ratio (file name FR2.5)",
+        "rapid_speed_mm_s": "machine rapid (travel) speed gDblRapidSpeed — src: Optomec AJ300 rapid travel speed 12 mm/s",
+        "shutter_cycle_s": "time per printed feature beyond deposition and rapid travel (shutter open / close + move overheads), a starting baseline: 0.20 s (0.15-0.23 s across four Panat Lab angle-array sections at 0.25-0.55 mm/s) [ASSUMED] (calibrated)"
+      },
+      "calibration": {
+        "date": "2026-10-28",
+        "ink": "NMC",
+        "source": "Panat Lab 2026-10-28 NMC calibration coupon images + PRGs",
+        "pillar_base_footprint_um": {
+          "25": 160,
+          "50": 185,
+          "100": 215
+        },
+        "pillar_shaft_um": "30-60 (blurred side views)",
+        "angle_array_drop_um": "12-14 um per drop at ArcR 2.5-5 um (1 um/layer columns ~0.6-0.7 mm tall after 50 drops)",
+        "note": "heights from optical side views carry an unknown viewing-angle error (+3-20 % possible); fill rate from D4 / D8 only"
+      },
+      "shutter_cycle_s": 0.2
+    },
+    "300-LFP": {
+      "label": "Optomec AJ300, 300 um nozzle — LFP (typical ink; critical angle 55 deg [ASSUMED], gaps / widths borrowed from NMC)",
+      "droplet_um": 30.0,
+      "min_trace_um": 30.0,
+      "layer_height_um": 2.0,
+      "line_width_um": 56.3,
+      "line_width_by_layers": {
+        "1": 56.3,
+        "10": 104.0,
+        "25": 133.0,
+        "50": 162.0
+      },
+      "clearance_um": 75.0,
+      "clearance_layers": 10,
+      "leaning_clearance_um": 300.0,
+      "critical_angle_deg": 55.0,
+      "scan_speed_mm_s": 0.25,
+      "focus_ratio": 2.5,
+      "rapid_speed_mm_s": 12.0,
+      "shutter_cycle_s": 0.2,
+      "notes": {
+        "droplet_um": "validated: Panat Lab R15 pillar array (ArcR 15 um) — src: fixtures/reference_prg/Pillar_arrary_4mm_x_4_mm_R15.prg",
+        "min_trace_um": "minimum trace ~30 um with the 300 um nozzle — src: Panat Lab 300 um nozzle baseline (narrower contours are dropped and counted)",
+        "layer_height_um": "[ASSUMED] user estimate; pillar-style prints at low atomization ~2 um/layer (typical low-atomization estimate); LFP pillar study ~1.7-2.0 um/layer — for NMC use the measured 300-NMC preset (3.59 um per drop)",
+        "leaning_clearance_um": "[ASSUMED] angled sweeps used 300-500 um (angled sweep baseline)",
+        "scan_speed_mm_s": "intended setting stated in Panat Lab fixtures/reference_lsp/VERTICAL_DIAM_ARRAY.lsp header ('Print speed: 0.25 mm/s | Focusing ratio: 2.5') — not a print record [VERIFY against registry/prints.csv]",
+        "focus_ratio": "intended setting stated in Panat Lab fixtures/reference_lsp/VERTICAL_DIAM_ARRAY.lsp header ('Print speed: 0.25 mm/s | Focusing ratio: 2.5') — not a print record [VERIFY against registry/prints.csv]",
+        "rapid_speed_mm_s": "machine rapid (travel) speed gDblRapidSpeed — src: Optomec AJ300 rapid travel speed 12 mm/s",
+        "shutter_cycle_s": "time per printed feature beyond deposition and rapid travel (shutter open / close + move overheads), a starting baseline: 0.20 s (0.15-0.23 s across four Panat Lab angle-array sections at 0.25-0.55 mm/s) [ASSUMED] (calibrated)",
+        "critical_angle_deg": "[ASSUMED] 55 deg from the substrate starting critical angle estimate for the typical LFP ink; the user still confirms it",
+        "line_width_um": "56.3 um single line — NMC coupon 2026-10-28 (0.25 mm/s, FR 2.5) — BORROWED for LFP until an LFP coupon is measured (borrowed from 300-NMC coupon baseline until LFP coupon is measured)",
+        "line_width_by_layers": "widths by layer count {1: 56.3, 10: 104, 25: 133, 50: 162} um — NMC coupon 2026-10-28 (0.25 mm/s, FR 2.5) — BORROWED for LFP until an LFP coupon is measured (borrowed from 300-NMC coupon baseline until LFP coupon is measured)",
+        "clearance_um": "75 um gap that stays open at 10 layers — NMC coupon 2026-10-28 (0.25 mm/s, FR 2.5) — BORROWED for LFP until an LFP coupon is measured (borrowed from 300-NMC coupon baseline until LFP coupon is measured)",
+        "clearance_layers": "10 layers (the gap comb) — NMC coupon 2026-10-28 (0.25 mm/s, FR 2.5) — BORROWED for LFP until an LFP coupon is measured (borrowed from 300-NMC coupon baseline until LFP coupon is measured)"
+      }
+    },
+    "150": {
+      "label": "Optomec AJ300, 150 um nozzle",
+      "droplet_um": 15.0,
+      "min_trace_um": 15.0,
+      "layer_height_um": 2.0,
+      "clearance_um": 30.0,
+      "leaning_clearance_um": 300.0,
+      "scan_speed_mm_s": 0.25,
+      "focus_ratio": 2.5,
+      "notes": {
+        "droplet_um": "[VERIFY] scaled from the 300 um nozzle, not measured",
+        "min_trace_um": "[VERIFY] scaled from the 300 um nozzle, not measured",
+        "layer_height_um": "[ASSUMED] user estimate",
+        "clearance_um": "[VERIFY] scaled from the 300 um nozzle's 60 um, not measured",
+        "leaning_clearance_um": "[ASSUMED]",
+        "scan_speed_mm_s": "[VERIFY] 300 um value reused; intended setting stated in Panat Lab fixtures/reference_lsp/VERTICAL_DIAM_ARRAY.lsp header ('Print speed: 0.25 mm/s | Focusing ratio: 2.5') — not a print record [VERIFY against registry/prints.csv]",
+        "focus_ratio": "[VERIFY] 300 um value reused; intended setting stated in Panat Lab fixtures/reference_lsp/VERTICAL_DIAM_ARRAY.lsp header ('Print speed: 0.25 mm/s | Focusing ratio: 2.5') — not a print record [VERIFY against registry/prints.csv]",
+        "line_width_um": "[VERIFY] scaled from the 300 um nozzle's 55 um, not measured",
+        "rapid_speed_mm_s": "machine rapid (travel) speed gDblRapidSpeed — src: Optomec AJ300 rapid travel speed 12 mm/s",
+        "shutter_cycle_s": "time per printed feature beyond deposition and rapid travel (shutter open / close + move overheads), a starting baseline: 0.20 s (0.15-0.23 s across four Panat Lab angle-array sections at 0.25-0.55 mm/s) [ASSUMED] (calibrated)"
+      },
+      "line_width_um": 27.5,
+      "rapid_speed_mm_s": 12.0,
+      "shutter_cycle_s": 0.2
+    }
+  }
+}

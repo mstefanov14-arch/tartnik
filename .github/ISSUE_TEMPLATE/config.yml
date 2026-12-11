@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Usage questions & calibration discussions
+    url: https://github.com/mstefanov14-arch/tartnik/discussions
+    about: Ask workflow questions, share printing tips, or discuss calibration setups.
+  - name: Security vulnerability (private report)
+    url: https://github.com/mstefanov14-arch/tartnik/security/advisories/new
+    about: Report AutoLISP injection or untrusted-file parsing vulnerabilities privately.

@@ -1,0 +1,14 @@
+:root {
+  --tartnik-crimson: #C41230;
+  --tartnik-obsidian: #0F1115;
+  --tartnik-silver: #C0C5CE;
+}
+
+.sidebar-brand img {
+  max-width: 210px;
+  height: auto;
+}
+
+a {
+  text-decoration-thickness: 1px;
+}

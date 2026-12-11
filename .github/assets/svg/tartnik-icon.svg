@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="tartnik-icon-title">
+  <title id="tartnik-icon-title">Tartnik App Icon</title>
+  <defs>
+    <clipPath id="sphere-clip">
+      <circle cx="254" cy="264" r="95"/>
+    </clipPath>
+    <clipPath id="band-clip">
+      <path d="M 140 232 Q 254 260 368 232 L 368 292 Q 254 320 140 292 Z"/>
+    </clipPath>
+    <clipPath id="hatch-neck-clip">
+      <path d="M 240 80 L 430 80 L 430 232 Q 332 246 274 190 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Matte Obsidian Rounded Square -->
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="#0F1115"/>
+
+  <!-- Minimal Starfield -->
+  <g id="starfield">
+    <!-- 4-point sparkles -->
+    <path d="M 112 114 Q 114 128 128 130 Q 114 132 112 146 Q 110 132 96 130 Q 110 128 112 114 Z" fill="#C0C5CE"/>
+    <path d="M 402 376 Q 404 390 418 392 Q 404 394 402 408 Q 400 394 386 392 Q 400 390 402 376 Z" fill="#C0C5CE"/>
+    <!-- Circular star dots -->
+    <circle cx="192" cy="92" r="4.2" fill="#C0C5CE"/>
+    <circle cx="396" cy="108" r="3.6" fill="#C0C5CE"/>
+    <circle cx="206" cy="136" r="3.0" fill="#FFFFFF"/>
+    <circle cx="72" cy="206" r="3.2" fill="#C0C5CE"/>
+    <circle cx="122" cy="232" r="4.2" fill="#C0C5CE"/>
+    <circle cx="430" cy="226" r="3.2" fill="#C0C5CE"/>
+    <circle cx="394" cy="272" r="3.6" fill="#C0C5CE"/>
+    <circle cx="426" cy="318" r="4.4" fill="#C0C5CE"/>
+    <circle cx="348" cy="368" r="3.2" fill="#C0C5CE"/>
+    <circle cx="322" cy="424" r="4.2" fill="#C0C5CE"/>
+  </g>
+
+  <!-- Rear Sputnik Antennae -->
+  <g stroke-linecap="round">
+    <line x1="172" y1="238" x2="74" y2="296" stroke="#0F1115" stroke-width="17"/>
+    <line x1="172" y1="238" x2="74" y2="296" stroke="#C0C5CE" stroke-width="9.5"/>
+    <line x1="164" y1="274" x2="76" y2="328" stroke="#0F1115" stroke-width="17"/>
+    <line x1="164" y1="274" x2="76" y2="328" stroke="#C0C5CE" stroke-width="9.5"/>
+  </g>
+
+  <!-- Sputnik Sphere -->
+  <circle cx="254" cy="264" r="96" fill="#C0C5CE" stroke="#0F1115" stroke-width="6.5"/>
+
+  <!-- Curved Tartan Equator Band (strictly clipped to sphere AND band) -->
+  <g clip-path="url(#sphere-clip)">
+    <g transform="rotate(42 254 264)">
+      <path d="M 140 232 Q 254 260 368 232 L 368 292 Q 254 320 140 292 Z" fill="#C41230"/>
+      <g clip-path="url(#band-clip)">
+        <path d="M 140 242 Q 254 270 368 242" fill="none" stroke="#0F1115" stroke-width="4.2"/>
+        <path d="M 140 251 Q 254 279 368 251" fill="none" stroke="#0F1115" stroke-width="3.0"/>
+        <path d="M 140 262 Q 254 290 368 262" fill="none" stroke="#FFFFFF" stroke-width="3.8"/>
+        <path d="M 140 273 Q 254 301 368 273" fill="none" stroke="#0F1115" stroke-width="3.0"/>
+        <path d="M 140 282 Q 254 310 368 282" fill="none" stroke="#0F1115" stroke-width="4.2"/>
+        <g stroke-linecap="butt">
+          <line x1="194" y1="220" x2="188" y2="315" stroke="#0F1115" stroke-width="12"/>
+          <line x1="194" y1="220" x2="188" y2="315" stroke="#FFFFFF" stroke-width="4"/>
+          <line x1="254" y1="225" x2="254" y2="322" stroke="#0F1115" stroke-width="12"/>
+          <line x1="254" y1="225" x2="254" y2="322" stroke="#FFFFFF" stroke-width="4"/>
+          <line x1="314" y1="220" x2="320" y2="315" stroke="#0F1115" stroke-width="12"/>
+          <line x1="314" y1="220" x2="320" y2="315" stroke="#FFFFFF" stroke-width="4"/>
+        </g>
+      </g>
+      <path d="M 140 232 Q 254 260 368 232" fill="none" stroke="#0F1115" stroke-width="5.5"/>
+      <path d="M 140 292 Q 254 320 368 292" fill="none" stroke="#0F1115" stroke-width="5.5"/>
+    </g>
+  </g>
+  <circle cx="254" cy="264" r="96" fill="none" stroke="#0F1115" stroke-width="6.5"/>
+
+  <!-- Capsule Hatch Opening -->
+  <g transform="rotate(42 312 204)">
+    <ellipse cx="312" cy="204" rx="54" ry="23" fill="#0F1115"/>
+  </g>
+
+  <!-- Scottie Dog & Flowing Crimson Ascot -->
+  <g clip-path="url(#hatch-neck-clip)">
+    <!-- White Scottie Head & Neck -->
+    <path d="M 272 208
+             L 304 158
+             L 306 102
+             L 327 127
+             L 343 102
+             L 348 131
+             L 374 132
+             L 382 147
+             L 414 153
+             L 406 179
+             L 391 193
+             L 381 185
+             L 371 198
+             L 359 191
+             L 350 208
+             L 340 240
+             Z"
+          fill="#FFFFFF" stroke="#0F1115" stroke-width="5.5" stroke-linejoin="round"/>
+    <!-- Scottie Nose -->
+    <path d="M 401 151 L 416 154 L 410 168 L 400 164 Z" fill="#0F1115"/>
+    <!-- Scottie Eye & Highlight -->
+    <circle cx="360" cy="144" r="7.2" fill="#0F1115"/>
+    <circle cx="357.5" cy="141.6" r="2.3" fill="#FFFFFF"/>
+
+    <!-- Flowing Crimson Ascot / Scarf sitting cleanly along the hatch rim -->
+    <g stroke="#0F1115" stroke-width="4.5" stroke-linejoin="round">
+      <!-- Neck wrap band (sits right down to hatch rim) -->
+      <path d="M 290 164 Q 320 198 355 208 L 344 236 Q 304 224 274 186 Z" fill="#C41230"/>
+    </g>
+  </g>
+
+  <!-- Scarf Tails & Knot drawn cleanly above the sphere -->
+  <g stroke="#0F1115" stroke-width="4.5" stroke-linejoin="round">
+    <path d="M 290 166 C 276 150, 270 132, 267 120 C 282 130, 290 144, 294 162 Z" fill="#C41230"/>
+    <path d="M 288 170 C 268 166, 248 156, 236 144 C 248 168, 268 178, 289 175 Z" fill="#C41230"/>
+    <ellipse cx="290" cy="169" rx="7.5" ry="6.2" transform="rotate(-35 290 169)" fill="#C41230"/>
+  </g>
+
+  <!-- Hatch Front Lip Accent -->
+  <path d="M 272 172 C 266 190, 296 222, 328 238 C 344 246, 355 240, 360 230" fill="none" stroke="#0F1115" stroke-width="7" stroke-linecap="round"/>
+
+  <!-- Foreground Sputnik Antennae -->
+  <g stroke-linecap="round">
+    <line x1="226" y1="300" x2="86" y2="414" stroke="#0F1115" stroke-width="17"/>
+    <line x1="226" y1="300" x2="86" y2="414" stroke="#C0C5CE" stroke-width="9.5"/>
+    <line x1="286" y1="346" x2="222" y2="426" stroke="#0F1115" stroke-width="17"/>
+    <line x1="286" y1="346" x2="222" y2="426" stroke="#C0C5CE" stroke-width="9.5"/>
+  </g>
+
+  <!-- Two Parallel Dotted Aerosol Jet Trails -->
+  <g>
+    <circle cx="170" cy="310" r="4.6" fill="#C41230"/>
+    <circle cx="154" cy="322" r="4.6" fill="#C0C5CE"/>
+    <circle cx="138" cy="334" r="4.6" fill="#C41230"/>
+    <circle cx="122" cy="346" r="4.6" fill="#C41230"/>
+    <circle cx="106" cy="358" r="4.6" fill="#C0C5CE"/>
+    <circle cx="90"  cy="370" r="4.6" fill="#C0C5CE"/>
+
+    <circle cx="224" cy="348" r="4.6" fill="#C41230"/>
+    <circle cx="211" cy="362" r="4.6" fill="#C41230"/>
+    <circle cx="198" cy="376" r="4.6" fill="#C0C5CE"/>
+    <circle cx="185" cy="390" r="4.6" fill="#C41230"/>
+    <circle cx="172" cy="404" r="4.6" fill="#C0C5CE"/>
+    <circle cx="159" cy="418" r="4.6" fill="#C0C5CE"/>
+  </g>
+</svg>
