@@ -1947,10 +1947,11 @@ def _slots_of_round(info: list, pins: list, raw: list, base: list, bodies_: list
         if low > 0:
             # reading 4 of §2.3: not built — process rule, answer 4: "loose parts" (the flat loop does not reach
             # the plate, so it has nothing to rest on in the channel).  v1.7 work-package: neither slotted form is made here
+            pose_txt = pr["pose"].text() if turned_ else "as modelled"
             e["slot_wait"] = {"part": Hb + 1, "hang_um": round(low * h * 1000.0, 1),
-                              "pose": pr["pose"].text() if turned_ else "as modelled"}
-            e["slot_why"] = (f"a slotted loop is not made: printed apart ({pr['pose'].text() if turned_ else 'as '
-                             f'modelled'}), part {Hb + 1}'s loop would hang {low * h * 1000:.0f} µm above the plate: it "
+                              "pose": pose_txt}
+            e["slot_why"] = (f"a slotted loop is not made: printed apart ({pose_txt}), "
+                             f"part {Hb + 1}'s loop would hang {low * h * 1000:.0f} µm above the plate: it "
                              "does not reach the plate, so it has nothing to rest on in the channel — loose parts "
                              "(neither slotted form, standing or flat, is made where the loop does not reach the plate "
                              "— process rule: a loop that hangs on a body above the plate stays loose parts)")

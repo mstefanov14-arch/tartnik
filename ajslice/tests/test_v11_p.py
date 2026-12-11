@@ -623,7 +623,8 @@ def test_licences_come_from_the_installed_metadata():
     d = AI.third_party(names=["numpy"])
     assert len(d) == 1
     md = metadata.metadata("numpy")
-    assert d[0].licence == (md.get("License-Expression") or md.get("License")).strip()
+    want = (md.get("License-Expression") or "").strip() or AI._short_licence(md)
+    assert d[0].licence == want and "BSD" in d[0].licence
     assert d[0].files and all(t.strip() for _, t in d[0].files)
     assert d[0].version == metadata.version("numpy")
 

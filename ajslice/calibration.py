@@ -531,7 +531,8 @@ class Slope:
         if self.per_layer_um is None:
             return f"{what}: not enough points ({self.n_points}; need ≥ 2 different N)"
         r2 = "" if self.r2 is None else f", R² {self.r2:.3f}"
-        return (f"{what}: {self.per_layer_um:.3g} µm per layer (offset {self.offset_um:+.3g} µm{r2}, "
+        off = 0.0 if abs(self.offset_um) < 1e-12 else self.offset_um
+        return (f"{what}: {self.per_layer_um:.3g} µm per layer (offset {off:+.3g} µm{r2}, "
                 f"{self.n_points} points)")
 
 
