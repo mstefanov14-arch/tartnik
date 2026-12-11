@@ -10,7 +10,10 @@ import os
 import re
 import subprocess
 import sys
-import tomllib
+try:
+    import tomllib
+except ModuleNotFoundError:
+    import tomli as tomllib
 import xml.etree.ElementTree as ET
 from pathlib import Path
 

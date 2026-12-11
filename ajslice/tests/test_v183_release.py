@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import importlib.util
 import re
-import tomllib
+try:
+    import tomllib
+except ModuleNotFoundError:
+    import tomli as tomllib
 from pathlib import Path
 
 import ajslice
