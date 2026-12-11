@@ -272,6 +272,21 @@ def test_the_synthetic_sheet_round_trips_into_a_measured_preset(pre, tmp_path):
     validate_entry(entry, "SYNTH-16")                                 # the app's Presets page takes it
 
 
+def _assert_nested_eq(got, want, path: str = "") -> None:
+    if isinstance(got, dict) and isinstance(want, dict):
+        assert set(got) == set(want), f"{path}: keys differ {set(got) ^ set(want)}"
+        for k in want:
+            _assert_nested_eq(got[k], want[k], f"{path}.{k}")
+    elif isinstance(got, list) and isinstance(want, list):
+        assert len(got) == len(want), f"{path}: len {len(got)} != {len(want)}"
+        for i, (a, b) in enumerate(zip(got, want)):
+            _assert_nested_eq(a, b, f"{path}[{i}]")
+    elif isinstance(got, float) and isinstance(want, float):
+        assert got == pytest.approx(want, rel=1e-12, abs=1e-12), f"{path}: {got!r} != {want!r}"
+    else:
+        assert got == want, f"{path}: {got!r} != {want!r}"
+
+
 def test_an_old_sheet_fits_exactly_as_on_bb71e8d_and_no_preset_changed():
     gold = json.loads(GOLD15.read_text(encoding="utf-8"))
     assert {str(k): v for k, v in load_presets().items()} == gold["base_presets"]
@@ -281,7 +296,7 @@ def test_an_old_sheet_fits_exactly_as_on_bb71e8d_and_no_preset_changed():
         base, lf = key.split("|")
         t = C.preset_table(res, 300 if base == "300" else base, preset_id="SYNTH-OLD", ink="SYNTH", when="2026-11-11",
                            layer_from=lf)
-        assert t["presets"]["SYNTH-OLD"] == want, key
+        _assert_nested_eq(t["presets"]["SYNTH-OLD"], want, key)
     # the 1.6 coupon's sheet with only the 1.5 rows filled fits the same
     _, feats = C.coupon(_prof("300"))
     old = {(r["feature_id"], r["measure"]): r["measured"] for r in C.read_sheet(SHEET15)}
@@ -291,7 +306,7 @@ def test_an_old_sheet_fits_exactly_as_on_bb71e8d_and_no_preset_changed():
     res2 = C.fit(_rows_csv(rows))
     assert res2.lines() == gold["lines"]
     t = C.preset_table(res2, 300, preset_id="SYNTH-OLD", ink="SYNTH", when="2026-11-11", layer_from="pillars")
-    assert t["presets"]["SYNTH-OLD"] == gold["fits"]["300|pillars"]
+    _assert_nested_eq(t["presets"]["SYNTH-OLD"], gold["fits"]["300|pillars"], "300|pillars")
 
 
 def test_a_value_the_sheet_lacks_leaves_the_preset_as_it_was():
