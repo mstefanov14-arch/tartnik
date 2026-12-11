@@ -72,11 +72,11 @@ _ASCII_FOLD = {"ß": "ss", "æ": "ae", "Æ": "AE", "œ": "oe", "Œ": "OE", "ø":
 
 
 def safe_command_name(stem: str) -> str:
-    """File stem → AutoLISP command name: ASCII letters, digits and _ only; no leading digit; ≤ 48 chars.
+    """File stem → AutoLISP command name: ASCII letters, digits and ``_`` only; no leading digit; ≤ 48 chars.
 
-    Accented letters are folded to ASCII first (fix round A6: "pièce" → "piece", "Größe" → "Grosse",
-    "60µm" → "60um"); every other character becomes "_"; a leading digit gets an "M_" prefix
-    ("2D part" → "M_2D_part"); a stem with no letters or digits becomes "Sliced_part".  A stem that
+    Accented letters are folded to ASCII first ("pièce" → "piece", "Größe" → "Grosse",
+    "60µm" → "60um"); every other character becomes ``"_"``; a leading digit gets an ``"M_"`` prefix
+    (``"2D part"`` → ``"M_2D_part"``); a stem with no letters or digits becomes ``"Sliced_part"``. A stem that
     is already a legal name is returned unchanged."""
     import unicodedata
     folded = []
@@ -1891,23 +1891,20 @@ MAX_SUGGEST_PRINT_H = 12.0
 def suggest_scale(mesh, profile: ProcessProfile, *, survive_fraction: float = 0.95) -> ScaleSuggestion:
     """The auto-scale suggestion, with the height and layer count at the profile's layer height.
 
-    Rule (process rule + the parent's v0.3 fix-round decision P-F3, "never shrink a model that already
-    prints", + process rule):
-    1. ×1 when the model AS LOADED keeps ≥ `survive_fraction` of its contour area above the min trace, has
-       ≤ `progress.LAYER_CONFIRM` layers AND its estimated deposition time (`estimate_print_time`, sampled layers,
-       shutter cycles ignored [ASSUMED]) is ≤ MAX_SUGGEST_PRINT_H = 12 h; otherwise
-       `slicer.scale.min_printable_scale` (large files are scaled down, unprintable small ones up; above 12 h a
-       note gives both print times);
-    2. never fewer than MIN_SUGGEST_LAYERS layers (one since v1.3, process rule; was 50): scale = max(that,
-       MIN_SUGGEST_LAYERS × layer height / mesh height) — a note says when this floor wins.  The floor wins over the
-       12 h rule (parent's decision 2026-10-24 after user/process 23:44 answers): when the suggestion still takes > 12 h, a
-       note gives both.
-    The minimum printable scale itself is the AREA test of `slicer.scale` (v0.4, maintainer 23:44): the smallest scale
-    at which ≥ 95 % of the probed contour area is at least the min trace thick.
-    `report` holds the minimum printable scale for reference.  `mesh` as loaded; an open mesh is repaired first
-    exactly as the CLI's `min-scale` and the pipeline do (`repair_if_needed`, best-effort).  Pure function of
-    (mesh, profile, survive_fraction) — safe to cache.  `scale` is the exact float the pipeline will use: print it
-    with `repr` to reproduce the plan (P-F2)."""
+    Rule ("never shrink a model that already prints"):
+
+    1. ×1 when the model AS LOADED keeps ≥ ``survive_fraction`` of its contour area above the min trace, has
+       ≤ ``progress.LAYER_CONFIRM`` layers, and its estimated deposition time (``estimate_print_time``, sampled layers,
+       shutter cycles ignored) is ≤ ``MAX_SUGGEST_PRINT_H = 12 h``; otherwise ``slicer.scale.min_printable_scale``
+       (large files are scaled down, unprintable small ones up; above 12 h a note gives both print times).
+    2. Never fewer than ``MIN_SUGGEST_LAYERS`` layers: ``scale = max(that, MIN_SUGGEST_LAYERS * layer_height / mesh_height)``
+       — a note says when this floor wins. When the suggestion still takes > 12 h, a note gives both.
+
+    The minimum printable scale itself is the area test of ``slicer.scale``: the smallest scale at which ≥ 95 % of
+    the probed contour area is at least the min trace thick. ``report`` holds the minimum printable scale for
+    reference. An open mesh is repaired first as the CLI ``min-scale`` command and pipeline do (``repair_if_needed``,
+    best-effort). Pure function of ``(mesh, profile, survive_fraction)`` — safe to cache. ``scale`` is the exact
+    float the pipeline will use."""
     from .io.stl import repair_if_needed
     from .slicer.scale import min_printable_scale
     from .slicer.slice import layer_heights

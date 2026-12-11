@@ -25,9 +25,9 @@ dependencies = [
   "pillow>=10.4.0",
   "plotly>=5.24.1",
   # v1.0 shape optimizer: skeletons / morphology / marching cubes, quadric decimation, robust mesh booleans
-  "scikit-image>=0.26.0",
+  "scikit-image>=0.25.0",
   "fast-simplification>=0.2.0",
-  "manifold3d>=3.5.4",
+  "manifold3d>=3.5.4,<4",
   # v1.1: "Watch it print" -> Save as video; bundles an ffmpeg binary
   "imageio-ffmpeg>=0.6.0",
   # v1.6: .xlsx height map for calibration from images

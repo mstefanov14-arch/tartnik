@@ -38,7 +38,7 @@ jobs:
       - name: Install Tartnik with GUI and dev extras
         run: |
           python -m pip install --upgrade pip
-          python -m pip install ".[gui,dev]"
+          python -m pip install -e ".[gui,dev]"
 
       - name: Run fast test tier
         env:

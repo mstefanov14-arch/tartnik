@@ -24,19 +24,19 @@ log = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class Assumption:
-    """One assumed value.
+    """One assumed value registered in the assumptions catalogue.
 
-    name        the constant's name as it stands in the code (``"FLAT_STEP_ALLOWED"``), or a preset field
-                (``"ProcessProfile.layer_height_um"``)
-    module      the module that holds it (``"ajslice.slicer.support"``)
-    value       a callable returning the current value, so the table never holds a stale copy (a number, or a tuple /
-                dict of them for a few settings)
-    unit        ``"µm"``, ``"°"``, ``"× step"``, ``""`` …
-    decides     what it decides, in plain words ("how far a layer may jut in one step before it FAILs")
-    source      where the value came from ("process rule", "ours, set on the Benchy", "[ASSUMED]")
-    measured_by the print that would measure it ("ledge coupon, rows L1–L4"), or "" when none exists yet
-    group       "decides" (a verdict, a size or a design depends on it) or "inner" (a numerical tolerance, a sampling
-                step or a time limit of the program) — v1.6 work-package, for the *Assumptions* tab
+    - **name**: constant name as it stands in code (``"FLAT_STEP_ALLOWED"``), or a preset field
+      (``"ProcessProfile.layer_height_um"``).
+    - **module**: module that holds the constant (``"ajslice.slicer.support"``).
+    - **value**: callable returning the current value so the table never holds a stale copy (a number, or a tuple /
+      dict of them for structured settings).
+    - **unit**: display unit string (``"µm"``, ``"°"``, ``"× step"``, ``""``, etc.).
+    - **decides**: plain-language description of what the constant governs.
+    - **source**: provenance note for the value.
+    - **measured_by**: calibration coupon or print that replaces it with a measurement, or ``""`` when none exists yet.
+    - **group**: ``"decides"`` (a verdict, size, or design depends on it) or ``"inner"`` (numerical tolerance, sampling
+      step, or runtime limit).
     """
 
     name: str

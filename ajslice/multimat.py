@@ -33,7 +33,7 @@ The interface between two segments is judged with the existing layer-on-layer ru
 (`slicer.support._support_layer`): the first layer of the upper segment against the last layer of the segment below,
 with the UPPER profile's step limit (its layer height / tan its critical angle; the step across an interface uses the
 upper ink's layer height, confirmed by process rule) and each layer's own printed footprint
-(the lower layer's drops at the lower profile's printed width).  The result is a list of `model.Flag`s (code
+(the lower layer's drops at the lower profile's printed width). The result is a list of ``model.Flag`` objects (code
 INTERFACE, FAIL / WARN with place and size) plus the area of the upper first layer that has nothing under it.
 
 The uncertainty of an interface height: a preset entry may carry `layer_height_interval_um: [lo, hi]` (no table in

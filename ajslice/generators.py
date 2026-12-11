@@ -1,45 +1,33 @@
 """
-ajslice.generators — parametric BuildPlans for the group's standard structures.
+ajslice.generators — parametric BuildPlans for standard aerosol-jet structures.
 
-These are the library "templates": they reproduce the hand-written .lsp files
-(fixtures/reference_lsp) and are the oracle for the golden tests.  Every
-generator returns a BuildPlan in mm.
+These generators build self-contained ``BuildPlan`` objects in millimeters without external STLs
+and reproduce the Panat Lab reference templates under ``fixtures/reference_lsp``.
 
-v1.0 (process rule):
-* pads — "Battery pads should end up a fully 2D Dense circle": `pad_2d(pitch="auto")` picks the spiral pitch from the
-  printed bead width at the pad's layer count and the coverage model (`preview.coverage`); "group" (100 µm, the
-  group's pad PRG) stays a named option and the Python default (golden tests). Every user-facing entry (CLI, coupon,
-  app) defaults to "auto".
-* wavy walls — "Cut at the circle, like the trim function in AutoCAD": `wavy_wall(trim=True)` cuts every semicircle
-  that crosses the electrode circle (inset by half the bead width AT THE PASS COUNT — `line_width_at_um(passes)` /
-  2, never less than L/2 — so the bead's outer edge lands on the circle) at the crossing, keeping its centre and
-  radius (bulge = tan(Δθ/4)). Like AutoCAD's TRIM every piece inside is kept, also stubs shorter than one line (they
-  print as a dot / short dash; the header counts them). `trim=False` (the Python default) reproduces the colleague's
-  PRG.
-* both set `plan.design[k]` (the area each layer is meant to cover, for the coverage overlay).
+Dense pads and trimmed wavy walls:
 
-v1.1 A5 (process rule note 5: "I should be able to define the number of layers (or desired height)"; 2026-11-02:
-"Multilayer pads rotate the arc each layer due to the shutter of the nozzle, to prevent accidental peak build ups"):
-* `layers` = the layer count (the v1.0 `passes`, kept as the positional name); the header says "layers: N".
-* pads — layer n's spiral AND its outline start are rotated by n × `rotate_deg` about the centre. Default the golden
-  angle 360°·(2 − φ) ≈ 137.5° [ASSUMED]: irrational in turns, so no two layers share a start for any layer count.
-  `rotate_deg=0` is v1.0 (one drawn layer + N − 1 copy passes in place, as the group's `Pad_2D_4mm_x8.lsp`). A rotated
-  pad draws N layers (k = 0 … N − 1, passes = 1): the feature count is the same (2 per layer).
-  * The outline: a full AutoCAD CIRCLE has no start point of its own (VMTools started the colleague's at angle 0, the
-    spiral's start too — `Circular_electrode_8_mm…prg`, one file [VERIFY]); ajslice draws it as a closed 2-bulge
-    LWPOLYLINE whose first vertex is the start, so it rotates with the layer: one entity, one PRG feature, a
-    single-centre feature to `prg-check` (as before).
-  * The pitch: a rigidly rotated Archimedean spiral is the same spiral shifted radially by (rotation / 360°) of a
-    turn, so a rotated layer's turns fall between the turns below — no path is printed on itself. In the coverage
-    model (`preview.coverage`: n = layers on which the same path was printed) every rotated layer is a 1-layer bead,
-    so `pitch="auto"` uses the 1-layer dense pitch (the preset's measured 1-layer pitch, else the 1-layer bead ×
-    (1 − overlap)): every layer is dense by itself, and the layers together cover the disc several times over. The
-    N-layer pitch (the bead after N passes on one path) applies to `rotate_deg=0` only.
-* wavy walls — the same layer semantics. A wall has to stack on its own path to grow, so per-layer changes are OFF by
-  default: `rotate_deg` turns layer n's rows by n × rotate_deg and `phase_deg` slides each row's wave by n × phase_deg
-  of its period (2 × x_step); either one moves the wall itself, layer by layer (a lattice, not a wall). A row's shutter
-  points are its two ends on the electrode circle; only moving the row moves them, so neither option is a fix for the
-  shutter without changing the design — offered for trials, never the default (ours).
+* **pads**: ``pad_2d(pitch="auto")`` picks the spiral pitch from the printed bead width at the pad's
+  layer count and the coverage model (``preview.coverage``); ``"group"`` (100 µm) stays available as a
+  named option and Python default. User-facing entrypoints (CLI, coupon, desktop app) default to ``"auto"``.
+* **wavy walls**: ``wavy_wall(trim=True)`` trims every semicircle crossing the electrode circle (inset by
+  half the bead width at the pass count so the bead's outer edge lands on the circle), keeping center and
+  radius (``bulge = tan(Δθ/4)``). ``trim=False`` reproduces the untrimmed reference PRG.
+* Both populate ``plan.design[k]`` with the target layer area for coverage evaluation.
+
+Multi-layer rotation and layer semantics:
+
+* ``layers`` sets the layer count (the legacy ``passes`` positional parameter is preserved).
+* **pads**: layer ``n`` rotates both its spiral and outline start by ``n × rotate_deg`` about the center.
+  The default golden angle ``360°·(2 − φ) ≈ 137.5°`` prevents shutter start points from stacking vertically.
+  ``rotate_deg=0`` emits one drawn layer plus ``N − 1`` copy passes in place.
+
+  - The outline is drawn as a closed 2-bulge ``LWPOLYLINE`` whose first vertex rotates with each layer
+    (1 entity = 1 PRG feature).
+  - With per-layer rotation active, ``pitch="auto"`` uses the 1-layer dense pitch so every layer is dense
+    on its own; the N-layer pitch applies only when ``rotate_deg=0``.
+
+* **wavy walls**: walls stack directly on their own path by default (``rotate_deg=0``, ``phase_deg=0``);
+  optional per-layer rotation and phase shift are available for trial patterns.
 """
 from __future__ import annotations
 

@@ -1,48 +1,33 @@
 """
-ajslice.calibration — a calibration coupon for your ink on the AJ300, and the fit that turns its measurements into a
-measured preset (v0.5.2, process rule).
+ajslice.calibration — calibration coupon generator and preset fitter for Optomec AJ300 inks.
 
-process rule: "is there anyway we can have a preloaded template 'Calibration File' for users to run with their
-ink on the machine, to help define line thickness, layer thickness, etc.? Droplet diameter is difficult to capture
-exactly, but the more physical parameters should be doable."  19:30: measured with "SEM or Keyence"; the print
-"should be relatively quick … no more than half an hour to an hour".
+Core coupon rows (one layer-first ``.lsp``; dimensions below at the 300 µm preset)::
 
-The coupon (one .lsp, layer-first like every ajslice plan; µm values below at the 300 µm preset, ours):
-    L  line-width lines      3 single-layer straight lines, 1.5 mm               → printed line width
-    W  wall ladder           single-trace walls 0.6 mm long, N = 10/25/50/100 layers → wall height per layer
-    P  pillar ladder         single pillars of N = 25/50/100/200 drops (one Arc per layer) → height per drop, diameter
-    D  pad ladder            Ø 0.4 mm spiral pads, N = 4/8/16 layers → pad thickness per layer; v1.0: the spiral
-                             pitch is "auto" (dense in the coverage model — process rule: "Battery pads should
-                             end up a fully 2D Dense circle"; v0.5–v0.8: 100 µm, the group's pad style)
-    Q  pad pitch row (v1.0)  Ø 0.4 mm spiral pads at 40/50/60/80/100 µm per turn, 1 and 4 layers → the largest pitch
-                             that still prints a dense pad (`pad_pitch_um`, the pads' "auto" pitch)
-    G  gap comb              pairs of 0.8 mm lines, 10 layers, edge gaps 30/45/60/75/90/120 µm → clearance
-    A  angle sweep           single leaning pillars at 90/70/60/50/40/30°, 100 layers → critical angle
-    M  orientation mark      an L at the lower-left corner (find feature 1 under the microscope)
-v1.6 (work-package, process rule: M2 "Go ahead with the ledge coupon", M5 "The coupons wall ladder, correct.", M6 "Go
-ahead", M1 "this arc can change ink to ink, and is why we have a calibration file"): four rows added ABOVE the angle
-sweep (every 1.5 row keeps its ids, place, sheet lines and columns — process rule; `v16_rows=False` gives the
-1.5 rows only).  Since 2026-11-11 (maintainer: AutoCAD "error 65536" on the coupon; its cause is one command function of too many
-calls, not the file's size — the writer now cuts it into parts, `lisp.emit.MAX_CALLS_PER_FUNCTION`) the pad spirals are
-drawn in 30° arcs (`generators.PAD_SPIRAL_STEP_DEG`, ≤ 61 vertices a polyline); same features, same sheet:
-    S  wall ladder by layers ONE single-trace wall in steps of 50 / 25 / 10 layers, read at each step → the width at
-                             each layer count, side by side on one wall (line_width_by_layers)
-    T  tall gap comb         pairs of lines like G, 50 layers, edge gaps 1 / 1.5 / 2 / 2.5 × the preset's clearance
-                             → the clearance at 50 layers (clearance_um, clearance_layers = 50)
-    R  Arc stroke row        single pillars of ArcR droplet/2 … 3·droplet/2 (15 / 22.5 / 30 / 37.5 / 45 µm at 30 µm),
-                             25 drops → printed diameter → arc_stroke_um (printed diameter − 2·ArcR + droplet)
-    E  ledges                single-trace walls (E…w) shifted sideways, and pillars (E…p) whose drop grows, by one jut
-                             at half height (20 layers); juts = LEDGE_JUT_STEPS × the preset's allowed step (2 / 4 / 7 /
-                             10 / 15 / 20 µm at preset 300) → the largest ledge that stood (flat_ledge_um)
-Default: ≈ 370 mm of path ≈ 25 min of deposition at 0.25 mm/s (ours), ≈ 1,340 features (shutter cycles, not timed —
-at ~1 s each `[ASSUMED]` the print stays within the hour).  Expected flags: the angle columns below your critical
-angle FAIL (ANGLE) and the gap comb's narrow pairs are closer than the clearance — the coupon is made to find those
-limits.
+    L  line-width lines      3 single-layer straight lines, 1.5 mm               -> printed line width
+    W  wall ladder           single-trace walls 0.6 mm long, N = 10/25/50/100    -> wall height per layer
+    P  pillar ladder         single pillars of N = 25/50/100/200 drops           -> height per drop, diameter
+    D  pad ladder            Ø 0.4 mm spiral pads, N = 4/8/16 layers             -> pad thickness per layer
+    Q  pad pitch row         Ø 0.4 mm spiral pads at 40/50/60/80/100 µm/turn     -> dense pad pitch
+    G  gap comb              pairs of 0.8 mm lines, 10 layers, 30..120 µm gaps   -> clearance at 10 layers
+    A  angle sweep           single leaning pillars at 90/70/60/50/40/30°, 100 L -> critical build angle
+    M  orientation mark      an L at the lower-left corner (microscope fiducial)
 
-The measurement sheet (CSV) has one row per measurement; fill the `measured` column (µm, °, or yes / no) and feed it
-to `fit()` (CLI `ajslice calibrate-fit`, or the app's Calibrate panel).  Layer heights are least-squares slopes of
+Additional v1.6 rows placed above the angle sweep (omit with ``v16_rows=False``); pad spirals use 30°
+arcs (``generators.PAD_SPIRAL_STEP_DEG``) and large AutoLISP commands split automatically at
+``lisp.emit.MAX_CALLS_PER_FUNCTION``::
+
+    S  wall ladder by layers single-trace wall stepped 50 / 25 / 10 layers       -> line_width_by_layers
+    T  tall gap comb         pairs of lines, 50 layers, 1..2.5 × clearance       -> clearance at 50 layers
+    R  Arc stroke row        pillars of ArcR droplet/2 .. 3·droplet/2, 25 drops  -> arc_stroke_um
+    E  ledges                walls and pillars with one jut at layer 20          -> flat_ledge_um
+
+Expected flags: angle columns below your critical angle FAIL (``ANGLE``) and narrow gap-comb pairs flag
+``CLEARANCE`` — the coupon intentionally brackets those limits.
+
+The measurement sheet (CSV) has one row per measurement; fill the ``measured`` column (µm, °, or yes / no) and feed it
+to ``fit()`` (CLI ``ajslice calibrate-fit``, or the desktop app's Calibration view). Layer heights are least-squares slopes of
 height vs N (the intercept = the first-layer offset); clearance = the smallest gap that stayed open with every wider
-one open; critical angle = the smallest angle whose column stood with every steeper one standing.  The droplet diameter
+one open; critical angle = the smallest angle whose column stood with every steeper one standing. The droplet diameter
 is NOT fitted (maintainer: hard to capture) — the pillar diameter is reported for reference.
 """
 from __future__ import annotations

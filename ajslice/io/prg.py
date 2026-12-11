@@ -1,8 +1,8 @@
 """
 ajslice.io.prg — parse an Optomec/VMTools .prg file and report what it will print.
 
-The PRG is the ground truth for "1 AutoCAD entity == 1 feature".  Each feature
-is the block
+The PRG is the ground truth for "1 AutoCAD entity == 1 feature". Each feature
+is the block::
 
     PTP/ev (X,Y),x,y,gDblRapidSpeed        rapid to the start
     Start gIntSubBuffer,ShutterOpen;...    shutter open
@@ -14,9 +14,9 @@ is the block
     WAIT 0.01
     !Feature n                             TRAILING marker
 
-`ARC2 (X,Y),cx,cy,a` sweeps `a` radians (sign = direction) about centre
-(cx, cy) starting from the current position — so the radius is
-|MSEG start − first ARC2 centre| and the end point is the start rotated by `a`.
+``ARC2 (X,Y),cx,cy,a`` sweeps ``a`` radians (sign = direction) about centre
+``(cx, cy)`` starting from the current position — so the radius is
+``|MSEG start - first ARC2 centre|`` and the end point is the start rotated by ``a``.
 Verified on fixtures/reference_prg (R15 pillars: r = 0.015; wavy wall: r = 0.05).
 """
 from __future__ import annotations

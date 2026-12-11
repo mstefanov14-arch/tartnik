@@ -1,26 +1,24 @@
 """
 ajslice.lisp.emit — AutoLISP emitter.
 
-Encodes the VMTools/AutoLISP rules from docs/AJD_AutoLISP_Reference_Prompt.md:
+Encodes the VMTools/AutoLISP fabrication rules::
 
   R1  one AutoCAD ENTITY == one PRG FEATURE (full shutter cycle). Continuous
-      paths → ONE LWPOLYLINE with bulge vertices; pillar layers → one Arc each.
-  R2  bulge = tan(included_angle/4); ±1 = semicircle.
+      paths -> ONE LWPOLYLINE with bulge vertices; pillar layers -> one Arc each.
+  R2  bulge = tan(included_angle/4); +-1 = semicircle.
   R3  no giant (command "._pline" ...) calls; entmake everything; filename ==
-      command name; no leading digit; `el-make-layer` helper; passes via
+      command name; no leading digit; el-make-layer helper; passes via
       ssget + copy; parens balanced.
-  R4  pillar arc: 350° sweep (10° shutter gap), start angle = k·90°, k GLOBAL;
+  R4  pillar arc: 350 deg sweep (10 deg shutter gap), start angle = k*90 deg, k GLOBAL;
       arc centre = absolute XY (never re-centred); layer-first order, row-major
       boustrophedon within a layer.
   R5  10 mm calibration square (single closed LWPOLYLINE) + LABEL text.
-  R6  predicted feature count stated in the header (geometry only; CALIB_BOX
-      convention line from checkpoint 1 item 4).
+  R6  predicted feature count stated in the header (geometry only).
 
 The lab route text, the CALIB_BOX line, the Z-raise datum wording and the band
-checklist are module constants so the CLI, the run sheet, the Streamlit app and
-the CLI console all print the same words.  The emitted .lsp is pure ASCII
-(every known-good reference .lsp in fixtures/reference_lsp is ASCII); `to_ascii`
-transliterates the constants' arrows/dashes/µ/° for the file.
+checklist are module constants so the CLI and run sheets print identical wording.
+The emitted ``.lsp`` is pure ASCII (matching the reference ``.lsp`` files in
+``fixtures/reference_lsp``); ``to_ascii`` transliterates arrows/dashes/µ/° for the file.
 """
 from __future__ import annotations
 
