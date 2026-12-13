@@ -5,7 +5,7 @@ Aerosol-jet 3D printing cannot deposit soluble or breakaway sacrificial support 
 - **`preserve` (Preserve design):** maintains recognizable design elements—holes, hollow cavities, articulated links, and overall silhouette—while making every layer buildable.
 - **`solid` (Solid / maximal infill):** prioritizes continuous support and solid volume (for example, dense architected battery electrodes).
 
-![Three-way design optimization of an articulated manta ray comparing as-designed failing toolpaths against printable separate-body jointed and full-dense rigid variants](../assets/manta_optimization_comparison.png)
+![Tartnik articulated manta ray optimization and physical print validation comparing original, split-body jointed, and full-dense solid toolpaths against Keyence VR optical microscopy and heightmap of the physical silver AJ300 print](../assets/manta_optimization_and_print.png)
 
 ## 1. Optimization Operators
 

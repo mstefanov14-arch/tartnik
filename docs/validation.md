@@ -30,6 +30,6 @@ To validate end-to-end toolpath fidelity from `.lsp` generation through AutoCAD/
 - **Measured footprint:** `~3.12 × 2.91` mm (consistent with the `3.04 × 2.82` mm design target plus `~55` µm deposited bead width).
 - **Measured topography:** continuous sculpted dorsal dome, wings, cephalic fins, and tail with `~0.19` mm measured peak height.
 
-![Optimized full-dense manta ray 3D toolpaths compared against Keyence VR 3D profilometry, optical micrograph, and heightmap of the physical AJ300 print](assets/manta_physical_print_validation.png)
+![Tartnik articulated manta ray optimization and physical print validation comparing original, split-body jointed, and full-dense solid toolpaths against Keyence VR optical microscopy and heightmap of the physical silver AJ300 print](assets/manta_optimization_and_print.png)
 
 Reproducible software benchmarks and public community print-report instructions are tracked in [`RESEARCH_USE.md`](RESEARCH_USE.md). Only measurements and micrographs explicitly cleared for public release are published here.

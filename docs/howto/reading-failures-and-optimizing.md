@@ -64,8 +64,4 @@ Key `ajslice optimize` options:
 
 Every ranked candidate achieves `0 FAIL` layers where feasible and is written into its own subfolder with `.lsp`, redesigned `.stl`, and `optimize_summary.json`. The source STL is never modified.
 
-![Three-way design optimization of an articulated manta ray comparing as-designed failing toolpaths against printable separate-body jointed and full-dense rigid variants](../assets/manta_optimization_comparison.png)
-
-Physical AJ300 fabrication of the optimized full-dense manta ray verified via Keyence VR optical microscopy and 3D profilometry (see [Validation & Verification](../validation.md)):
-
-![Optimized full-dense manta ray 3D toolpaths compared against Keyence VR 3D profilometry, optical micrograph, and heightmap of the physical AJ300 print](../assets/manta_physical_print_validation.png)
+![Tartnik articulated manta ray optimization and physical print validation comparing original, split-body jointed, and full-dense solid toolpaths against Keyence VR optical microscopy and heightmap of the physical silver AJ300 print](../assets/manta_optimization_and_print.png)
