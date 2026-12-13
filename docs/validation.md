@@ -25,4 +25,11 @@ The `300-NMC` entry in `ajslice/config/nozzles.json` records measurements from P
 
 ## 3. Physical Print Validation Scope
 
-Reproducible software benchmarks and public community print-report instructions are tracked in [`RESEARCH_USE.md`](RESEARCH_USE.md). Only measurements and micrographs explicitly cleared for public release are published there.
+To validate end-to-end toolpath fidelity from `.lsp` generation through AutoCAD/VMTools `.prg` export and Optomec AJ300 deposition, the optimized full-dense manta ray (`3.04 × 2.82` mm design target, `185` layers, `1,170` features, `0 FAIL`) was physically printed and characterized via Keyence VR optical microscopy and 3D optical profilometry (`VR-20261118`):
+
+- **Measured footprint:** `~3.12 × 2.91` mm (consistent with the `3.04 × 2.82` mm design target plus `~55` µm deposited bead width).
+- **Measured topography:** continuous sculpted dorsal dome, wings, cephalic fins, and tail with `~0.19` mm measured peak height.
+
+![Optimized full-dense manta ray 3D toolpaths compared against Keyence VR 3D profilometry, optical micrograph, and heightmap of the physical AJ300 print](assets/manta_physical_print_validation.png)
+
+Reproducible software benchmarks and public community print-report instructions are tracked in [`RESEARCH_USE.md`](RESEARCH_USE.md). Only measurements and micrographs explicitly cleared for public release are published here.

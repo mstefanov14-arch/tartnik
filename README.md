@@ -131,6 +131,12 @@ When a complex multi-body mesh fails as designed, `ajslice optimize` searches fo
   <img alt="Three-way Tartnik design optimization of an articulated manta ray comparing the failing as-designed toolpaths against printable separate-body jointed and full-dense rigid variants" src="docs/assets/manta_optimization_comparison.png" width="900" />
 </p>
 
+Physical Optomec AJ300 fabrication of the optimized full-dense variant verified by Keyence VR optical microscopy and 3D profilometry (measured footprint `~3.12 × 2.91` mm vs. `3.04 × 2.82` mm design target plus `~55` µm bead width; measured peak height `~0.19` mm):
+
+<p align="center">
+  <img alt="Comparison of the optimized full-dense manta ray 3D AutoLISP toolpaths against Keyence VR 3D optical profilometry, top-down optical micrograph, and heightmap of the physical AJ300 print" src="docs/assets/manta_physical_print_validation.png" width="900" />
+</p>
+
 See the [First `.lsp` Tutorial](docs/tutorials/first-lsp.md) and [Reading Failures & Optimizing](docs/howto/reading-failures-and-optimizing.md) for step-by-step walkthroughs.
 
 ## Documentation
