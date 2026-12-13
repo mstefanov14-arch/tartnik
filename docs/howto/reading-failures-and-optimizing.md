@@ -65,3 +65,9 @@ Key `ajslice optimize` options:
 Every ranked candidate achieves `0 FAIL` layers where feasible and is written into its own subfolder with `.lsp`, redesigned `.stl`, and `optimize_summary.json`. The source STL is never modified.
 
 ![Tartnik articulated manta ray optimization and physical print validation comparing original, split-body jointed, and full-dense solid toolpaths against Keyence VR optical microscopy and heightmap of the physical silver AJ300 print](../assets/manta_optimization_and_print.png)
+
+### Interactive AutoLISP (`.lsp`) Layer Sweep
+
+Drag the slider or press **Play** to scrub through the actual `.lsp` slices (`OUTLINE`, `FILL`, `PATH`, and `Arc` entities) from substrate (`0 %`) to peak (`100 %`) across all three variants (<a href="../_static/manta_layer_sweep.html" target="_blank" rel="noopener">open full-screen</a>):
+
+<iframe src="../_static/manta_layer_sweep.html" title="Interactive Tartnik AutoLISP layer sweep viewer" style="width:100%; height:540px; border:1px solid #252B37; border-radius:8px; background:#0F1115;" loading="lazy"></iframe>

@@ -131,6 +131,12 @@ When a complex multi-body mesh fails as designed, `ajslice optimize` searches fo
   <img alt="Tartnik articulated manta ray optimization and physical print validation: top row shows 3D toolpaths for original failing design, split-body jointed, and full-dense solid variants; bottom row shows the physical silver AJ300 print optical micrograph and Keyence VR optical heightmap" src="docs/assets/manta_optimization_and_print.png" width="900" />
 </p>
 
+Schematic layer-by-layer sweep directly through all three AutoLISP (`.lsp`) files ([open the interactive layer-sweep slider in the docs](https://mstefanov14-arch.github.io/tartnik/_static/manta_layer_sweep.html)):
+
+<p align="center">
+  <img alt="Animated schematic layer-by-layer sweep through the three AutoLISP files comparing original failing contours against split-body jointed and full-dense solid variants" src="docs/assets/manta_layer_sweep.gif" width="900" />
+</p>
+
 See the [First `.lsp` Tutorial](docs/tutorials/first-lsp.md) and [Reading Failures & Optimizing](docs/howto/reading-failures-and-optimizing.md) for step-by-step walkthroughs.
 
 ## Documentation

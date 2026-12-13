@@ -7,6 +7,10 @@ Aerosol-jet 3D printing cannot deposit soluble or breakaway sacrificial support 
 
 ![Tartnik articulated manta ray optimization and physical print validation comparing original, split-body jointed, and full-dense solid toolpaths against Keyence VR optical microscopy and heightmap of the physical silver AJ300 print](../assets/manta_optimization_and_print.png)
 
+Scrub interactively through the `.lsp` layer slices of all three variants (<a href="../_static/manta_layer_sweep.html" target="_blank" rel="noopener">open full-screen</a>):
+
+<iframe src="../_static/manta_layer_sweep.html" title="Interactive Tartnik AutoLISP layer sweep viewer" style="width:100%; height:540px; border:1px solid #252B37; border-radius:8px; background:#0F1115;" loading="lazy"></iframe>
+
 ## 1. Optimization Operators
 
 1. **Sloped critical-angle supports:** adds self-supporting ramps (`>= critical_angle_deg`) under overhangs down to the substrate or lower solid geometry, either as solid ramps, walls under slender overhangs, or upright/angled struts.
