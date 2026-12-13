@@ -125,6 +125,12 @@ When a geometry violates the critical build angle, Tartnik flags every failing l
   <img alt="Comparison of a failing 30-degree strut against a passing 60-degree strut relative to a 40-degree critical angle" src="docs/assets/failure_explained_overhang.png" width="840" />
 </p>
 
+When a complex multi-body mesh fails as designed, `ajslice optimize` searches for permanent, printable redesigns — preserving articulated joints as separated mating pin-and-loop bodies (`--intent preserve`) or bridging links into a dense rigid solid (`--intent solid`), verified to `0 FAIL` layers:
+
+<p align="center">
+  <img alt="Three-way Tartnik design optimization of an articulated manta ray comparing the failing as-designed toolpaths against printable separate-body jointed and full-dense rigid variants" src="docs/assets/manta_optimization_comparison.png" width="900" />
+</p>
+
 See the [First `.lsp` Tutorial](docs/tutorials/first-lsp.md) and [Reading Failures & Optimizing](docs/howto/reading-failures-and-optimizing.md) for step-by-step walkthroughs.
 
 ## Documentation

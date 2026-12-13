@@ -63,3 +63,5 @@ Key `ajslice optimize` options:
 - `--deposit-support`: include deposited-bead overhang warnings in `optimize_summary.json`.
 
 Every ranked candidate achieves `0 FAIL` layers where feasible and is written into its own subfolder with `.lsp`, redesigned `.stl`, and `optimize_summary.json`. The source STL is never modified.
+
+![Three-way design optimization of an articulated manta ray comparing as-designed failing toolpaths against printable separate-body jointed and full-dense rigid variants](../assets/manta_optimization_comparison.png)
