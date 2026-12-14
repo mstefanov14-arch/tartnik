@@ -1,20 +1,21 @@
 # Generative AI Usage Disclosure
 
-This document records the use of generative AI tools in developing **Tartnik** (`ajslice`), prepared in accordance with the Journal of Open Source Software (JOSS) generative AI disclosure policy.
+This disclosure is prepared in accordance with the Journal of Open Source Software (JOSS) generative AI policy and matches the statements in `README.md` and `paper/paper.md`.
 
-## Tools and Models Used
+## Unified Disclosure Statement
 
-| Period | Tool / Model | Scope of Assistance |
-|---|---|---|
-| 2026-10-23 – 2026-12-04 | Claude models (`Claude Opus 5.5` used prior to 2026-11-12 and across 1,183 commit trailers; `Claude Fable 5.2` on 375 commit trailers across 1,410 commits) | Core slicing pipeline, rule engine, geometry optimizer, PySide6 desktop GUI, Windows packaging scripts, automated test suite, and internal documentation |
-| 2026-12-11 – 2026-12-14 | Google Antigravity (`Gemini`) | Public repository preparation, license/dependency notices, public Sphinx documentation site, CI workflows, figures, and JOSS manuscript drafting |
+Under the direct supervision of the maintainer (**Michael Stefanov**), large language models assisted extensively with writing Tartnik's source code, automated test suite (`261` test files, `4,853` collected tests, `1,433` fast-tier CI tests), packaging scripts, and documentation:
 
-## Human Authorship, Design Decisions, and Verification
+- **2026-10-23 to 2026-12-04 (through v1.8.3):** `Claude Opus 5.5` (used prior to 2026-11-12 and across `1,183` commit trailers) and `Claude Fable 5.2` (`375` commit trailers) across `1,410` development commits covering the core slicing pipeline, rule engine, geometry optimizer, PySide6 desktop application, Windows packaging, and tests.
+- **2026-12-11 to 2026-12-14 (v1.9.0):** `264` commits in the `1.9.0` development line (counted from `git log`), all `264` co-written with `Claude Opus 5.5` and verified by the automated release suite.
+- **2026-12-11 to 2026-12-14 (public repository & JOSS preparation):** Google Antigravity (`Gemini`) assisted with clean public export, licensing and dependency notices, the Sphinx documentation site, CI workflows, figures, and JOSS manuscript editing.
 
-Tartnik's code, tests, and documentation were drafted with large language models under the direct supervision of the maintainer (**Michael Stefanov**), who:
+All engineering problem framing, Optomec AJ300 physical fabrication rules, architectural design decisions (`docs/design/decisions.md`), `.prg` feature-count verifications, and physical laboratory prints and metrology were directed and verified by the human maintainer. Generative AI tools are never used to correspond with journal editors or peer reviewers.
 
-1. **Framed the engineering problem** and defined all aerosol-jet physical fabrication rules from laboratory experiments on the Optomec AJ300 and AutoCAD/VMTools workflow.
-2. **Made all architectural and rule decisions** recorded in [`design/decisions.md`](design/decisions.md) (including 1-to-1 entity-to-feature mapping, no removable supports, cavity ceiling rules, separate-body clearance preservation, and calibration coupon design).
-3. **Validated outputs** through deterministic unit and integration test suites (`209` test files, `1,143` fast-tier tests in CI), `.prg` feature-count verification, and physical prints in the laboratory.
+## Summary Table
 
-Generative AI tools are never used to correspond with journal editors or peer reviewers.
+| Period | Tool / Model | Commit / Verification Basis | Scope of Assistance |
+|---|---|---|---|
+| 2026-10-23 – 2026-12-04 | `Claude Opus 5.5`, `Claude Fable 5.2` | `1,410` commits (`1,183` Opus 5.5 trailers, `375` Fable 5.2 trailers; Opus 5.5 prior to 2026-11-12) | Core slicer, rule engine, optimizer, PySide6 desktop GUI, Windows packaging, tests |
+| 2026-12-11 – 2026-12-14 | `Claude Opus 5.5` | `264` commits (`264` co-authored trailers in `git log`), checked by the release suite | `1.9.0` arc/bead split, calibration from images, run records, Settings navigator, Material Map, thin-bar optimizer, bounded Echem cell |
+| 2026-12-11 – 2026-12-14 | Google Antigravity (`Gemini`) | Public repository branch commits | Clean export, Apache-2.0 / third-party notices, Sphinx docs, CI workflows, figures, JOSS manuscript |
