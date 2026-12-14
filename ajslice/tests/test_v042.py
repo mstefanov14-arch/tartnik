@@ -1,19 +1,20 @@
 """
-v0.4.1 / v0.4.2 (parent, 2026-10-25) — the verdict rules after re-checking Mike's models at the suggested sizes and
-Mike's answers (2026-10-25 10:48):
+v0.4.1 / v0.4.2 (2026-10-25) — the verdict rules after re-checking the models at the suggested sizes and
+the answers (2026-10-25 10:48):
 
 1. "Overhang is basically an immediate failure" → every real spot past the allowed step FAILs (no WARN tier, no
    outline share); only facet-sized tessellation slivers are ignored.
 2. "why did the hex scraper fail? … just a fillet on the outer edge … calculating 3D (2D fillets like the cable holder
    are fine) back to their traditional sharp geometry" → 3D edge fillets / chamfers at the bottom and top edges are
    squared off (`slicer.fillets`); the 1-droplet substrate allowance of v0.4.1 is gone.
-3. The mesh OVERHANG check marks a layer amber at most (Mike: "fine").
+3. The mesh OVERHANG check marks a layer amber at most.
 4. A one-hole wall up to 1.5 printed line widths THICK (across the wall, not the ring's diameter) is ONE ring.
 Also: a layer whose design is all narrower than the min trace is a FAIL (DROPPED), not a silent green layer.
 
-Every mesh is SYNTHETIC geometry built here with trimesh (never a print or a measurement); Mike's models are not
+Every mesh is SYNTHETIC geometry built here with trimesh (never a print or a measurement); the models are not
 referenced.  mm in meshes, µm in messages; 2 µm layers / 40° / 30 µm droplet / 55 µm line [ASSUMED] (`prof_v02`).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import contextlib
@@ -91,7 +92,7 @@ def test_no_size_rule_constants_left():
         assert not hasattr(S, name), name
 
 
-# T-a / T-d (process rule, design rule; changed 2026-11-14): the 39.8° cone is 20 layers tall (same angle, width and 2 µm
+# (changed 2026-11-14): the 39.8° cone is 20 layers tall (same angle, width and 2 µm
 # layers), sliced once through the test cache (`test_v17_t2.sliced_cone`, the cone test_pipeline / test_support use);
 # the layer explained is k = 10, the middle of the short cone, as k = 20 was of the 50-layer one; the 1.6.0 body at
 # 50 layers is the `nightly` twin `..._50_layers`.
@@ -109,7 +110,7 @@ def test_a_cone_just_below_critical_fails_every_layer(prof_v02):
 
 @pytest.mark.nightly
 def test_a_cone_just_below_critical_fails_every_layer_50_layers(prof_v02):
-    """The 1.6.0 test at 50 layers (T-a's nightly twin)."""
+    """The 1.6.0 test at 50 layers (the nightly twin)."""
     res = pipeline.slice_mesh_obj(_cone(39.8, 50), prof_v02, name="c398", center_xy=False, workers=1)
     _check_just_below_critical(res, FULL_LAYERS, 20)
 
@@ -127,7 +128,7 @@ def test_small_real_ledge_fails_and_facet_slivers_are_ignored(prof_v02, w, out, 
 
 
 def test_flat_and_angled_overhangs_are_told_apart(prof_v02):
-    """Mike 2026-10-25 11:07: an overhang is a straight 90° jut of a corner (a bridge, a ledge) — FAIL at once; an
+    """An overhang is a straight 90° jut of a corner (a bridge, a ledge) — FAIL at once; an
     angled strut is judged by its triangle over a run of layers (a branching tree within the angle is fine)."""
     # a bridge: two Ø120 µm posts 60 µm tall, then a 120 µm-wide deck spanning them (0.6 mm) — flat at k = 30
     posts = [_extrude(shapely.Point(x, 0).buffer(0.06, quad_segs=16), 0.0, 0.06) for x in (-0.3, 0.3)]
@@ -179,7 +180,7 @@ def test_a_lean_starting_from_vertical_fails_once_its_triangle_is_below_critical
 def test_overlap_below_half_a_droplet_stays_a_warn_and_the_text_leads_with_the_verdict():
     """dz = 30 µm at 40°: a 45° cone steps 30 µm — within the angle but > droplet/2 → the v0.2 overlap WARN; a FAIL
     from another rule on that layer is said FIRST."""
-    prof = ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=30.0, critical_angle_deg=40.0)
+    prof = ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=30.0, critical_angle_deg=40.0)
     res = pipeline.slice_mesh_obj(_cone(45, 100, h=0.6), prof, name="c45", center_xy=False, workers=1)
     k = 10
     assert res.support.layers[k].severity == "warn" and res.support.layers[k].spot_kind[0] == "overlap"
@@ -233,7 +234,7 @@ def test_round_bottom_and_top_fillets_are_squared_off(prof_v02):
     assert _sup(raw, "fail") and min(_sup(raw, "fail")) <= 3        # the flat bottom of the round overhangs
 
 
-# T-a / T-d (process rule, design rule; changed 2026-11-14): the 30° cone is 20 layers tall (same angle, width and 2 µm
+# (changed 2026-11-14): the 30° cone is 20 layers tall (same angle, width and 2 µm
 # layers), sliced once through the test cache (`test_v17_t2.sliced_cone`, the cone test_pipeline / test_support use);
 # the layer explained is k = 10, the middle of the short cone, as k = 20 was of the 50-layer one; the 1.6.0 body at
 # 50 layers is the `nightly` twin `..._50_layers`.
@@ -245,7 +246,7 @@ def test_slopes_that_are_design_features_are_not_fillets(prof_v02):
 
 @pytest.mark.nightly
 def test_slopes_that_are_design_features_are_not_fillets_50_layers(prof_v02):
-    """The 1.6.0 test at 50 layers (T-a's nightly twin)."""
+    """The 1.6.0 test at 50 layers (the nightly twin)."""
     cone = pipeline.slice_mesh_obj(_cone(30, 50), prof_v02, name="cone", center_xy=False, workers=1)
     _check_slopes_are_not_fillets(prof_v02, cone, FULL_LAYERS)
 
@@ -288,7 +289,7 @@ def test_cli_keep_fillets(tmp_path):
 # --------------------------------------------------------------------------- #
 def test_all_subtrace_layers_fail_dropped(prof_v02):
     wall = _extrude(shapely.box(0, 0, 0.5, 0.02), 0.0, 0.02)          # 20 µm wall < 30 µm min trace
-    res = pipeline.slice_mesh_obj(wall, prof_v02, name="thin", center_xy=False, workers=1, thin="drop")  # v0.6: the v0.5 drop mode (default now widens, process rule)
+    res = pipeline.slice_mesh_obj(wall, prof_v02, name="thin", center_xy=False, workers=1, thin="drop")  # v0.6: the v0.5 drop mode (default now widens)
     assert res.plan.predicted_features() == 0
     assert _codes(res, "DROPPED", "fail") == list(range(10))
     assert res.layer_status_counts()["fail"] == 10
@@ -308,7 +309,7 @@ def test_partly_dropped_layer_warns_from_five_percent(prof_v02, fin_w, warn):
     block = shapely.box(0, 0, 0.4, 0.4)
     fin = shapely.box(0.5, 0.19, 0.5 + fin_len, 0.21)                  # 20 µm thick, separate contour
     mesh = trimesh.util.concatenate([_extrude(block, 0.0, 0.02), _extrude(fin, 0.0, 0.02)])
-    res = pipeline.slice_mesh_obj(mesh, prof_v02, name="fin", center_xy=False, workers=1, thin="drop")  # v0.6: the v0.5 drop mode (default now widens, process rule)
+    res = pipeline.slice_mesh_obj(mesh, prof_v02, name="fin", center_xy=False, workers=1, thin="drop")  # v0.6: the v0.5 drop mode (default now widens)
     assert res.plan.predicted_features() > 0
     got = _codes(res, "DROPPED", "warn")
     assert (got == list(range(10))) is warn, got
@@ -318,7 +319,7 @@ def test_partly_dropped_layer_warns_from_five_percent(prof_v02, fin_w, warn):
 # --------------------------------------------------------------------------- #
 # 3 — the mesh OVERHANG check marks a layer amber at most
 # --------------------------------------------------------------------------- #
-# T-a / T-d (process rule, design rule; changed 2026-11-14): the 30° cone is 20 layers tall (same angle, width and 2 µm
+# (changed 2026-11-14): the 30° cone is 20 layers tall (same angle, width and 2 µm
 # layers), sliced once through the test cache (`test_v17_t2.sliced_cone`, the cone test_pipeline / test_support use);
 # the layer explained is k = 10, the middle of the short cone, as k = 20 was of the 50-layer one; the 1.6.0 body at
 # 50 layers is the `nightly` twin `..._50_layers`.
@@ -328,7 +329,7 @@ def test_mesh_overhang_never_paints_a_layer_red(prof_v02):
 
 @pytest.mark.nightly
 def test_mesh_overhang_never_paints_a_layer_red_50_layers(prof_v02):
-    """The 1.6.0 test at 50 layers (T-a's nightly twin)."""
+    """The 1.6.0 test at 50 layers (the nightly twin)."""
     _check_overhang_never_red(pipeline.slice_mesh_obj(_cone(30, 50), prof_v02, name="cone", center_xy=False,
                                                       workers=1), 20)
 
@@ -345,7 +346,7 @@ def _check_overhang_never_red(res, k_explain):
     assert line.startswith("WARN OVERHANG") and "judged on its cross-section" in line
 
 
-# T-a / T-d (process rule, design rule; changed 2026-11-14): the 30° cone is 20 layers tall (same angle, width and 2 µm
+# (changed 2026-11-14): the 30° cone is 20 layers tall (same angle, width and 2 µm
 # layers), sliced once through the test cache (`test_v17_t2.sliced_cone`, the cone test_pipeline / test_support use);
 # the layer explained is k = 10, the middle of the short cone, as k = 20 was of the 50-layer one; the 1.6.0 body at
 # 50 layers is the `nightly` twin `..._50_layers`.
@@ -360,7 +361,7 @@ def test_mesh_overhang_rank_none_restores_v04(prof_v02, monkeypatch):
 
 @pytest.mark.nightly
 def test_mesh_overhang_rank_none_restores_v04_50_layers(prof_v02, monkeypatch):
-    """The 1.6.0 test at 50 layers (T-a's nightly twin)."""
+    """The 1.6.0 test at 50 layers (the nightly twin)."""
     monkeypatch.setattr(pipeline, "OVERHANG_LAYER_MAX_RANK", None)
     res = pipeline.slice_mesh_obj(_cone(30, 50), prof_v02, name="cone", center_xy=False, workers=1)
     _, codes, _ = res._layer_ranks()

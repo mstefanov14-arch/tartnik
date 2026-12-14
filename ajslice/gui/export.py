@@ -1,9 +1,9 @@
 """
-ajslice.gui.export — the Export sheet (Ctrl+E): every Streamlit download as a native save (v0.8, module).
+ajslice.gui.export — the Export sheet (Ctrl+E): every Streamlit download as a native save (v0.8).
 
 Files: the whole-plan `.lsp` (primary), `summary.json`, `plan.json`, the `.dxf` archive — the bytes of
 `H.build_exports(plan, summary)`; summary.json is the CLI's file for the same inputs, `H.cli_summary_json(...)` with
-the band set chosen below (when valid) and the slice's estimate (v0.8 fix round, QA #9); *Save all to folder…*.  Band files: count, per-band speeds and droplets, Z-raise,
+the band set chosen below (when valid) and the slice's estimate (v0.8 fix round); *Save all to folder…*.  Band files: count, per-band speeds and droplets, Z-raise,
 per-band DXF → `H.build_bands(...)` → the zip, or its files into a folder, and the run sheet; the band checklist and
 the new-drawing note (`H.band_checklist`, `H.new_drawing_note`).  Preview: the contact sheet
 (`LayerSweep.contact_sheet(12)`) and the layer frames (`LayerSweep.save(folder, fmt, step)`).
@@ -37,7 +37,7 @@ from .widgets import (Banner, Button, Card, CollapsibleSection, DataTable, Numbe
 SP = T.SPACE
 #: v1.4 (R20): plain column names ("layers k" → "Layers", "RAISE Z" → "Z raise")
 BAND_COLUMNS = [("band", "Band", "int"), ("file", "File", "mono"), ("k", "Layers", "mono"),
-                ("droplet_um", "Droplet (µm)", "num"), ("speed_mm_s", "Speed (mm/s)", "num"),
+                ("arc_diameter_um", "Droplet (µm)", "num"), ("speed_mm_s", "Speed (mm/s)", "num"),
                 ("z_raise_um", "Z raise (µm)", "num"), ("predicted_features", "Features", "int")]
 
 
@@ -131,11 +131,25 @@ def name_refusal(stem: str, n_bands: int = 0) -> Optional[tuple[str, str]]:
 
 
 def plan_named(plan, stem: str):
-    """The same plan under another name (nothing re-sliced; the geometry is shared): what a save under `stem` writes."""
+    """The same plan under another name (nothing re-sliced; the geometry is shared): what a save under `stem` writes.
+    A plan with the reference set gets it placed again under the new name (its sheet and file names are the stem's,
+    as the command line writes them with that name)."""
     import copy
     p = copy.copy(plan)
     p.name = stem
+    if getattr(plan, "reference_set", None) is not None and stem != plan.name:
+        from ..refset import attach
+        attach(p)
     return p
+
+
+def reference_sheet(plan) -> tuple[str, Optional[bytes]]:
+    """(`<name>_reference.csv`, its bytes) — the measurement sheet of the reference set the plan carries, as the
+    command line writes it beside the export; ('', None) without one."""
+    if getattr(plan, "reference_set", None) is None:
+        return "", None
+    from ..refset import sheet_csv, sheet_rows
+    return f"{plan.name}_reference.csv", sheet_csv(sheet_rows(plan)).encode("utf-8")
 
 
 def lsp_for_stem(plan, summary: dict, stem: str) -> bytes:
@@ -155,13 +169,13 @@ def build_band_set(plan, summary: dict, n: int, speeds: str, drops: str, z_raise
     if bb.zip_bytes:
         from ..lisp.bands import make_bands
         sp = H.parse_float_list(speeds, n, plan.profile.scan_speed_mm_s, "speeds")
-        dr = H.parse_float_list(drops, n, plan.profile.droplet_um, "droplets")
+        dr = H.parse_float_list(drops, n, plan.profile.arc_diameter_um, "droplets")
         specs = make_bands(plan, n_bands=n, speeds=sp, droplets_um=dr, z_raise=z_raise)
     return bb, specs
 
 
 # --------------------------------------------------------------------------- #
-# v1.6 work-package: Check a .prg — the file VMTools wrote, against this design's predicted count (M7)
+# v1.6: Check a .prg — the file VMTools wrote, against this design's predicted count (M7)
 # --------------------------------------------------------------------------- #
 _BAND_RE = re.compile(r"_B(\d+)(?![0-9A-Za-z])")
 
@@ -182,7 +196,7 @@ class PrgCheck:
 
 def prg_verdict(n_features: int, predicted: int, cal_box: bool) -> tuple[bool, str]:
     """(as predicted, the plain line) for a .prg of `n_features` against a design (or band) file predicting `predicted`
-    features (geometry only) — M7 (process rule): "the calibration box prints, but the text does not", so a file
+    features (geometry only) — M7: the calibration box prints, but the text does not, so a file
     with the box in it holds predicted + 1; text is never counted.  The OK / mismatch call is the CLI's own
     (`io.prg.compare_prediction`, `expected_features`) — one implementation; only the words are the app's."""
     from ..io.prg import PrgStats, compare_prediction, expected_features
@@ -226,7 +240,7 @@ def check_prg(path, predicted: int, cal_box: bool, bands: Optional[list] = None)
     {"band", "predicted_features"}).  A file whose name does not say its band is compared with the whole design; when
     that misses and its count is exactly one band's, that band is named.
 
-    Tartnik 1.7a (A10, process rule): the calibration square is drawn by the first file of a print only, so
+    Tartnik 1.7a (A10): the calibration square is drawn by the first file of a print only, so
     only band 1's .prg holds its count + 1; a later band's holds its count.  A row may say so itself (``cal_box``, as
     `ui._helpers.build_bands` writes it); otherwise band 1 draws it when the design has one."""
     from ..io.prg import expected_features, parse_prg
@@ -263,7 +277,7 @@ def check_prg(path, predicted: int, cal_box: bool, bands: Optional[list] = None)
 
 
 class PrgDropCard(Card):
-    """v1.6 work-package: the *Check a .prg* card — a .prg dropped on it, or chosen with its button, is read (never written)."""
+    """v1.6: the *Check a .prg* card — a .prg dropped on it, or chosen with its button, is read (never written)."""
 
     prgDropped = Signal(str)
 
@@ -310,7 +324,7 @@ class FileRow(QWidget):
         self.title = label(title, "title" if primary else "label")
         col.addWidget(self.title)
         self.what = label(what, "caption", wrap=True)
-        self.what.setToolTip(tip)                       # v1.3 (item 3): the longer story of a one-line caption
+        self.what.setToolTip(tip)                       # v1.3: the longer story of a one-line caption
         self.what.setVisible(bool(what))                # v1.3 fix round (2026-11-07): none = the title's tooltip
         if not what and tip:
             self.title.setToolTip(tip)
@@ -331,7 +345,7 @@ class ExportSheet(Sheet):
     """The export sheet for one plan (the window makes one per plan and reuses it).
 
     v1.1 A1: with `design` (an optimizer `Candidate` held in memory) the sheet also writes the design's STL — each
-    body its own shell when module's `stack_to_mesh(per_body=True)` is in this build — and summary.json carries the
+    body its own shell when `stack_to_mesh(per_body=True)` is in this build — and summary.json carries the
     optimizer's record (`candidates.candidate_record`); `designSaved(path)` fires once the STL is written."""
 
     designSaved = Signal(str)
@@ -397,15 +411,27 @@ class ExportSheet(Sheet):
         self.r_lsp = FileRow("AutoLISP .lsp", "", primary=not failing,
                              tip="The whole plan for AutoCAD: APPLOAD, type the command, then the VMTools extension "
                                  "writes the .prg.")
-        self.r_sum = FileRow("Summary .json", "The CLI's summary for the same inputs.",
-                             tip="The CLI's <name>_summary.json for the same inputs: the summary, the files, the lab "
-                                 "route, the band set chosen below and the slice's estimate.")
+        self.r_sum = FileRow("Summary .json", "The slice's summary, the same file the command line writes.",
+                             tip="The slice's summary for the same inputs, the same file the command line writes: the "
+                                 "summary, the files, the lab route, the band set chosen below and the slice's "
+                                 "estimate.")
         self.r_plan = FileRow("Plan .json", "The whole plan with its geometry, as the library stores it.",
-                              tip="The whole plan with its geometry (ajslice.plan/1, what the library stores) — not "
-                                  "the CLI's geometry-free --plan-json summary.")
+                              tip="The whole plan with its geometry, as the library stores it — not the shorter plan "
+                                  "summary without geometry.")
         self.r_dxf = FileRow("DXF archive", "An archive copy only — never part of the lab route.")
         for r in (self.r_lsp, self.r_sum, self.r_plan, self.r_dxf):
             files.body.addWidget(r)
+        # the reference pillar and wall (Settings › Rules): their measurement sheet beside the export
+        self.ref_name, self.ref_csv = reference_sheet(plan)
+        self.r_ref = None
+        if self.ref_csv is not None:
+            self.r_ref = FileRow("Reference measurement sheet", "Height and width of the reference pillar and wall, "
+                                 "to fill in after the print.",
+                                 tip="One row per measurement of the reference pillar and wall printed beside the "
+                                     "part. Fill it in after the print, then add it as a run in Print records › Runs.")
+            files.body.addWidget(self.r_ref)
+            self.r_ref.set_file(self.ref_name, self.ref_csv)
+            self.r_ref.btn.clicked.connect(lambda: self._save(self.ref_csv, self.ref_name, "CSV (*.csv)", "export"))
         self.r_stl = None
         if design is not None:                  # v1.1 A1: the optimized design's own shape
             self.r_stl = FileRow("Design STL", "The optimized shape — each body its own shell, so the joints stay open.",
@@ -438,7 +464,8 @@ class ExportSheet(Sheet):
         arow = QHBoxLayout()
         self.b_all = Button("Save to folder…", "primary" if design is not None else "secondary",
                             icon_name="folder-open",
-                            tooltip="The files above into one folder you choose." if design is not None else
+                            tooltip="The files above into one folder you choose."
+                            if design is not None or self.r_ref is not None else
                             "The four files above into one folder you choose.")
         self.b_all.clicked.connect(self._save_all)
         arow.addWidget(self.b_all)
@@ -471,10 +498,10 @@ class ExportSheet(Sheet):
             self.speeds.setToolTip("One speed per band, comma separated (e.g. 0.25, 0.3, 0.35); blank = the profile's.")
             self.drops = QLineEdit()
             self.drops.setPlaceholderText("blank = profile")
-            self.drops.setToolTip("One droplet size per band, comma separated (e.g. 30, 30, 28); blank = the "
-                                  "profile's.")
+            self.drops.setToolTip("One arc diameter per band, comma separated (e.g. 30, 30, 28): the Arc radius "
+                                  "scales with it; blank = the profile's.")
             for w, t, wd in ((self.n_bands, "Bands", 80), (self.speeds, "Speeds (mm/s)", 190),
-                             (self.drops, "Droplets (µm)", 190)):
+                             (self.drops, "Arc diameters (µm)", 190)):
                 c = QVBoxLayout()
                 c.setSpacing(3)
                 c.addWidget(label(t, "label"))
@@ -496,7 +523,7 @@ class ExportSheet(Sheet):
             bands.body.addLayout(c)
             self.bands_notes = QVBoxLayout()
             bands.body.addLayout(self.bands_notes)
-            self.bands_model = RowsModel(BAND_COLUMNS, decimals={"droplet_um": 1, "speed_mm_s": 3, "z_raise_um": 1})
+            self.bands_model = RowsModel(BAND_COLUMNS, decimals={"arc_diameter_um": 1, "speed_mm_s": 3, "z_raise_um": 1})
             self.bands_table = DataTable(self.bands_model, sortable=False, stretch_col=1)
             self.bands_table.setTextElideMode(Qt.TextElideMode.ElideMiddle)   # v1.4 (R19): "…_B1.lsp" stays legible
             bands.body.addWidget(self.bands_table)
@@ -514,7 +541,7 @@ class ExportSheet(Sheet):
             self.bands_state = label("", "caption", wrap=True)
             bands.body.addWidget(self.bands_state)
             text, src = H.band_checklist(plan.name, None)
-            # v1.3 (item 3): the checklist's first sentence on the banner; the steps for each band behind a
+            # v1.3: the checklist's first sentence on the banner; the steps for each band behind a
             # collapsed dropdown (and the whole text in the tooltip); where the wording comes from in its Basis
             self.checklist = Banner("info", "")
             self.checklist.hide()               # v1.3 fix round (2026-11-07): its line is inside Steps for each band
@@ -555,7 +582,7 @@ class ExportSheet(Sheet):
             self.bdxf.toggled.connect(lambda _on: self._band_edited())
         self.body.addWidget(bands)
 
-        # ---------------- v1.6 work-package: the .prg VMTools wrote, against this design's count (read only)
+        # ---------------- v1.6: the .prg VMTools wrote, against this design's count (read only)
         self.prg_card = PrgDropCard("Check a .prg")
         cap_ = label("Drop the .prg VMTools wrote here, or choose it, to count its features. It is only read.",
                      "caption", wrap=True)
@@ -644,7 +671,7 @@ class ExportSheet(Sheet):
             "Several inks, by height or by body, in the Multi-material sheet; it reads the optimized design.",
             "caption", wrap=True)
         self.multi_note.setToolTip(
-            "Open Multi-material… (Ctrl+Shift+M). Its Copy CLI button copies the same job as a command line.")
+            "Open Multi-material… (Ctrl+Shift+M). The same job as a command line is behind its Copy CLI button.")
         self.multi_sec.body.addWidget(self.multi_note)
         self.b_open_multi = Button("Open Multi-material…", "secondary", icon_name="layers-2",
                                    tooltip="Close Export and open the interactive Multi-material sheet (Ctrl+Shift+M).")
@@ -667,7 +694,7 @@ class ExportSheet(Sheet):
         return f"{name}#{self._sid}"
 
     def dispose(self) -> None:
-        """The plan was replaced: drop this sheet's pending work and free it (bundle, bands, sweep — QA #16)."""
+        """The plan was replaced: drop this sheet's pending work and free it (bundle, bands, sweep)."""
         for n in ("exports", "bands", "contact_sheet", "frames", "stl", "prg"):
             if self._bg.busy(self.slot(n)):
                 self._bg.supersede(self.slot(n))
@@ -719,6 +746,8 @@ class ExportSheet(Sheet):
         if b.lsp and ok and emit_ok:
             self.r_lsp.title.setText(f"AutoLISP .lsp · {int(n):,} features"     # v1.6.0 (UI-05): M7's +1
                                      + (" + 1 calibration box" if getattr(self.plan, "cal_box_mm", None) else ""))
+            if self.r_ref is not None:              # the count includes the reference set: said where it is shown
+                self.r_lsp.title.setToolTip(A.reference_count_note(self.plan).strip())
         self.r_sum.set_file(b.summary_json_name, self.summary_json() if ok else None, why)
         self.r_plan.set_file(b.plan_json_name, b.plan_json if ok else None, why)
         self.r_dxf.set_file(b.dxf_name or f"{self.plan.name}.dxf", b.dxf if (ok and emit_ok) else None,
@@ -776,7 +805,7 @@ class ExportSheet(Sheet):
                 b.setToolTip(why)
 
     def _band_edited(self) -> None:
-        """An edit invalidates the band files on hand at once: the saves wait for the rebuild (QA #6)."""
+        """An edit invalidates the band files on hand at once: the saves wait for the rebuild."""
         if not self.n_bands.isValid():
             self._btimer.stop()
             self._band_saves(False, f"Bands: {self.n_bands.message()}")
@@ -842,7 +871,7 @@ class ExportSheet(Sheet):
         self._refresh_summary()
 
     def _set_checklist(self, text: str) -> None:
-        """v1.3 (item 3): "Band checklist — B1 → B4 in order; …" (its first sentence) on the banner, each band's
+        """v1.3: "Band checklist — B1 → B4 in order; …" (its first sentence) on the banner, each band's
         steps as bullets in the collapsed dropdown, the whole checklist in the banner's tooltip."""
         from ..services import plain as P
         head, sep, steps = str(text).partition(" For each band: ")
@@ -862,7 +891,7 @@ class ExportSheet(Sheet):
         self.checklist_steps.title.setToolTip("Band checklist — " + str(text))
         self.checklist_steps._update_basis()
 
-    # ------------------------------------------------------------------ summary.json (the CLI's — QA #9)
+    # ------------------------------------------------------------------ summary.json (the CLI's)
     def summary_json(self) -> Optional[bytes]:
         """`H.cli_summary_json(plan, summary, files, bands, band_results, estimate)`: the files this sheet writes, the
         band set on screen when it is current and valid, the slice's estimate."""
@@ -876,11 +905,18 @@ class ExportSheet(Sheet):
             bands = self.band_specs
             results = [SimpleNamespace(path=Path(r["file"]), predicted_features=r.get("predicted_features"))
                        for r in bb.rows]
-            files += [n for n, _ in zip_members(bb.zip_bytes) if not n.endswith(("_plan.json", "_summary.json"))]
-        files += [n for n in (b.plan_json_name, b.summary_json_name) if n]
+            files += [n for n, _ in zip_members(bb.zip_bytes) if not n.endswith(("_plan.json", "_summary.json"))
+                      and n != self.ref_name]
+        files += [n for n in (b.plan_json_name, self.ref_name, b.summary_json_name) if n]
         if self.design is not None:
             files.append(f"{self.plan.name}.stl")
-        data = H.cli_summary_json(self.plan, self.summary, files, bands, results, self.estimate)
+        plan = self.plan
+        if bands is not None and getattr(plan, "reference_set", None) is not None:
+            import copy                             # with bands: a slot per band file, as the band files have it
+            from ..refset import attach
+            plan = copy.copy(plan)
+            attach(plan, bands=bands)
+        data = H.cli_summary_json(plan, self.summary, files, bands, results, self.estimate)
         if self.design is not None and data:
             data = with_optimized_record(data, self.design, self.stl_note)
         return data
@@ -990,7 +1026,8 @@ class ExportSheet(Sheet):
         if self.bands_ok and self.n_bands.isValid():
             self._ensure_bands()
         files = [(n, d) for n, d in ((b.lsp_name, b.lsp), (b.dxf_name, b.dxf), (b.plan_json_name, b.plan_json),
-                                     (b.summary_json_name, self.summary_json())) if n and d]
+                                     (self.ref_name, self.ref_csv), (b.summary_json_name, self.summary_json()))
+                 if n and d]
         if not (self.plan.columns or self.plan.paths):
             files = [(n, d) for n, d in files if n.endswith(".json")]
         stl = self.stl_now() if self.design is not None else None
@@ -998,7 +1035,7 @@ class ExportSheet(Sheet):
             files.append((f"{self.plan.name}.stl", stl))
         if self.design is not None and self.bands is not None and self.bands.zip_bytes and self.bands_current():
             files += [(n, d) for n, d in zip_members(self.bands.zip_bytes)          # "the usual … bands" (A1)
-                      if not n.endswith(("_plan.json", "_summary.json"))]
+                      if not n.endswith(("_plan.json", "_summary.json")) and n != self.ref_name]
         folder = self._save_folder(files, f"{self.plan.name}", "export")
         if folder and stl:
             self.designSaved.emit(str(folder))
@@ -1028,7 +1065,7 @@ class ExportSheet(Sheet):
         if data:
             self._save(data, name, "Markdown (*.md)", "export")
 
-    # ------------------------------------------------------------------ v1.6 work-package: Check a .prg
+    # ------------------------------------------------------------------ v1.6: Check a .prg
     def prg_predicted(self) -> int:
         """The design's predicted feature count (the .lsp header's, geometry only)."""
         b = self.bundle

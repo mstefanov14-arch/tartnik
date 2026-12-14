@@ -1,5 +1,5 @@
 """
-ajslice.gui.cutaway — the cut-away slider for a candidate (v1.3 module, design specification): the design's own section
+ajslice.gui.cutaway — the cut-away slider for a candidate (v1.3, PLAN v1.3): the design's own section
 at any height, the skin drawn as the body and the lattice's posts and struts (the small separate parts of the section)
 in the accent colour, with a slider over the layers. It opens at the middle of the lattice (`stack.meta["infill"]`),
 else at mid height. A widget the candidate pane embeds; it reads only the candidate's `SectionStack`.

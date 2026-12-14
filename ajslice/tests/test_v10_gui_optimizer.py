@@ -1,7 +1,7 @@
 """
-v1.0 (builder B1): "Optimize for AJ…" — the sheet, the run (background, progress, Cancel), the candidates side by side
+v1.0: "Optimize for AJ…" — the sheet, the run (background, progress, Cancel), the candidates side by side
 (before / after 3D, the deviation heatmap, the scores in plain labels, What changed) and *Use this design*
-(docs/PLAN_v1.0.md §3 E, H).  `ajslice.optimize.candidates` is builder B3's; these tests install the contract stub
+(docs/PLAN_v1.0.md §3 E, H).  `ajslice.optimize.candidates` is; these tests install the contract stub
 `ajslice/tests/_v10_stub_optimizer.py` (contract `Candidate`s from real geometry) so they test the app against the
 contract, fast and in little memory — the real optimizer through the app is `tests/blind/test_v10_gui.py`'s.
 """
@@ -105,7 +105,7 @@ def test_without_the_optimizer_the_button_says_why(win, monkeypatch):
     import sys
     from ajslice.gui import window as W
     monkeypatch.setattr(W, "_OPT_MISSING", {}, raising=False)
-    monkeypatch.setitem(sys.modules, "ajslice.optimize.candidates", None)     # a build without module's module
+    monkeypatch.setitem(sys.modules, "ajslice.optimize.candidates", None)     # a build without the module
     sliced_mushroom(win)
     v = win.inspector.verdict
     assert v.prompt.isVisible() and not v.b_opt.isEnabled()
@@ -125,11 +125,11 @@ def test_optimizer_sheet_defaults(win, stub):
     assert sh.isVisible()
     assert [sh.intent.button(k).text() for k in sh.intent.keys()] == [INTENT_LABELS["solid"],
                                                                      INTENT_LABELS["preserve"]]
-    # v1.3 (item 6, 2026-11-06): the sheet opens with the Size step's request (the mushroom was sized 100 µm tall),
+    # v1.3 (2026-11-06): the sheet opens with the Size step's request (the mushroom was sized 100 µm tall),
     # no longer the 500 µm default — "these settings should carry over"
     # v1.3 fix round (2026-11-07), pinned wording changed: "(from the Size step)". Was: .endswith("from Size")
     assert sh.height.value() == pytest.approx(100.0) and sh.size_from.text().endswith("(from the Size step)")
-    # v1.4 (item 5 / R12, 2026-11-08): no width limit from nowhere — blank (no limit) unless typed; the Size step never
+    # v1.4 (/ R12, 2026-11-08): no width limit from nowhere — blank (no limit) unless typed; the Size step never
     # asks for a width. Was: assert sh.width.value() == pytest.approx(DEFAULT_MAX_WIDTH_MM * 1000.0)   # 8,000 µm
     assert sh.width.value() is None and sh.params()["max_width_mm"] is None
     # v1.1 A2 (one active profile): the sheet's preset is the HEADER's — v1.0's own default (DEFAULT_PRESET, 300-LFP)
@@ -138,7 +138,7 @@ def test_optimizer_sheet_defaults(win, stub):
     win.settings.set_nozzle(DEFAULT_PRESET)
     pump(0.05)
     assert str(sh.preset.currentData()) == DEFAULT_PRESET                             # 300-LFP, from the header
-    assert not sh.allow.isChecked()                                                   # maintainer: no detail removal
+    assert not sh.allow.isChecked()                                                   # no detail removal
     assert "fail" in sh.source.text() and sh.reason.text()
     sh.height.setText("0")
     sh.height.textEdited.emit("0")
@@ -175,7 +175,7 @@ def test_candidates_side_by_side(win, stub):
 
 
 def test_lattice_variants_are_separate_candidates(win, stub, monkeypatch):
-    """Coasters: both lattice variants (Mike: "fewer unit cells … higher thickness" and "smaller unit cells, and a
+    """Coasters: both lattice variants ("fewer unit cells … higher thickness" and "smaller unit cells, and a
     greater number") reach the compare as separate candidates."""
     sliced_mushroom(win)
     base = stub.optimize
@@ -208,7 +208,7 @@ def export_all(win):
 
 
 def test_use_this_design_saves_a_new_design_and_opens_it(win, stub, tmp_path):
-    """v1.1 A1 (Mike: "I shouldnt have to save a permanent file until I do the last export"): Use opens the design IN
+    """v1.1 A1 (no permanent file until the last export): Use opens the design IN
     MEMORY (no folder asked, nothing written); Export then saves it as a NEW design — its .lsp, summary, plan.json
     and STL — and the original is never changed.  (v1.0 saved a folder at Use; that behaviour was told to change.)"""
     sliced_mushroom(win)
@@ -230,7 +230,7 @@ def test_use_this_design_saves_a_new_design_and_opens_it(win, stub, tmp_path):
     assert not sh.isVisible()
     assert win.opt_banner.isVisible() and "not saved" in win.opt_banner._title.text()
     assert "not saved" in win.windowTitle() and "not saved" in win.statusbar_w.model.text()
-    # v1.6 work-package (review G11, 2026-11-10): "not saved" is said once — the banner, title and status bar above; the
+    # v1.6 (2026-11-10): "not saved" is said once — the banner, title and status bar above; the
     # toast names the design
     assert any("is the current design" in t.text.text() for t in win.toasts.toasts())
     sheet = export_all(win)
@@ -280,7 +280,7 @@ def test_cancel_the_optimizer(win, stub, monkeypatch):
 # v1.0 fix round (blind QA M5, m6, m7, p3, p9)
 # --------------------------------------------------------------------------- #
 def test_the_design_is_named_after_the_model(win, stub):
-    """QA m6: the app passes the model's stem as `name=` → <model>_opt1 (the CLI's names), never a generic one —
+    """The app passes the model's stem as `name=` → <model>_opt1 (the CLI's names), never a generic one —
     v1.1 A1: the files appear when the design is exported (Use writes nothing)."""
     sliced_mushroom(win)
     sh = run_sheet(win)
@@ -296,7 +296,7 @@ def test_the_design_is_named_after_the_model(win, stub):
 
 
 def test_after_use_this_design_export_is_next_not_a_reslice(win, stub):
-    """QA m7: the optimizer's slice IS the result — the primary button is Export… (no re-slice of the layer-prism
+    """The optimizer's slice IS the result — the primary button is Export… (no re-slice of the layer-prism
     STL) until a size or a setting is edited.  v1.1 A1: then the app never silently re-slices — it offers "Re-run the
     optimizer with the new settings" or "Slice the optimized shape as is" (v1.0 brought Slice back with a warning)."""
     sliced_mushroom(win)
@@ -309,7 +309,7 @@ def test_after_use_this_design_export_is_next_not_a_reslice(win, stub):
     g = win.slice_gate()
     assert g["enabled"] and g["text"] == "Export…" and g.get("action") == "export"
     assert bar.primary.text().startswith("Export") and bar.primary.isEnabled()
-    # v1.3 (item 3, 2026-11-07), pinned wording changed: the banner says one line ("… is held in memory — Export
+    # v1.3 (2026-11-07), pinned wording changed: the banner says one line ("… is held in memory — Export
     # writes it."); "already sliced …" is its tooltip. Was: assert "already sliced" in win.opt_banner._text.text()
     assert "held in memory" in win.opt_banner._text.text() and "already sliced" in win.opt_banner.toolTip()
     assert win._stepper_states().get("Review") == "cur"                             # sliced: review / export next
@@ -323,7 +323,7 @@ def test_after_use_this_design_export_is_next_not_a_reslice(win, stub):
     win.model_card._typed("height")
     settle(win)
     g = win.slice_gate()
-    # v1.2 (item 8, 2026-11-05): the button reads "Slice as is" (buttons ≤ 3 words); same action
+    # v1.2 (2026-11-05): the button reads "Slice as is" (buttons ≤ 3 words); same action
     assert g["text"] == "Slice as is" and g.get("action") == "opt_slice"
     assert "re-run the optimizer" in (g.get("note") or "").lower()
     assert win.opt_banner.isVisible() and win.b_opt_rerun.isVisible() and win.b_opt_asis.isVisible()
@@ -353,7 +353,7 @@ def test_no_candidate_says_why_at_this_size_and_offers_a_height(win, stub, monke
     from PySide6.QtWidgets import QLabel
     txt = " ".join(w.text() for w in sh.empty.findChildren(QLabel) if w.isVisibleTo(sh.empty))
     assert "At 500 µm tall the scalloped edge" in txt and "no operator" not in txt.lower()
-    # v1.3 (item 8, 2026-11-06): an untested height is an estimate, said so, with "Test it" (was "Try 640 µm tall")
+    # v1.3 (2026-11-06): an untested height is an estimate, said so, with "Test it" (was "Try 640 µm tall")
     assert sh.empty_try.isVisible() and sh.empty_try.text() == "Test it"
     assert sh.empty_est.text() == "About 640 µm tall may print: estimate — not tested"
 
@@ -363,7 +363,7 @@ def test_the_sheet_says_the_size_its_reason_is_for(win, stub):
     sliced_mushroom(win)
     win.open_optimizer()
     sh = win._opt_sheet
-    # v1.3 (item 3, 2026-11-07), pinned wording changed: the title is ≤ 6 words ("<file> · 100 µm · N of M layers
+    # v1.3 (2026-11-07), pinned wording changed: the title is ≤ 6 words ("<file> · 100 µm · N of M layers
     # fail"), the full sentence is its tooltip. Was: assert "sliced at 100 µm" in sh.source.text()
     assert "· 100 µm ·" in sh.source.text() and "sliced at 100 µm" in sh.source.toolTip()
     assert sh.reason.text().startswith("At that size")

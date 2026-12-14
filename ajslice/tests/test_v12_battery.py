@@ -1,4 +1,4 @@
-"""v1.2 item 9: the built-in battery check (function tests; tiny meshes; PyBaMM tests skip when it is absent)."""
+"""v1.2: the built-in battery check (function tests; tiny meshes; PyBaMM tests skip when it is absent)."""
 from __future__ import annotations
 
 import importlib.util
@@ -17,7 +17,7 @@ EPS_WALL = 0.27
 
 
 # ------------------------------------------------------------------ pure functions
-def test_default_params_carry_source_and_mike_values():
+def test_default_params_carry_source_and_your_values():
     ps = BP.default_params()
     assert ps["eps_wall"].value == 0.27 and ps["separator_um"].value == 25.0
     assert all(p.source for p in ps.values())
@@ -74,7 +74,7 @@ def test_importing_ajslice_does_not_import_pybamm():
 def test_cancel_stops_the_worker_within_two_seconds():
     from ajslice.battery import worker as BW
 
-    # T-c (process rule, design rule; changed 2026-11-14): "stopped within 6 s / cancel_s < 2 s" became the work not
+    # (changed 2026-11-14): "stopped within 6 s / cancel_s < 2 s" became the work not
     # done — the worker, asked to sleep 60 s, ends cancelled with no result and its process gone; the wait below only
     # stops a hung test (well inside the 60 s sleep, so a cancel that did not stop it still fails); cancel_s is printed
     job = BW.start(BT.uniform_tiers(100, 0.4), _test_sleep=60)

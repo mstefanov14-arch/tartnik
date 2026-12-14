@@ -1,5 +1,5 @@
 """
-ajslice.gui.stl_panel — the *Model & size* card of the STL workflow (v0.8, module).
+ajslice.gui.stl_panel — the *Model & size* card of the STL workflow (v0.8).
 
 Upload → suggestion → estimate → confirm → progress → result, as the Streamlit `mode_stl` did it: the model facts
 (`H.mesh_preview_info`, `H.overhang_preview`), the size from a target height (µm) / a scale (×) / a box (µm, + scale
@@ -10,6 +10,13 @@ below-minimum-size line (`H.below_min_size`), the why-this-size notes, the survi
 The size rules are the Streamlit ones, line for line (`_prefill_size`, `_apply_suggestion`, `_size_typed`, the
 from-the-suggestion exact scale, the order in which mode / suggestion / height / scale decide the size): the same
 inputs make the same request — and `request_key()` the same cache key (+ v0.8's `edge`).
+
+1.9 (row B2): the size is offered once, and only by the user.  A model keeps its size as loaded (×1; the height box
+shows the file's own height); the program's height estimate (the minimum printable size) is one read-only line,
+"Tartnik estimate: H µm", and never fills the box by itself; the size row carries one tag, "yours" (as loaded or
+typed) or "estimate" (a height the program gave: a size from an earlier project or undo step that follows the
+estimate, or the result's *Slice at H µm*); *Use the suggestion* is gone from the card and the large-slice confirm
+no longer offers another height.  *Optimize for AJ…* is the place that changes the height.
 """
 from __future__ import annotations
 
@@ -31,15 +38,26 @@ from .widgets import (Button, Card, CollapsibleSection, CurrentStack, IconButton
 
 SP = T.SPACE
 
+#: 1.9: the two size tooltips end with their plain sentence (the command-line flags they named are gone)
 FIT_HELP = ("Size-to-fit: the largest scale at which the model is no wider (X), deeper (Y) or taller (Z) than "
             "the limits you give — any one or more; blank = no limit. One uniform factor unless 'Scale height "
-            "separately' is ticked. CLI: --max-width / --max-depth / --max-height.")
+            "separately' is ticked.")
 SEP_HELP = ("Flat parts (e.g. the coasters, 182 : 1 wide to tall): X and Y fit the width / depth limits with ONE factor "
             "(the pattern is never stretched in-plane); Z gets its own — exactly the height limit. "
-            "Slopes change with it, and every angle check runs on the part as it will print. CLI: --separate-height.")
+            "Slopes change with it, and every angle check runs on the part as it will print.")
 SIZE_ITEMS = [("height", "Height", None, "Target height (µm): uniform scale of the file as loaded"),
               ("scale", "Scale ×", None, "Scale factor (×) of the file as loaded"),
               ("fit", "Fit in a box", None, FIT_HELP)]
+#: 1.9 (B2): the size row's one tag — (text, pill style) by where the size came from (`ModelSizeCard.size_src`)
+SIZE_TAG_YOURS = ("yours", "user")
+SIZE_TAG_ESTIMATE = ("estimate", "default")
+#: where a size came from: "loaded" (the file as loaded, ×1), "height" / "scale" / "fit" (typed), "suggestion" (follows
+#: the program's estimate, its exact scale — an earlier project or undo step), "estimate" (a height the program gave,
+#: sliced as a height: the result's *Slice at H µm*)
+ESTIMATE_SOURCES = ("suggestion", "estimate")
+#: 1.9 (B2): what the read-only estimate line's tooltip ends with
+ESTIMATE_READ_ONLY = ("Read only: the size above is what Slice uses. After a slice, Optimize for AJ… changes the "
+                      "height (Find a size tries several).")
 
 
 @dataclass
@@ -58,7 +76,7 @@ class ModelState:
     candidate: Any = None           # the contracts.Candidate it came from
     saved_to: Optional[str] = None  # v1.1 (G2): where Export wrote the design's STL (None: no file exists yet)
     design: Optional[dict] = None   # v1.1 fix round (F2): an STL ajslice exported — its header {"version", "name", "text"}
-    # v1.6 work-package (D8): a model turned with *Turn it* — held in memory, the file never changes. `pose` is the turn from the
+    # v1.6 (D8): a model turned with *Turn it* — held in memory, the file never changes. `pose` is the turn from the
     # file as loaded (`orient.Pose`), `source_path` the file, `file_model` the ModelState as loaded (Undo returns to it)
     pose: Any = None
     source_path: Optional[Path] = None
@@ -94,7 +112,7 @@ def model_file_line(model: Any) -> tuple[str, str]:
                 "The optimizer's design, held in memory — no file exists yet. Export (Ctrl+E) writes its .lsp, bands, "
                 "summary, plan.json and STL. The original file is unchanged.")
     pose = getattr(model, "pose", None)
-    if pose is not None:                                # v1.6 work-package: a turned model says so on its file line
+    if pose is not None:                                # v1.6: a turned model says so on its file line
         return (f"{model.disp}  ·  turned {turn_words(pose)}",
                 f"{getattr(model, 'source_path', None) or model.path}\n{TURNED_TIP}")
     # v1.4 (R16): the file's name only; its path and hash are the tooltip (and in the summary file)
@@ -145,7 +163,7 @@ def load_model(path: str) -> ModelState:
 
 
 def pct_text(fraction: float) -> str:
-    """v1.6 work-package (G8): a share as lab-mates read it — "15 %", "0.4 %" under 1 %, "none" at 0."""
+    """v1.6 (G8): a share as lab-mates read it — "15 %", "0.4 %" under 1 %, "none" at 0."""
     f = float(fraction or 0.0) * 100.0
     if f <= 0.0:
         return "none"
@@ -153,7 +171,7 @@ def pct_text(fraction: float) -> str:
 
 
 def flat_share_text(fraction: float, crit: float) -> str:
-    """v1.6 work-package (G8): "15 % of the surface is too flat to print (below 40°)"."""
+    """v1.6 (G8): "15 % of the surface is too flat to print (below 40°)"."""
     if float(fraction or 0.0) <= 0.0:
         return f"no part of the surface is too flat to print (below {crit:g}°)"
     return f"{pct_text(fraction)} of the surface is too flat to print (below {crit:g}°)"
@@ -170,7 +188,7 @@ def design_of(data: bytes) -> Optional[dict]:
 
 
 # --------------------------------------------------------------------------- #
-# v1.6 work-package (D8): another way up — one line and *Turn it* in the Size step (`ajslice.orient`); never applied by itself
+# v1.6 (D8): another way up — one line and *Turn it* in the Size step (`ajslice.orient`); never applied by itself
 # --------------------------------------------------------------------------- #
 TURNED_TIP = ("Turned in Tartnik only — the file is unchanged, and Export writes the turned print. Undo (Ctrl+Z) turns "
               "it back.")
@@ -222,9 +240,13 @@ def turned_model(model: Any, pose: Any) -> Any:
 def orient_check(mesh: Any, prof: Any, scale: float, confirm: bool = True, cancel_token: Any = None) -> Any:
     """Background: `orient.suggest` at the size on screen (one uniform scale), the confirming slices serial and below
     the slice confirmation limit (above it the answer is the mesh score only). `cancel_token` (the background job's
-    own token) is checked between the ways up, so a stopped or superseded check slices no further one."""
+    own token) is checked between the ways up, so a stopped or superseded check slices no further one; 1.9: and inside
+    each confirming slice, between its layers (`tasks.SliceStop`), so Stop and the window's close reach it within a
+    layer rather than after the whole slice."""
     from .. import orient as O
-    return O.suggest(mesh, prof, scale=float(scale), confirm=confirm, layer_limit=LAYER_CONFIRM,
+    from .tasks import SliceStop
+    fn = O.slice_counts(mesh, prof, float(scale), cancel=SliceStop(cancel_token)) if cancel_token is not None else None
+    return O.suggest(mesh, prof, scale=float(scale), slice_fn=fn, confirm=confirm, layer_limit=LAYER_CONFIRM,
                      not_confirmed_reason="too big to slice without asking", cancel=cancel_token)
 
 
@@ -278,10 +300,12 @@ def _height_um(sug: Any) -> float:
 
 
 def request_key(model: ModelState, st, prof_key: str, size: SizeChoice, name: str) -> tuple:
-    """The Streamlit slice key (key[1] = the file hash) + v0.8's fill edge appended last."""
+    """The Streamlit slice key (key[1] = the file hash) + v0.8's fill edge appended last (+ the start switches of the
+    print order, only when one is on)."""
+    starts = tuple(k for k in ("alternate_starts", "lead_in") if getattr(st, k, False))
     return ("stl", model.sha, prof_key, size.height_mm, size.scale, int(st.passes), st.cal, name,
             bool(st.square_fillets), bool(st.outline_only), size.z_scale, str(st.thin), str(st.order), str(st.growth),
-            str(st.edge))
+            str(st.edge)) + starts + (("reference set",) if getattr(st, "reference_set", False) else ())
 
 
 class ModelSizeCard(Card):
@@ -323,8 +347,9 @@ class ModelSizeCard(Card):
         self.height = NumberField(minimum=0.1, maximum=1.0e6, step=10.0, decimals=2, optional=True,
                                   placeholder="as-is", unit="µm")
         self.height.valueEdited.connect(lambda _v: self._typed("height"))
-        hl.addWidget(ParamRow("height_um", "Target height", self.height, field_w=132,
-                              help_text="Uniform scale of the file as loaded; blank = the file size as-is."))
+        self.height_row = ParamRow("height_um", "Target height", self.height, field_w=132,
+                                   help_text="Uniform scale of the file as loaded; blank = the file size as-is.")
+        hl.addWidget(self.height_row)
         self.stack.addWidget(hw)
         # scale
         sw = QWidget()
@@ -333,8 +358,9 @@ class ModelSizeCard(Card):
         self.scale = NumberField(minimum=1e-6, maximum=1.0e6, step=0.001, decimals=6, optional=True,
                                  placeholder="1 (as-is)", unit="×")
         self.scale.valueEdited.connect(lambda _v: self._typed("scale"))
-        sl.addWidget(ParamRow("scale_x", "Scale factor", self.scale, field_w=132,
-                              help_text="× the file as loaded; blank = 1, as-is."))
+        self.scale_row = ParamRow("scale_x", "Scale factor", self.scale, field_w=132,
+                                  help_text="× the file as loaded; blank = 1, as-is.")
+        sl.addWidget(self.scale_row)
         self.stack.addWidget(sw)
         # fit in a box
         fw = QWidget()
@@ -363,15 +389,17 @@ class ModelSizeCard(Card):
         fl.addWidget(self.fit_line)
         self.stack.addWidget(fw)
         cl.addWidget(self.stack)
-        # v1.1 fix round 2 (F4, QA2 defect 1): a reopened ajslice design opens at its own size — said in one line
+        # v1.1 fix round 2 (F4): a reopened ajslice design opens at its own size — said in one line
         self.design_line = StatusLine("info", "")
         self.design_line.hide()
         self._design_h_um: Optional[float] = None
         cl.addWidget(self.design_line)
-        # suggestion
+        # 1.9 (B2): the program's height estimate, one read-only line ("Tartnik estimate: H µm"); it never changes the
+        # size (no *Use the suggestion* on the card any more: Optimize for AJ… changes the height)
         self.sugg = StatusLine("info", "")
-        # QA v1.0 p7: the suggestion's values stay on the card, its method / in use / why / print time sit behind ⓘ
-        self.sugg_info = InfoButton("How the size is suggested")
+        self.estimate_line = self.sugg
+        # v1.0: the estimate's value stays on the card, its method / in use / why / print time sit behind ⓘ
+        self.sugg_info = InfoButton("How Tartnik estimates the height")
         srow = QWidget()
         srl = QHBoxLayout(srow)
         srl.setContentsMargins(0, 0, 0, 0)
@@ -380,16 +408,13 @@ class ModelSizeCard(Card):
         srl.addWidget(self.sugg_info, 0, Qt.AlignmentFlag.AlignTop)
         self.sugg_row = srow
         cl.addWidget(srow)
-        self.use_sugg = Button("Use the suggestion", "secondary", icon_name="ruler")
-        self.use_sugg.clicked.connect(self._use_suggestion)
-        cl.addWidget(self.use_sugg, 0, Qt.AlignmentFlag.AlignLeft)
-        self.in_use = must_read(label("", "caption", wrap=True))       # v1.6 work-package (G12)
+        self.in_use = must_read(label("", "caption", wrap=True))       # v1.6 (G12)
         cl.addWidget(self.in_use)
         self.low = StatusLine("warn", "")
         cl.addWidget(self.low)
         self.why = label("", "caption", wrap=True, rich=True)
         cl.addWidget(self.why)
-        # v1.6 work-package (D8): another way up — one line and *Turn it*; nothing changes until it is clicked
+        # v1.6 (D8): another way up — one line and *Turn it*; nothing changes until it is clicked
         self.orient_row = QWidget()
         orl = QVBoxLayout(self.orient_row)
         orl.setContentsMargins(0, 0, 0, 0)
@@ -406,6 +431,13 @@ class ModelSizeCard(Card):
         self._orient_key: Optional[tuple] = None
         self._orient: Any = None
         self._orient_scale: Optional[float] = None
+        # 1.9 (D2): "What Tartnik found" — read in the background at the size on this card, again after a slice of it
+        from .found_panel import FoundPanel, FoundRunner
+        self.found = FoundPanel(expanded=False)
+        cl.addWidget(self.found)
+        self.found_runner = FoundRunner(self.found, self)
+        self._found_prof: Any = None
+        self._found_slice: tuple = (None, None)
         # options
         self.opts = CollapsibleSection("Details", expanded=False, key="size_opts")
         self.name = QLineEdit()
@@ -415,7 +447,7 @@ class ModelSizeCard(Card):
                       help_text="The AutoCAD command and the file names: no spaces, no leading digit.")
         self.name_row = nr
         self.opts.body.addWidget(nr)
-        self.name_msg = must_read(label("", "caption", wrap=True))     # v1.6 work-package (G12)
+        self.name_msg = must_read(label("", "caption", wrap=True))     # v1.6 (G12)
         self.name_msg.setProperty("status", "fail")
         self.name_msg.hide()
         self.opts.body.addWidget(self.name_msg)
@@ -430,9 +462,9 @@ class ModelSizeCard(Card):
         self.opts.body.addLayout(self.notes)
         cl.addWidget(self.opts)
         for f in (self.height, self.scale, self.fit_w, self.fit_d, self.fit_h, self.survive):
-            f.validityChanged.connect(lambda _ok, _m: self.changed.emit())     # the gate re-reads the size (QA #5)
-        # state (the Streamlit session keys)
-        self.size_src = "suggestion"
+            f.validityChanged.connect(lambda _ok, _m: self.changed.emit())     # the gate re-reads the size
+        # state (the Streamlit session keys); 1.9 (B2): a model starts at its size as loaded ("loaded")
+        self._size_src = "loaded"
         self._prefill_key = None
         self._prefill_sha = None
         self._prefill_s: Optional[float] = None
@@ -449,7 +481,9 @@ class ModelSizeCard(Card):
 
     def set_model(self, model: ModelState) -> None:
         self.model = model
-        self._orient_clear()                            # v1.6 work-package: the way-up line is per model and size
+        self._orient_clear()                            # v1.6: the way-up line is per model and size
+        self._found_slice = (None, None)                # 1.9 (D2): the list is per model, size and slice
+        self.found_runner.clear()
         self.set_title("Model & size")
         self.design_line.hide()                         # v1.1 fix round 2 (F4): `open_design` shows it for a design
         self._design_h_um = None
@@ -460,7 +494,64 @@ class ModelSizeCard(Card):
             self._name_sha = model.sha
             self.name.setText(H.safe_name(Path(model.disp).stem))
             self._check_name()
+        if self._prefill_sha != model.sha:                 # 1.9 (B2): a model not sized yet keeps its size as loaded
+            self._size_as_loaded(model)
+        self._show_tag()
         self.set_collapsed(False)
+
+    # ------------------------------------------------------------------ 1.9 (B2): one size value, yours or an estimate
+    @property
+    def size_src(self) -> str:
+        """Where the size on the card came from (module `ESTIMATE_SOURCES`' comment); setting it re-tags the size."""
+        return self._size_src
+
+    @size_src.setter
+    def size_src(self, value: str) -> None:
+        self._size_src = str(value or "")
+        self._show_tag()
+
+    def _size_as_loaded(self, model: ModelState) -> None:
+        """The model's size as loaded (×1): the height box shows the file's own height, the scale box 1, tagged
+        "yours"; no signal (nothing was typed).  A height outside the box's range leaves it blank (= as-is)."""
+        try:
+            h_um = float(model.info.extents_mm[2]) * 1000.0
+        except Exception:
+            h_um = 0.0
+        ok = float(getattr(self.height, "_min", 0.0)) <= h_um <= float(getattr(self.height, "_max", float("inf"))) \
+            and h_um > 0
+        self.mode.set_current("height")
+        self.stack.setCurrentIndex(0)
+        for f, v in ((self.height, round(h_um, 2) if ok else None), (self.scale, 1.0)):
+            f.blockSignals(True)
+            f.setValue(v)
+            f.blockSignals(False)
+        self._prefill_sha = model.sha
+        self.size_src = "loaded"
+
+    def size_tag(self) -> tuple[str, str, str]:
+        """(text, pill style, tooltip) of the size row's one tag: "estimate" for a size the program gave, "yours"
+        otherwise (the file as loaded, a typed size, a design's own size)."""
+        src = self._size_src
+        if src in ESTIMATE_SOURCES:
+            return SIZE_TAG_ESTIMATE + ("Tartnik's estimate of the height (est.) — type a value to make the size "
+                                        "yours.",)
+        if src == "loaded":
+            return SIZE_TAG_YOURS + ("The file's own size, as loaded (×1).",)
+        if self._design_h_um is not None or layer_built(self.model):
+            return SIZE_TAG_YOURS + ("The design's own size: it was made, checked and exported at this size.",)
+        return SIZE_TAG_YOURS + ("The size you set.",)
+
+    def _show_tag(self) -> None:
+        rows = [getattr(self, k, None) for k in ("height_row", "scale_row")]
+        if getattr(self, "model", None) is None:
+            for r in rows:
+                if r is not None:
+                    r.set_tags([])
+            return
+        text, style, tip = self.size_tag()
+        for r in rows:
+            if r is not None:
+                r.set_tags([(text, style)], tip)
 
     def mark_saved(self, path: Optional[str]) -> None:
         """v1.1 (G2): Export wrote the design's STL — the file line names it now."""
@@ -500,7 +591,7 @@ class ModelSizeCard(Card):
         elif ov:
             sev = "fail" if ov["fraction"] > ov.get("fail_fraction", 0.01) else ("warn" if ov["fraction"] > 0 else "ok")
             self.facts.add("Too flat to print", f"{pct_text(ov['fraction'])} of the surface (below {crit:g}°), "
-                           f"{ov['n_below']:,} faces",                    # v1.6 work-package (G8): with its noun
+                           f"{ov['n_below']:,} faces",                    # v1.6 (G8): with its noun
                            tooltip=f"Faces below the critical angle (red in the model view): limit "
                                    f"{ov.get('fail_fraction', 0.01):.0%} (est.). Source: {ov.get('source')}",
                            sev=sev)
@@ -518,7 +609,7 @@ class ModelSizeCard(Card):
         info, ov = m.info, m.ov or {}
         ex = info.extents_mm
         size = (" × ".join(f"{v * scale_eff * 1000.0:,.1f}" for v in ex) + " µm") if scale_eff else um3(ex)
-        # v1.6 work-package (G8): the share with its noun, short enough for one line of the folded card ("15 % of the surface
+        # v1.6 (G8): the share with its noun, short enough for one line of the folded card ("15 % of the surface
         # below 40°"); the facts row and this line's tooltip say "too flat to print"
         frac = f" · {pct_text(ov['fraction'])} of the surface below {crit:g}°" if ov and not layer_built(m) else ""
         return size + frac
@@ -553,52 +644,46 @@ class ModelSizeCard(Card):
 
     # ------------------------------------------------------------------ the suggestion (Streamlit _prefill_size)
     def prefill(self, sha: str, sug: dict, prof) -> None:
+        """The program's estimate for the model on the card arrived.  1.9 (B2): it is shown, read only, and never fills
+        the size by itself — a new model keeps its size as loaded (`set_model`).  Only a size that already follows
+        the estimate ("suggestion": an earlier project or undo step) follows a new one, as before."""
         self._sug = dict(sug or {})
+        if self.model is not None and self.model.sha == sha and self._prefill_sha != sha:
+            self._size_as_loaded(self.model)            # (a card sized without set_model: the size as loaded)
         if sug.get("scale") and sug.get("height_mm"):
-            pk = (sha, prof.droplet_um, prof.min_trace_um, prof.layer_height_um, sug.get("survive_fraction"))
+            pk = (sha, prof.arc_diameter_um, prof.min_trace_um, prof.layer_height_um, sug.get("survive_fraction"))
             if self._prefill_key != pk:
-                new_file = self._prefill_sha != sha
                 h_um = round(float(sug["height_mm"]) * 1000.0, 2)
                 s = float(f"{float(sug['scale']):.6f}")
-                if new_file or self.size_src == "suggestion":        # never over a size the user typed
+                if self.size_src == "suggestion" and self._prefill_sha == sha:     # never over any other size
                     self.height.setValue(h_um)
                     self.scale.setValue(s)
-                    self.size_src = "suggestion"
-                if new_file:
-                    self.mode.set_current("height")
-                    self.stack.setCurrentIndex(0)
-                self._prefill_key, self._prefill_sha, self._prefill_s = pk, sha, s
+                self._prefill_key, self._prefill_s = pk, s
         self._show_suggestion(prof)
 
     def _show_suggestion(self, prof) -> None:
+        """1.9 (B2): the program's height estimate as one read-only line, "Tartnik estimate: H µm" — its scale,
+        layers and how it is found in the tooltip and behind ⓘ.  It never changes the size (the size row's tag says
+        whose the size is)."""
         sug = self._sug
         from_sugg = self.from_suggestion()
         if sug.get("scale") and sug.get("height_mm"):
             s_h = sug["height_mm"] * 1000.0
             n_l = sug.get("n_layers") or 0
+            sc = float(sug["scale"])
             info = []
-            if float(sug["scale"]) == 1.0:
+            if sc == 1.0:
                 note = next((str(n_) for n_ in sug.get("notes", []) if not str(n_).startswith("mesh repair")), "")
-                self.sugg.set("info", f"<b>Suggested:</b> ×1 → {s_h:,.1f} µm tall, {n_l:,} layers (est.)")
                 info.append(f"Keeps the file size (min-printable-scale check: {note or sug.get('method', '')}) (est.).")
             else:
                 floor = "; raised to one layer" if "at least one layer" in str(sug.get("method", "")) else ""
-                self.sugg.set("info", f"<b>Suggested:</b> ×{sug['scale']:.4g} → {s_h:,.1f} µm tall, {n_l:,} layers "
-                                      "(est.)")
                 info.append(f"The smallest size the walls survive at: min-printable-scale{floor} (est.).")
-            # v1.4 (R28): when the size already is the suggestion, one short line and no dead button
-            if from_sugg:
-                self.sugg.set("ok", f"<b>Suggested size in use</b> · {n_l:,} layers (est.)")
-                self.sugg.setToolTip(f"×{float(sug['scale']):.4g} → {s_h:,.1f} µm tall, {n_l:,} layers (est.). "
-                                     "Type a height or a scale to change it.")
-            else:
-                self.sugg.setToolTip("")
-            self.use_sugg.setVisible(not from_sugg)
-            self.use_sugg.setEnabled(not from_sugg)
-            self.use_sugg.setToolTip(f"Puts ×{float(sug['scale']):.4g} → {s_h:,.1f} µm in the size box; the slice then "
-                                     "takes the suggestion's exact scale factor." if not from_sugg else
-                                     "The size already is the suggestion.")
-            self.in_use.setText(f"In use: the suggestion's exact scale factor ×{sug['scale']:.10g} (the boxes show it "
+            self.sugg.set("info", f"<b>Tartnik estimate:</b> {s_h:,.1f} µm")
+            rel = "the file's own size (×1)" if sc == 1.0 else f"×{sc:.4g} of the file as loaded"
+            tip = f"{s_h:,.1f} µm tall = {rel}, {n_l:,} layers (est.). {ESTIMATE_READ_ONLY}"
+            self.sugg.setToolTip(tip)
+            info.insert(0, tip)
+            self.in_use.setText(f"In use: the estimate's exact scale factor ×{sug['scale']:.10g} (the boxes show it "
                                 "rounded). Typing a height or a scale replaces it." if from_sugg else "")
             self.in_use.hide()
             rules = H.suggestion_rule_notes(sug)
@@ -616,13 +701,13 @@ class ModelSizeCard(Card):
                 info.append("Why this size: " + " ".join(r if r.endswith(".") else r + "." for r in rules))
             if tn:
                 info.append(tn[0].upper() + tn[1:] if tn else tn)
-            self.sugg_info.set_content("How the size is suggested", info)
+            self.sugg_info.set_content("How Tartnik estimates the height", info)
             self.sugg_info.show()
             self.sugg._icon.hide()              # one ⓘ on the line: the button (the status icon is for a warning)
         else:
-            self.sugg.set("warn", A.esc("No size suggestion: " + "; ".join(
+            self.sugg.set("warn", "<b>Tartnik estimate:</b> none — " + A.esc("; ".join(
                 [sug.get("error") or "no scale reaches the surviving fraction", *sug.get("notes", [])])))
-            self.use_sugg.hide()
+            self.sugg.setToolTip(f"No height estimate for this model. {ESTIMATE_READ_ONLY}")
             self.in_use.hide()
             self.why.hide()
             self.sugg_info.hide()
@@ -637,8 +722,8 @@ class ModelSizeCard(Card):
         lines = []
         if sug.get("scale") and float(sug["scale"]) != 1.0:
             surv = float(sug.get("survive_fraction") or self.survive.value() or 0.95)
-            lines.append(f"Suggested size = the smallest size at which ≥ {surv:.0%} of the wall area is at least the "
-                         f"{prof.min_trace_um:g} µm min trace thick (min-printable-scale, est.).")
+            lines.append(f"Tartnik estimate = the smallest size at which ≥ {surv:.0%} of the wall area is at least "
+                         f"the {prof.min_trace_um:g} µm min trace thick (min-printable-scale, est.).")
         if sug.get("method"):
             lines.append("method: " + str(sug["method"]))
         if sug.get("min_scale"):
@@ -673,7 +758,8 @@ class ModelSizeCard(Card):
         self.changed.emit()
 
     def apply_suggestion(self, height_um: float) -> None:
-        """The size becomes THE suggestion (slices at its exact scale factor; the boxes show it rounded)."""
+        """The size becomes THE suggestion (slices at its exact scale factor; the boxes show it rounded).  1.9 (B2): no
+        control on the card does this any more; a project or undo step whose size followed the estimate does."""
         self.mode.set_current("height")
         self.stack.setCurrentIndex(0)
         self.height.setValue(float(height_um))
@@ -683,11 +769,6 @@ class ModelSizeCard(Card):
         if self._design_h_um is not None:               # v1.1 fix round 2 (F4)
             self._design_text(opened=False)
         self.changed.emit()
-
-    def _use_suggestion(self) -> None:
-        sug = self._sug
-        if sug.get("height_mm"):
-            self.apply_suggestion(round(float(sug["height_mm"]) * 1000.0, 2))
 
     def set_design_size(self, sha: str, height_um: float) -> None:
         """v1.1 A1: an optimized design is shown at its OWN size (×1, its height) — not the suggestion — without an
@@ -702,10 +783,10 @@ class ModelSizeCard(Card):
         self._prefill_sha = sha
 
     def open_design(self, model: ModelState) -> bool:
-        """v1.1 fix round 2 (F4, QA2 defect 1): an STL whose header says ajslice exported it (`ModelState.design`,
+        """v1.1 fix round 2 (F4): an STL whose header says ajslice exported it (`ModelState.design`,
         `optimize.stack.read_design_header`) opens at its OWN size — ×1, its own height — with a plain line: it was
-        made, checked and exported at that size, and the size suggestion (shown below, with *Use the suggestion*) is
-        never applied by itself.  A plain STL keeps the suggestion as before.  True when it is a design."""
+        made, checked and exported at that size, and the program's height estimate (shown below, read only) is never
+        applied.  True when it is a design."""
         if not getattr(model, "design", None):
             return False
         try:
@@ -729,16 +810,17 @@ class ModelSizeCard(Card):
         self.design_line.set("info", A.esc(f"{what} — opened at its own size, {h:,.0f} µm (×1)." if opened else
                                            f"{what}, made at {h:,.0f} µm (×1, its own size)."))
         self.design_line.setToolTip("The optimizer made, checked and exported it at this size; its gaps and lines are "
-                                    "that size. The size suggestion below is shown for reference and is never applied "
-                                    "by itself — Use the suggestion or a typed size changes it.")
+                                    "that size. Tartnik's estimate below is shown for reference and is never "
+                                    "applied — a typed size changes it.")
         self.design_line.show()
 
     def use_height(self, height_um: float) -> None:
-        """U1: the minimum printable size into the height box (size_src 'height')."""
+        """U1: the minimum printable size into the height box.  1.9 (B2): a height the program gave — sliced as a
+        height, tagged "estimate" (size_src "estimate"; was "height")."""
         self.mode.set_current("height")
         self.stack.setCurrentIndex(0)
         self.height.setValue(float(height_um))
-        self.size_src = "height"
+        self.size_src = "estimate"
         self.changed.emit()
 
     def _name_edited(self, _t: str) -> None:
@@ -758,7 +840,7 @@ class ModelSizeCard(Card):
 
     def invalid_reason(self) -> Optional[str]:
         """Why the size on screen cannot be sliced: a field of the current size mode (or the survive fraction) holds
-        an invalid value — the slice never falls back to the last valid one (QA #5)."""
+        an invalid value — the slice never falls back to the last valid one."""
         fields = {"height": [("Target height", self.height)], "scale": [("Scale factor", self.scale)],
                   "fit": [("Max width X", self.fit_w), ("Max depth Y", self.fit_d), ("Max height Z", self.fit_h)]}
         for name, f in fields.get(self.mode.current(), []) + [("Surviving area fraction", self.survive)]:
@@ -786,6 +868,8 @@ class ModelSizeCard(Card):
             return SizeChoice(None, fit.scale, fit.z_scale, False, fit, None)
         if from_sugg:
             return SizeChoice(None, float(sug["scale"]), None, True)
+        if self.size_src == "loaded":                   # 1.9 (B2): the file as loaded, exactly ×1 (not its height)
+            return SizeChoice(None, 1.0, None, False)
         if mode == "height":
             h = self.height.value()
             return SizeChoice(None if h is None else float(h) / 1000.0, None, None, False)
@@ -793,8 +877,8 @@ class ModelSizeCard(Card):
         return SizeChoice(None, None if s is None else float(s), None, False)
 
     def size_request(self) -> Optional[dict]:
-        """v1.3 (item 6, process rule: "If i set a box bound for the coasters (lets say 4mm x 4mm x 150
-        micron) when i optimize for AJ these settings should carry over"): the size on this card as *Optimize for AJ*
+        """v1.3 (a box set for a model, say 4 mm × 4 mm × 150 µm, carries over to *Optimize for AJ*): the size on
+        this card as *Optimize for AJ*
         takes it — {"mode": "height" | "scale" | "box", "sha" (the model it is for), "height_um", "width_um" (the
         part's widest side at that size), "scale", "box_um": [x, y, z] µm (None = no limit), "separate"}.  The
         suggestion in use is its height.  None without a model."""
@@ -811,6 +895,8 @@ class ModelSizeCard(Card):
                     "separate": bool(self.fit_sep.isChecked())}
         if self.from_suggestion():
             s = float(self._sug["scale"])
+        elif self.size_src == "loaded":                 # 1.9 (B2): the file as loaded, exactly ×1
+            s = 1.0
         elif mode == "height":
             h = self.height.value()
             s = (float(h) / 1000.0 / ex[2]) if (h is not None and ex[2] > 0) else 1.0
@@ -830,20 +916,21 @@ class ModelSizeCard(Card):
         if size.fit is None:
             self.fit_line.set("warn", A.esc(size.fit_err or ""))
             self.fit_line.setToolTip("")
-        else:                                   # v1.3 (item 3): one line; the fit's sentence and notes in the tooltip
+        else:                                   # v1.3: one line; the fit's sentence and notes in the tooltip
             self.fit_line.set("info", A.esc(fit_caption(size.fit)))
             self.fit_line.setToolTip(fit_tip(size.fit))
 
     def set_estimate(self, est: dict, low: Optional[dict], prof) -> None:
         self._est = dict(est or {})
         self.low.setVisible(bool(low))
-        if low:
-            self.low.set("warn", A.esc(low["text"]) + (" <b>Use the suggestion</b> sets a printable size."
-                                                       if self._sug.get("scale") else ""))
+        if low:                                         # 1.9 (B2): the card offers no other size; the optimizer does
+            self.low.set("warn", A.esc(low["text"]) + (" After a slice, <b>Optimize for AJ…</b> finds a size that "
+                                                       "prints." if self._sug.get("scale") else ""))
         self._show_suggestion(prof)
         self.check_orientation(prof)
+        self.check_found(prof)
 
-    # ------------------------------------------------------------------ v1.6 work-package (D8): another way up
+    # ------------------------------------------------------------------ v1.6 (D8): another way up
     def _orient_clear(self) -> None:
         self._orient_key, self._orient, self._orient_scale = None, None, None
         self._orient_bg.cancel("orient")
@@ -892,6 +979,40 @@ class ModelSizeCard(Card):
                                   + "; Undo (Ctrl+Z) turns it back.") if sug.pose is not None else "")
         self.orient_row.show()
 
+    # ------------------------------------------------------------------ 1.9 (D2): what Tartnik found
+    def check_found(self, prof: Any = None) -> None:
+        """Read "What Tartnik found" for the model on this card at the size on it (`found_panel.FoundRunner`, in the
+        background) — with the slice on screen when it is of this part at this size (`found_slice`)."""
+        if prof is not None:
+            self._found_prof = prof
+        prof = self._found_prof
+        m, est = self.model, self._est
+        s = float(est.get("scale") or 0.0) if est and not est.get("error") else 0.0
+        req = self.size_request() if m is not None else None
+        if m is None or prof is None or s <= 0.0 or req is None:
+            self.found_runner.clear()
+            return
+        from .found_panel import too_large, too_large_text
+        n = est.get("n_layers")
+        if too_large(n):                                # never cut thousands of layers just to list them
+            self.found_runner.hold(too_large_text(int(n or 0)))
+            return
+        from ..found import request_kwargs
+        res, reasons = self._found_slice
+        h = req.get("height_um")
+        where = f"The size on the card ({h:,.0f} µm tall)." if h else "The size on the card."
+        self.found_runner.request(m.sha, m.mesh, prof, request_kwargs(req), result=res, reasons=reasons, where=where)
+
+    def found_slice(self, result: Any, reasons: Any = None) -> None:
+        """The slice on screen (its result and diagnosis, or None): the list is read again with it — its slice lines
+        (open shares in print, flat ceilings, what sticks out) — when it is of this part at this size."""
+        self._found_slice = (result, list(reasons) if reasons is not None else None)
+        self.check_found()
+
+    def wait_found(self, timeout_s: float = 120.0) -> bool:
+        """Tests / screenshots: wait for the list to arrive."""
+        return self.found_runner.wait(timeout_s)
+
     def orientation(self) -> Any:
         """The last way-up check of the model on screen (`orient.OrientSuggestion`), or None while it runs."""
         return self._orient
@@ -907,7 +1028,9 @@ class ModelSizeCard(Card):
         if sug is None or sug.pose is None or m is None or not s:
             return None
         t = turned_model(m, sug.pose)
-        size = {"sha": t.sha, "mode": "height", "size_src": "height", "fit_sep": False, "name": self.name.text(),
+        # 1.9 (B2): a model at its size as loaded stays so when turned (×1, exactly); any other size: its height
+        src = "loaded" if (self.size_src == "loaded" and abs(float(s) - 1.0) <= 1e-12) else "height"
+        size = {"sha": t.sha, "mode": "height", "size_src": src, "fit_sep": False, "name": self.name.text(),
                 "height": round(float(t.info.extents_mm[2]) * s * 1000.0, 2), "scale": round(s, 6),
                 "fit_w": self.fit_w.value(), "fit_d": self.fit_d.value(), "fit_h": self.fit_h.value(),
                 "survive": self.survive.value()}
@@ -926,9 +1049,9 @@ class ModelSizeCard(Card):
 
 
 def fit_caption(fit: Any) -> str:
-    """v1.3 (item 3): the Size step's fit in one line — "3,907 × 4,000 × 150 µm · 75 layers" (the sizes as fitted;
-    "thinner than one layer" / "raised to one layer" only when it matters — no 50-layer minimum since maintainer
-    2026-11-07).  The full sentence is `fit_tip`."""
+    """v1.3: the Size step's fit in one line — "3,907 × 4,000 × 150 µm · 75 layers" (the sizes as fitted;
+    "thinner than one layer" / "raised to one layer" only when it matters — no 50-layer minimum since
+    v1.3).  The full sentence is `fit_tip`."""
     from ..sizing import MIN_LAYERS, min_layers_words
     x, y, z = (float(v) for v in fit.size_um)
     zt = f"{z:,.1f}".removesuffix(".0")

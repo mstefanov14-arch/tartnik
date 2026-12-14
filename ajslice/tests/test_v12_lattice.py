@@ -1,12 +1,13 @@
 """
-v1.2 Builder A, item A1 — lattice cells bottom to top (docs/PLAN_v1.2.md §4, docs/RESEARCH_v1.2.md §2 / §6).
+v1.2, item A1 — lattice cells bottom to top (docs/PLAN_v1.2.md §4, docs/RESEARCH_v1.2.md §2 / §6).
 
-Mike 2026-11-05 02:40: "geometry should probably come from bottom to top ... they should probably converge to a node,
-then fan outward in the second half of each unit cell"; 02:54: the first preloaded lattice (the x-truss) is replaced
+The geometry comes from bottom to top: the struts converge to a node, then fan outward in the second half of each
+unit cell; the first preloaded lattice (the x-truss) is replaced
 by the node cell. Function tests on tiny SYNTHETIC lattices (seconds each), one measurable property each.
 
-Presets: `300` = Mike's values (droplet 30 µm, layer 2 µm, critical 40°); `300-LFP` = 55° [ASSUMED].
+Presets: `300` = the values (droplet 30 µm, layer 2 µm, critical 40°); `300-LFP` = 55° [ASSUMED].
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import math
@@ -19,7 +20,7 @@ from ajslice.model import ProcessProfile, Severity
 
 @pytest.fixture(scope="module")
 def p40():
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 @pytest.fixture(scope="module")

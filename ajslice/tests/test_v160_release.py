@@ -1,5 +1,6 @@
-"""v1.6.0 fix round (orchestrator, 2026-11-12): what the blind QA (docs/QA_v1.6_wave2.md) and the UI review
+"""v1.6.0 fix round (2026-11-12): what the blind QA (docs/QA_v1.6_wave2.md) and the UI review
 (docs/qa/UI_REVIEW_v1.6.md) found on 1.6.0-rc1, pinned.  SYNTHETIC fixtures only (fixtures/synthetic_v160)."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 from pathlib import Path
@@ -13,11 +14,11 @@ SYN = ROOT / "fixtures" / "synthetic_v160"
 
 
 def _p300() -> ProcessProfile:
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 def test_an_optimized_designs_stl_reopens_without_the_mesh_overhang_fail(tmp_path):
-    """Q2-02 (Mike: an optimized design's STL reopens without a FAIL): the frustum leaning out at 40° as a stack of
+    """(An optimized design's STL reopens without a FAIL): the frustum leaning out at 40° as a stack of
     layers (as the optimizer writes a design) — its flat steps between layers face down at 0°.  Without the design
     header the mesh check reads them as overhangs; with it they are judged on their layers (SUPPORT), as the optimizer
     judged the design, and the slice says so."""
@@ -54,7 +55,7 @@ def test_the_strut_family_has_one_name():
 
 
 def test_a_gap_of_exactly_the_clearance_is_clear():
-    """Q2-06: "edge gap 60 µm < 60 µm" — two Ø30 pillars 115 µm apart print 55 µm wide (M1), 60 µm apart: clear."""
+    """"edge gap 60 µm < 60 µm" — two Ø30 pillars 115 µm apart print 55 µm wide (M1), 60 µm apart: clear."""
     from ajslice.rules.constraints import CLEARANCE_TOL_MM
     assert 0 < CLEARANCE_TOL_MM <= 1e-5
     gap = 0.115 - 2 * 0.0275
@@ -62,7 +63,7 @@ def test_a_gap_of_exactly_the_clearance_is_clear():
 
 
 def test_the_axis_keeps_its_sign_when_no_side_faces_down():
-    """Q2-11: two different turns both read "turned 46.6° about X"."""
+    """Two different turns both read "turned 46.6° about X"."""
     import numpy as np
     from ajslice import orient as O
     a = O.Pose((0.0, float(np.sin(np.radians(46.6))), -float(np.cos(np.radians(46.6)))))
@@ -143,11 +144,15 @@ def test_the_element_redesigns_own_design_starts_no_run_budget():
     """The 1.5-regression gate (Benchy, 470 µm, the 1.5 route): the element redesign's own design no longer holds the
     run's aim — its time is left out, and the chains with a support after it are tried as when it did not print."""
     import inspect
+    import re
     from ajslice.optimize import candidates as C
     src = inspect.getsource(C._optimize)
     # 2026-11-30 (1.8, package D1): the run's aim also leaves out the hand-over of scored designs (`t_hand`, 0 when no
     # caller takes them); the element redesign's own time is left out as before
+    # 2026-12-13 (1.9): the run's aim also leaves out the time of the designs that close an element, scored aside and
+    # offered only when no design that keeps every element prints (`t_lossy`); the element redesign's own time is
+    # left out as before
     assert "any(id(c) not in alone_ids for c in out)" in src and \
-        "- t_new[0] - t_alone[0] - t_hand[0] > TIME_BUDGET_S" in src
+        re.search(r"- t_new\[0\] - t_alone\[0\] - t_hand\[0\] - t_lossy\[0\]\s*> TIME_BUDGET_S", src)
     from ajslice.optimize.envelope import gusset_seconds
     assert gusset_seconds() >= 0.0

@@ -1,13 +1,13 @@
 """
 ajslice.progress — shared contract for live progress, cancelling, slice estimates, scale suggestions and
-per-layer printability status (v0.3 interface freeze, 2026-10-24, parent session).
+per-layer printability status (v0.3 interface freeze, 2026-10-24).
 
 Implemented by the pipeline (`ajslice.pipeline`): `estimate_slice`, `suggest_scale`, the `progress=` / `cancel=` /
 `workers=` keywords of `slice_mesh_obj` / `slice_stl`, `SliceResult.layer_status()` and `SliceResult.failure_ranges()`.
-Consumed by the Streamlit app, the CLI and the CLI console. Do not change names or fields here without the parent;
-adding optional fields with defaults is fine.
+Consumed by the desktop app, the CLI and batch workflows. Do not change names or fields here without changing every
+consumer; adding optional fields with defaults is fine.
 
-process rule: auto-scale suggestion = the existing minimum-printable-scale tool; the preview window shows a SAMPLE of
+Auto-scale suggestion = the existing minimum-printable-scale tool; the preview window shows a SAMPLE of
 layers, but the verdict and the layer-status strip come from the FULL slice; ask before slicing more than
 LAYER_CONFIRM layers or an estimated SECONDS_CONFIRM seconds.
 """
@@ -17,8 +17,8 @@ import threading
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
-LAYER_CONFIRM = 3000          # ask the user before slicing more layers than this (process rule)
-SECONDS_CONFIRM = 120.0       # ... or when the estimate exceeds this many seconds (process rule)
+LAYER_CONFIRM = 3000          # ask the user before slicing more layers than this
+SECONDS_CONFIRM = 120.0       # ... or when the estimate exceeds this many seconds
 PREVIEW_SAMPLE_LAYERS = 100   # layers drawn in the preview window (the verdict uses all layers)
 
 # Stage names, in pipeline order. Consumers show them; they must not depend on any stage being present.
@@ -96,7 +96,7 @@ def stop_point(cancel) -> None:
     """A stop point between two units of work that are already separate (a layer, a piece, a repair round): raises
     when the user asked to stop (`StopNow` inside a `stop_scope`, else `Cancelled`), and does nothing else — it
     decides no result (no clock, no budget, no counter), so a run that is not stopped is the same with or without it
-    (1.8 wave 3, FOLLOWUPS W2)."""
+    (1.8)."""
     if stop_requested(cancel):
         if getattr(_SCOPE, "c", None) is not None:
             raise StopNow("stopped by the user")

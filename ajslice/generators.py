@@ -11,7 +11,7 @@ Dense pads and trimmed wavy walls:
   named option and Python default. User-facing entrypoints (CLI, coupon, desktop app) default to ``"auto"``.
 * **wavy walls**: ``wavy_wall(trim=True)`` trims every semicircle crossing the electrode circle (inset by
   half the bead width at the pass count so the bead's outer edge lands on the circle), keeping center and
-  radius (``bulge = tan(Δθ/4)``). ``trim=False`` reproduces the untrimmed reference PRG.
+  radius (``bulge = tan(Δθ/4)``). ``trim=False`` reproduces the untrimmed reference pattern.
 * Both populate ``plan.design[k]`` with the target layer area for coverage evaluation.
 
 Multi-layer rotation and layer semantics:
@@ -39,14 +39,14 @@ from .rules.constraints import dx_for_angle
 
 #: the group's pad PRG style: 100 µm per spiral turn (fixtures/reference_lsp/Pad_2D_4mm_x8.lsp)
 PAD_GROUP_PITCH_MM = 0.100
-#: "auto" pad pitch: bead width × (1 − overlap); the search starts here [ASSUMED] (ours, design specification)
+#: "auto" pad pitch: bead width × (1 − overlap); the search starts here [ASSUMED] (ours, docs/PLAN_v1.0.md §3 C)
 PAD_OVERLAP_DEFAULT = 0.15
 #: … and raises the overlap in these steps until the coverage model reports the pad dense (ours)
 PAD_OVERLAP_STEP = 0.05
 PAD_OVERLAP_MAX = 0.60
 PITCH_MODES = ("auto", "group")
 #: wavy-wall trim: pieces of a cut row shorter than this many 1-layer line widths are "stubs" — kept like AutoCAD's
-#: TRIM keeps them (QA p8; they print as a dot / short dash inside the circle) and counted in the header (ours)
+#: TRIM keeps them (they print as a dot / short dash inside the circle) and counted in the header (ours)
 TRIM_MIN_PIECE_L = 1.0
 #: … pieces shorter than this (mm) are numerical crumbs of the cut, not stubs: not drawn (ours)
 TRIM_CRUMB_MM = 1e-4
@@ -67,8 +67,8 @@ def disc(radius_mm: float, center=(0.0, 0.0), tol_mm: float = 0.0005):
 # --------------------------------------------------------------------------- #
 # 2D circular pad: outline circle (as closed polyline) + Archimedean spiral
 # --------------------------------------------------------------------------- #
-#: v1.6 (work-package): the calibration coupon's pad spirals, one bulge arc per this many degrees (ours: path within 0.2 µm of
-#: the spiral; fewer calls per pad. AutoCAD's "error 65536" (process rule) came from one oversized command function,
+#: v1.6: the calibration coupon's pad spirals, one bulge arc per this many degrees (ours: path within 0.2 µm of
+#: the spiral; fewer calls per pad. AutoCAD's "error 65536" came from one oversized command function,
 #: not from the file's size: the writer cuts a large command into parts, `lisp.emit.MAX_CALLS_PER_FUNCTION`)
 PAD_SPIRAL_STEP_DEG = 30.0
 
@@ -93,8 +93,8 @@ def spiral_path(R: float, pitch_mm: float, step_deg: float = 3.0, center=(0.0, 0
 
 
 #: v1.1 A5: the default per-layer rotation of a multi-layer pad — the golden angle 360° × (2 − φ) ≈ 137.5°
-#: [ASSUMED] (process rule: "rotate the arc each layer due to the shutter of the nozzle, to prevent accidental peak
-#: build ups"; the step is his to change): irrational in turns, so no two layers ever share a start
+#: [ASSUMED] (the arc rotates each layer because of the nozzle's shutter, so that no peak builds up; the step is the
+#: user's to change): irrational in turns, so no two layers ever share a start
 PAD_ROTATE_DEFAULT_DEG = 180.0 * (3.0 - math.sqrt(5.0))
 #: wavy walls: per-layer rotation / phase shift, OFF by default (a wall must stack on its own path — module notes)
 WAVY_ROTATE_DEFAULT_DEG = 0.0
@@ -181,7 +181,7 @@ def pad_rotation_line(info: dict) -> str:
             f"{info['rotate_deg']:.4g} deg about the centre" + (" (golden angle [ASSUMED])" if gold else "")
             + f" so the shutter on/off points never stack (closest two spiral starts {info['closest_starts_deg']:.1f} "
             f"deg apart, {info['closest_rim_starts_deg']:.1f} deg with the outline starts; the spiral still ends at "
-            "the centre on every layer; process rule)")
+            "the centre on every layer)")
 
 
 def auto_pad_pitch(diameter_mm: float, n_layers: int, profile: ProcessProfile, *, step_deg: float = 3.0,
@@ -286,7 +286,7 @@ def pad_2d(diameter_mm: float, passes: Optional[int], profile: ProcessProfile,
     elif isinstance(pitch, str):
         plan.scale_note += " (group style)"
     rot = pad_rotation_info(passes, rotate_deg, outline=outline)
-    plan.pad_rotation = rot                             # not a dataclass field: for the CLI / app (module)
+    plan.pad_rotation = rot                             # not a dataclass field: for the CLI / app
     plan.layer_count = passes
     if passes > 1:
         plan.extra_header.append(pad_rotation_line(rot))
@@ -406,9 +406,9 @@ def wavy_wall(diameter_mm: float, passes: Optional[int], profile: ProcessProfile
               phase_deg: float = WAVY_PHASE_DEFAULT_DEG) -> BuildPlan:
     """outline=False reproduces the colleague's 440-feature 4 mm PRG exactly.
 
-    v1.0 `trim` (process rule: "Cut at the circle, like the trim function in AutoCAD"): True / "inset" cuts every
+    v1.0 `trim` (cut at the circle, like AutoCAD's trim): True / "inset" cuts every
     row at the electrode circle inset by half the printed bead width at `passes` layers (`line_width_at_um(passes)`,
-    at least L — the bead's outer edge on the circle at that height; QA p8: 20 passes of 300-LFP are a 126 µm bead);
+    at least L — the bead's outer edge on the circle at that height; 20 passes of 300-LFP are a 126 µm bead);
     "contour" cuts at the circle itself; False (default) keeps the v0.x rows (the reference reproduction). Every
     piece inside is kept (stubs shorter than one line too, counted in the header).
 
@@ -558,7 +558,10 @@ def pillar_grid(profile: ProcessProfile, layers: int, cell_gap_mm: float, rows: 
     if layers < 1 or rows < 1:
         raise ValueError(f"pillar_grid: layers and rows must be >= 1 (got {layers}, {rows})")
     if col_dx_mm is None:
-        col_dx_mm = [dx_for_angle(a, profile.layer_height_mm) for a in col_angles_deg]
+        # an asked angle holds at the growth the leans are judged at: the layer height, or with a fitted growth range
+        # the low end of the pillars' (less the growth margin); a step given as such (col_dx_mm) is used as it is
+        dz = profile.lean_dz_mm(profile.layer_height_mm, "pillar")
+        col_dx_mm = [dx_for_angle(a, dz) for a in col_angles_deg]
     n_cols = len(col_dx_mm)
     plan = BuildPlan(name=name, profile=profile, passes=1, cal_box_mm=None)
     for ci, dx in enumerate(col_dx_mm):
@@ -574,8 +577,8 @@ def pillar_grid(profile: ProcessProfile, layers: int, cell_gap_mm: float, rows: 
 
 
 # --------------------------------------------------------------------------- #
-# v1.2 (process rule: "Each parameter study, should add an option to add a 4 layer, 2D pad below it";
-# 02:54 "a circular pad around it is sufficient"): a circular base pad under any directly built plan
+# v1.2: an option for a 4-layer 2D pad below each parameter study (a circular pad around it is enough): a circular
+# base pad under any directly built plan
 # --------------------------------------------------------------------------- #
 BASE_PAD_LAYERS_DEFAULT = 4
 

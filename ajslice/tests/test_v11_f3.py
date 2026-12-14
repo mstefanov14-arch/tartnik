@@ -1,8 +1,8 @@
 """
-v1.1 fix round 2, builder F3 (briefs/2026-11-02_v110/FIX3_export_reopens_clean.md): an exported design reopens exactly
+v1.1 fix round 2,: an exported design reopens exactly
 as designed.
 
-* The fault QA2 found on Benchy (layer 204 re-cut 45 % short, a FAIL on reopen): two walls of one section that pass a
+* The fault found on Benchy (layer 204 re-cut 45 % short, a FAIL on reopen): two walls of one section that pass a
   few nanometres apart (offset arcs meeting) are joined by the slicer's 10 nm merge of cut points, its loops cross,
   the layer comes back wrong.  Rebuilt here as two lobes whose outlines kiss 3.5 nm apart: the old mesh reproduces
   it, the new one (`stack.regularize_section`: necks and gaps under 50 nm opened / closed) reopens like the design.
@@ -88,7 +88,7 @@ def recut_of(mesh, prof):
 
 def test_the_kissing_lobes_reproduce_the_old_fault(monkeypatch):
     """Without the hairline opening / closing (the v1.1 F2 mesh), the re-cut of a kissing layer comes back wrong — the
-    fixture reproduces QA2's layer 204 (−45 % there)."""
+    fixture reproduces the layer 204 (−45 % there)."""
     prof = PROFILES["300@40"]()
     monkeypatch.setattr(S, "MESH_HAIRLINE_MM", 0.0)
     monkeypatch.setattr(S, "MESH_MIN_EDGE_MM", 0.0)
@@ -119,7 +119,7 @@ def test_a_kissing_section_exports_to_a_mesh_that_reopens_like_the_design(angle,
     assert (rep["bodies"], rep["zero_volume_shells"], rep["open_shells"], rep["inside_out"]) == (1, 0, 0, 0), rep
     p = tmp_path / "kiss.stl"
     p.write_bytes(S.stl_bytes(m))
-    res = slice_stl(str(p), prof, target_height_mm=float(back.extents[2]))         # user/process reopen → Slice
+    res = slice_stl(str(p), prof, target_height_mm=float(back.extents[2]))         # The reopen → Slice
     assert S.fail_layers_of_statuses(H.layer_status_for(res)["statuses"]) == fails_of(st, prof) == set()
     chk = S.check_written_mesh(m, st, prof)
     assert chk["ok"], {k: v for k, v in chk.items() if k != "mesh"}
@@ -145,9 +145,9 @@ def block_stack(prof, n: int = 12) -> SectionStack:
 
 
 def test_the_exact_mesh_is_rechecked_and_a_failing_one_is_never_written(monkeypatch, tmp_path):
-    """QA2: `verified_mesh` returned the 10 nm mesh without re-checking it.  Here the reopen reports a FAIL at every
+    """`verified_mesh` returned the 10 nm mesh without re-checking it.  Here the reopen reports a FAIL at every
     tolerance, the exact one and the repaired ones included: Export writes no STL and says why; `save_candidate`
-    (the CLI) writes no STL — v1.6 WP-D (D4): it writes the .lsp, the plan and the summary, which says why."""
+    (the CLI) writes no STL — v1.6 (D4): it writes the .lsp, the plan and the summary, which says why."""
     from ajslice.gui import design as D
     from ajslice.gui.export import design_stl
     from ajslice.optimize.candidates import candidate_stl_bytes, save_candidate
@@ -157,7 +157,9 @@ def test_the_exact_mesh_is_rechecked_and_a_failing_one_is_never_written(monkeypa
     assert data and note == "1 body"
     seen = []
 
-    def fake(mesh, profile):
+    # 2026-12-13 (1.9): the reopen check now passes a third argument (the offer gate's own slice, reused only for the
+    # very same input); the fake takes it and, as before, makes every mesh reopen with a FAIL on layer 5
+    def fake(mesh, profile, known=None):
         rep = mesh.metadata["mesh_report"]
         seen.append((rep["section_tol_mm"], tuple(rep.get("repaired_layers") or ())))
         return {5}
@@ -172,14 +174,14 @@ def test_the_exact_mesh_is_rechecked_and_a_failing_one_is_never_written(monkeypa
     with pytest.raises(S.ExportRefused):
         candidate_stl_bytes(candidate(st, prof))
     out = tmp_path / "saved"
-    paths = save_candidate(candidate(st, prof), out)                   # D4 (v1.6 work-package): the design, without its STL
+    paths = save_candidate(candidate(st, prof), out)                   # D4 (v1.6): the design, without its STL
     assert "stl" not in paths and not any(p.suffix == ".stl" for p in out.iterdir())   # no failing STL on disk
     import json
     assert "FAIL" in json.loads(paths["summary_json"].read_text(encoding="utf-8"))["stl_refused"]
 
 
 def test_a_coarse_mesh_is_rebuilt_exact_where_it_fails_and_checked_again(monkeypatch):
-    """QA2 defect 3: the coarse meshes FAILed a few layers, so the whole design went to 10 nm (146 MB for the LFP
+    """The coarse meshes FAILed a few layers, so the whole design went to 10 nm (146 MB for the LFP
     jointed manta).  Now only the failing layers (± 1) are rebuilt exact; the rest stays coarse; the file is checked
     again — for real here (the spy only makes layer 3 FAIL while it is coarse)."""
     prof = PROFILES["300@40"]()
@@ -188,11 +190,13 @@ def test_a_coarse_mesh_is_rebuilt_exact_where_it_fails_and_checked_again(monkeyp
     seen = []
     real = S.reopen_fail_layers
 
-    def spy(mesh, profile):
+    # 2026-12-13 (1.9): the reopen check now passes a third argument (the offer gate's own slice, reused only for the
+    # very same input); the spy takes it and hands it on to the real check
+    def spy(mesh, profile, known=None):
         rep = mesh.metadata["mesh_report"]
         t3 = (rep.get("layer_tol_mm") or {}).get(3, rep["section_tol_mm"])
         seen.append((rep["section_tol_mm"], t3))
-        return {3} if t3 > 2 * S.MESH_TOL_MM else real(mesh, profile)
+        return {3} if t3 > 2 * S.MESH_TOL_MM else real(mesh, profile, known)
     monkeypatch.setattr(S, "reopen_fail_layers", spy)
     m = S.verified_mesh(st, prof)
     assert seen == [(1e-3, 1e-3), (1e-3, S.MESH_TOL_MM)]
@@ -203,7 +207,7 @@ def test_a_coarse_mesh_is_rebuilt_exact_where_it_fails_and_checked_again(monkeyp
 
 def test_step_safe_cuts_only_the_steps_the_design_does_not_have():
     """A simplified outline that sticks out farther than dz / tan(θc) over the layer below where the design does not
-    loses that sliver; a step the design has itself is kept (v1.1 fix round 2, F3: Mike's LFP jointed manta FAILed
+    loses that sliver; a step the design has itself is kept (v1.1 fix round 2, F3: the LFP jointed manta FAILed
     155 layers on reopen at 1 µm without it, 0 with it and its small parts exact)."""
     prof = PROFILES["300-LFP@55"]()
     st = block_stack(prof, 4)
@@ -348,7 +352,7 @@ def test_the_lowpoly_solid_body_keeps_the_island_and_the_height(prof_key):
 pytest.importorskip("PySide6")
 from .test_gui_app import pump, qapp, settle, wait, win  # noqa: E402,F401
 
-#: work-package (2026-11-14; brief work-package, T-d, maintainer "Keep the plan" recorded date): one window for this module, reset
+#: (2026-11-14): one window for this module, reset
 #: between tests, and the app's slices shared (test_gui_app.win, ajslice/tests/test_v17_t4.py)
 SHARED_WINDOW = True
 
@@ -359,7 +363,9 @@ def test_the_export_sheet_says_why_and_writes_no_failing_stl(win, monkeypatch):
     win.settings.set_nozzle(300)
     st = block_stack(prof, 20)
     c = candidate(st, prof, ops=[OpReport(op="widen_below")])
-    monkeypatch.setattr(S, "reopen_fail_layers", lambda mesh, profile: {7})
+    # 2026-12-13 (1.9): the reopen check now passes a third argument (the offer gate's own slice, reused only for the
+    # very same input); the fake takes it and, as before, makes every mesh reopen with a FAIL
+    monkeypatch.setattr(S, "reopen_fail_layers", lambda mesh, profile, known=None: {7})
     win.install_candidate(c)
     settle(win)
     win.open_export()

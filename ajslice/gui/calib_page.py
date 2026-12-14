@@ -1,34 +1,41 @@
 """
 ajslice.gui.calib_page — *Calibrate from images…*: the measurement sheet filled from photos of a printed coupon
-(v1.1 Phase 2, module; module's `ajslice.calib_images`, calibration imaging guide; desktop GUI design notes).
+(v1.1 Phase 2, `ajslice.calib_images`, docs/CALIBRATION_IMAGES.md; docs/GUI.md).
 
-process rule: "Calibration from photos would be great". The flow:
+Calibration from photos. The flow:
 
 1. pick the images and the coupon design (today's coupon, the joint coupon, or the printed `.lsp` / a feature map);
 2. per image, say which image it is — its view, coupon rows and features. The classifier's reading
-   (`classify_image`) is only a PROPOSAL until maintainer confirms or changes it (maintainer 17:35: he will say which image
+   (`classify_image`) is only a PROPOSAL until the user confirms or changes it (the user says which image
    shows which feature); every change is kept in the provenance;
-3. set the scale: auto, two clicks on the scale bar + the label he types (no OCR), the pitch of known features, or the
+3. set the scale: auto, two clicks on the scale bar + the label the user types (no OCR), the pitch of known features, or the
    file's metadata;
 4. place 2–3 anchors (click a design point, then the image), or none on a top view with a scale (auto registration);
 5. Measure (`analyze_image`, in the background): the overlays on the image and a review table — value, confidence,
    method. Below confidence 0.5 a value is shown but unticked;
 6. tick / untick or type a value (`Measurement.accepted` / `edited_value`);
-7. Write the sheet… → `measurements.csv`, `overlays/*.png`, `provenance.json` (`write_outputs`) in a folder he picks —
+7. Write the sheet… → `measurements.csv`, `overlays/*.png`, `provenance.json` (`write_outputs`) in a folder the user picks —
    never the image folder or one inside it (refused, as the CLI refuses it); then *Fit this sheet* runs the existing
    `calibration.fit` (what `ajslice calibrate-fit` runs) on that CSV.
 
 Heights from a Keyence screenshot are read against the substrate ring right around each feature, levelled by a local
-plane (maintainer 17:35: "measuring from the substrate with color mapping is more likely to be accurate, as the spacer we
-print on is not a perfectly flat surface, and the keyence frequently maps the height incorrectly"): the ring is drawn
+plane (measuring from the substrate with the colour map is more accurate: the spacer printed on is not perfectly
+flat, and the Keyence often maps the height wrongly): the ring is drawn
 on the overlay and each height is labelled "from the local substrate (colour map)". There is no absolute-z option.
 
-v1.2 (item 7, module): the page opens on ONE simple flow for ONE whole-coupon Keyence colour-map image —
+v1.2: the page opens on ONE simple flow for ONE whole-coupon Keyence colour-map image —
 *Load coupon image* → type the colour bar's two labels → *Measure* → a table (value, confidence, a thumbnail of
 where it was read) → *Use these values* (the sheet is written and the existing fit runs → the measured preset).
-`ajslice.calib_images.calibrate_one_image` does the work (calibration imaging guide §8): one image at ≤ 5 µm per
+`ajslice.calib_images.calibrate_one_image` does the work (docs/CALIBRATION_IMAGES.md §8): one image at ≤ 5 µm per
 pixel is enough; an exported CSV / Excel height grid, when there is one, replaces the colour reading. The multi-image
 page of v1.1 is unchanged and one click away: *Advanced: several images* (adding images from the list switches to it).
+
+1.9: an image of the several-images flow can be a TILT VIEW (seen from above at a tilt): its points come from a picks
+file or from three base anchors placed on the image (the bases and tips are then found and left unticked), and every
+column's rise and lean is measured with its spread, the projection solved from the design's grid (`calib_extra`,
+`calib_images.tilt`).  A HEIGHT EXPORT can be measured on its own, in both flows, with the file's own sample pitch (or
+the pitch typed when the file has none — nothing is measured until then).  A print against its design is compared on
+its own page (`compare_page`).
 
 Raw images are read in place and never modified or re-saved (their SHA-256 is in the provenance). Every value is (ours).
 """
@@ -49,7 +56,9 @@ from PySide6.QtGui import QBrush, QColor, QFont, QImage, QPainter, QPainterPath,
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLineEdit,
                                QListWidget, QListWidgetItem, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+from . import calib_extra as CX
 from . import tokens as T
+from .calib_more import TILT_COLS, CalibMoreMixin, export_preview, probe_only
 from .sheets import Sheet
 from .widgets import (Banner, Button, CollapsibleSection, NumberField, ParamRow, SegmentedControl, StatusLine,
                       TagLabel, clear_layout, label, overline, set_line, set_prop)
@@ -57,7 +66,7 @@ from .widgets import (Banner, Button, CollapsibleSection, NumberField, ParamRow,
 log = logging.getLogger("ajslice.gui")
 SP = T.SPACE
 
-#: the label every height read from a Keyence colour map carries (process rule)
+#: the label every height read from a Keyence colour map carries
 HEIGHT_BASIS = "from the local substrate (colour map)"
 #: measures that are heights (a pad's thickness is one too)
 HEIGHT_KINDS = ("height", "thickness")
@@ -66,28 +75,37 @@ RING_COLOUR = "#00E5C0"
 #: the user's marks (scale-bar clicks, anchors) on the canvas
 MARK_COLOUR = "#FF4F7B"
 VIEW_ITEMS = [("top", "Top view (optical / SEM)"), ("side", "Side view"),
-              ("height_map", "Height map (Keyence)"), ("overview", "Overview — not measured"),
+              ("height_map", "Height map (Keyence)"), ("tilt", "Tilt view"), ("overview", "Overview — not measured"),
               ("unknown", "Unknown — not measured")]
 #: v1.3 fix round (2026-11-07): the combo's items are short (the box's width); their whole names are the tooltips
-VIEW_TIPS = {"height_map": "Height map (Keyence colour map)"}
+VIEW_TIPS = {"height_map": "Height map (Keyence colour map)",
+             "tilt": "Tilt view: seen from above at a tilt; heights and leans from the design's grid"}
 #: a view kind in words (the classifier's suggestion line)
 VIEW_WORDS = {"top": "top view", "side": "side view", "height_map": "height map", "overview": "overview",
-              "unknown": "unknown view"}
-DESIGN_ITEMS = [("auto", "Today's coupon (calibration.coupon)"), ("joint", "Joint coupon"),
-                ("file", "The printed coupon file (.lsp / .json)…")]
+              "unknown": "unknown view", "tilt": "tilt view", CX.EXPORT_VIEW: "height data"}
+#: the views Measure works on (an image's, and a height export's)
+MEASURED_VIEWS = ("top", "side", "height_map", "tilt", CX.EXPORT_VIEW)
+DESIGN_ITEMS = [("auto", "Today's coupon (calibration.coupon)"), ("auto2", "Today's coupon, revision 2"),
+                ("joint", "Joint coupon"), ("file", "The printed coupon file (.lsp / .json)…")]
 SCALE_ITEMS = [("auto", "Auto", None, "Metadata, else the pitch you give, else the registration's fit to ≥ 3 "
                                       "features, else the scale bar (docs/CALIBRATION_IMAGES.md §3)"),
-               ("bar", "Scale bar", None, "Two clicks on the bar's ends and the label you type (no OCR)"),
+               ("bar", "Scale bar", None, "Two clicks on the bar's ends and the label you type (no OCR). When ≥ 3 "
+                                          "features register, their design pitch is used and the bar is the "
+                                          "cross-check"),
                ("pitch", "Pitch", None, "The known centre-to-centre spacing of features in the image"),
                ("meta", "Metadata", None, "The pixel size stored in the file (SEM TIFF)")]
 
 
 #: the file dialog's filter (the formats calib_images.load_image reads)
 IMAGE_FILTER = "Images (*.png *.jpg *.jpeg *.tif *.tiff *.bmp)"
+#: the simple flow's intro: one caption line (at most 100 characters), the whole of it in the tooltip
+ONE_INTRO = "One image of the whole coupon is enough: the Keyence colour map, 5 µm per pixel or finer."
+ONE_INTRO_TIP = ("One image of the whole printed coupon is enough: the Keyence colour map, at 5 µm per pixel or finer "
+                 "(a stitched image is fine). Heights come from its colour bar, widths, gaps and pads from the picture.")
 
 
 def calib_module():
-    """`ajslice.calib_images` (module), or None in a build without it (the page then says so)."""
+    """`ajslice.calib_images`, or None in a build without it (the page then says so)."""
     try:
         return importlib.import_module("ajslice.calib_images")
     except ModuleNotFoundError:
@@ -119,6 +137,8 @@ class ImageEntry:
     rings: list = field(default_factory=list)    # [calib_images.Overlay] — the substrate rings of a height map
     edits: dict = field(default_factory=dict)    # {(feature, measure): {"accepted": …, "edited_value": …}}
     error: Optional[str] = None
+    tilt: dict = field(default_factory=dict)     # a tilt view: {"picks": path, "rows_for": image name, "detect": bool}
+    export: Optional[dict] = None                # a height export (not an image): what it holds, the pitch typed
 
     @property
     def name(self) -> str:
@@ -192,7 +212,7 @@ def features_for(e: ImageEntry, fm) -> Optional[list]:
 
 
 def spec_for(e: ImageEntry, fm) -> dict:
-    """The image's spec in module's format (docs/CALIBRATION_IMAGES.md §3 — what the CLI's --anchors holds)."""
+    """The image's spec in the format (docs/CALIBRATION_IMAGES.md §3 — what the CLI's --anchors holds)."""
     spec: dict = {"view": e.view}
     sc: dict = {}
     if e.bar.get("length_um"):
@@ -216,7 +236,34 @@ def spec_for(e: ImageEntry, fm) -> dict:
         spec["height_map"] = {"z_range_um": list(e.z_range) if e.z_range else None, "colorbar_box": None}
     if e.tilt_deg is not None and e.view == "side":
         spec["tilt_deg"] = float(e.tilt_deg)
+    if e.view == "tilt":
+        if e.tilt.get("picks"):
+            spec["picks"] = str(e.tilt["picks"])
+        if e.tilt.get("rows_for"):
+            spec["picks_rows_for"] = str(e.tilt["rows_for"])
+        if e.tilt.get("detect"):
+            spec["detect"] = True
+    if e.view == CX.EXPORT_VIEW and e.export:
+        spec["height_data"] = {"file": e.export.get("file"), "pitch_um": e.export.get("pitch_um"),
+                               "pitch_typed_um": e.export.get("pitch_typed_um")}
     return spec
+
+
+def load_design(ci, source: Any, profile: Any = None):
+    """The page's design: `load_feature_map` (today's coupon, the joint coupon, a coupon's .lsp, a feature map); any
+    other .lsp the program wrote gives its drop columns (`calib_images.tilt.pillar_columns_map`: measured on tilt
+    views)."""
+    try:
+        return ci.load_feature_map(source, profile)
+    except ValueError as exc:
+        q = Path(str(source))
+        if q.suffix.lower() != ".lsp" or not q.is_file():
+            raise
+        from ..calib_images.tilt import pillar_columns_map
+        try:
+            return pillar_columns_map(q)
+        except ValueError:
+            raise exc from None
 
 
 def anchor_points(fm, feature_ids: Optional[Sequence[str]], view: str) -> list[tuple[str, str]]:
@@ -229,7 +276,7 @@ def anchor_points(fm, feature_ids: Optional[Sequence[str]], view: str) -> list[t
     for f in fm.features:
         if want is not None and f.id not in want:
             continue
-        if view == "side":
+        if view in ("side", "tilt"):
             out.append((f"{f.id}:base", f"{f.id} — its base (on the substrate)"))
             continue
         if f.paths_mm:
@@ -313,6 +360,8 @@ def measure_entry(e: ImageEntry, fm) -> ImageEntry:
     ci = calib_module()
     e.error = None
     e.rings = []
+    if e.view in ("tilt", CX.EXPORT_VIEW):
+        return measure_more(e, fm)
     try:
         res = ci.analyze_image(e.image, fm, spec_for(e, fm), scale_mode=e.scale_mode)
     except (ValueError, KeyError) as exc:
@@ -332,13 +381,40 @@ def measure_entry(e: ImageEntry, fm) -> ImageEntry:
     return e
 
 
+def measure_more(e: ImageEntry, fm) -> ImageEntry:
+    """A tilt view (its picks of this image, the base anchors, the detection) or a height export on its own (its own
+    pitch, or the one typed) — worker thread; the review edits re-applied."""
+    ci = calib_module()
+    try:
+        if e.view == "tilt":
+            res = ci.analyze_image(e.image, fm, CX.tilt_spec(e.tilt, e.image.name, e.anchors))
+        else:
+            ex = e.export or {}
+            res = CX.measure_export(e.path, fm, probe=ex, typed_um=ex.get("pitch_typed_um"))
+            e.image = res.image                      # the export drawn as an image (its mirror copy when mirrored)
+    except (ValueError, KeyError, OSError) as exc:
+        e.result = None
+        e.error = f"{exc.__class__.__name__}: {exc}"
+        return e
+    e.result = res
+    if e.view == "tilt" and res.tilt is None:
+        e.error = "; ".join(res.notes) or "the tilt view was not solved"
+    apply_edits(e)
+    return e
+
+
 def is_height(m) -> bool:
     return m.measure in HEIGHT_KINDS and m.view == "height_map"
 
 
+def height_basis(m) -> str:
+    """What a height is read against: the local substrate, from a colour map or from a height export."""
+    return CX.HEIGHT_BASIS_NATIVE if getattr(m, "source", "") == "native" else HEIGHT_BASIS
+
+
 def measure_text(m) -> str:
     """The review table's Measure cell: "thickness — from the local substrate (colour map)" for a colour-map height."""
-    return f"{m.measure} — {HEIGHT_BASIS}" if is_height(m) else m.measure
+    return f"{m.measure} — {height_basis(m)}" if is_height(m) else m.measure
 
 
 def value_text(m) -> str:
@@ -391,10 +467,10 @@ def rows_for(entries: Sequence[ImageEntry], fm, sheet: str) -> list:
     ci = calib_module()
     ms = all_measurements(entries)
     rows = ci.review_table(ms, feature_map=fm, sheet=sheet)
-    hm_keys = {(m.feature_id, m.measure) for m in ms if is_height(m)}
+    hm_keys = {(m.feature_id, m.measure): height_basis(m) for m in ms if is_height(m)}
     for r in rows:
         if (r.get("feature_id"), r.get("measure")) in hm_keys:
-            r["notes"] = f"{HEIGHT_BASIS} | " + str(r.get("notes") or "")
+            r["notes"] = f"{hm_keys[(r.get('feature_id'), r.get('measure'))]} | " + str(r.get("notes") or "")
     return rows
 
 
@@ -430,6 +506,9 @@ def overlays_of(e: ImageEntry, fm=None) -> list:
             out.append(ci.design_overlay(assigned_registration(res.registration, fm, feats), e.image))
         except Exception:
             log.info("design overlay", exc_info=True)
+    if getattr(res, "tilt", None) is not None and fm is not None:
+        from ..calib_images.tilt import tilt_overlay
+        out.append(tilt_overlay(res.tilt, fm, e.image))
     out += [m.overlay for m in res.measurements]
     out += list(e.rings)
     return out
@@ -440,7 +519,8 @@ def overlay_png(e: ImageEntry, fm=None) -> bytes:
     res = e.result
     title = (f"{e.name} — {res.view}; {len(res.measurements)} measures; "
              + (f"{res.scale.um_per_px:.3f} µm/px ({res.scale.source})" if res.scale else "no scale")
-             + (f"; heights {HEIGHT_BASIS}" if res.height_map is not None else "") + " (est.)")
+             + (f"; heights {CX.HEIGHT_BASIS_NATIVE if res.height_map.source == 'native' else HEIGHT_BASIS}"
+                if res.height_map is not None else "") + " (est.)")
     return ci.render_overlay(e.image, overlays_of(e, fm), title=title)
 
 
@@ -463,9 +543,12 @@ def provenance(entries: Sequence[ImageEntry], fm, design_label: str) -> dict:
                      "scale": res.scale.as_dict() if res is not None and res.scale else None,
                      "registration": res.registration.as_dict() if res is not None and res.registration else None,
                      "height_map_notes": res.height_map.notes if res is not None and res.height_map else None,
-                     "heights": HEIGHT_BASIS + " — every height is read against the substrate ring around its feature, "
-                                "levelled by a local plane; never the Keyence's absolute z"
+                     "heights": (CX.HEIGHT_BASIS_NATIVE if res.height_map.source == "native" else HEIGHT_BASIS)
+                     + " — every height is read against the substrate ring around its feature, "
+                       "levelled by a local plane; never the Keyence's absolute z"
                      if res is not None and res.height_map is not None else None,
+                     "tilt": res.tilt.as_dict() if res is not None and getattr(res, "tilt", None) is not None else None,
+                     "height_data": dict(e.export) if e.export else None,
                      "substrate_rings_drawn": len(e.rings),
                      "notes": (res.notes if res is not None else []) + ([e.error] if e.error else []),
                      "review_edits": [{"feature_id": k[0], "measure": k[1], **v} for k, v in e.edits.items()],
@@ -473,7 +556,10 @@ def provenance(entries: Sequence[ImageEntry], fm, design_label: str) -> dict:
                                        "edited_value": m.edited_value, "unit": m.unit, "confidence": m.confidence,
                                        "accepted": m.is_accepted, "accepted_by": "review" if m.accepted is not None
                                        else "auto (confidence ≥ 0.5)", "method": m.method, "alternates": m.alternates,
-                                       "notes": m.notes} for m in (res.measurements if res is not None else [])]})
+                                       "notes": m.notes, "source": getattr(m, "source", ""),
+                                       "flags": list(getattr(m, "flags", []))}
+                                      for m in (res.measurements if res is not None else [])],
+                     "scale_check": getattr(res, "scale_check", None) if res is not None else None})
     proposed = [e.name for e in entries if e.state() != "confirmed"]
     return {"what": "ajslice desktop app — Calibrate from images: automatic measurements "
                     "from images (ours), reviewed in the app",
@@ -498,6 +584,11 @@ def write_sheet(entries: Sequence[ImageEntry], fm, out, *, design_label: str = "
     ovs = {e.path.stem + "_overlay": overlay_png(e, fm) for e in entries if e.result is not None}
     paths = ci.write_outputs(rows, ovs, out, provenance=provenance(entries, fm, design_label), sheet=sheet,
                              overwrite=overwrite)
+    tilts = [e.result for e in entries if e.result is not None and getattr(e.result, "tilt", None) is not None]
+    if tilts:                                  # tilt views: the projection per image and every column's table
+        from ..calib_images.tilt import write_tilt_tables
+        t = write_tilt_tables(tilts, out)
+        paths.update(tilt_projection=t["projection"], tilt_features=t["features"])
     paths["rows"] = rows
     return paths
 
@@ -543,6 +634,7 @@ class ImageCanvas(QWidget):
         self._drag = None
         self.theme = T.DEFAULT_THEME
         self.hint = ""
+        self.empty_text = "Add images to begin"      # what an empty canvas says (each page its own)
 
     def set_image(self, pixels: Optional[np.ndarray]) -> None:
         if pixels is None:
@@ -633,7 +725,7 @@ class ImageCanvas(QWidget):
         p.fillRect(self.rect(), QColor(pal["viewport_bottom"][:7]))
         if self._qimg is None:
             p.setPen(QColor(pal["text_2"][:7]))
-            p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Add images to begin")
+            p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self.empty_text)
             p.end()
             return
         s, ox, oy = self._xf()
@@ -721,15 +813,29 @@ class ImageCanvas(QWidget):
 # --------------------------------------------------------------------------- #
 # the sheet
 # --------------------------------------------------------------------------- #
-COLS = ("Use", "Feature", "Measure", "Value", "Unit", "Confidence", "Method", "Image")
+COLS = ("Use", "Feature", "Measure", "Value", "Unit", "Confidence", "Method", "Image", "Source")
 #: v1.2: the one-image table and its thumbnail size (px)
-ONE_COLS = ("Use", "Look", "Feature", "Measure", "Value", "Confidence")
+ONE_COLS = ("Use", "Look", "Feature", "Measure", "Value", "Confidence", "Source")
+#: what a value was read from (the sheet's `source`), in words for the tables' Source column
+SOURCE_WORDS = {"native": "height data", "tilt": "tilt view", "side": "side view", "screenshot": "screenshot",
+                "optical": "optical", "sem": "SEM"}
+
+
+def source_text(m) -> str:
+    """The Source cell: where the value was read from, in words ("—" when not recorded)."""
+    src = getattr(m, "source", "") or ""
+    return SOURCE_WORDS.get(src, src or "—")
+
+
+def is_tip_under_read(m) -> bool:
+    """A height read low at a pointed tip on a screenshot: shown, unticked, left out of the fit unless ticked."""
+    return "tip under-read" in (getattr(m, "flags", None) or [])
 ONE_THUMB = 64
 #: the height of the image list, the canvas and the per-image panel (px)
 PANE_H = 470
 
 
-class CalibImagesSheet(Sheet):
+class CalibImagesSheet(CalibMoreMixin, Sheet):
     """Calibrate from images…: images → the coupon's measurement sheet, reviewed, then the existing fit."""
 
     fitRequested = Signal(str, str)          # (csv path, "coupon" | "joint"): hand the sheet to Parametric › Fit
@@ -805,6 +911,7 @@ class CalibImagesSheet(Sheet):
         self.list.setWordWrap(True)
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         left.addWidget(self.list, 1)
+        self._build_export_button(left)
         main.addLayout(left)
         cv = QVBoxLayout()
         self.canvas = ImageCanvas()
@@ -820,6 +927,7 @@ class CalibImagesSheet(Sheet):
         self.pl.setContentsMargins(0, 0, 8, 0)
         self.pl.setSpacing(6)
         self._build_panel()
+        self._build_more_panel()
         self.pl.addStretch(1)
         from PySide6.QtWidgets import QScrollArea
         self.panel_scroll = QScrollArea()                # its own scroll: the review stays on screen below
@@ -830,6 +938,7 @@ class CalibImagesSheet(Sheet):
         self.panel_scroll.setFixedSize(372, PANE_H)
         main.addWidget(self.panel_scroll, 0, Qt.AlignmentFlag.AlignTop)
         b.addLayout(main)
+        self._build_tilt_box(b)
         # ---------------- review
         rh = QHBoxLayout()
         rh.addWidget(overline("Review"))
@@ -841,7 +950,7 @@ class CalibImagesSheet(Sheet):
         rh.addWidget(self.only_this)
         b.addLayout(rh)
         self.review_cap = label("Ticked values go into the sheet; type a value to replace one.", "caption",
-                                wrap=True)              # v1.3 (item 3): one line; the rest is its tooltip
+                                wrap=True)              # v1.3: one line; the rest is its tooltip
         self.review_cap.setToolTip("Ticked values go into the sheet's measured column; below confidence 0.5 a value is "
                                    "shown but unticked. Type a value to replace one (it is ticked and noted as "
                                    "edited).")
@@ -852,7 +961,8 @@ class CalibImagesSheet(Sheet):
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         hh = self.table.horizontalHeader()
         for i, mode in enumerate((QHeaderView.ResizeMode.ResizeToContents,) * 6 +
-                                 (QHeaderView.ResizeMode.Stretch, QHeaderView.ResizeMode.ResizeToContents)):
+                                 (QHeaderView.ResizeMode.Stretch, QHeaderView.ResizeMode.ResizeToContents,
+                                  QHeaderView.ResizeMode.ResizeToContents)):
             hh.setSectionResizeMode(i, mode)
         self.table.setMinimumHeight(250)
         self.table.itemChanged.connect(self._item_changed)
@@ -915,9 +1025,9 @@ class CalibImagesSheet(Sheet):
         v = QVBoxLayout(w)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(8)
-        v.addWidget(label("One image of the whole printed coupon is enough: the Keyence colour map, at 5 µm per pixel "
-                          "or finer (a stitched image is fine). Heights come from its colour bar, widths, gaps and "
-                          "pads from the picture.", "caption", wrap=True))
+        intro = label(ONE_INTRO, "caption", wrap=True)          # one line (the caption rule); the rest: tooltip
+        intro.setToolTip(ONE_INTRO_TIP)
+        v.addWidget(intro)
         r1 = QHBoxLayout()
         r1.setSpacing(10)
         self.one_load = Button("Load coupon image…", "secondary", icon_name="image",
@@ -939,14 +1049,17 @@ class CalibImagesSheet(Sheet):
                                         "labels are not read from the picture."), 0)
         r2.addWidget(ParamRow("ci_one_hi", "Colour bar top", self.one_hi, field_w=130,
                               help_text="The colour bar's top label, its maximum."), 0)
-        self.one_data_btn = Button("Add height data (CSV / Excel)…", "link",
-                                   tooltip="Optional: the Keyence height export (a grid of z values in µm). It "
-                                           "replaces the colour reading; the colour bar's range is then not needed.")
+        self.one_data_btn = Button("Load height data…", "link",
+                                   tooltip="A height export (a grid of z values, CSV or Excel). With the coupon image "
+                                           "it replaces the colour reading (the colour bar's range is then not "
+                                           "needed); with no image it is measured on its own, with the file's own "
+                                           "scale.")
         self.one_data_btn.clicked.connect(self._one_data_clicked)
         r2.addWidget(self.one_data_btn, 0)
         self.one_data_name = label("", "caption")
         r2.addWidget(self.one_data_name, 1)
         v.addLayout(r2)
+        self._build_one_export(v)
         r3 = QHBoxLayout()
         self.one_measure = Button("Measure", "primary", icon_name="scan",
                                   tooltip="Finds the coupon, its scale and rotation, then measures every feature")
@@ -967,7 +1080,7 @@ class CalibImagesSheet(Sheet):
         self.one_table.verticalHeader().setDefaultSectionSize(ONE_THUMB + 6)
         hh = self.one_table.horizontalHeader()
         for i, mode in enumerate((QHeaderView.ResizeMode.ResizeToContents,) * 3 + (QHeaderView.ResizeMode.Stretch,) +
-                                 (QHeaderView.ResizeMode.ResizeToContents,) * 2):
+                                 (QHeaderView.ResizeMode.ResizeToContents,) * 3):
             hh.setSectionResizeMode(i, mode)
         self.one_table.setMinimumHeight(330)
         self.one_table.itemChanged.connect(self._one_item_changed)
@@ -1036,6 +1149,7 @@ class CalibImagesSheet(Sheet):
         self.one_status.setText("Type the colour bar's two labels, then Measure.")
         self.one_banner.hide()
         self._one_fill()
+        self._one_export_refresh(status=False)
         return True
 
     def _one_data_clicked(self) -> None:
@@ -1045,9 +1159,10 @@ class CalibImagesSheet(Sheet):
         if f:
             self.one_set_data(f)
 
-    def one_set_data(self, path) -> None:
+    def one_set_data(self, path, *, wait: bool = False) -> None:
         self.one_data = Path(path) if path else None
         self.one_data_name.setText(f"{Path(path).name} (replaces the colour reading)" if path else "")
+        self.one_probe_data(wait=wait)                      # what the export holds: its own scale, or the pitch needed
 
     def one_set_range(self, lo, hi) -> None:
         self.one_lo.setValue(lo)
@@ -1055,6 +1170,9 @@ class CalibImagesSheet(Sheet):
 
     def one_measure_now(self, *, wait: bool = False) -> None:
         """Measure the loaded image in the background (`wait`: synchronously — tests, demos)."""
+        if self.one_path is None and self.one_data is not None and not self._one_busy:
+            self.one_measure_export(wait=wait)               # a height export on its own, with its own scale
+            return
         if self.one_path is None or self._one_busy:
             self.one_status.setText("Load the coupon image first." if self.one_path is None else "Measuring…")
             return
@@ -1104,6 +1222,8 @@ class CalibImagesSheet(Sheet):
     def _one_tag(self, m) -> str:
         if m.value is None:
             return "needs the colour bar's range" if "colour bar" in " ".join(m.notes) else "not measured"
+        if not m.is_accepted and is_tip_under_read(m) and m.accepted is None:
+            return "tip under-read: left out"
         return "use" if m.is_accepted else "low confidence"
 
     def _one_thumb(self, res: dict, box):
@@ -1165,7 +1285,7 @@ class CalibImagesSheet(Sheet):
             vals = [use, look, QTableWidgetItem(m.feature_id), QTableWidgetItem(measure_text(m)),
                     QTableWidgetItem(value_text(m) + (f" {m.unit}" if m.value is not None and m.unit not in
                                                       ("yes/no",) else "")),
-                    QTableWidgetItem(f"{m.confidence:.2f} — {self._one_tag(m)}")]
+                    QTableWidgetItem(f"{m.confidence:.2f} — {self._one_tag(m)}"), QTableWidgetItem(source_text(m))]
             for c, it in enumerate(vals):
                 if c != 0:
                     it.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
@@ -1312,7 +1432,7 @@ class CalibImagesSheet(Sheet):
         hb = label("Heights are read against the substrate ring around each feature.", "caption", wrap=True)
         hb.setToolTip(f"Heights are read {HEIGHT_BASIS}: against the substrate ring right around each feature, "
                       "levelled by a local plane — the spacer is not flat and the Keyence's own z is often wrong. "
-                      "The ring is drawn on the overlay.")             # v1.3 (item 3): one line + its tooltip
+                      "The ring is drawn on the overlay.")             # v1.3: one line + its tooltip
         h.addWidget(hb)
         self.pl.addWidget(self.sec_hm)
         # scale
@@ -1357,7 +1477,7 @@ class CalibImagesSheet(Sheet):
         self.pitch_um.valueEdited.connect(lambda _v: self._set_pitch())
         s.addWidget(ParamRow("ci_pitch_um", "Pitch", self.pitch_um, field_w=130,
                              help_text="Their centre-to-centre spacing as designed."))
-        srow = QHBoxLayout()                           # v1.3 (item 3): one line + its ASSUMED badge; all: tooltip
+        srow = QHBoxLayout()                           # v1.3: one line + its ASSUMED badge; all: tooltip
         srow.setSpacing(6)
         self.scale_line = label("", "caption", wrap=True)
         srow.addWidget(self.scale_line, 1)
@@ -1402,6 +1522,10 @@ class CalibImagesSheet(Sheet):
         self.b_measure = Button("Measure this image", "primary", icon_name="scan")
         self.b_measure.clicked.connect(lambda: self.measure(self.current))
         mr.addWidget(self.b_measure)
+        self.b_cancel_measure = Button("Cancel", "secondary", tooltip="Stop measuring this image (nothing is kept)")
+        self.b_cancel_measure.clicked.connect(lambda: self.cancel_measure(self.current))
+        self.b_cancel_measure.hide()
+        mr.addWidget(self.b_cancel_measure)
         mr.addStretch(1)
         self.pl.addLayout(mr)
         self.result_line = StatusLine("info", "", small=True)
@@ -1429,13 +1553,13 @@ class CalibImagesSheet(Sheet):
         try:
             if fm is None:
                 prof = self._profile() if callable(self._profile) else None
-                fm = self.ci.load_feature_map(source, prof)
+                fm = load_design(self.ci, source, prof)
         except Exception as exc:
             self.design_src.setText(f"Cannot read the design: {exc.__class__.__name__}: {exc}")
             set_prop(self.design_src, "status", "fail")
             return
         self.fm = fm
-        key = source if source in ("auto", "joint") else "file"
+        key = source if source in ("auto", "auto2", "joint") else "file"
         i = self.design.findData(key)
         if i >= 0:
             self.design.setCurrentIndex(i)
@@ -1580,6 +1704,7 @@ class CalibImagesSheet(Sheet):
             self._anchor_rows()
             self._result_text()
         finally:
+            self._refresh_more(e)
             self._filling = False
         self._canvas_overlays()
 
@@ -1599,6 +1724,13 @@ class CalibImagesSheet(Sheet):
             bits.append(f"metadata: {s.um_per_px:.4g} µm/px ({s.detail})" if s is not None else
                         "metadata: this file stores no pixel size")
         res = e.result
+        chk = getattr(res, "scale_check", None) if res is not None else None
+        if chk:                                          # the design pitch is used; the bar is the cross-check
+            bits.insert(0, f"design pitch {chk['used_um_per_px']:.4g} µm/px over {chk['n_features']} features; "
+                           f"{'bar' if chk['check'] == 'bar' else chk['check']} {chk['check_um_per_px']:.4g} µm/px "
+                           f"({chk['diff_pct']:+.1f} %)"
+                           + ((" — check the bar" if chk["check"] == "bar" else " — check it")
+                              if chk["warn"] else ""))
         if res is not None and res.scale is not None:
             bits.append(f"used: {res.scale.um_per_px:.4g} µm/px ({res.scale.source}: {res.scale.detail})")
         set_line(self.scale_line, " · ".join(bits) if bits else "No scale yet.", self.scale_tag)
@@ -1644,12 +1776,13 @@ class CalibImagesSheet(Sheet):
         sev = "ok" if ms and res.registration is not None else "warn"
         reg = res.registration.method if res.registration is not None else "not registered"
         full = f"{len(ms)} measures: {acc} ticked, {low} below 0.5 or unticked · {reg}"
-        set_line(self.result_line._text, full, rich=True)          # v1.3 (item 3): one line; all: its tooltip
+        set_line(self.result_line._text, full, rich=True)          # v1.3: one line; all: its tooltip
         self.result_line.set(sev, self.result_line._text.text())
         self.result_line.show()
         notes = list(res.notes)
         if res.height_map is not None:
-            notes.insert(0, f"heights {HEIGHT_BASIS}; {len(e.rings)} substrate ring(s) drawn")
+            notes.insert(0, f"heights {CX.HEIGHT_BASIS_NATIVE}" if res.height_map.source == "native" else
+                         f"heights {HEIGHT_BASIS}; {len(e.rings)} substrate ring(s) drawn")
         set_line(self.result_notes, " · ".join(notes), self.result_tag)
 
     def _canvas_overlays(self) -> None:
@@ -1747,7 +1880,7 @@ class CalibImagesSheet(Sheet):
         if length_um is not None:
             e.bar["length_um"] = float(length_um)
         if e.scale_mode == "auto":
-            e.scale_mode = "bar"                    # he clicked the bar: use it
+            e.scale_mode = "bar"                    # the user clicked the bar: use it
         e.result, e.rings = None, []
         if e is self.current:
             self._refresh_panel()
@@ -1823,6 +1956,12 @@ class CalibImagesSheet(Sheet):
             e.result = None
             self._refresh_panel()
             return
+        why = self.not_measurable(e)
+        if why:
+            e.error, e.result = why, None
+            self._refresh_list()
+            self._refresh_panel()
+            return
         if wait or self.bg is None:
             measure_entry(e, self.fm)
             self._measured(e)
@@ -1830,9 +1969,7 @@ class CalibImagesSheet(Sheet):
         self._busy.add(id(e))
         self._refresh_list()
         self._refresh_panel()
-        fm = self.fm
-        self.bg.submit(f"calib_{id(e)}", measure_entry, e, fm, on_done=self._measured,
-                       on_error=lambda exc, e=e: self._measure_failed(e, exc))
+        self._measure_in_background(e, self.fm)
 
     def _measure_failed(self, e: ImageEntry, exc: BaseException) -> None:
         self._busy.discard(id(e))
@@ -1849,7 +1986,7 @@ class CalibImagesSheet(Sheet):
 
     def measure_all(self, *, wait: bool = False) -> None:
         for e in self.entries:
-            if e.view in ("top", "side", "height_map"):
+            if e.view in MEASURED_VIEWS:
                 self.measure(e, wait=wait)
 
     def _poll_busy(self) -> None:
@@ -1875,7 +2012,7 @@ class CalibImagesSheet(Sheet):
                                                                         if m.accepted is None else " (your choice)"))
             vals = [use, QTableWidgetItem(m.feature_id), QTableWidgetItem(measure_text(m)),
                     QTableWidgetItem(value_text(m)), QTableWidgetItem(m.unit), QTableWidgetItem(f"{m.confidence:.2f}"),
-                    QTableWidgetItem(m.method), QTableWidgetItem(m.image)]
+                    QTableWidgetItem(m.method), QTableWidgetItem(m.image), QTableWidgetItem(source_text(m))]
             for c, it in enumerate(vals):
                 if c not in (0, 3):
                     it.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
@@ -1885,7 +2022,7 @@ class CalibImagesSheet(Sheet):
             vals[6].setToolTip(tip)
             vals[3].setToolTip("Type a value to replace it" + (f" (auto {value_text_auto(m)})"
                                                                if m.edited_value is not None else ""))
-            if m.confidence < self.ci.ACCEPT_CONFIDENCE:
+            if m.confidence < self.ci.ACCEPT_CONFIDENCE or (is_tip_under_read(m) and not m.is_accepted):
                 for it in vals[1:6]:
                     it.setForeground(QColor(pal["warn_text"][:7]))
             if m.edited_value is not None:
@@ -1992,7 +2129,7 @@ class CalibImagesSheet(Sheet):
         kind = "joint" if self.fm is not None and self.fm.kind == "joint" else "coupon"
         lines, err = fit_csv(self.written["csv"], kind)
         clear_layout(self.fit_lines)
-        self.fit_head.setText(("Fit (gen joint-coupon --fit)" if kind == "joint" else "Fit (calibrate-fit)").upper())
+        self.fit_head.setText(("Joint coupon fit" if kind == "joint" else "Coupon fit").upper())
         if err:
             self.fit_lines.addWidget(StatusLine("fail", html.escape(err), small=True))
         for ln in lines:
@@ -2028,5 +2165,6 @@ def value_text_auto(m) -> str:
 
 
 __all__ = ["CalibImagesSheet", "ImageCanvas", "ImageEntry", "new_entry", "spec_for", "features_for", "anchor_points",
-           "measure_entry", "substrate_ring", "out_dir_problem", "rows_for", "provenance", "write_sheet", "fit_csv",
-           "parse_value", "measure_text", "HEIGHT_BASIS", "calib_module"]
+           "measure_entry", "measure_more", "substrate_ring", "out_dir_problem", "rows_for", "provenance",
+           "write_sheet", "fit_csv", "parse_value", "measure_text", "height_basis", "load_design", "probe_only",
+           "export_preview", "HEIGHT_BASIS", "MEASURED_VIEWS", "TILT_COLS", "calib_module"]

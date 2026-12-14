@@ -1,4 +1,4 @@
-"""Tartnik 1.7a A8 (Mike 2026-11-21 12:08; `docs/v1.7/MULTIMATERIAL_PLAN.md` route 2): multi-material by layer range,
+"""Tartnik 1.7a A8 (`docs/v1.7/MULTIMATERIAL_PLAN.md` route 2): multi-material by layer range,
 the acceptance test of the brief on the module taken from the AJentic track (`ajslice/multimat.py`, `ajslice multi`).
 
 Every shape is SYNTHETIC (made here, in the test's tmp folder); the presets are rows of the existing table, used to
@@ -261,7 +261,7 @@ def test_a_large_segment_file_is_cut_into_parts_and_draws_the_same(shapes, tmp_p
 
 # --------------------------------------------------------------------------- same ink: the stack = the single plan
 #: (fixture, --height µm or None, layers in the lower segment): every SYNTH_mm shape (the bar on two posts cut at 9
-#: layers, the coordinator's case 2026-11-22: the posts' sections cross the interface) and three of fixtures/synthetic
+#: layers, a case of 2026-11-22: the posts' sections cross the interface) and three of fixtures/synthetic
 #: with a feature crossing the interface (a leaning column, a bowl wall widening upward, two leaning struts)
 SAME_INK = [("synthetic_mm/SYNTH_mm_bar_posts.stl", 80, 9), ("synthetic_mm/SYNTH_mm_gap.stl", None, 9),
             ("synthetic_mm/SYNTH_mm_stack.stl", None, 21), ("synthetic_mm/SYNTH_mm_hooks.stl", None, 41),
@@ -296,14 +296,14 @@ def test_same_ink_stack_draws_the_single_plan_on_the_fixtures(rel, height, n1, t
 
 
 def test_bar_on_posts_cut_at_9_layers_keeps_the_posts_class(tmp_path):
-    """The orchestrator's read-back (2026-11-22): before, the upper file drew the posts as one Arc per layer (46 Arc +
+    """A read-back (2026-11-22): before, the upper file drew the posts as one Arc per layer (46 Arc +
     25 LWPOLYLINE in the two files against the single plan's 4 Arc + 65 LWPOLYLINE)."""
     r = same_ink_counts(tmp_path, "synthetic_mm/SYNTH_mm_bar_posts.stl", 80, 9)
     assert r["single"] == r["both"] == (4, 65)
 
 
 #: three cut heights (early, middle, late) on each SYNTH_mm fixture (40, 20, 40 and 80 layers of 300-LFP), and the
-#: coordinator's hooks case (2026-11-22: cut at 17, the order inside S1's layers started from S1's own corner)
+#: the hooks case (2026-11-22: cut at 17, the order inside S1's layers started from S1's own corner)
 CUTS = [(f"synthetic_mm/SYNTH_mm_{key}.stl", None, n1) for key, n in (("bar_posts", 40), ("gap", 20), ("stack", 40),
                                                                       ("hooks", 80))
         for n1 in (max(1, n // 8), n // 2, n - max(1, n // 8))] + [("synthetic_mm/SYNTH_mm_hooks.stl", 160, 17)]
@@ -348,7 +348,7 @@ def _entity(step: str):
 
 
 def assert_order_rule(rel, height, n1, r, ink="300-LFP"):
-    """The rule of the order (orchestrator 2026-11-22): a later file is a new print after the ink change, so its first
+    """The rule of the order (2026-11-22): a later file is a new print after the ink change, so its first
     layer starts from the whole model's corner (not from where the file below ended).  Checked: every layer holds the
     single plan's entities on the same AutoCAD layers (as a set); the layers of the lower file equal the single plan's
     in order; the later file's layers are in the order the single plan's own tour gives them with the head AT the

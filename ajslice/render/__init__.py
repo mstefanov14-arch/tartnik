@@ -1,4 +1,4 @@
-"""ajslice.render — 3D renders of the PLANNED line deposition (v0.4, module).
+"""ajslice.render — 3D renders of the PLANNED line deposition (v0.4).
 
     python -m ajslice.render export <stl> [slice flags] --out DIR     → <name>_scene.json (+ ghost STL)
     python -m ajslice.render render --scene DIR/<name>_scene.json --out DIR [--preview] [--theme white] …

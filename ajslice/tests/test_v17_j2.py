@@ -1,9 +1,10 @@
-"""v1.7 WP-J2 (Mike 2026-11-12 19:30: each part printed apart in its own pose) on SYNTHETIC parts: a part with no pin
+"""v1.7 (each part printed apart in its own pose) on SYNTHETIC parts: a part with no pin
 that prints apart prints in the way up that adds the least support (`joints.part_pose`), as long as that support never
 takes a linked part's place as modelled; pinned parts keep their pose (and their pin's top follows the part it goes
-through, Mike 2026-11-14 14:18); a turned part says so in its links, its line and the op summary (B-13); the model as
-a whole is never turned.  Also the three items inherited from WP-J1 / J1b: the tight pin's sentence, the console's
+through); a turned part says so in its links, its line and the op summary (B-13); the model as
+a whole is never turned.  Also the three items inherited from / J1b: the tight pin's sentence, the console's
 link lines, the Separate parts card's part rows.  Every number asserted is a count, a share or a geometric bound."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 from pathlib import Path
@@ -21,7 +22,7 @@ CHAIN_UM = 160.0                                                   # small enoug
 
 @pytest.fixture(scope="module")
 def p300():
-    return ProcessProfile.from_nozzle(300, droplet_um=30, layer_height_um=2, critical_angle_deg=40)
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30, layer_height_um=2, critical_angle_deg=40)
 
 
 def _stack(path: Path, prof, height_um: float):
@@ -94,9 +95,9 @@ def test_a_part_kept_as_modelled_says_why_nothing_better_was_found(chain_poses):
 
 def test_a_pose_whose_support_takes_the_linked_parts_place_is_refused(p300, monkeypatch):
     """The keyring's vertical loop laid flat: its support would stand where the other loop passes as modelled.
-    2026-11-15 (WP-J2c, Mike 14:55 on a ring that can lie flat: "it should be flat"): the ways up in which a part lies
+    2026-11-15 (a ring that can lie flat prints flat): the ways up in which a part lies
     flat are now tried first, and both keyring parts lie flat as modelled, so the poses this test refused are no longer
-    tried; with no way up counted as flat (`lies_flat` patched) the part_pose of WP-J2 runs, and the refusal is
+    tried; with no way up counted as flat (`lies_flat` patched) the part_pose of runs, and the refusal is
     asserted as before."""
     import ajslice.optimize.joints as J
     from ajslice.optimize.joints import part_pose
@@ -169,8 +170,7 @@ def test_the_pin_chain_with_turned_parts_needs_less_material_than_without(chain,
 
 
 def test_pinned_parts_keep_their_pose_and_the_pin_ends_over_the_part_it_goes_through(p300):
-    """Mike 2026-11-14 14:18: "the pins height should be just about as tall as the tallest layer of the body its going
-    through" (+ one line, Mike 14:30).  A pinned part is never turned, so the part a pin goes through lies as modelled:
+    """The pin is about as tall as the tallest layer of the body it goes through (+ one line).  A pinned part is never turned, so the part a pin goes through lies as modelled:
     the pin's top is that part's top round its hole, as assembled on the pad, plus at most one line (and a layer)."""
     from ajslice.optimize.pins import PIN_OVER_L
     from ajslice.tests.test_v14_loop_pins import _pair, _run
@@ -192,7 +192,7 @@ def test_pinned_parts_keep_their_pose_and_the_pin_ends_over_the_part_it_goes_thr
 
 
 # --------------------------------------------------------------------------------------------------------------------- #
-# inherited from work-package / J1b
+# inherited from / J1b
 # --------------------------------------------------------------------------------------------------------------------- #
 def test_a_tight_pin_says_what_was_added_and_what_the_estimate_still_is(p300):
     """J1b left "(N µm more so that it prints 15)" beside an estimate under 15: now the sentence says what was added
@@ -232,7 +232,7 @@ def test_the_console_prints_a_jointed_designs_links_and_their_warnings():
     out = _design_link_lines(_cand_with_links(links))
     assert out[0].startswith("Link 1: pin — may print tight with 300-LFP")
     assert out[1] == f"  warning (link 1): {fw['text']}"
-    # Tartnik 1.7a row G (2026-11-23, blind QA of wave 4, point 7): the record's own words follow each link whose
+    # Tartnik 1.7a row G (2026-11-23, point 7): the record's own words follow each link whose
     # short line does not already say them, so link 2's line is the fourth, not the third.
     assert out[2] == "  record (link 1): link 1: pin in its loop"
     assert out[3].startswith("Link 2: loose")
@@ -255,17 +255,18 @@ def test_the_separate_parts_card_lists_parts_and_its_text_names_the_design():
 
 def test_the_new_values_are_in_the_assumptions_registry():
     from ajslice.assumptions import find
-    # changed 2026-11-16 (work-package): process rule, answer 6, "these assumptions seem fine" — his values now, no longer
+    # changed 2026-11-16: confirmed by the maintainer — the maintainer's values now, no longer
     # [ASSUMED] (the values are unchanged: 10 % and 3)
     for name, v in (("POSE_GAIN_MIN", 10.0), ("POSE_CONFIRM_MAX", 3)):
         a = find(name)
-        assert a is not None and "process rule: these assumptions seem fine" in a.source and a.value() == v
+        # 2026-12-13 (1.9): the source names the maintainer, not a person (was the dated quote)
+        assert a is not None and "confirmed by the maintainer, 2026-11-16" in a.source and a.value() == v
     over = find("PIN_OVER_L")
-    assert over is not None and "process rule" in over.source and "[ASSUMED]" not in over.source
+    assert over is not None and "maintainer, 2026-11-14" in over.source and "[ASSUMED]" not in over.source
 
 
 def test_a_turned_part_in_a_design_with_a_pin_is_detected_for_the_report():
-    """Round 2 (orchestrator, 2026-11-14): `assembled_stack` moves a part back by its offset only, so a turned part in a
+    """Round 2 (2026-11-14): `assembled_stack` moves a part back by its offset only, so a turned part in a
     design that also has a pin would be scored where it prints — the case is detected and said (a run note)."""
     from ajslice.optimize.candidates import turned_in_assembly
     pin = {"link": 1, "state": "assemble", "body_index": [1, 0]}

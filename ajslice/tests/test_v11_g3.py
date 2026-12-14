@@ -1,11 +1,12 @@
 """
-v1.1 Phase 3 (builder G3): project files + undo / redo, the optimizer in its own process, diagnostics
-(docs/PLAN_v1.1.md D1, D3, D7; briefs/2026-11-02_v110/P3_G3_project_worker.md).
+v1.1 Phase 3: project files + undo / redo, the optimizer in its own process, diagnostics
+(docs/PLAN_v1.1.md D1, D3, D7).
 
 SYNTHETIC fixtures only (fixtures/synthetic, fixtures/optimizer/synthetic).  The optimizer runs are the real
 `candidates.optimize` on SYNTH_mushroom at a 60 µm envelope (≈ 3 s, 2 candidates) — in the spawned worker.
 Run under xvfb with the other GUI tests (one process).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import json
@@ -166,7 +167,7 @@ def use_first(win):
 
 
 def mushroom_profile(nozzle=300, crit=40.0):
-    vals = {"droplet_um": 30.0, "layer_height_um": 2.0, "critical_angle_deg": crit} if nozzle == 300 else {}
+    vals = {"arc_diameter_um": 30.0, "layer_height_um": 2.0, "critical_angle_deg": crit} if nozzle == 300 else {}
     return H.build_profile(nozzle, vals, confirmed=H.CRITICAL_USER_FIELDS)
 
 
@@ -176,7 +177,7 @@ def mushroom_profile(nozzle=300, crit=40.0):
 @pytest.mark.parametrize("nozzle,crit", [(300, 40.0), ("300-LFP", None)])
 def test_worker_is_spawned_and_matches_the_in_process_result(qapp, nozzle, crit):
     """Spawn context (every OS); a SYNTHETIC fixture's candidates from the worker = the in-process run: names, FAIL
-    counts, volume to 1e-6 — at Mike's 300 / 40° and at 300-LFP (55°)."""
+    counts, volume to 1e-6 — at the app's 300 / 40° and at 300-LFP (55°)."""
     from ajslice.io.stl import load_mesh
     from ajslice.optimize import candidates as C
     assert WK.get_context().get_start_method() == "spawn"
@@ -311,7 +312,7 @@ def test_the_in_process_fallback_says_why(win, monkeypatch):
 
 
 def test_an_empty_result_keeps_why_reasons_suggestions_and_notes(win):
-    """Builder C's empty `Candidates` carries `why`, `reasons`, `suggestions` and `notes`: they come back from the
+    """The empty `Candidates` carries `why`, `reasons`, `suggestions` and `notes`: they come back from the
     worker and the sheet says why (the worker returns the optimizer's own class, pickled)."""
     from PySide6.QtWidgets import QLabel
     sliced_mushroom(win)
@@ -328,12 +329,12 @@ def test_an_empty_result_keeps_why_reasons_suggestions_and_notes(win):
 
 
 def test_the_articulated_pair_and_its_per_body_mesh_survive_the_worker_and_the_project(qapp):
-    """SYNTH_link_pair at 500 µm, Mike's 300 / 40°: both outputs (Jointed and Solid body) come back from the worker,
+    """SYNTH_link_pair at 500 µm, the 300 / 40°: both outputs (Jointed and Solid body) come back from the worker,
     the jointed mesh keeps its bodies (A7: each body its own shell) — and so does the project's copy of the design,
     re-checked by `slice_sections` with 0 FAIL, the optimizer never run again."""
     from ajslice.gui import design as D
     from ajslice.io.stl import load_mesh
-    # 2026-11-13, design rule (process rule: 'Separate, not articulated'): on SYNTH_pin_hinge (the original holds 2 of 2); SYNTH_link_pair's
+    # 2026-11-13 (separate, not articulated): on SYNTH_pin_hinge (the original holds 2 of 2); SYNTH_link_pair's
     # original holds neither part, so it is one design of separate parts, not a pair (was SYNTH_link_pair)
     link = ROOT / "fixtures" / "optimizer" / "synthetic" / "SYNTH_pin_hinge.stl"
     job = WK.start(load_mesh(link), mushroom_profile(), dict(intent="preserve", target_height_mm=0.5, max_width_mm=8.0,
@@ -466,7 +467,7 @@ def test_undo_use_this_design_brings_the_original_back_without_the_optimizer(win
 # --------------------------------------------------------------------------- #
 def _set_state(win):
     """A profile, settings and card values that differ from the defaults."""
-    win.settings.set_values({"droplet_um": 30.0, "layer_height_um": 2.0, "critical_angle_deg": 42.0,
+    win.settings.set_values({"arc_diameter_um": 30.0, "layer_height_um": 2.0, "critical_angle_deg": 42.0,
                              "clearance_um": 75.0})
     win.settings.confirm.setChecked(True)
     win.settings._toggles["outline_only"].box.setChecked(True)
@@ -734,7 +735,7 @@ def test_a_dropped_project_opens(win, tmp_path, monkeypatch):
 
 
 def test_model_for_batch_gives_the_projects_model_file(win, tmp_path):
-    """Builder P's batch runs a project through `model_for_batch(path, dest)`: the model's own file when unchanged, the
+    """The batch runs a project through `model_for_batch(path, dest)`: the model's own file when unchanged, the
     embedded copy written into the batch's scratch folder, and a refusal for a changed / missing model without one."""
     from ajslice import batch as B
     assert B._project_support() is PRJ.model_for_batch
@@ -791,7 +792,7 @@ def test_a_file_given_at_start_opens(win, tmp_path, monkeypatch):
 # --------------------------------------------------------------------------- #
 def test_diagnostics_zip_lists_files_without_geometry_and_redacts_home(win, tmp_path, monkeypatch):
     from ajslice.gui import diagnostics as DG
-    home = tmp_path / "home" / "mike"
+    home = tmp_path / "home" / "user"
     model = home / "models" / "bowl.stl"
     model.parent.mkdir(parents=True)
     model.write_bytes(BOWL.read_bytes())

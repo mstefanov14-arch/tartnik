@@ -36,10 +36,10 @@ def test_file_stem_sanitised(tmp_path, stem, expect):
 def test_sanitising_is_documented():
     """The brief: 'rejected or sanitised AS DOCUMENTED'.  The stem → command-name rule (spaces → _,
     leading digit → 'M_' prefix) must be stated somewhere a user reads."""
-    docs = "".join((_bt.REPO / p).read_text(encoding="utf-8") for p in ("README.md", "docs/USER_GUIDE.md"))
+    docs = "".join((_bt.REPO / p).read_text(encoding="utf-8") for p in ("README.md", "cowork/ajslice.md", "docs/SPEC.md") if (_bt.REPO / p).exists())
     import re
     assert re.search(r"(?<![A-Za-z])M_", docs) or "saniti" in docs.lower(), \
-        "README / USER_GUIDE never say how a file stem like '2D part.stl' becomes the command name"
+        "README / console doc / SPEC never say how a file stem like '2D part.stl' becomes the command name"
 
 
 def test_non_ascii_stem_gives_a_legal_name(tmp_path):

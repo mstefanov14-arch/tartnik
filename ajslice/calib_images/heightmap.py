@@ -128,7 +128,7 @@ def read_height_map(img: Image, colorbar_box: Optional[Sequence[float]], z_range
         notes.append(f"{below} px read BELOW the bar's range (violet) — invalid, not clipped")
     return HeightMap(z, valid, (float(x0), float(y0), float(x1), float(y1)), cb,
                      (float(z_range_um[0]), float(z_range_um[1])), rgb_bar, z_bar,
-                     (np.minimum(outside, 110.0) * 4.0).astype(np.float32), notes)
+                     (np.minimum(outside, 110.0) * 4.0).astype(np.float32), notes, source="screenshot")
 
 
 def level(hm: HeightMap, mask=None, *, order: int = 1, clip_sigma: float = 2.5) -> HeightMap:
@@ -153,5 +153,5 @@ def level(hm: HeightMap, mask=None, *, order: int = 1, clip_sigma: float = 2.5) 
     z = (hm.z_um - plane).astype(np.float32)
     out = HeightMap(z, hm.valid.copy(), hm.map_box_px, hm.colorbar_box_px, hm.z_range_um, hm.lut_rgb, hm.lut_z_um,
                     hm.residual, list(hm.notes) + [f"levelled: plane fit on {int(sel.sum())} reference px "
-                                                    f"(robust σ {sig:.2f} µm)"])
+                                                    f"(robust σ {sig:.2f} µm)"], source=hm.source)
     return out

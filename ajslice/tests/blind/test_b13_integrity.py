@@ -1,5 +1,5 @@
 """
-Check 13 — integrity (CLAUDE.md §4 / §6, launch-prompt Rules): numbers in outputs carry a source or a
+Check 13 — integrity: numbers in outputs carry a source or a
 marker; our calculations are labelled "(ours)" (README: "Our own calculations are labelled '(ours)'");
 synthetic fixtures are unmistakably labelled.
 """
@@ -38,7 +38,7 @@ def test_synthetic_fixtures_labelled():
         files = sorted(p.name for p in d.iterdir() if p.name != "MANIFEST.json")
         assert files and all(n.startswith("SYNTH_") for n in files), d.name
         assert sorted(sm["files"]) == files, f"{d.name}: every file must be in its manifest"
-    # v1.6 work-package (2026-11-10): fixtures/synthetic_v160 is a second synthetic set beside synthetic/; every such set is
+    # v1.6 (2026-11-10): fixtures/synthetic_v160 is a second synthetic set beside synthetic/; every such set is
     # labelled the same way (2026-11-11, the v1.6 suite)
     fx = _bt.REPO / "fixtures"
     for d in sorted(p for p in fx.iterdir() if p.is_dir() and p.name.startswith("synthetic") and p != syn):
@@ -60,7 +60,7 @@ def test_every_preset_or_default_value_in_the_header_is_marked(out):
     hdr = (out / "BT_SYNTH_int.lsp").read_text()
     prov = hdr.split("; PROVENANCE")[1].split("; ARCHITECTURE")[0]
     missing = []
-    # parent edit 2026-10-24: default clearance is 60 µm (maintainer), was 150 µm
+    # edit 2026-10-24: default clearance is 60 µm, was 150 µm
     for field, shown in [("clearance_um", "clearance 60 um"), ("leaning_clearance_um", "leaning clearance 300 um"),
                          ("scan_speed_mm_s", "SCAN SPEED: 0.25"), ("focus_ratio", "focus ratio 2.5"),
                          ("min_trace_um", "min trace 30 um"), ("pillar_max_diam_um", "pillar max diam 120 um")]:
@@ -85,7 +85,8 @@ def test_header_markers_present(out):
     for f in sorted(out.glob("*.lsp")):
         t = f.read_text()
         assert "[ASSUMED]" in t and "[VERIFY" in t, f.name
-        assert "(Rule R-01)" in t, "the 1 % surface rule must cite Rule R-01"
+        # 2026-12-13 (1.9): the 1 % rule cites its source in words
+        assert "(the maintainer's convention)" in t, "the 1 % surface rule must cite its source"
     s = _bt.summary(out, "BT_SYNTH_int")
     assert any("[ASSUMED]" in ln for ln in s["provenance"])
     assert "[ASSUMED]" in s["lean"]["basis"] and "[ASSUMED]" in s["support"]["basis"]
@@ -98,7 +99,7 @@ def test_no_lab_data_in_repo():
     files = subprocess.run(["git", "ls-files"], cwd=_bt.REPO, capture_output=True, text=True).stdout.split()
     assert not [f for f in files if f.startswith(("data/", "registry/", "inbox/"))]
     # v1.6.0 (2026-11-12): a SYNTH_ coupon sheet in a fixtures/synthetic* set, listed in its SYNTHETIC manifest
-    # (test_synthetic_fixtures_labelled), is a made-up fixture, not lab data (work-package's calibrate-fit round trips)
+    # (test_synthetic_fixtures_labelled), is a made-up fixture, not lab data (the calibrate-fit round trips)
     def labelled_synthetic(f: str) -> bool:
         parts = f.split("/")
         if len(parts) != 3 or parts[0] != "fixtures" or not parts[1].startswith("synthetic") \
@@ -107,7 +108,7 @@ def test_no_lab_data_in_repo():
         man = json.loads((_bt.REPO / parts[0] / parts[1] / "MANIFEST.json").read_text(encoding="utf-8"))
         return man.get("is_synthetic") is True and parts[2] in man.get("files", {})
     # 2026-12-02 (1.8 line, after the full run of 1.8.2 failed here): the program's OWN timing rows under docs/ (the
-    # ruler's rows of wave 1, the work budget's calibration steps of wave 2) are records of the software, not lab
+    # ruler's rows, the work budget's calibration steps) are records of the software, not lab
     # data.  One is allowed only when a MANIFEST.json beside it says so (`"is_lab_data": false`, a kind that starts
     # "software timing record") and lists the file with its sha256, so a file swapped in later is caught.
     def software_record(f: str) -> bool:

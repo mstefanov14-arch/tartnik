@@ -1,5 +1,5 @@
 """
-ajslice.gui.menu_actions — Batch…, What's new, and the opt-in update check mixin for MainWindow.
+ajslice.gui.menu_actions — Batch…, Compare print…, What's new, and the opt-in update check mixin for MainWindow.
 """
 from __future__ import annotations
 
@@ -19,6 +19,9 @@ class V11PMixin:
         self.a_batch = self._act("Batch…", self.open_batch, icon="layers",
                                  tip="Slice or optimize several models with the active profile")
         self.a_whats_new = self._act("What's new", lambda: self.open_whats_new())
+        self._compare_sheet = None
+        self.a_compare_print = self._act("Compare print…", lambda: self.open_compare_print(), icon="crosshair",
+                                         tip="A top view of a print over its design: what printed where")
         m = self.menu
         acts = m.actions()
 
@@ -27,6 +30,8 @@ class V11PMixin:
             nxt = acts[i + 1] if 0 <= i < len(acts) - 1 else None
             m.insertAction(nxt, new) if nxt is not None else m.addAction(new)
         after(self.a_calib_images, self.a_batch)
+        acts = m.actions()
+        after(self.a_batch, self.a_compare_print)          # with Calibrate from images…, after Batch…
         after(self.a_about, self.a_whats_new)
         if hasattr(self, "_fill_tools_menu"):
             self._fill_tools_menu()
@@ -69,6 +74,24 @@ class V11PMixin:
                                    action=("Release page", lambda: _open_url(url)) if url else None)
         elif manual and info is not None:
             self.toast("ok", info.message())
+
+    def open_compare_print(self) -> Any:
+        """Compare print…: a top view of a print over its design — the plan on screen as it is (never sliced again),
+        or a .lsp the program wrote."""
+        from .calib_page import IMAGE_FILTER
+        from .compare_page import DESIGN_FILTER, ComparePrintSheet
+        if self._compare_sheet is None:
+            def plan():
+                ps = getattr(self, "ps", None)
+                return getattr(ps, "plan", None) if ps is not None else None
+            self._compare_sheet = ComparePrintSheet(
+                self.centralWidget(), bg=self.bg, toast=self.toast,
+                pick_image=lambda: self.dialogs.open_path("The top view of the print", "", IMAGE_FILTER),
+                pick_design=lambda: self.dialogs.open_path("The design that was printed", "", DESIGN_FILTER),
+                pick_folder=lambda: self.dialogs.folder("Folder for the results (never the image's folder)", ""),
+                ask=getattr(self.dialogs, "ask", None), plan=plan, theme=self.theme)
+        self._compare_sheet.open_sheet()
+        return self._compare_sheet
 
     def open_batch(self) -> Any:
         from .batch_dialog import MESH_FILTER, BatchSheet

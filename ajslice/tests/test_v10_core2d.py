@@ -1,11 +1,12 @@
 """
-v1.0 core 2D (builder B2): preview.coverage, dense pads, wavy walls trimmed at the circle, coupon v1.0, and the 2D
+v1.0 core 2D: preview.coverage, dense pads, wavy walls trimmed at the circle, coupon v1.0, and the 2D
 redesign operators F1 contour_harmonics / F2 lattice_coarsen / F3 thicken_strokes.
 
-Mike 2026-10-31: "Battery pads should end up a fully 2D Dense circle"; "Cut at the circle, like the trim function in
-AutoCAD"; "Removing details should NOT be done, it should instead be redesigned to maintain the general appearance."
+Battery pads end up a fully dense 2D circle; wavy walls are cut at the circle, like AutoCAD's trim; a detail is
+never removed, it is redesigned to keep the general appearance.
 Only SYNTHETIC plans / fixtures (fixtures/optimizer/synthetic) are used here.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import csv
@@ -36,7 +37,7 @@ SYN = ROOT / "fixtures" / "optimizer" / "synthetic"
 
 @pytest.fixture(scope="module")
 def p300():
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 @pytest.fixture(scope="module")
@@ -143,7 +144,7 @@ def test_drops_repeats_and_passes_deposit_again(p300):
     plan.columns.append(Column(id="Q", centers=[(0, 0.5, 0.0)], radius_mm=0.015, extra_drops={0: -1}))   # left out
     seq = COV.deposition_sequence(plan, 0, include_travel=False)
     # v1.5 (E2, 2026-11-09): a drop prints the slicer's own disc (`model.printed_arc_radius_mm`, the checks' size).
-    # v1.6 (work-package, M1 — process rule, an R15 pillar prints 55 µm): one line wide at ArcR = droplet / 2, Ø 55 µm
+    # v1.6 (M1, an R15 pillar prints 55 µm): one line wide at ArcR = droplet / 2, Ø 55 µm
     # (1.5: ArcR + droplet / 2, Ø 60 µm)
     assert [s.feature_id for s in seq] == ["P", "P"] and all(s.width_mm == pytest.approx(0.055) for s in seq)
     cov = COV.layer_coverage(plan, 0, design=Point(0, 0).buffer(0.015, quad_segs=16))
@@ -172,7 +173,7 @@ def test_a_sliced_plan_widens_its_beads_with_the_layer_index(nmc):
 
 def test_coverage_is_fast_enough_for_the_playback(p300, monkeypatch):
     """A busy synthetic layer (300 short beads) in well under the 0.5 s budget per layer, then from the cache."""
-    # T-c (process rule, design rule; changed 2026-11-14): "first < 2 s, again < 0.01 s" became the work done — the
+    # (changed 2026-11-14): "first < 2 s, again < 0.01 s" became the work done — the
     # deposit of the layer is built once, and the second call is served from the first one's cache (the same object);
     # the seconds are printed, not asserted
     built = []
@@ -212,7 +213,7 @@ def test_pad_pitch_auto_is_dense_and_group_keeps_the_nmc_gaps(nmc):
     group = pad_2d(1.0, 1, nmc, pitch="group")
     g = COV.layer_coverage(group, 0)
     assert 40.0 <= g.largest_gap_um <= 45.0                      # 100 µm per turn − a 56 µm line (findings #3)
-    # parent measurement of the D4 image (ours), 2026-10-31: ~25 µm FWHM bands at 4 layers, D8 / D16 closed — a
+    # a measurement of the D4 image (ours), 2026-10-31: ~25 µm FWHM bands at 4 layers, D8 / D16 closed — a
     # loose bound only (one image; the model's log-linear width gives ~15 µm, see preview.coverage)
     g4 = COV.layer_coverage(pad_2d(0.4, 4, nmc, pitch="group", rotate_deg=0), 0)     # v1.1: stacked copies
     assert 5.0 <= g4.largest_gap_um <= 35.0
@@ -338,7 +339,7 @@ def test_fit_reads_the_pitch_row_back_into_the_preset(p300, tmp_path):
     p.write_text(json.dumps(table), encoding="utf-8")
     from ajslice.model import load_presets
     entry = load_presets(str(p))["300-PITCH"]
-    prof = ProcessProfile(droplet_um=30, layer_height_um=2, line_width_um=entry["line_width_um"],
+    prof = ProcessProfile(arc_diameter_um=30, layer_height_um=2, line_width_um=entry["line_width_um"],
                           pad_pitch_um=entry["pad_pitch_um"])
     assert pad_2d(1.0, 1, prof, pitch="auto").pad_pitch_info["pitch_mm"] == pytest.approx(0.060)
     # an unmeasured row adds nothing (the v0.5.2 sheets fit as before)
@@ -511,7 +512,7 @@ def test_cli_pad_pitch_wavy_trim_and_coverage(tmp_path, monkeypatch, capsys):
 
 
 # --------------------------------------------------------------------------- #
-# fix round (parent 2026-10-31): no false scallops, openings never lost, ops provenance, bodies one by one
+# fix round (2026-10-31): no false scallops, openings never lost, ops provenance, bodies one by one
 # --------------------------------------------------------------------------- #
 def _prism(sec, n=12):
     return SectionStack(sections=[sec] * n, z_mm=[(k + 0.5) * 0.002 for k in range(n)], layer_height_mm=0.002)
@@ -611,7 +612,7 @@ def test_coverage_summary_is_quick_on_a_repeated_lattice_layer_stack(p300):
             plan.paths.append(PathFeature(k=k, kind="outline", vertices=xy, bulges=[0.0] * len(xy), closed=True,
                                           id=f"r{n}_k{k}"))
         plan.design[k] = shapely.union_all([r.buffer(0.03).difference(r.buffer(-0.03)) for r in rings])
-    # T-c (process rule, design rule; changed 2026-11-14): "< 2 s" became the work done — at most 12 of the 120
+    # (changed 2026-11-14): "< 2 s" became the work done — at most 12 of the 120
     # identical layers are checked (`layers_checked`, the count the summary gives); the seconds are printed, not
     # asserted
     t0 = time.perf_counter()
@@ -678,7 +679,7 @@ def test_f1_cup_lobes_are_even_same_shape_bigger_and_keep_the_runs(lfp):
 
 
 # --------------------------------------------------------------------------- #
-# fix round 2 (parent 2026-10-31): scallops along the arc length, gated on the original; too fine → DETAIL
+# fix round 2 (2026-10-31): scallops along the arc length, gated on the original; too fine → DETAIL
 # --------------------------------------------------------------------------- #
 def _scalloped(base, n, depth_frac=0.03, per=24):
     """`n` scallops evenly spaced along the length of `base`, offset along its outward normal, peak-to-valley
@@ -725,7 +726,7 @@ def test_f1_finds_scallops_on_squares_hexagons_and_rectangles(lfp):
 
 
 def test_f1_scalloped_square_rim_too_fine_is_explained_or_rebuilt(lfp):
-    """Mike's trash bin (F1's named case): a rounded square with 90 scallops. At 0.2 mm wide even the fewest scallops
+    """The trash bin (F1's named case): a rounded square with 90 scallops. At 0.2 mm wide even the fewest scallops
     (8: 2 per side) do not print → the same stack, a plain sentence with the heights that would print them, and a
     DETAIL warning for the diagnosis. At 1.5 mm wide → N′ scallops, a multiple of 4, evenly spaced, the square's
     symmetry kept."""
@@ -871,7 +872,7 @@ def test_f2_fine_gives_more_smaller_cells_on_rotational_coasters(lfp, plate):
 
 
 def test_f2_fine_variant_is_capped_by_print_features(hexdisc, lfp):
-    """QA m10: the 8 mm hex disc's fine lattice was 631 cells × 200 layers ≈ 389,000 features; capped at ≤ 50,000
+    """The 8 mm hex disc's fine lattice was 631 cells × 200 layers ≈ 389,000 features; capped at ≤ 50,000
     features (≈ 3 per hole and layer), said in the report, still more cells than "fewer, larger"."""
     from ajslice.optimize.pattern import MAX_FINE_FEATURES, PATHS_PER_HOLE_LAYER, holes_of
     new, rep = registry.get("lattice_coarsen")(hexdisc, lfp, variant="fine")
@@ -884,7 +885,7 @@ def test_f2_fine_variant_is_capped_by_print_features(hexdisc, lfp):
 
 
 def test_pad_pitch_follows_the_layer_count_it_was_measured_at(p300):
-    """QA m5: the pitch row's answer per layer count is kept (pad_pitch_by_layers) and an auto pad uses the one at its
+    """The pitch row's answer per layer count is kept (pad_pitch_by_layers) and an auto pad uses the one at its
     pass count (linear between, the nearest outside); pad_pitch_um (the smallest) stays the fallback."""
     import dataclasses
     from ajslice.generators import auto_pad_pitch
@@ -903,7 +904,7 @@ def test_pad_pitch_follows_the_layer_count_it_was_measured_at(p300):
 
 
 def test_calibrate_fit_refuses_a_joint_coupon_sheet(tmp_path, capsys):
-    """QA m3: a joint-coupon sheet is not fitted silently as a calibration coupon.  v1.3 (H2, 2026-11-06):
+    """A joint-coupon sheet is not fitted silently as a calibration coupon.  v1.3 (H2, 2026-11-06):
     `calibrate-fit` now fits it as the joint coupon (as `gen joint-coupon --fit` does, saying so) — never as a
     calibration coupon: the preset it writes has the joint values only."""
     from ajslice.cli import main

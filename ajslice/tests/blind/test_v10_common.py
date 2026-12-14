@@ -1,7 +1,7 @@
 """
 Blind QA (v1.0) — shared helpers for the test_v10_* acceptance tests.  No tests live here.
 
-Written by the blind QA agent from docs/PLAN_v1.0.md (§0 Mike's words, §2 defaults, §3 workstreams, §5 acceptance),
+Written blind from docs/PLAN_v1.0.md (§0 the words, §2 defaults, §3 workstreams, §5 acceptance),
 COMMON.md and the user docs only — never from the builders' reports.  The geometry here is INDEPENDENT of ajslice's
 own coverage model (preview.coverage): bulge arcs are expanded by our own code, beads are buffers of the centre line
 at the preset's printed width, so a test that compares the two checks the app instead of repeating it.

@@ -1,7 +1,7 @@
 """
-ajslice.calib_images.types — the data the photo-calibration pipeline passes around (v1.1 Phase 2, module).
+ajslice.calib_images.types — the data the photo-calibration pipeline passes around (v1.1 Phase 2).
 
-FROZEN API (2026-11-02): the GUI page (module) builds on these dataclasses and the functions re-exported by
+FROZEN API (2026-11-02): the GUI page builds on these dataclasses and the functions re-exported by
 `ajslice.calib_images`.  Fields may be ADDED later (always with a default); none is renamed or removed.
 
 Units: pixel coordinates are (x, y) floats with the origin at the image's top-left corner, x to the right, y DOWN
@@ -20,8 +20,19 @@ import numpy as np
 #: a measurement below this confidence is shown but NOT auto-accepted (the brief: "shown but not auto-accepted")
 ACCEPT_CONFIDENCE = 0.5
 
-#: views an image can be (classify_images / the --anchors JSON "view")
-VIEWS = ("top", "side", "height_map", "overview", "unknown")
+#: where a measured value comes from (the sheet's `source` column): `native` = height data exported by the instrument
+#: (CSV / Excel grid), `tilt` = a side view with a known camera tilt, `side` = a side view whose tilt is not known,
+#: `screenshot` = a height-map image read back through its colour bar, `optical` / `sem` = a top view (widths,
+#: footprints).  Heights from two sources: the better rank is used (`calibration.HEIGHT_SOURCE_RANK`).
+SOURCES = ("native", "tilt", "side", "screenshot", "optical", "sem")
+#: the flag on a height read from a screenshot whose top is pointed (`calibration.TIP_UNDER_READ`, one definition): the
+#: colour map under-reads a narrow tip, so the value is reported (with the feature's maximum and 99th percentile) but
+#: not auto-accepted, and stays out of the fit
+from ..calibration import TIP_UNDER_READ  # noqa: E402
+
+#: views an image can be (classify_images / the --anchors JSON "view"; "tilt" = seen from above at a tilt, solved from
+#: the design's grid by `tilt.analyze_tilt`, given in the spec — classify_images does not propose it)
+VIEWS = ("top", "side", "height_map", "overview", "unknown", "tilt")
 
 #: measure kinds `measure()` knows, and what each one is:
 MEASURE_KINDS = {
@@ -255,10 +266,12 @@ class Measurement:
     notes: list = field(default_factory=list)       # caveats ("viewing-angle caveat", "[VERIFY] …")
     accepted: Optional[bool] = None     # None = auto (confidence ≥ ACCEPT_CONFIDENCE); the review sets True / False
     edited_value: Any = None            # a value the user typed in the review (replaces `value` in the sheet)
+    source: str = ""                    # a SOURCES value: what the value was read from ("" = not recorded)
+    flags: list = field(default_factory=list)       # e.g. [TIP_UNDER_READ]: a flagged value is not auto-accepted
 
     @property
     def auto_accepted(self) -> bool:
-        return self.value is not None and self.confidence >= ACCEPT_CONFIDENCE
+        return self.value is not None and self.confidence >= ACCEPT_CONFIDENCE and TIP_UNDER_READ not in self.flags
 
     @property
     def is_accepted(self) -> bool:
@@ -281,6 +294,10 @@ class HeightMap:
     lut_z_um: np.ndarray                # N
     residual: np.ndarray                # H × W float32: colour distance to the nearest bar colour (0–441)
     notes: list = field(default_factory=list)
+    source: str = "screenshot"          # "screenshot" (colours read through the bar) | "native" (exported height data)
+    # a height export read with its own scale (`heightdata.read_height_export`): the sample pitch (x, y) in µm; the
+    # map's pixels are then its samples.  None when the pitch comes from a screenshot's scale
+    pitch_um: Optional[tuple] = None
 
     def at(self, x_px: float, y_px: float) -> float:
         """z (µm) at a screenshot pixel (NaN outside the map or where no colour matched)."""
@@ -293,7 +310,7 @@ class HeightMap:
 
 @dataclass
 class ImageClass:
-    """classify_images: what one image shows (a PROPOSAL for maintainer to confirm, never written into raw)."""
+    """classify_images: what one image shows (a PROPOSAL for the user to confirm, never written into raw)."""
     file: str
     sha256: str
     view: str                           # a VIEWS value, or "angle_array"
@@ -321,6 +338,12 @@ class ImageResult:
     measurements: list = field(default_factory=list)    # [Measurement]
     height_map: Optional[HeightMap] = None
     notes: list = field(default_factory=list)
+    # the scale used and the one it was checked against: {"used", "used_um_per_px", "check", "check_um_per_px",
+    # "diff_pct", "n_features", "warn"} when the design pitch replaced a scale bar (or another given scale); else None
+    scale_check: Optional[dict] = None
+    # a tilt view solved from the design's grid (`tilt.TiltResult`: the projection, every column's rise and lean with
+    # their spread); None for other views
+    tilt: Any = None
 
 
 def as_points(seq: Sequence) -> np.ndarray:

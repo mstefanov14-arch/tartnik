@@ -12,23 +12,26 @@ Core coupon rows (one layer-first ``.lsp``; dimensions below at the 300 µm pres
     A  angle sweep           single leaning pillars at 90/70/60/50/40/30°, 100 L -> critical build angle
     M  orientation mark      an L at the lower-left corner (microscope fiducial)
 
-Additional v1.6 rows placed above the angle sweep (omit with ``v16_rows=False``); pad spirals use 30°
+Additional rows placed above the angle sweep (omit with ``v16_rows=False``); pad spirals use 30°
 arcs (``generators.PAD_SPIRAL_STEP_DEG``) and large AutoLISP commands split automatically at
 ``lisp.emit.MAX_CALLS_PER_FUNCTION``::
 
     S  wall ladder by layers single-trace wall stepped 50 / 25 / 10 layers       -> line_width_by_layers
     T  tall gap comb         pairs of lines, 50 layers, 1..2.5 × clearance       -> clearance at 50 layers
-    R  Arc stroke row        pillars of ArcR droplet/2 .. 3·droplet/2, 25 drops  -> arc_stroke_um
+    R  Arc stroke row        pillars of ArcR d/2 .. 3·d/2, 25 drops              -> arc_stroke_um
     E  ledges                walls and pillars with one jut at layer 20          -> flat_ledge_um
+
+Optional revision 2 (``revision=2``, opt-in) adds a short-stroke ladder (``C``), deeper faint rows,
+and per-row vertical references for lean-step rows (``X``).
 
 Expected flags: angle columns below your critical angle FAIL (``ANGLE``) and narrow gap-comb pairs flag
 ``CLEARANCE`` — the coupon intentionally brackets those limits.
 
 The measurement sheet (CSV) has one row per measurement; fill the ``measured`` column (µm, °, or yes / no) and feed it
-to ``fit()`` (CLI ``ajslice calibrate-fit``, or the desktop app's Calibration view). Layer heights are least-squares slopes of
-height vs N (the intercept = the first-layer offset); clearance = the smallest gap that stayed open with every wider
-one open; critical angle = the smallest angle whose column stood with every steeper one standing. The droplet diameter
-is NOT fitted (maintainer: hard to capture) — the pillar diameter is reported for reference.
+to ``fit()`` (CLI ``ajslice calibrate-fit``, or the desktop app's Calibration view). Layer heights are least-squares
+slopes of height vs N (the intercept is the first-layer offset); clearance is the smallest gap that stayed open with
+every wider one open; critical angle is the smallest angle whose column stood with every steeper one standing. The arc
+diameter is NOT fitted — the pillar diameter is reported for reference.
 """
 from __future__ import annotations
 
@@ -42,62 +45,164 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable, Optional, Sequence
 
-from .model import BuildPlan, Column, PathFeature, ProcessProfile
+from .model import BuildPlan, Column, PathFeature, ProcessProfile, record_dict
 from .rules.constraints import dx_for_angle
 
 #: defaults (ours, [ASSUMED] — chosen for a ≤ ~30 min deposition with the 300 µm preset; every one is a parameter).
-#: v0.7 (user/process NMC coupon, 2026-10-28): finer gap comb (60–75 µm was the NMC limit) with 0.4 mm lines (half the
+#: v0.7 (the NMC coupon, 2026-10-28): finer gap comb (60–75 µm was the NMC limit) with 0.4 mm lines (half the
 #: deposition), finer angle sweep around the measured 1.2 µm-per-drop limit, the tallest pillar = the 90° reference
 #: (an A90 column duplicated it), pad outline + spiral as one path, and a compact height-sorted layout.
-#: v1.0 (process rule): the pad ladder's pitch "auto" (dense; "group" = the v0.5–v0.8 100 µm, or a number in mm —
+#: v1.0: the pad ladder's pitch "auto" (dense; "group" = the v0.5–v0.8 100 µm, or a number in mm —
 #: `pad_pitch_mm` given explicitly also sets it), and the pad PITCH row (Q) at `pitch_um` × `pitch_layers`.
-#: v1.6 (work-package): the ledge row's juts as multiples of the preset's allowed step (layer height / tan critical): one
+#: v1.6: the ledge row's juts as multiples of the preset's allowed step (layer height / tan critical): one
 #: under the step (stands by the angle — the row's control), two inside D5's WARN band (1–3 steps), three past its FAIL
 #: edge.  At preset 300 (2.38 µm step) they are the 2 / 4 / 7 / 10 / 15 / 20 µm of the plan (M2: "ledges of 2–20 µm");
 #: scaled from the step so every ink gets the same straddle of the band [ASSUMED] (ours)
 LEDGE_JUT_STEPS = (0.84, 1.68, 2.94, 4.2, 6.3, 8.4)
-#: v1.6 (work-package): the Arc stroke row's ArcR as multiples of the droplet — the whole Arc clamp, droplet/2 … 3·droplet/2
+#: v1.6: the Arc stroke row's ArcR as multiples of the droplet — the whole Arc clamp, droplet/2 … 3·droplet/2
 #: (15–45 µm at 30 µm, the plan's "ArcR 15 / 22.5 / 30 / 37.5 / 45 µm")
 ARC_R_DROPLETS = (0.5, 0.75, 1.0, 1.25, 1.5)
-#: v1.6 (work-package): the tall gap comb's edge gaps as multiples of the preset's clearance: from the gap that stayed open
+#: v1.6: the tall gap comb's edge gaps as multiples of the preset's clearance: from the gap that stayed open
 #: at 10 layers up to 2.5 × it — brackets the predicted 50-layer clearance at every preset (300: 60 µm with no width
 #: table, ≈ 118 µm if its walls widen as NMC's; 300-LFP / 300-NMC: 133 µm from NMC's +58 µm width growth, ours) in 4
 #: pairs, so the 50-layer comb (400 features) keeps the coupon under an hour [ASSUMED] (ours)
 TALL_GAP_CLEARANCES = (1.0, 1.5, 2.0, 2.5)
-#: v1.6 (work-package): the rows' y (mm), above the angle sweep (A at 0.6): the 50-layer rows next to the tall cluster, then
+#: v1.6: the rows' y (mm), above the angle sweep (A at 0.6): the 50-layer rows next to the tall cluster, then
 #: the 25-layer Arc row, then the 20-layer ledges (walls, and the pillars a sub-row above)
 V16_ROW_Y_MM = dict(S=1.25, T=1.55, R=2.25, E=2.65, Ep=3.05)
-#: v1.6 (work-package): the new rows by the letter of their ids, and the groups their features carry: the Arc row (R…) and the
+#: v1.6: the new rows by the letter of their ids, and the groups their features carry: the Arc row (R…) and the
 #: pillar ledges (E…p) are group "pillar" — single drop columns, which the photo calibration (`calib_images`) draws and
 #: locates as the pillars they are; the 1.5 ids start with L, W, P, D, Q, G, A or M
 V16_GROUPS = {"S": ("ladder",), "T": ("tallgap",), "R": ("pillar",), "E": ("ledge", "pillar")}
 
 
 def v16_row(fid, group=None) -> Optional[str]:
-    """v1.6 (work-package): the new row a feature belongs to — "S", "T", "R" or "E" — or None for a 1.5 row."""
+    """v1.6: the new row a feature belongs to — "S", "T", "R" or "E" — or None for a 1.5 row."""
     k = str(fid or "").strip()[:1]
     if k not in V16_GROUPS or (group is not None and str(group).strip() not in V16_GROUPS[k]):
         return None
     return k
+
+
+#: coupon revisions: 1 = the coupon as before (the default; its file, sheet and map are unchanged); 2 = the revision
+#: below, chosen with `revision=2` (command line `gen coupon --revision 2`).  Revision 2's changes come from a first
+#: look at a printed coupon of revision 1 (ours, not calibration values): the one-layer lines printed faint and
+#: broken, the 10-layer wall and the 25-drop pillar were not found in the images, short strokes print as cones and no
+#: row measured where that starts, and the angle sweep was laid out in angles at an assumed growth per layer while
+#: growth varies between prints
+COUPON_REVISIONS = (1, 2)
+#: revision 2: the single-trace lines print this many layers (one trace, repeated) [ASSUMED] (ours) — a break in one
+#: pass is covered by the next two, and the width stays near the one-layer width (the 300-LFP width table grows about
+#: 5 µm per layer between 1 and 10 layers); the fit puts their width in the width table at this layer count
+REV2_LINE_LAYERS = 3
+#: revision 2: the wall ladder with its shortest wall at 20 layers, twice the 10 that were not found [ASSUMED] (ours)
+REV2_WALL_LAYERS = (20, 25, 50, 100)
+#: revision 2: the pillar ladder with its shortest pillar at 50 drops, twice the 25 that were not found (the ladder
+#: already has a 50: three pillars) [ASSUMED] (ours)
+REV2_PILLAR_DROPS = (50, 100, 200)
+#: revision 2: the short-stroke ladder — one-trace walls of these centreline lengths, µm.  A stroke whose printed
+#: length (centreline plus the bead at its two ends) is under some number N of bead widths prints as a cone; N is
+#: assumed (3) until this row measures it.  At this row's layer count the bead is 55 µm wide at preset 300 (no width
+#: table) and 133 µm at 300-LFP (its 25-layer entry): the 100 µm stroke prints 2.8 and 1.75 bead widths long, the
+#: 600 µm one 11.9 and 5.5, so at N = 3 the shortest is under and the longest over at both presets [ASSUMED] (ours)
+REV2_STROKE_UM = (100, 150, 200, 300, 400, 600)
+#: revision 2: the short strokes' layer count — the cone builds over layers; 25 is a 300-LFP width-table entry (the
+#: bead width there is a table value, not an extrapolation), the Arc row's height and the S ladder's middle step, and
+#: keeps the revised coupon within the hour (ours, est.) [ASSUMED] (ours)
+REV2_STROKE_LAYERS = 25
+#: revision 2: the lean-step sweep's steps per layer as multiples of the preset's lean limit (`rev2_lean_limit_um`).
+#: Growth per layer was seen at 2.9 – 4.6 µm between prints against the presets' 2 µm layer height, so the real limit
+#: step (growth / tan of the critical angle) sits near 1.45 – 2.3 × the preset's: the span runs from half the limit to
+#: three times it, five steps as the angle sweep had seven columns with its vertical [ASSUMED] (ours)
+REV2_STEP_FACTORS = (0.5, 1.0, 1.5, 2.0, 3.0)
+#: revision 2: rows of the lean-step sweep; the steps are dealt to the rows in turn (row 1 the 1st, 3rd, 5th smallest,
+#: row 2 the 2nd and 4th) and every row has its own vertical column (step 0), so each step is read at the growth per
+#: layer of its own row's column (height / layers) — two rows cost one column more than the angle sweep did
+#: [ASSUMED] (ours)
+REV2_SWEEP_ROWS = 2
+#: revision 2 layout: the sweep's rows are this far apart (mm), from the angle sweep's place (y 0.6 mm) up; the 1.6
+#: rows move up with them, and the short-stroke ladder sits one row gap above the top [ASSUMED] (ours)
+REV2_SWEEP_ROW_MM = 0.6
+#: revision 2's new rows by the letter of their ids, and the groups they carry: the short strokes (C…) are walls and
+#: the lean steps (X<row>s<step>) are leaning columns, so the image route measures them as it measures walls and the
+#: angle sweep; the fit reads them apart
+REV2_GROUPS = {"C": ("wall",), "X": ("angle",)}
+_REV2_ID = {"C": re.compile(r"^C\d+(?:\.\d+)?$"), "X": re.compile(r"^X(\d+)s(\d+(?:\.\d+)?)$")}
+
+
+def rev2_row(fid, group=None) -> Optional[str]:
+    """Revision 2's new row a feature belongs to — "C" (short strokes) or "X" (lean steps) — or None."""
+    f = str(fid or "").strip()
+    k = f[:1]
+    if k not in REV2_GROUPS or not _REV2_ID[k].match(f) or (
+            group is not None and str(group).strip() not in REV2_GROUPS[k]):
+        return None
+    return k
+
+
+def step_id_parts(fid) -> Optional[tuple[int, float]]:
+    """(row, step µm per layer) of a lean-step column id 'X2s1.4', or None."""
+    m = _REV2_ID["X"].match(str(fid or "").strip())
+    return (int(m.group(1)), float(m.group(2))) if m else None
+
+
 DEFAULTS = dict(line_len_mm=1.5, n_lines=3, wall_layers=(10, 25, 50, 100), wall_len_mm=0.6,
                 pillar_drops=(25, 50, 100, 200), pillar_reps=1, pad_layers=(4, 8, 16), pad_dia_mm=0.4,
                 pad_pitch_mm=0.100, gap_um=(30, 45, 60, 70, 80, 90, 105, 120), gap_layers=10, gap_len_mm=0.4,
                 angles_deg=(80, 70, 60, 55, 50, 40, 30), angle_layers=100, spacing_mm=0.5,
                 pad_pitch="auto", pitch_um=(40, 50, 60, 80, 100), pitch_layers=(1, 4),
-                # v1.6 (work-package): the four new rows (False = the 1.5 rows only); juts / gaps in µm override the
+                # v1.6: the four new rows (False = the 1.5 rows only); juts / gaps in µm override the
                 # multiples (None = from the preset)
                 v16_rows=True, ledge_steps=LEDGE_JUT_STEPS, ledge_um=None, ledge_layers=20, ledge_len_mm=0.25,
                 arc_r_droplets=ARC_R_DROPLETS, arc_layers=25, ladder_layers=(10, 25, 50), ladder_step_mm=0.25,
-                tall_gap_um=None, tall_gap_clearances=TALL_GAP_CLEARANCES, tall_gap_layers=50, tall_gap_len_mm=0.25)
+                tall_gap_um=None, tall_gap_clearances=TALL_GAP_CLEARANCES, tall_gap_layers=50, tall_gap_len_mm=0.25,
+                # the coupon revision (1 = as before); the rest is read by revision 2 only (None = the revision's own
+                # value: lines of REV2_LINE_LAYERS, steps from REV2_STEP_FACTORS)
+                revision=1, line_layers=None, stroke_um=REV2_STROKE_UM, stroke_layers=REV2_STROKE_LAYERS,
+                sweep_steps_um=None, sweep_step_factors=REV2_STEP_FACTORS, sweep_rows=REV2_SWEEP_ROWS)
+#: revision 2's own values for the keys revision 1 also has, used where the caller gives none
+REV2_DEFAULTS = dict(wall_layers=REV2_WALL_LAYERS, pillar_drops=REV2_PILLAR_DROPS, line_layers=REV2_LINE_LAYERS)
+#: keys only revision 2 reads: given with revision 1 they are refused (never silently ignored)
+REV2_ONLY = ("stroke_um", "stroke_layers", "sweep_steps_um", "sweep_step_factors", "sweep_rows")
 #: the row of each group in the v0.7 layout (y of the row's base line, mm; origin = the lower-left of the pillar row).
 #: Rows sorted by how many layers they print: the tall features (pillars, angle sweep, the tallest walls) sit
-#: together, so the late layers — where only they are left — need almost no travel (process rule: "pillars should
-#: probably be nearby, and similar layer heights near each other to limit tool pathing times").
+#: together, so the late layers — where only they are left — need almost no travel (pillars near each
+#: other, and similar layer heights near each other, to limit tool-path time).
 #: v1.0: the pad pitch row Q (its tallest layer count at Q, the next one 0.5 mm below) between the comb and the lines.
 ROW_Y_MM = dict(A=0.6, P=0.0, W=-0.6, D=-1.5, G=-2.6, Q=-3.05, L=-4.05)
 #: v1.0: the pitch row's sub-rows (one per layer count) are this far apart (mm) (ours)
 Q_SUBROW_MM = 0.5
-SHEET_COLUMNS = ["feature_id", "group", "n_layers", "design", "measure", "unit", "measured", "notes"]
+#: the sheet's columns.  `source` (at the end, so the older columns keep their places): what each value was read from
+#: — `native` (exported height data), `tilt` (a side view with a known tilt), `side` (a side view, tilt not known),
+#: `screenshot` (a height-map image read through its colour bar), `optical` / `sem` (top views).  A sheet without it, or
+#: with it left blank, fits exactly as before
+SHEET_COLUMNS = ["feature_id", "group", "n_layers", "design", "measure", "unit", "measured", "notes", "source"]
+#: heights from two sources: the lower rank is used, the other is kept in the notes (exported height data beats a tilt
+#: view, which beats a screenshot).  `side` between `tilt` and `screenshot` [ASSUMED]: a side view sees the whole
+#: profile, so a narrow tip is not under-read, but its height carries the unknown viewing angle
+HEIGHT_SOURCE_RANK = {"native": 0, "tilt": 1, "side": 2, "screenshot": 3}
+#: the flag (in a row's notes) of a height read low at a pointed tip on a screenshot: such a row is left out of the fit
+#: unless it was ticked in the review (`calib_images`)
+TIP_UNDER_READ = "tip under-read"
+#: the sheet rows that are heights, and the ones the fit's per-layer rates read: (group, measure)
+HEIGHT_MEASURES = ("height", "thickness")
+#: the measures whose source is ranked (`HEIGHT_SOURCE_RANK`) when two sources measured one feature: the heights and
+#: the lean from the substrate (a tilt view reads a lean with its projection solved; a side view assumes one)
+SOURCE_RANKED_MEASURES = HEIGHT_MEASURES + ("lean",)
+FIT_HEIGHT_ROWS = (("wall", "height"), ("pillar", "height"), ("pad", "thickness"))
+#: the feature types the fit gives a growth per layer for, and the preset field that growth sets (its typical value)
+GROWTH_FIELDS = (("pillar", "pillar_drop_um"), ("wall", "path_layer_um"), ("pad", "fill_layer_um"))
+#: the readings of growth per layer whose smallest and largest are a type's growth range (low / high): each point's
+#: height / layer count, and the fitted slope (height per added layer: the intercept takes the first layers' offset
+#: out) when it is positive.  The typical value is the tallest feature's height / layers, as the preset already gets.
+#: The range is the spread within one coupon row of one print, not the spread between prints [ASSUMED]
+GROWTH_RANGE_READINGS = ("height / layers of each point", "fitted slope")
+#: what the preset's calibration record says about its growth range (`growth_range_note`)
+GROWTH_RANGE_NOTE = ("growth per layer (per drop for pillars) of each feature type over its coupon row, um: typical = "
+                     "the preset's own value for that type (the tallest feature's height / layers); low / high = the "
+                     "smallest / largest of each point's height / layers and the fitted slope, when it is positive; "
+                     "slope and intercept from a least-squares line of height against layer count; the spread within "
+                     "this one print, not between prints. The leans are judged and designed at its low end.")
 #: angle columns: x pitch = max(spacing, the column's drift + this gap) [ASSUMED] (ours)
 ANGLE_GAP_MM = 0.35
 #: walls / pads: the gap between neighbours in their row [ASSUMED] (ours)
@@ -125,7 +230,7 @@ def sweep_around_step(profile: ProcessProfile) -> tuple[float, ...]:
 @dataclass
 class CouponFeature:
     id: str
-    group: str                 # "line" | "wall" | "pillar" | "pad" | "gap" | "angle" | "mark"; v1.6 (work-package): "ladder" |
+    group: str                 # "line" | "wall" | "pillar" | "pad" | "gap" | "angle" | "mark"; v1.6: "ladder" |
                                # "tallgap" | "ledge" (walls), and "pillar" for the Arc row and the pillar ledges
     n: int                     # layers (drops for pillars)
     xy_mm: tuple[float, float]
@@ -144,13 +249,27 @@ def coupon(profile: ProcessProfile, *, name: str = "Calibration_Coupon", **kw) -
     if unknown:
         raise TypeError(f"coupon(): unknown parameter(s) {sorted(unknown)}")
     p.update({k: v for k, v in kw.items() if v is not None})
+    rev2 = _revision(p["revision"]) == 2
+    if rev2:
+        # revision 2: its own ladders where the caller gives none; the lean-step sweep replaces the angle sweep
+        if kw.get("angles_deg") is not None:
+            raise ValueError("coupon(): revision 2 sweeps lean steps per layer, not angles — give sweep_steps_um "
+                             "(µm per layer) instead of angles_deg")
+        p.update({k: v for k, v in REV2_DEFAULTS.items() if kw.get(k) is None})
+    else:
+        given = sorted(k for k in REV2_ONLY if kw.get(k) is not None)
+        if given:
+            raise ValueError(f"coupon(): {', '.join(given)} belong to coupon revision 2 (revision=2)")
     if kw.get("pad_pitch_mm") is not None and kw.get("pad_pitch") is None:
         p["pad_pitch"] = float(kw["pad_pitch_mm"])        # the v0.5–v0.8 keyword: a fixed pitch
-    if kw.get("angles_deg") is None and profile.max_lean_step_um:
+    if kw.get("angles_deg") is None and profile.max_lean_step_um and not rev2:
         # v0.7: a profile that already knows its lean-step limit gets a sweep around it (×0.5 … ×2 the limit per drop)
         p["angles_deg"] = sweep_around_step(profile)
+    n_line_layers = int(p["line_layers"]) if p["line_layers"] is not None else 1
     for key in ("wall_layers", "pillar_drops", "pad_layers", "angle_layers", "gap_layers", "n_lines", "pillar_reps",
-                "pitch_layers") + (("arc_layers", "ladder_layers", "tall_gap_layers") if p["v16_rows"] else ()):
+                "pitch_layers") + (("arc_layers", "ladder_layers", "tall_gap_layers") if p["v16_rows"] else ()) + (
+                ("line_layers",) if p["line_layers"] is not None else ()) + (
+                ("stroke_layers", "sweep_rows") if rev2 else ()):
         vals = p[key] if isinstance(p[key], (list, tuple)) else [p[key]]
         if any(int(v) < 1 for v in vals):
             raise ValueError(f"coupon(): {key} must be ≥ 1 (got {p[key]})")
@@ -175,13 +294,16 @@ def coupon(profile: ProcessProfile, *, name: str = "Calibration_Coupon", **kw) -
             x, y = col * S, ROW_Y_MM["P"]
             plan.columns.append(Column(id=fid, centers=[(k, x, y) for k in range(n)], radius_mm=profile.arc_r_mm,
                                        base_xy=(x, y), layer_name="CAL_P"))
-            ref = " — also the 90° reference of the angle sweep" if n == na and r == 0 else ""
+            ref = " — also the 90° reference of the angle sweep" if n == na and r == 0 and not rev2 else ""
             feats.append(CouponFeature(fid, "pillar", n, (x, y), f"pillar, {n} drops{ref}"))
             col += 1
     # A: angle sweep — single leaning pillars, drift in +x, steepest first; the 90° column only when no pillar has
-    # the sweep's height (a vertical pillar of `angle_layers` drops IS the 90° column)
-    angles = sorted((float(a) for a in p["angles_deg"]), reverse=True)
-    if na in pillar_ns:
+    # the sweep's height (a vertical pillar of `angle_layers` drops IS the 90° column).  Revision 2: no angle sweep —
+    # the lean-step sweep (X rows, below) takes its place, each row with its own vertical column
+    angles = [] if rev2 else sorted((float(a) for a in p["angles_deg"]), reverse=True)
+    if rev2:
+        pass
+    elif na in pillar_ns:
         angles = [a for a in angles if a < 90.0 - 1e-9]
     elif not any(a >= 90.0 - 1e-9 for a in angles):
         angles = [90.0] + angles                    # the sweep needs its vertical reference
@@ -209,7 +331,7 @@ def coupon(profile: ProcessProfile, *, name: str = "Calibration_Coupon", **kw) -
     pitch_info: dict = {}
 
     def pad_paths(fid, n, cx, cy, pitch_mm, layer):
-        # v1.6 (work-package, process rule "error 65536" on the coupon: one oversized function): 30° arcs, not 3° — ≤ 61 vertices
+        # v1.6 (AutoCAD "error 65536" on the coupon: one oversized function): 30° arcs, not 3° — ≤ 61 vertices
         sv, sb = spiral_path(R, pitch_mm, PAD_SPIRAL_STEP_DEG, center=(cx, cy))
         verts, bulges = [(cx + R, cy), (cx - R, cy)] + sv, [1.0, 1.0] + sb   # the outline: two CCW semicircles
         for k in range(n):
@@ -253,33 +375,47 @@ def coupon(profile: ProcessProfile, *, name: str = "Calibration_Coupon", **kw) -
             wall(f"G{g:g}b", k, [(xb, y0), (xb, y1)])
         feats.append(CouponFeature(f"G{g:g}", "gap", int(p["gap_layers"]), ((xa + xb) / 2, y1),
                                    f"two lines, edge gap {g:g} µm (centre {g + lw * 1000:g} µm)", float(g)))
-    # L: line-width lines (one layer each)
+    # L: line-width lines (one layer each; `line_layers` passes of the one trace when given — revision 2: 3)
     for i in range(int(p["n_lines"])):
         y = ROW_Y_MM["L"] - i * 0.25
-        wall(f"L{i + 1}", 0, [(0.0, y), (p["line_len_mm"], y)])
-        feats.append(CouponFeature(f"L{i + 1}", "line", 1, (p["line_len_mm"] / 2, y), "single trace, 1 layer"))
+        for k in range(n_line_layers):
+            wall(f"L{i + 1}", k, [(0.0, y), (p["line_len_mm"], y)])
+        feats.append(CouponFeature(f"L{i + 1}", "line", n_line_layers, (p["line_len_mm"] / 2, y),
+                                   "single trace, 1 layer" if n_line_layers == 1 else
+                                   f"single trace, {n_line_layers} layers (the one trace printed {n_line_layers} "
+                                   "times)"))
     # M: orientation mark (one layer) — an L, 0.6 mm legs, at the lower-left corner
     y_low = ROW_Y_MM["L"] - (int(p["n_lines"]) - 1) * 0.25
     m0 = (-0.4, y_low - 0.4)
     wall("M", 0, [(m0[0], m0[1] + 0.6), m0, (m0[0] + 0.6, m0[1])], kind="outline")
     feats.append(CouponFeature("M", "mark", 1, m0, "L-shaped orientation mark (lower-left)"))
-    # v1.6 (work-package): the rows that measure what the 1.6 checks assume, above the angle sweep (the 1.5 rows untouched)
-    v16 = _v16_rows(plan, feats, profile, p, wall) if p["v16_rows"] else None
+    # revision 2: the lean-step sweep in rows at the angle sweep's place, each with its vertical column
+    head2 = _rev2_sweep(plan, feats, profile, p) if rev2 else []
+    # v1.6: the rows that measure what the 1.6 checks assume, above the angle sweep (the 1.5 rows untouched);
+    # revision 2: moved up above the sweep's extra rows
+    shift = (int(p["sweep_rows"]) - 1) * REV2_SWEEP_ROW_MM if rev2 else 0.0
+    v16 = _v16_rows(plan, feats, profile, p, wall, y_shift=shift) if p["v16_rows"] else None
+    if rev2:                                             # revision 2: the short-stroke ladder on top
+        head2 += _rev2_strokes(plan, feats, profile, p, wall)
     # the sheet lists the features as v0.5.2 did (mark, lines, then each ladder from the shortest; the sweep from
     # the steepest) — only the PLACEMENT is height-sorted; v1.0: the pitch row after the pads (finest pitch first);
-    # v1.6: the new rows after the sweep (ladder by layer count, tall comb and Arc row by value, ledges walls first)
+    # v1.6: the new rows after the sweep (ladder by layer count, tall comb and Arc row by value, ledges walls first);
+    # revision 2: the short strokes (shortest first), then the lean steps (row by row, smallest step first)
     rank = {"mark": 0, "line": 1, "wall": 2, "pillar": 3, "pad": 4, "pitch": 5, "gap": 6, "angle": 7}
     new = {"S": 8, "T": 9, "R": 10, "E": 11}
-    feats.sort(key=lambda f: (new[v16_row(f.id, f.group)], f.n if f.id[:1] == "S" else (
-        (f.id.endswith("p"), f.value) if f.id[:1] == "E" else f.value), f.id) if v16_row(f.id, f.group) else
-        (rank[f.group], -(f.value or 0) if f.group == "angle" else
-         ((f.n, f.value) if f.group == "pitch" else (f.value if f.group == "gap" else f.n)), f.id))
+    feats.sort(key=lambda f: (12, f.value, f.id) if rev2_row(f.id, f.group) == "C" else
+               ((13, step_id_parts(f.id), f.id) if rev2_row(f.id, f.group) == "X" else
+                ((new[v16_row(f.id, f.group)], f.n if f.id[:1] == "S" else (
+                    (f.id.endswith("p"), f.value) if f.id[:1] == "E" else f.value), f.id) if v16_row(f.id, f.group) else
+                 (rank[f.group], -(f.value or 0) if f.group == "angle" else
+                  ((f.n, f.value) if f.group == "pitch" else (f.value if f.group == "gap" else f.n)), f.id))))
     plan.layers = []
     plan.design = _coupon_design(plan, design_parts)
     if pitch_info:
         plan.pad_pitch_info = pitch_info                 # not a dataclass field: for the CLI / app
     plan.scale_note = (f"calibration coupon: {len(feats) - 1} features to measure (lines, walls, pillars, pads, pad "
-                       f"pitch row, gap comb, angle sweep{V16_ROWS_TEXT if v16 else ''}); expected: ANGLE / STEP FAIL "
+                       f"pitch row, gap comb, {'lean-step sweep' if rev2 else 'angle sweep'}"
+                       f"{V16_ROWS_TEXT if v16 else ''}{REV2_ROWS_TEXT if rev2 else ''}); expected: ANGLE / STEP FAIL "
                        "on the columns past your limit (ours)")
     pads_txt = ", ".join(f"{k} {v['pitch_mm'] * 1000:.1f} um" for k, v in pitch_info.items())
     plan.extra_header = ["Calibration coupon (ajslice v1.0): measure with SEM / Keyence, fill the measurement sheet "
@@ -293,11 +429,122 @@ def coupon(profile: ProcessProfile, *, name: str = "Calibration_Coupon", **kw) -
                                  "the pitch row (Q) measures the real limit -> pad_pitch_um.")
     if v16:
         plan.extra_header += v16
+    if rev2:
+        plan.extra_header.append(
+            f"Revision 2: lines L at {n_line_layers} layer(s), wall ladder W "
+            + "/".join(str(n) for n in sorted({int(v) for v in p["wall_layers"]})) + " layers, pillar ladder P "
+            + "/".join(str(n) for n in sorted({int(v) for v in p["pillar_drops"]})) + " drops (more material on the "
+            "rows that printed too faint to measure) [ASSUMED] (ours).")
+        plan.extra_header += head2
     return plan, feats
 
 
-#: v1.6 (work-package): the new rows in the coupon's note
+#: v1.6: the new rows in the coupon's note
 V16_ROWS_TEXT = "; v1.6: wall ladder by layers, tall gap comb, Arc stroke row, ledges"
+#: revision 2's rows in the coupon's note
+REV2_ROWS_TEXT = "; revision 2: short-stroke ladder, lean steps per layer with a vertical column in every row"
+
+
+def _revision(v) -> int:
+    """The coupon revision as an int, refused unless it is one of `COUPON_REVISIONS`."""
+    try:
+        r = int(v)
+    except (TypeError, ValueError):
+        r = None
+    if r not in COUPON_REVISIONS or str(v).strip() not in (str(r), f"{r}.0"):
+        raise ValueError(f"coupon(): revision must be one of {', '.join(map(str, COUPON_REVISIONS))} (got {v!r})")
+    return r
+
+
+def rev2_lean_limit_um(profile: ProcessProfile) -> float:
+    """The lean limit the revision-2 sweep is laid out around, µm per layer: the preset's measured lateral-step limit
+    (`max_lean_step_um`) when it has one — as the angle sweep's `sweep_around_step` — else the allowed step of one
+    layer (layer height / tan critical angle, `allowed_step_um`)."""
+    if profile.max_lean_step_um:
+        return float(profile.max_lean_step_um)
+    return allowed_step_um(profile)
+
+
+def rev2_steps_um(profile: ProcessProfile, factors: Sequence[float] = REV2_STEP_FACTORS) -> tuple[float, ...]:
+    """Revision 2's lean steps, µm per layer (to 0.01 µm): `factors` × the lean limit (`rev2_lean_limit_um`) — 1.19 /
+    2.38 / 3.58 / 4.77 / 7.15 at preset 300 (40°, 2 µm layers), 0.7 / 1.4 / 2.1 / 2.8 / 4.2 at 300-LFP (55°) (ours)."""
+    lim = rev2_lean_limit_um(profile)
+    out = sorted({round(float(f) * lim, 2) for f in factors})
+    if not out or out[0] <= 0:
+        raise ValueError(f"coupon(): the lean steps need a lean limit > 0 (critical angle "
+                         f"{profile.critical_angle_deg:g}°) — give sweep_steps_um")
+    return tuple(out)
+
+
+def step_angle_deg(growth_um: float, step_um: float) -> float:
+    """The angle from the substrate of a column stepping `step_um` sideways per layer while it grows `growth_um` per
+    layer (90° for no step)."""
+    return 90.0 if step_um <= 0 else math.degrees(math.atan2(float(growth_um), float(step_um)))
+
+
+def sweep_rows_steps(steps: Sequence[float], rows: int) -> list[list[float]]:
+    """Revision 2: the steps of each sweep row — dealt in turn from the smallest (row 1 the 1st, (rows+1)th, … row 2
+    the 2nd …), each row led by its vertical column (step 0).  A row that gets no step keeps its vertical column."""
+    st = sorted(set(round(float(s), 2) for s in steps))
+    return [[0.0] + st[r::rows] for r in range(int(rows))]
+
+
+def _rev2_sweep(plan: BuildPlan, feats: list, profile: ProcessProfile, p: dict) -> list[str]:
+    """Revision 2: the lean-step sweep — `sweep_rows` rows from the angle sweep's place up, each a vertical column
+    (X<row>s0) and its share of the steps (`sweep_rows_steps`; X<row>s<step>, µm per layer, drift in +x, smallest
+    step first); one drop per layer, `angle_layers` drops.  Returns the .lsp header lines that describe it."""
+    steps = sorted(float(s) for s in (p["sweep_steps_um"] or rev2_steps_um(profile, p["sweep_step_factors"])))
+    if not steps or any(s <= 0 for s in steps):
+        raise ValueError(f"coupon(): sweep_steps_um must be positive µm per layer (got {p['sweep_steps_um']})")
+    S = float(p["spacing_mm"])
+    na = int(p["angle_layers"])
+    lh = float(profile.layer_height_um)
+    rows = int(p["sweep_rows"])
+    per_row = sweep_rows_steps(steps, rows)
+    for r in range(1, rows + 1):
+        y = ROW_Y_MM["A"] + (r - 1) * REV2_SWEEP_ROW_MM
+        x = 0.0
+        for s in per_row[r - 1]:
+            dx = s / 1000.0
+            fid = f"X{r}s{s:g}"
+            plan.columns.append(Column(id=fid, centers=[(k, x + k * dx, y) for k in range(na)],
+                                       radius_mm=profile.arc_r_mm, base_xy=(x, y), layer_name="CAL_X"))
+            ang = round(step_angle_deg(lh, s), 2)
+            if s == 0:
+                txt = (f"row {r}: vertical column, {na} drops — its height / {na} is this row's growth per layer, "
+                       "which gives the angle of every step in the row")
+            else:
+                txt = (f"row {r}: pillar stepping {s:g} µm per layer (step per layer; {ang:g}° at the {lh:g} µm layer "
+                       f"height — at this row's measured growth (X{r}s0) the fit gives its real angle)")
+            feats.append(CouponFeature(fid, "angle", na, (x, y), txt, ang))
+            x += max(S, dx * na + ANGLE_GAP_MM)
+    lim = rev2_lean_limit_um(profile) if not p["sweep_steps_um"] else None
+    return [f"Revision 2: X = lean steps per layer in {rows} row(s) of {na} drops, each row with its vertical column "
+            f"X<row>s0 (its height / {na} = that row's growth per layer); steps "
+            + "; ".join(f"row {r + 1}: " + "/".join(f"{s:g}" for s in st[1:]) for r, st in enumerate(per_row))
+            + " um per layer" + (f" around the {lim:.2f} um lean limit" if lim else "") + " [ASSUMED] (ours)."]
+
+
+def _rev2_strokes(plan: BuildPlan, feats: list, profile: ProcessProfile, p: dict, wall) -> list[str]:
+    """Revision 2: the short-stroke ladder — one-trace walls `stroke_um` long (µm, shortest on the left),
+    `stroke_layers` layers, one row gap above the coupon's top.  Returns the .lsp header lines that describe it."""
+    lengths = sorted(float(v) for v in p["stroke_um"])
+    if not lengths or any(v <= 0 for v in lengths):
+        raise ValueError(f"coupon(): stroke_um must be positive µm (got {p['stroke_um']})")
+    n = int(p["stroke_layers"])
+    ys = [y for pf in plan.paths for _x, y in pf.vertices] + [y for c in plan.columns for _k, _x, y in c.centers]
+    y = max(ys) + ROW_GAP_MM
+    x0 = 0.0
+    for L in lengths:
+        fid = f"C{L:g}"
+        for k in range(n):
+            wall(fid, k, [(x0, y), (x0 + L / 1000.0, y)])
+        feats.append(CouponFeature(fid, "wall", n, (x0 + L / 2000.0, y),
+                                   f"short stroke: one-trace wall {L:g} µm long, {n} layers — do its ends stay level, "
+                                   "or does it print as a cone?", float(L)))
+        x0 += L / 1000.0 + ROW_GAP_MM
+    return [f"Revision 2: C = one-trace walls " + "/".join(f"{v:g}" for v in lengths) + f" um long, {n} layers: the "
+            "shortest whose ends stay level is where a stroke stops printing as a cone [ASSUMED] (ours)."]
 
 
 def allowed_step_um(profile: ProcessProfile) -> float:
@@ -307,7 +554,7 @@ def allowed_step_um(profile: ProcessProfile) -> float:
 
 
 def ledge_juts_um(profile: ProcessProfile, steps: Sequence[float] = LEDGE_JUT_STEPS) -> tuple[float, ...]:
-    """v1.6 (work-package): the ledge row's juts (µm, to 0.1 µm): `steps` × the preset's allowed step — 2 / 4 / 7 / 10 / 15 /
+    """v1.6: the ledge row's juts (µm, to 0.1 µm): `steps` × the preset's allowed step — 2 / 4 / 7 / 10 / 15 /
     20 µm at preset 300 (40°, 2 µm), 1.2 … 11.8 µm at 300-LFP, 1.2 … 11.5 µm at 300-NMC (ours)."""
     step = allowed_step_um(profile)
     out = sorted({round(float(f) * step, 1) for f in steps})
@@ -318,19 +565,21 @@ def ledge_juts_um(profile: ProcessProfile, steps: Sequence[float] = LEDGE_JUT_ST
 
 
 def tall_gaps_um(profile: ProcessProfile, factors: Sequence[float] = TALL_GAP_CLEARANCES) -> tuple[float, ...]:
-    """v1.6 (work-package): the tall gap comb's edge gaps (whole µm): `factors` × the preset's clearance (60 / 90 / 120 / 150
+    """v1.6: the tall gap comb's edge gaps (whole µm): `factors` × the preset's clearance (60 / 90 / 120 / 150
     µm at preset 300, 75 / 113 / 150 / 188 µm at 300-LFP and 300-NMC; ours)."""
     c = float(profile.clearance_um)
     return tuple(sorted({float(math.floor(float(f) * c + 0.5)) for f in factors if float(f) * c > 0}))
 
 
-def _v16_rows(plan: BuildPlan, feats: list, profile: ProcessProfile, p: dict, wall) -> list[str]:
-    """v1.6 (work-package): the wall ladder by layers (S), the tall gap comb (T), the Arc stroke row (R) and the ledges (E),
-    above the angle sweep; returns the .lsp header lines that describe them.  Every 1.5 row is left as it was."""
+def _v16_rows(plan: BuildPlan, feats: list, profile: ProcessProfile, p: dict, wall, y_shift: float = 0.0) -> list[str]:
+    """v1.6: the wall ladder by layers (S), the tall gap comb (T), the Arc stroke row (R) and the ledges (E),
+    above the angle sweep; returns the .lsp header lines that describe them.  Every 1.5 row is left as it was.
+    `y_shift` (mm) moves the four rows up (coupon revision 2: above its extra sweep rows; 0 = in place)."""
+    row_y = V16_ROW_Y_MM if not y_shift else {k: v + y_shift for k, v in V16_ROW_Y_MM.items()}
     from .model import printed_arc_radius_for
     S = float(p["spacing_mm"])
     lw = profile.line_width_mm
-    d_um = float(profile.droplet_um)
+    d_um = float(profile.arc_diameter_um)
     lh = float(profile.layer_height_um)
     crit = float(profile.critical_angle_deg)
     # S: ONE single-trace wall in steps (tallest on the left); layer k runs over every step taller than k, so each step
@@ -338,7 +587,7 @@ def _v16_rows(plan: BuildPlan, feats: list, profile: ProcessProfile, p: dict, wa
     # named after the shortest step it still covers (S10 on layers 0–9: the whole wall), so each feature has its paths
     ns = sorted({int(n) for n in p["ladder_layers"]}, reverse=True)
     st = float(p["ladder_step_mm"])
-    y = V16_ROW_Y_MM["S"]
+    y = row_y["S"]
     for k in range(ns[0]):
         cover = [n for n in ns if n > k]
         wall(f"S{min(cover)}", k, [(0.0, y), (len(cover) * st, y)])
@@ -351,7 +600,7 @@ def _v16_rows(plan: BuildPlan, feats: list, profile: ProcessProfile, p: dict, wa
     if any(g <= 0 for g in gaps):
         raise ValueError(f"coupon(): tall_gap_um must be positive µm (got {p['tall_gap_um']})")
     nt = int(p["tall_gap_layers"])
-    y0, y1 = V16_ROW_Y_MM["T"], V16_ROW_Y_MM["T"] + float(p["tall_gap_len_mm"])
+    y0, y1 = row_y["T"], row_y["T"] + float(p["tall_gap_len_mm"])
     xa = 0.0
     for g in gaps:
         xb = xa + g / 1000.0 + lw
@@ -368,7 +617,7 @@ def _v16_rows(plan: BuildPlan, feats: list, profile: ProcessProfile, p: dict, wa
         r_um = round(f * d_um, 2)
         if r_um <= 0:
             raise ValueError(f"coupon(): arc_r_droplets must be positive (got {p['arc_r_droplets']})")
-        x, y = i * S, V16_ROW_Y_MM["R"]
+        x, y = i * S, row_y["R"]
         plan.columns.append(Column(id=f"R{r_um:g}", centers=[(k, x, y) for k in range(na)], radius_mm=r_um / 1000.0,
                                    base_xy=(x, y), layer_name="CAL_R"))
         pred = 2000.0 * printed_arc_radius_for(profile, r_um / 1000.0)
@@ -389,7 +638,7 @@ def _v16_rows(plan: BuildPlan, feats: list, profile: ProcessProfile, p: dict, wa
     for i, j in enumerate(juts):
         how = (f"{j / step:.2f} × the {step:.2f} µm allowed step at {crit:g}°, {lh:g} µm layers" if step > 0 else
                f"the allowed step is 0 at {crit:g}°")
-        x0, y = i * (le + ROW_GAP_MM), V16_ROW_Y_MM["E"]
+        x0, y = i * (le + ROW_GAP_MM), row_y["E"]
         for k in range(ne):
             yy = y + (j / 1000.0 if k >= half else 0.0)
             wall(f"E{j:g}w", k, [(x0, yy), (x0 + le, yy)])
@@ -399,7 +648,7 @@ def _v16_rows(plan: BuildPlan, feats: list, profile: ProcessProfile, p: dict, wa
         if r0 + j / 1000.0 > r_max + 1e-12:              # the Arc clamp: a head drop wider than 3·droplet/2
             left_out.append(j)
             continue
-        x, y = i * S, V16_ROW_Y_MM["Ep"]
+        x, y = i * S, row_y["Ep"]
         plan.columns.append(Column(id=f"E{j:g}p", centers=[(k, x, y) for k in range(ne)], radius_mm=r0,
                                    base_xy=(x, y), layer_name="CAL_E",
                                    radii={k: r0 + j / 1000.0 for k in range(half, ne)}))
@@ -443,7 +692,7 @@ def _coupon_design(plan: BuildPlan, pad_parts: list) -> dict:
         for k in ks:
             by_k.setdefault(k, []).append(g)
     for c in plan.columns:
-        for (k, x, y) in c.centers:                     # v1.6 (work-package): the drop of that layer (a ledge pillar's head)
+        for (k, x, y) in c.centers:                     # v1.6: the drop of that layer (a ledge pillar's head)
             by_k.setdefault(k, []).append(Point(x, y).buffer(c.radius_at(k), quad_segs=8))
     return {k: shapely.union_all(gs) for k, gs in sorted(by_k.items())}
 
@@ -459,14 +708,29 @@ def sheet_rows(feats: Sequence[CouponFeature]) -> list[dict]:
         rows.append(dict(feature_id=f.id, group=f.group, n_layers=f.n, design=f.design, measure=measure, unit=unit,
                          measured="", notes=notes))
     for f in feats:
-        if f.group == "line":
+        if rev2_row(f.id, f.group) == "C":                                 # revision 2: a short stroke
+            add(f, "ends_level", "yes/no", "yes = the top stays level out to both ends; no = the ends slope down and it "
+                                           "prints as a cone or a ridge (side view, tilt view or a height profile "
+                                           "along the wall)")
+            add(f, "width", "µm", "top view, mid-length (the bead width at this many layers)")
+            add(f, "height", "µm", "optional: mid-length height")
+        elif rev2_row(f.id, f.group) == "X":                               # revision 2: a lean-step column
+            if (step_id_parts(f.id) or (0, 0.0))[1] == 0:
+                add(f, "stands", "yes/no", "yes = printed to full height without toppling")
+                add(f, "height", "µm", "needed: this row's growth per layer = height / layers (side or tilt view, or "
+                                       "height data)")
+            else:
+                add(f, "stands", "yes/no", "yes = printed to full height without toppling or merging")
+                add(f, "height", "µm", "optional: height of the column's top")
+                add(f, "lean", "°", "optional: measured lean from the substrate")
+        elif f.group == "line":
             add(f, "width", "µm", "top view, mid-length")
         elif f.group == "wall":
             add(f, "height", "µm", "Keyence height profile or SEM tilt / cross-section, mid-length")
             add(f, "width", "µm", "top view, mid-length")
-        elif f.group == "pillar" and v16_row(f.id, f.group) == "R":        # v1.6 (work-package): the Arc stroke row
+        elif f.group == "pillar" and v16_row(f.id, f.group) == "R":        # v1.6: the Arc stroke row
             add(f, "diameter", "µm", "top view at mid-height")
-        elif f.group == "pillar" and v16_row(f.id, f.group) == "E":        # v1.6 (work-package): a pillar ledge
+        elif f.group == "pillar" and v16_row(f.id, f.group) == "E":        # v1.6: a pillar ledge
             add(f, "stood", "yes/no", "yes = what printed above the ledge sits on it: no sag, droop or fall-off at the "
                                       "step (side view / SEM tilt)")
             add(f, "jut", "µm", "optional: the printed step at the ledge, side view")
@@ -485,7 +749,7 @@ def sheet_rows(feats: Sequence[CouponFeature]) -> list[dict]:
         elif f.group == "angle":
             add(f, "stands", "yes/no", "yes = printed to full height without toppling or merging")
             add(f, "lean", "°", "optional: measured lean from the substrate")
-        # v1.6 (work-package): the new rows
+        # v1.6: the new rows
         elif f.group == "ladder":
             add(f, "width", "µm", "top view, middle of this step (the wall's width at this many layers)")
         elif f.group == "tallgap":
@@ -531,15 +795,15 @@ class Slope:
         if self.per_layer_um is None:
             return f"{what}: not enough points ({self.n_points}; need ≥ 2 different N)"
         r2 = "" if self.r2 is None else f", R² {self.r2:.3f}"
-        off = 0.0 if abs(self.offset_um) < 1e-12 else self.offset_um
-        return (f"{what}: {self.per_layer_um:.3g} µm per layer (offset {off:+.3g} µm{r2}, "
+        _off = 0.0 if abs(self.offset_um) < 1e-12 else self.offset_um
+        return (f"{what}: {self.per_layer_um:.3g} µm per layer (offset {_off:+.3g} µm{r2}, "
                 f"{self.n_points} points)")
 
 
 @dataclass
 class Rate:
-    """v0.7: build height per layer from the TALLEST measured feature of a type (process rule: "assume heights off
-    of the taller structures") — the regression slope stays in `Slope` for reference."""
+    """v0.7: build height per layer from the TALLEST measured feature of a type (heights are taken
+    from the taller structures) — the regression slope stays in `Slope` for reference."""
     per_layer_um: Optional[float] = None
     n_layers: Optional[int] = None
     height_um: Optional[float] = None
@@ -548,6 +812,52 @@ class Rate:
         if self.per_layer_um is None:
             return f"{what}: not measured"
         return f"{what}: {self.per_layer_um:.3g} µm per layer (tallest measured: {self.height_um:g} µm over {self.n_layers})"
+
+
+def _r3(v) -> Optional[float]:
+    """A µm value to 3 decimals, as the preset's own fields are written (no "-0.0")."""
+    return None if v is None else round(float(v), 3) + 0.0
+
+
+@dataclass
+class GrowthRange:
+    """Growth per layer of one feature type over its coupon row, µm per layer (per drop for pillars), as a range.
+
+    `typical` is the type's `Rate` (the tallest feature's height / layers): the value the preset's field for the type
+    gets, unchanged.  `low` / `high`: the smallest / largest of the readings `GROWTH_RANGE_READINGS` names (each
+    point's height / layers, and the fitted slope when it is positive).  `slope` / `intercept`: the least-squares line
+    of height against layer count over the same points (None with fewer than two layer counts).  `points`: (feature id,
+    layers, height µm) of every height the fit admitted, in sheet order.  One point: its value three times, `note`
+    "one point".  The leans are judged and designed at the low end (`ProcessProfile.lean_growth_factor`)."""
+    low: float
+    typical: float
+    high: float
+    n_points: int
+    slope: Optional[float] = None
+    intercept: Optional[float] = None
+    points: list = field(default_factory=list)
+    note: str = ""
+
+    def text(self, what: str, per: str = "layer") -> str:
+        if self.note == "one point":
+            tail = f"one point: {self.points[0][0]}" if self.points else "one point"
+        else:
+            tail = f"{self.n_points} points"
+            if self.slope is not None:
+                tail += (f"; slope {_r3(self.slope):.3g} µm per {per}, intercept {_r3(self.intercept):+.3g} µm")
+            if self.note:
+                tail += f"; {self.note}"
+        return (f"growth range, {what} (µm per {per}): low {self.low:.3g}, typical {self.typical:.3g}, high "
+                f"{self.high:.3g} ({tail})")
+
+    def record(self, preset_field: str) -> dict:
+        """The preset's record of this range (µm, to 3 decimals as the preset's own fields)."""
+        out = {"low": _r3(self.low), "typical": _r3(self.typical), "high": _r3(self.high), "n": int(self.n_points),
+               "slope": _r3(self.slope), "intercept": _r3(self.intercept), "field": preset_field,
+               "points": [[f, int(n), float(h)] for f, n, h in self.points]}
+        if self.note:
+            out["note"] = self.note
+        return out
 
 
 @dataclass
@@ -571,11 +881,11 @@ class CalibrationResult:
     critical_angle_basis: str = ""                          # "printed lean" | "design angle"
     max_lean_step_um: Optional[float] = None                # the last standing column's lateral step per layer
     # v1.0: the pad pitch row — per layer count the largest pitch that printed dense (every finer one dense too), kept
-    # per layer count (the preset's pad_pitch_by_layers — QA m5: a 4-pass pad uses the 4-layer answer), and
+    # per layer count (the preset's pad_pitch_by_layers — a 4-pass pad uses the 4-layer answer), and
     # pad_pitch_um = the smallest of them (dense at every layer count measured; the fallback)
     pad_pitch_um: Optional[float] = None
     pad_pitch_by_layers: dict = field(default_factory=dict)
-    # v1.6 (work-package): the new rows — all empty / None for a sheet without them (a 1.5 sheet fits exactly as before)
+    # v1.6: the new rows — all empty / None for a sheet without them (a 1.5 sheet fits exactly as before)
     ladder_width_um: dict = field(default_factory=dict)     # {layers: µm} the wall ladder by layers (S), as read
     tall_width_um: dict = field(default_factory=dict)       # {layers: µm} one line of the tall gap comb's pairs (T)
     width_sources: dict = field(default_factory=dict)       # {layers: text} the table entries the new rows set
@@ -583,11 +893,31 @@ class CalibrationResult:
     clearance_tall_layers: Optional[int] = None
     arc_points: list = field(default_factory=list)          # [(feature id, ArcR µm, printed diameter µm)]
     arc_excess_um: Optional[float] = None                   # mean(printed diameter − 2·ArcR) = stroke − droplet (ours)
-    arc_droplet_um: Optional[float] = None                  # the coupon's droplet (the rows' design text)
+    arc_diameter_um: Optional[float] = None                 # the coupon's droplet (the rows' design text)
     arc_stroke_um: Optional[float] = None                   # excess + that droplet (ours)
     arc_slope: Optional[float] = None                       # free fit: µm of printed diameter per µm of ArcR (model: 2)
     ledge_um_by_kind: dict = field(default_factory=dict)    # {"wall" | "pillar": the largest jut that stood, µm}
     flat_ledge_um: Optional[float] = None                   # the smaller of the two (ours)
+    # the sheet's `source` column — both empty for a sheet without it (or with it blank): such a sheet fits as before
+    height_sources: dict = field(default_factory=dict)      # {feature id: source} of every height the rates used
+    heights_left_out: dict = field(default_factory=dict)    # {feature id: why} heights in the sheet the fit left out
+    # {"pillar" | "wall" | "pad": GrowthRange} for every type with a rate; its typical value is that rate
+    growth_range: dict = field(default_factory=dict)
+    # coupon revision 2 — all empty / None for a sheet without its rows (an older sheet fits exactly as before)
+    line_layers: Optional[int] = None                       # the lines' layer count when it is more than one
+    stroke_points: list = field(default_factory=list)       # [(id, length µm, layers, ends level, width µm, height µm)]
+    short_stroke_um: Optional[float] = None                 # shortest stroke whose ends stayed level, every longer too
+    short_stroke_layers: Optional[int] = None
+    short_stroke_width_um: Optional[float] = None           # the strokes' measured bead width (mean)
+    short_stroke_bead_widths: Optional[float] = None        # (that length + that width) / that width (ours)
+    # {row: {"vertical", "n_layers", "height_um", "growth_um", "stood", "steps": [(id, step, stands, angle, lean)]}}
+    step_rows: dict = field(default_factory=dict)
+    step_largest_um: Optional[float] = None                 # largest step that stood, every smaller one standing
+    step_angle_deg: Optional[float] = None                  # its angle at its own row's measured growth (ours)
+
+    def has_rev2(self) -> bool:
+        """True when the sheet had any of coupon revision 2's rows measured (lines of more than one layer included)."""
+        return bool(self.line_layers or self.stroke_points or self.step_rows)
 
     def has_v16(self) -> bool:
         """True when the sheet had any of the 1.6 rows measured."""
@@ -597,12 +927,14 @@ class CalibrationResult:
     def lines(self) -> list[str]:
         f = lambda v, u: "—" if v is None else (f"{v:.3g}{u}" if u == "°" else f"{v:.3g} {u}")
         wt = ", ".join(f"{n} → {w:.0f}" for n, w in sorted(self.width_by_layers.items())) or "—"
-        out = [f"printed line width (single lines): {f(self.line_width_um, 'µm')}",
+        out = [f"printed line width (single lines): {f(self.line_width_um, 'µm')}"
+               + (f" (lines of {self.line_layers} layers)" if self.line_layers else ""),
                f"wall width (single-trace walls, mean): {f(self.wall_width_um, 'µm')}",
                f"line width by layers (µm): {wt}",
                self.pillar_rate.text("pillar height per drop"), self.wall_rate.text("wall layer height"),
                self.pad_rate.text("pad thickness per layer"),
                self.pillar.text("  (pillar slope)"), self.wall.text("  (wall slope)"), self.pad.text("  (pad slope)"),
+               *self.growth_range_lines(),
                f"pillar diameter (reference; the droplet is not fitted): {f(self.pillar_diameter_um, 'µm')}",
                f"clearance (smallest gap that stayed open): {f(self.clearance_um, 'µm')}"
                + (f" at {self.clearance_layers} layers" if self.clearance_layers else ""),
@@ -616,10 +948,22 @@ class CalibrationResult:
             out.append(f"pad pitch that printed dense (largest, every finer one dense), per layer count: {by} µm — the "
                        f"auto pads use the one at their pass count (fallback {self.pad_pitch_um:g} µm, the smallest)")
         out += self.v16_lines()
+        out += self.rev2_lines()
+        if self.height_sources:
+            by: dict = {}
+            for fid, src in self.height_sources.items():
+                by.setdefault(src, []).append(fid)
+            out.append("heights used, by source: " + "; ".join(f"{src}: {', '.join(ids)}" for src, ids in by.items()))
         return out + [f"note: {n}" for n in self.notes]
 
+    def growth_range_lines(self) -> list[str]:
+        """One line per feature type with a growth range (pillars, walls, pads): low / typical / high, the points, the
+        slope and the intercept."""
+        what = {"pillar": ("pillars", "drop"), "wall": ("walls", "layer"), "pad": ("pads", "layer")}
+        return [self.growth_range[k].text(*what[k]) for k, _f in GROWTH_FIELDS if k in self.growth_range]
+
     def v16_lines(self) -> list[str]:
-        """v1.6 (work-package): the new rows' results (nothing for a sheet without them)."""
+        """v1.6: the new rows' results (nothing for a sheet without them)."""
         out = []
         if self.ladder_width_um:
             out.append("wall ladder by layers (as read, µm): "
@@ -641,6 +985,40 @@ class CalibrationResult:
             by = ", ".join(f"{k} {v:g} µm" for k, v in sorted(self.ledge_um_by_kind.items()))
             fl = "—" if self.flat_ledge_um is None else f"{self.flat_ledge_um:g} µm"
             out.append(f"largest one-layer ledge that stood (every smaller one stood): {fl}" + (f" ({by})" if by else ""))
+        return out
+
+    def rev2_lines(self) -> list[str]:
+        """Coupon revision 2's results (nothing for a sheet without its rows): the short-stroke threshold, and per row
+        of the lean-step sweep its growth, the angle of every step at that growth and the largest step that stood."""
+        out = []
+        if self.stroke_points:
+            lv = lambda v: "level" if v else ("cone" if v is False else "—")
+            pts = ", ".join(f"{fid} {lv(ok)}" for fid, _l, _n, ok, _w, _h in self.stroke_points)
+            if self.short_stroke_um is None:
+                out.append(f"short strokes: no threshold found ({pts})")
+            else:
+                bw = ("" if self.short_stroke_bead_widths is None else
+                      f", {self.short_stroke_bead_widths:.2f} bead widths of {self.short_stroke_width_um:.0f} µm as "
+                      "printed (centreline + one bead width, / the measured width; ours)")
+                out.append(f"short strokes: the shortest whose ends stayed level (every longer one level) is "
+                           f"{self.short_stroke_um:g} µm at {self.short_stroke_layers} layers{bw} — shorter strokes "
+                           f"print as cones ({pts})")
+        for r, row in sorted(self.step_rows.items()):
+            g = row.get("growth_um")
+            gt = "growth not measured (no height of its vertical column)" if g is None else (
+                f"growth {g:.3g} µm per layer ({row['vertical']}: {row['height_um']:g} µm over {row['n_layers']})")
+            st = []
+            for fid, s, ok, ang, lean in row["steps"]:
+                if s == 0:
+                    continue
+                a = "" if ang is None else f" {ang:.1f}°"
+                lt = "" if lean is None else f", printed {lean:g}°"
+                st.append(f"{s:g} µm{a} {'stood' if ok else ('fell' if ok is False else '—')}{lt}")
+            out.append(f"lean steps, row {r}: {gt}; " + ("; ".join(st) if st else "no step"))
+        if self.step_rows:
+            a = "" if self.step_angle_deg is None else f", {self.step_angle_deg:.1f}° at its row's measured growth"
+            out.append("largest lean step that stood (every smaller one stood): "
+                       + ("—" if self.step_largest_um is None else f"{self.step_largest_um:g} µm per layer{a}"))
         return out
 
 
@@ -665,14 +1043,14 @@ def _slope(points: Iterable[tuple[float, float]]) -> Slope:
     pts = [(float(n), float(h)) for n, h in points]
     if len({n for n, _ in pts}) < 2:
         return Slope(None, None, None, len(pts))
-    nb = sum(n for n, _ in pts) / len(pts)
-    hb = sum(h for _, h in pts) / len(pts)
-    sxx = sum((n - nb) ** 2 for n, _ in pts)
-    sxy = sum((n - nb) * (h - hb) for n, h in pts)
+    nb = math.fsum(n for n, _ in pts) / len(pts)
+    hb = math.fsum(h for _, h in pts) / len(pts)
+    sxx = math.fsum((n - nb) ** 2 for n, _ in pts)
+    sxy = math.fsum((n - nb) * (h - hb) for n, h in pts)
     a = sxy / sxx
     b = hb - a * nb
-    ss_tot = sum((h - hb) ** 2 for _, h in pts)
-    ss_res = sum((h - (a * n + b)) ** 2 for n, h in pts)
+    ss_tot = math.fsum((h - hb) ** 2 for _, h in pts)
+    ss_res = math.fsum((h - (a * n + b)) ** 2 for n, h in pts)
     r2 = None if ss_tot <= 0 else 1.0 - ss_res / ss_tot
     return Slope(a, b, r2, len(pts))
 
@@ -725,7 +1103,7 @@ def _int_or_none(v) -> Optional[int]:
 
 
 class JointSheetError(ValueError):
-    """`fit` was given the JOINT coupon's sheet (B4's `joint_coupon`) — it has its own fit (QA m3)."""
+    """`fit` was given the JOINT coupon's sheet (B4's `joint_coupon`) — it has its own fit."""
 
 
 #: columns only the joint coupon's sheet has (joint_coupon.SHEET_COLUMNS), and its groups / measures
@@ -748,35 +1126,50 @@ def fit(rows_or_csv) -> CalibrationResult:
     rows = read_sheet(rows_or_csv)
     if not rows:
         raise ValueError("the sheet has no rows (expected the measurement sheet's CSV with a header line)")
-    if is_joint_sheet(rows):                            # QA m3: never a silent preset without the joint values
+    if is_joint_sheet(rows):                            # Never a silent preset without the joint values
         raise JointSheetError("this is a joint-coupon sheet — use `ajslice gen joint-coupon --fit SHEET`")
     if not any({"group", "measure", "measured"} <= set(r) for r in rows):
         raise ValueError("no 'group', 'measure' and 'measured' columns (not the coupon's measurement sheet)")
+    rows, src_notes, left_out = _rank_sources(rows)     # nothing changes for a sheet without sources
     res = CalibrationResult()
     by = lambda g, m: [(r, _num(r.get("measured"))) for r in rows
                        if str(r.get("group")).strip() == g and str(r.get("measure")).strip() == m]
-    lw = [v for _, v in by("line", "width") if v is not None]
     # rows with a blank / unreadable layer count (a hand-edited sheet) are left out of the per-layer fits
     nl = lambda r: _int_or_none(r.get("n_layers"))
-    ww = [(nl(r), v) for r, v in by("wall", "width") if v is not None and nl(r)]
+    # the single lines by their layer count (one layer, or blank, before coupon revision 2; revision 2: 3): the line
+    # width is the mean over the lines with the fewest layers — every line, when they all have one count
+    lines_by: dict = {}
+    for r, v in by("line", "width"):
+        if v is not None:
+            lines_by.setdefault(nl(r) or 1, []).append(v)
+    lw = lines_by[min(lines_by)] if lines_by else []
+    n_line = min(lines_by) if lines_by else 1
+    # coupon revision 2: its short strokes (walls too) have their own fit, not the wall ladder's
+    ww = [(nl(r), v) for r, v in by("wall", "width") if v is not None and nl(r) and not _rev2_fit_row(r)]
     gw = [(nl(r), v) for r, v in by("gap", "width") if v is not None and nl(r)]
-    # v1.6 (work-package): the pillar ladder only — the Arc row and the pillar ledges (also pillars) have their own fit
+    # v1.6: the pillar ladder only — the Arc row and the pillar ledges (also pillars) have their own fit
     pd = [v for r, v in by("pillar", "diameter") if v is not None and not v16_row(r.get("feature_id"), "pillar")]
     res.line_width_um = sum(lw) / len(lw) if lw else None
     res.wall_width_um = sum(v for _, v in ww) / len(ww) if ww else None
     res.pillar_diameter_um = sum(pd) / len(pd) if pd else None
-    wall_h = [(nl(r), v) for r, v in by("wall", "height") if v is not None and nl(r)]
+    wall_h = [(nl(r), v) for r, v in by("wall", "height") if v is not None and nl(r) and not _rev2_fit_row(r)]
     pil_h = [(nl(r), v) for r, v in by("pillar", "height") if v is not None and nl(r)
              and not v16_row(r.get("feature_id"), "pillar")]
     pad_h = [(nl(r), v) for r, v in by("pad", "thickness") if v is not None and nl(r)]
     res.wall, res.pillar, res.pad = _slope(wall_h), _slope(pil_h), _slope(pad_h)
     res.wall_rate, res.pillar_rate, res.pad_rate = _tallest(wall_h), _tallest(pil_h), _tallest(pad_h)
+    res.growth_range = _growth_ranges(rows, res)        # read only: the rates and slopes above are not changed
     # line width by layers: single lines (1 layer) and the gap comb's lines (their layer count); walls only ABOVE the
     # comb's height, shifted by the wall-vs-comb difference at the comb's height when both are measured there
     # (the comb lines are measured at high magnification next to the gap that matters) — (ours)
     tab: dict = {}
     if res.line_width_um is not None:
-        tab[1] = res.line_width_um
+        tab[n_line] = res.line_width_um
+        if n_line > 1:
+            res.line_layers = n_line
+    for n, vals in sorted(lines_by.items()):            # lines of other layer counts (a hand-edited sheet)
+        if n != n_line:
+            tab[n] = sum(vals) / len(vals)
     for n in sorted({n for n, _ in gw}):
         vals = [v for m, v in gw if m == n]
         tab[n] = sum(vals) / len(vals)
@@ -798,7 +1191,8 @@ def fit(rows_or_csv) -> CalibrationResult:
     res.clearance_um, n1 = _threshold([(v, ok) for v, ok, _ in gaps if v is not None], larger_is_easier=True)
     res.clearance_layers = max((n for _, _, n in gaps), default=None) or None
     angs = [(r, _design_value(r), _yes(r.get("measured"))) for r in rows
-            if str(r.get("group")).strip() == "angle" and str(r.get("measure")).strip() == "stands"]
+            if str(r.get("group")).strip() == "angle" and str(r.get("measure")).strip() == "stands"
+            and not _rev2_fit_row(r)]
     lean = {str(r.get("feature_id")).strip(): v for r, v in by("angle", "lean") if v is not None}
     best, n2 = _threshold([(v, ok) for _, v, ok in angs if v is not None], larger_is_easier=True)
     res.critical_angle_design_deg = best
@@ -836,15 +1230,166 @@ def fit(rows_or_csv) -> CalibrationResult:
         res.notes.append("every gap stayed open — the clearance may be smaller than the smallest gap printed")
     if best is not None and angs and best == min(v for _, v, _ in angs if v is not None):
         res.notes.append("every angle column stood — the critical angle may be lower than the lowest angle printed")
-    _fit_v16(rows, res, gw)                             # v1.6 (work-package): the new rows (nothing for a 1.5 sheet)
+    _fit_v16(rows, res, gw)                             # v1.6: the new rows (nothing for a 1.5 sheet)
+    _fit_rev2(rows, res)                                # coupon revision 2's rows (nothing for an older sheet)
+    _lean_rows_into_range(res)                          # … whose lean rows' growth widens the pillar range
+    if src_notes or left_out or _has_sources(rows):
+        res.height_sources = _fit_height_sources(rows)
+        res.heights_left_out = left_out
+        res.notes += src_notes
     return res
+
+
+def _src(row: dict) -> str:
+    return str(row.get("source") or "").strip().lower()
+
+
+def _has_sources(rows) -> bool:
+    """True when any row names its source (a sheet without the column, or with it blank, is an older sheet)."""
+    return any(_src(r) for r in rows)
+
+
+def _rank_sources(rows: list) -> tuple:
+    """The sheet's `source` column, read before the fit (the fit's arithmetic is not touched): (rows, notes, left_out).
+
+    - Two or more filled height (or lean) rows of one feature and measure from ranked sources
+      (`HEIGHT_SOURCE_RANK`, `SOURCE_RANKED_MEASURES`): the best-ranked are kept, the others leave the rows and are
+      named in a note.
+    - A height or a stands row left blank with the `TIP_UNDER_READ` flag in its notes (a pointed top read on a
+      screenshot, not ticked in the review) and no other value of that feature: named in a note, and for a height in
+      `left_out` ({feature id: why}).  A flagged row that was ticked (filled) is used, and a note says so.
+    A sheet whose source column is missing or blank comes back as it was, with no notes."""
+    if not _has_sources(rows):
+        return rows, [], {}
+    notes: list = []
+    left_out: dict = {}
+    key = lambda r: (str(r.get("feature_id")).strip(), str(r.get("measure")).strip())
+    groups: dict = {}
+    for i, r in enumerate(rows):
+        if str(r.get("measure")).strip() in SOURCE_RANKED_MEASURES and _num(r.get("measured")) is not None:
+            groups.setdefault(key(r), []).append(i)
+    drop = set()
+    for (fid, meas), idx in groups.items():
+        ranked = [i for i in idx if _src(rows[i]) in HEIGHT_SOURCE_RANK]
+        if len({_src(rows[i]) for i in ranked}) < 2:
+            continue
+        best = min(HEIGHT_SOURCE_RANK[_src(rows[i])] for i in ranked)
+        worse = [i for i in ranked if HEIGHT_SOURCE_RANK[_src(rows[i])] > best]
+        drop.update(worse)
+        kept = [i for i in ranked if i not in worse]
+        u = "°" if meas == "lean" else " µm"
+        notes.append(f"{fid} {meas}: {_src(rows[kept[0]])} used ("
+                     + ", ".join(f"{_num(rows[i].get('measured')):g}" for i in kept) + f"{u}); not used: "
+                     + ", ".join(f"{_src(rows[i])} {_num(rows[i].get('measured')):g}{u}" for i in worse)
+                     + " (a better-ranked source measured it)")
+    filled = {key(r) for r in rows if _num(r.get("measured")) is not None or _yes(r.get("measured")) is not None}
+    for i, r in enumerate(rows):
+        if i in drop or TIP_UNDER_READ not in str(r.get("notes") or ""):
+            continue
+        fid, meas = key(r)
+        if _num(r.get("measured")) is not None or _yes(r.get("measured")) is not None:
+            notes.append(f"{fid} {meas}: flagged {TIP_UNDER_READ} ({_src(r) or 'source not recorded'}), used as "
+                         "ticked in the review")
+        elif (fid, meas) not in filled:
+            notes.append(f"{fid} {meas}: left out of the fit — {TIP_UNDER_READ} (a pointed top read on a "
+                         f"{_src(r) or 'screenshot'}); a tilt view or exported height data measures it")
+            if meas in HEIGHT_MEASURES:
+                left_out[fid] = f"{_src(r) or 'screenshot'}: {TIP_UNDER_READ}"
+    return [r for i, r in enumerate(rows) if i not in drop], notes, left_out
+
+
+def _fit_height_sources(rows: list) -> dict:
+    """{feature id: source} of every height row the per-layer rates read (the fit's own selection: a measured value,
+    a layer count, and for pillars the ladder only — not the 1.6 rows); "not recorded" where the row has none."""
+    out: dict = {}
+    for r in rows:
+        g, m = str(r.get("group")).strip(), str(r.get("measure")).strip()
+        if (g, m) not in FIT_HEIGHT_ROWS or _num(r.get("measured")) is None or not _int_or_none(r.get("n_layers")):
+            continue
+        if (g == "pillar" and v16_row(r.get("feature_id"), "pillar")) or _rev2_fit_row(r):
+            continue
+        out[str(r.get("feature_id")).strip()] = _src(r) or "not recorded"
+    return out
+
+
+def _growth_points(rows: list) -> dict:
+    """{"pillar" | "wall" | "pad": [(feature id, layers, height µm)]}: every height the per-layer rates read, in sheet
+    order — the fit's own selection (a measured value and a layer count; pillars of the ladder only, not the Arc row
+    or the ledges), after the sources were ranked and pointed tips left out (`_rank_sources`)."""
+    out: dict = {}
+    for r in rows:
+        g, m = str(r.get("group")).strip(), str(r.get("measure")).strip()
+        if (g, m) not in FIT_HEIGHT_ROWS:
+            continue
+        v, n = _num(r.get("measured")), _int_or_none(r.get("n_layers"))
+        if v is None or not n or (g == "pillar" and v16_row(r.get("feature_id"), "pillar")) or _rev2_fit_row(r):
+            continue
+        out.setdefault(g, []).append((str(r.get("feature_id")).strip(), n, v))
+    return out
+
+
+def _growth_range(points: list, rate: Rate, line: Slope) -> Optional[GrowthRange]:
+    """The range of one type (`GrowthRange`), or None when the fit gives it no rate (no positive height).  `rate` and
+    `line` are the fit's own rate and least-squares line over the same points: typical is that rate, exactly."""
+    if rate.per_layer_um is None:
+        return None
+    readings = [h / n for _f, n, h in points if n and h > 0]
+    note = ""
+    if line.per_layer_um is None:
+        note = "one point" if len(points) == 1 else "one layer count: no slope"
+    elif "fitted slope" in GROWTH_RANGE_READINGS:
+        if line.per_layer_um > 0:
+            readings.append(line.per_layer_um)
+        else:
+            note = "the slope is not positive: left out of the range"
+    readings.append(rate.per_layer_um)
+    return GrowthRange(low=min(readings), typical=rate.per_layer_um, high=max(readings), n_points=len(points),
+                       slope=line.per_layer_um, intercept=line.offset_um, points=list(points), note=note)
+
+
+def _lean_rows_into_range(res: CalibrationResult) -> None:
+    """Coupon revision 2 (1.9): each lean row's growth per layer — its vertical column's height / drops (`step_rows`;
+    the columns are pillars, one drop a layer) — is a reading of the pillars' growth too.  Added to the pillar range's
+    points and to its low / high; its typical value (the pillar rate, the preset's own value) and its slope (over the
+    pillar row) are unchanged, and its note names the columns.  A row whose vertical column did not stand is left
+    out (its growth is uncertain: the fit's note says so).  Nothing without lean rows or without a pillar range."""
+    g = res.growth_range.get("pillar") if res.growth_range else None
+    if g is None or not res.step_rows:
+        return
+    pts = []
+    for _r, d in sorted(res.step_rows.items()):
+        fid, n, h = d.get("vertical"), d.get("n_layers"), d.get("height_um")
+        if not fid or not n or h is None or float(h) <= 0 or d.get("stood") is False:
+            continue
+        pts.append((str(fid), int(n), float(h)))
+    if not pts:
+        return
+    vals = [h / n for _f, n, h in pts]
+    g.low, g.high = min([g.low] + vals), max([g.high] + vals)
+    g.points = list(g.points) + pts
+    g.n_points += len(pts)
+    note = (f"low / high include the lean rows' vertical columns ({', '.join(f for f, _n, _h in pts)}); the slope is "
+            "the pillar row's")
+    g.note = note if not g.note else f"{g.note}; {note}"
+
+
+def _growth_ranges(rows: list, res: CalibrationResult) -> dict:
+    """{type: GrowthRange} for every type the fit gave a rate (`GROWTH_FIELDS`)."""
+    pts = _growth_points(rows)
+    fit_of = {"pillar": (res.pillar_rate, res.pillar), "wall": (res.wall_rate, res.wall), "pad": (res.pad_rate, res.pad)}
+    out: dict = {}
+    for kind, _fld in GROWTH_FIELDS:
+        g = _growth_range(pts.get(kind, []), *fit_of[kind])
+        if g is not None:
+            out[kind] = g
+    return out
 
 
 _DROPLET_RE = re.compile(r"droplet ([\d.]+)\s*µm")
 
 
 def _fit_v16(rows: list, res: CalibrationResult, comb_widths: list) -> None:
-    """v1.6 (work-package): the wall ladder by layers (S), the tall gap comb (T), the Arc stroke row (R) and the ledges (E)
+    """v1.6: the wall ladder by layers (S), the tall gap comb (T), the Arc stroke row (R) and the ledges (E)
     into `res`.  A sheet without these rows (or with them blank) leaves `res` exactly as `fit` made it (ours)."""
     nl = lambda r: _int_or_none(r.get("n_layers"))
     by = lambda g, m: [(r, _num(r.get("measured"))) for r in rows
@@ -906,13 +1451,13 @@ def _fit_v16(rows: list, res: CalibrationResult, comb_widths: list) -> None:
         if v is not None and a is not None and v > 0:
             pts.append((fid(r), a, v))
             m = _DROPLET_RE.search(str(r.get("design", "")))
-            if m and res.arc_droplet_um is None:
-                res.arc_droplet_um = float(m.group(1))
+            if m and res.arc_diameter_um is None:
+                res.arc_diameter_um = float(m.group(1))
     if pts:
         res.arc_points = pts
         res.arc_excess_um = round(sum(d - 2.0 * a for _, a, d in pts) / len(pts), 3)
-        if res.arc_droplet_um is not None:
-            res.arc_stroke_um = round(res.arc_excess_um + res.arc_droplet_um, 2)
+        if res.arc_diameter_um is not None:
+            res.arc_stroke_um = round(res.arc_excess_um + res.arc_diameter_um, 2)
             if res.arc_stroke_um <= 0:
                 res.notes.append(f"Arc row: printed diameters below 2·ArcR − droplet ({res.arc_stroke_um:g} µm stroke) "
                                  "— check the sheet")
@@ -944,8 +1489,120 @@ def _fit_v16(rows: list, res: CalibrationResult, comb_widths: list) -> None:
         res.flat_ledge_um = min(res.ledge_um_by_kind.values())
 
 
+def _rev2_fit_row(row: dict) -> bool:
+    """True for a sheet row of coupon revision 2's own rows (short strokes, lean steps): read by `_fit_rev2` only."""
+    return rev2_row(row.get("feature_id"), row.get("group")) is not None
+
+
+#: the critical angle's basis when it comes from the lean-step sweep (coupon revision 2)
+STEP_BASIS = "lean steps at their rows' measured growth"
+
+
+def _fit_rev2(rows: list, res: CalibrationResult) -> None:
+    """Coupon revision 2: the short-stroke ladder and the lean-step sweep into `res`.  A sheet without these rows (or
+    with them blank) leaves `res` exactly as `fit` made it (ours).
+
+    Short strokes (C<length>): the shortest stroke whose ends stayed level with every longer one level — where a stroke
+    stops printing as a cone — and, with their widths measured, its printed length in bead widths ((length + mean
+    width) / mean width: the centreline plus the bead at its two ends).
+    Lean steps (X<row>s<step>): each row's growth per layer is its vertical column's height / layers; each step's
+    angle is atan(growth / step) at its own row's growth; the largest step that stood is the last of the unbroken run
+    of standing steps from the smallest (all rows together), and its angle at its row's growth.  When the sheet has no
+    angle sweep of its own (revision 2 has none), these become the critical angle and the lateral-step limit."""
+    nl = lambda r: _int_or_none(r.get("n_layers"))
+    fid = lambda r: str(r.get("feature_id", "")).strip()
+    meas = lambda r: str(r.get("measure")).strip()
+    # short strokes
+    strokes: dict = {}
+    for r in rows:
+        if rev2_row(fid(r), r.get("group")) != "C":
+            continue
+        d = strokes.setdefault(fid(r), {"len": _lead_value(r, "C"), "n": nl(r), "ok": None, "w": None, "h": None})
+        if meas(r) == "ends_level":
+            d["ok"] = _yes(r.get("measured"))
+        elif meas(r) == "width":
+            d["w"] = _num(r.get("measured"))
+        elif meas(r) == "height":
+            d["h"] = _num(r.get("measured"))
+    known = {f: d for f, d in strokes.items() if d["len"] is not None and (
+        d["ok"] is not None or d["w"] is not None or d["h"] is not None)}
+    if known:
+        res.stroke_points = [(f, d["len"], d["n"], d["ok"], d["w"], d["h"])
+                             for f, d in sorted(known.items(), key=lambda t: t[1]["len"])]
+        judged = [(d["len"], d["ok"]) for d in known.values() if d["ok"] is not None]
+        best, nn = _threshold(judged, larger_is_easier=True)
+        res.notes += [f"short strokes: {m}" for m in nn]
+        if best is not None:
+            res.short_stroke_um = float(best)
+            res.short_stroke_layers = next((d["n"] for d in known.values() if d["len"] == best), None)
+            ws = [d["w"] for d in known.values() if d["w"] and d["n"] == res.short_stroke_layers]
+            if ws:
+                res.short_stroke_width_um = round(sum(ws) / len(ws), 2)
+                # in bead widths as printed: the centreline plus the bead at its two ends (half a width each)
+                res.short_stroke_bead_widths = round((best + res.short_stroke_width_um) / res.short_stroke_width_um, 3)
+            if best == min(v for v, _ in judged):
+                res.notes.append("every short stroke's ends stayed level — strokes may stop printing as cones at a "
+                                 f"length shorter than the shortest printed ({best:g} µm)")
+        elif judged:
+            res.notes.append("no short stroke's ends stayed level, not even the longest — print longer strokes")
+    # lean steps
+    cols: dict = {}
+    for r in rows:
+        if rev2_row(fid(r), r.get("group")) != "X":
+            continue
+        row, step = step_id_parts(fid(r))
+        d = cols.setdefault(fid(r), {"row": row, "step": step, "n": nl(r), "ok": None, "h": None, "lean": None})
+        if meas(r) == "stands":
+            d["ok"] = _yes(r.get("measured"))
+        elif meas(r) == "height":
+            d["h"] = _num(r.get("measured"))
+        elif meas(r) == "lean":
+            d["lean"] = _num(r.get("measured"))
+    if not any(d["ok"] is not None or d["h"] is not None or d["lean"] is not None for d in cols.values()):
+        return
+    growth: dict = {}
+    for r in sorted({d["row"] for d in cols.values()}):
+        mine = sorted(((f, d) for f, d in cols.items() if d["row"] == r), key=lambda t: t[1]["step"])
+        vert = next(((f, d) for f, d in mine if d["step"] == 0), None)
+        g = None
+        if vert is not None and vert[1]["h"] and vert[1]["h"] > 0 and vert[1]["n"]:
+            g = vert[1]["h"] / vert[1]["n"]
+            if vert[1]["ok"] is False:
+                res.notes.append(f"lean steps, row {r}: its vertical column {vert[0]} did not stand — the row's growth "
+                                 "from its height is uncertain")
+        elif vert is None:
+            res.notes.append(f"lean steps, row {r}: no vertical column in the sheet — its steps' angles are not given")
+        growth[r] = g
+        steps = []
+        for f, d in mine:
+            ang = None if g is None else round(step_angle_deg(g, d["step"]), 2)
+            steps.append((f, d["step"], d["ok"], ang, d["lean"]))
+        res.step_rows[r] = {"vertical": vert[0] if vert else None, "n_layers": vert[1]["n"] if vert else None,
+                            "height_um": vert[1]["h"] if vert else None,
+                            "growth_um": None if g is None else round(g, 4),
+                            "stood": vert[1]["ok"] if vert else None, "steps": steps}
+    walk = [(d["step"], d["ok"]) for d in cols.values() if d["step"] > 0]
+    best, nn = _threshold(walk, larger_is_easier=False)
+    res.notes += [f"lean steps: {m}" for m in nn]
+    if best is not None:
+        res.step_largest_um = float(best)
+        rows_of = sorted(d["row"] for d in cols.values() if d["step"] == best and d["ok"])
+        angs = [step_angle_deg(growth[r], best) for r in rows_of if growth.get(r)]
+        # the same step in several rows: the steepest of its angles (the least lean it showed) [ASSUMED] (ours)
+        res.step_angle_deg = round(max(angs), 2) if angs else None
+        if best == max(v for v, ok in walk if ok is not None):
+            res.notes.append(f"every lean step stood — the largest that stands may be larger than the largest printed "
+                             f"({best:g} µm per layer)")
+        if res.critical_angle_deg is None and res.max_lean_step_um is None:
+            res.max_lean_step_um = res.step_largest_um
+            if res.step_angle_deg is not None:
+                res.critical_angle_deg, res.critical_angle_basis = res.step_angle_deg, STEP_BASIS
+    elif any(ok is not None for _, ok in walk):
+        res.notes.append("no lean step stood, not even the smallest — print smaller steps")
+
+
 def _lead_value(row: dict, letter: str, tail: int = 0) -> Optional[float]:
-    """v1.6 (work-package): the design number in a new row's feature id: 'T120' → 120, 'R22.5' → 22.5, 'E4.8w' (tail=1) → 4.8."""
+    """v1.6: the design number in a new row's feature id: 'T120' → 120, 'R22.5' → 22.5, 'E4.8w' (tail=1) → 4.8."""
     f = str(row.get("feature_id", "")).strip()
     if f[:1] != letter:
         return None
@@ -987,7 +1644,7 @@ def preset_table(res: CalibrationResult, base_nozzle, *, preset_id: str, ink: st
 
     v0.7: the layer height comes from the pillars by default (`layer_from`); the per-type rates (pillar drop, wall
     and fill layer) from the TALLEST measured feature of each type; the line width from the single lines (v0.5.2 took
-    the walls' — 150 µm on user/process NMC coupon); the width-by-layers table, the clearance's layer count, the critical
+    the walls' — 150 µm on the NMC coupon); the width-by-layers table, the clearance's layer count, the critical
     angle (printed lean when measured) and the lateral-step limit go into the entry too."""
     from .model import _DEFAULT_PRESET_FILE
     import os
@@ -1008,6 +1665,8 @@ def preset_table(res: CalibrationResult, base_nozzle, *, preset_id: str, ink: st
     if width is not None:
         entry["line_width_um"] = round(width, 2)
         notes["line_width_um"] = f"{tag}: mean width of the {'single lines' if res.line_width_um is not None else 'walls'}"
+        if res.line_layers and res.line_width_um is not None:      # coupon revision 2: lines of several layers
+            notes["line_width_um"] += f" ({res.line_layers} layers each: the width at {res.line_layers} layers)"
     if len(res.width_by_layers) >= 2:
         entry["line_width_by_layers"] = {str(n): float(w) for n, w in sorted(res.width_by_layers.items())}
         notes["line_width_by_layers"] = f"{tag}: single lines, gap-comb lines and walls (optical widths)"
@@ -1044,7 +1703,8 @@ def preset_table(res: CalibrationResult, base_nozzle, *, preset_id: str, ink: st
         notes["pad_pitch_by_layers"] = (f"{tag}: per layer count, the largest pad-pitch-row pitch that printed dense — "
                                         "the pads' auto spiral pitch at their pass count (linear between, the "
                                         "nearest outside)")
-    v16_cal = _preset_v16(res, entry, notes, tag, base) if res.has_v16() else {}     # v1.6 (work-package)
+    v16_cal = _preset_v16(res, entry, notes, tag, base) if res.has_v16() else {}     # v1.6
+    rev2_cal = _preset_rev2(res, notes, tag) if res.has_rev2() else {}              # coupon revision 2
     entry["notes"] = notes
     entry["calibration"] = {"date": when, "ink": ink, "layer_from": layer_from,
                             "critical_angle_deg": res.critical_angle_deg,
@@ -1057,13 +1717,22 @@ def preset_table(res: CalibrationResult, base_nozzle, *, preset_id: str, ink: st
                             "pad_pitch_by_layers_um": {str(n): v for n, v in sorted(res.pad_pitch_by_layers.items())},
                             "note": "the critical angle is a starting value the user still confirms; droplet: not fitted"}
     entry["calibration"].update(v16_cal)
+    entry["calibration"].update(rev2_cal)
+    if res.height_sources:                              # a sheet with a source column: what every height was read from
+        entry["calibration"]["height_sources"] = dict(sorted(res.height_sources.items()))
+    if res.heights_left_out:
+        entry["calibration"]["heights_left_out"] = dict(sorted(res.heights_left_out.items()))
+    if res.growth_range:                                # the range per type (the leans read its low end)
+        entry["calibration"]["growth_range_um"] = {k: res.growth_range[k].record(fld) for k, fld in GROWTH_FIELDS
+                                                   if k in res.growth_range}
+        entry["calibration"]["growth_range_note"] = GROWTH_RANGE_NOTE
     presets[str(preset_id)] = entry
     table["presets"] = presets
     return table
 
 
 def _preset_v16(res: CalibrationResult, entry: dict, notes: dict, tag: str, base: dict) -> dict:
-    """v1.6 (work-package): the new rows into the preset entry, each value marked measured with its date and row; a value the
+    """v1.6: the new rows into the preset entry, each value marked measured with its date and row; a value the
     sheet does not have leaves the base preset's value as it is.  Returns the extra `calibration` record."""
     cal: dict = {}
     # the width table: the measured entries over the base preset's own (merged — the base's other layer counts stay)
@@ -1104,10 +1773,10 @@ def _preset_v16(res: CalibrationResult, entry: dict, notes: dict, tag: str, base
         cal["clearance_10_layers"] = res.clearance_layers
     # the Arc stroke (M1): printed diameter − 2·ArcR + droplet with THIS preset's droplet (the one the drop model uses)
     if res.arc_excess_um is not None:
-        d = float(entry.get("droplet_um") or res.arc_droplet_um or 0.0)
+        d = float(entry.get("arc_diameter_um") or res.arc_diameter_um or 0.0)
         stroke = res.arc_excess_um + d
-        cal["arc_row"] = {"points_um": [[f, a, dd] for f, a, dd in res.arc_points], "excess_um": res.arc_excess_um,
-                          "droplet_um": d, "slope": res.arc_slope}
+        cal["arc_row"] = record_dict({"points_um": [[f, a, dd] for f, a, dd in res.arc_points],
+                                      "excess_um": res.arc_excess_um, "arc_diameter_um": d, "slope": res.arc_slope})
         if d > 0 and stroke > 0:
             entry["arc_stroke_um"] = round(stroke, 2)
             notes["arc_stroke_um"] = (
@@ -1126,12 +1795,50 @@ def _preset_v16(res: CalibrationResult, entry: dict, notes: dict, tag: str, base
     return cal
 
 
+def _preset_rev2(res: CalibrationResult, notes: dict, tag: str) -> dict:
+    """Coupon revision 2's rows into the preset's notes and its `calibration` record.  The critical angle and the
+    lateral-step limit, when they came from the lean steps, are already in the entry (`preset_table`); here their
+    notes say so.  The short-stroke threshold is recorded; its bead widths are what the SHORT check reads
+    (`model.short_stroke_from_entry`).  Returns the extra record."""
+    cal: dict = {}
+    if res.line_layers:
+        cal["line_width_layers"] = int(res.line_layers)
+    if res.stroke_points:
+        cal["short_stroke"] = {"threshold_um": res.short_stroke_um, "layers": res.short_stroke_layers,
+                               "bead_width_um": res.short_stroke_width_um,
+                               "bead_widths": res.short_stroke_bead_widths,
+                               "points": [[f, ln, n, ok, w, h] for f, ln, n, ok, w, h in res.stroke_points],
+                               "note": "the shortest one-trace stroke whose ends stayed level (every longer one level); "
+                                       "bead widths = its printed length (centreline + one bead width) / the strokes' "
+                                       "measured width (ours)"}
+    if res.step_rows:
+        cal["lean_steps"] = {"rows": {str(r): {"vertical": d["vertical"], "n_layers": d["n_layers"],
+                                               "height_um": d["height_um"], "growth_um": d["growth_um"],
+                                               "vertical_stood": d["stood"],
+                                               "steps": [[f, st, ok, a, ln] for f, st, ok, a, ln in d["steps"]]}
+                                     for r, d in sorted(res.step_rows.items())},
+                             "largest_step_um": res.step_largest_um, "angle_deg": res.step_angle_deg,
+                             "note": "each row's growth per layer = its vertical column's height / layers; a step's "
+                                     "angle = atan(growth / step) at its own row's growth (ours)"}
+        if res.critical_angle_basis == STEP_BASIS:
+            rows = ", ".join(f"row {r} {d['growth_um']:g} um per layer" for r, d in sorted(res.step_rows.items())
+                             if d["growth_um"] is not None)
+            notes["critical_angle_deg"] = (f"{tag}: lean steps, the angle of the largest step that stood "
+                                           f"({res.step_largest_um:g} um per layer) at its row's measured growth "
+                                           f"({rows})")
+        if res.max_lean_step_um is not None and res.max_lean_step_um == res.step_largest_um and \
+                res.critical_angle_design_deg is None:
+            notes["max_lean_step_um"] = (f"{tag}: lean steps, the largest step per layer that stood with every "
+                                         "smaller one standing")
+    return cal
+
+
 # --------------------------------------------------------------------------- #
 # the map (which feature is where) — a labelled plan view for the microscope
 # --------------------------------------------------------------------------- #
 def map_label_xy(plan: BuildPlan, f: CouponFeature) -> tuple[float, float]:
     """Where the feature map puts `f`'s label (its bottom centre): above the top of the feature's own drawing — its
-    paths (id `f.id`, `f.id` + a letter, each with its layer suffix) and columns — at the feature's x (QA p2: at the
+    paths (id `f.id`, `f.id` + a letter, each with its layer suffix) and columns — at the feature's x (at the
     centre the labels sat on the spiral pads' lines)."""
     from .preview.frames import path_polyline
     cache = getattr(plan, "_map_tops", None)
@@ -1185,19 +1892,27 @@ def map_png(plan: BuildPlan, feats: Sequence[CouponFeature], *, width_px: int = 
         cx = [x for _, x, _ in c.centers]; cy = [y for _, _, y in c.centers]
         ax.plot(cx, cy, color=TEXT, lw=1.0)
         ax.add_patch(matplotlib.patches.Circle((cx[0], cy[0]), c.radius_mm, fill=False, color=TEXT, lw=1.0))
-        if getattr(c, "radii", None):                    # v1.6 (work-package): a ledge pillar's head drop, dashed
+        if getattr(c, "radii", None):                    # v1.6: a ledge pillar's head drop, dashed
             ax.add_patch(matplotlib.patches.Circle((cx[-1], cy[-1]), c.max_radius_mm, fill=False, color=TEXT, lw=0.8,
                                                    ls="--"))
-    for f in feats:                                    # just above each feature (QA p2: not on the spiral pads)
+    for f in feats:                                    # just above each feature (not on the spiral pads)
         ax.annotate(f.id, map_label_xy(plan, f), xytext=(0, 3), textcoords="offset points",
                     ha="center", va="bottom", color="#FDB515", fontsize=9, fontweight="bold")
     rows: dict = {}
-    for f in feats:                                    # v1.6 (work-package): the new rows by their letter
+    names2: dict = {}
+    for f in feats:                                    # v1.6: the new rows by their letter
+        k2 = rev2_row(f.id, f.group)                   # coupon revision 2: the short strokes, each lean-step row
+        if k2:
+            key = "stroke" if k2 == "C" else f"steps{step_id_parts(f.id)[0]}"
+            names2[key] = "short strokes" if k2 == "C" else f"lean steps, row {step_id_parts(f.id)[0]}"
+            rows.setdefault(key, f.xy_mm[1])
+            continue
         rows.setdefault({"R": "arc", "E": "ledge"}.get(v16_row(f.id, f.group) or "", f.group), f.xy_mm[1])
     names = {"line": "lines", "wall": "walls", "pillar": "pillars", "pad": "pads", "gap": "gap comb",
              "angle": "angle sweep", "pitch": "pad pitch",
-             # v1.6 (work-package)
-             "ladder": "wall ladder by layers", "tallgap": "tall gap comb", "arc": "Arc stroke", "ledge": "ledges"}
+             # v1.6
+             "ladder": "wall ladder by layers", "tallgap": "tall gap comb", "arc": "Arc stroke", "ledge": "ledges",
+             **names2}
     for g, y in rows.items():
         if g in names:
             ax.text(x0 + 0.05, y, names[g], color=TICK, fontsize=8, va="center")

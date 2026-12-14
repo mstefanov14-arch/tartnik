@@ -1,6 +1,6 @@
 """
-v1.6 WP-G — app text and layout for lab-mates (docs/qa/REVIEW_REPORT_v2.md §5 and §10.2, items G1–G16; Mike
-2026-11-10, Q3 and Q7).
+v1.6 — app text and layout for lab-mates (docs/qa/REVIEW_REPORT_v2.md §5 and §10.2, items G1–G16;
+2026-11-10).
 
 * "k" is "layer" on screen; ASSUMED / VERIFY badges carry a plain tooltip (what is assumed, what would check it);
 * the first screen and the file dialogs do not offer 3MF, and opening one says "3MF is not supported yet: export an STL";
@@ -13,6 +13,7 @@ v1.6 WP-G — app text and layout for lab-mates (docs/qa/REVIEW_REPORT_v2.md §5
 
 Every model here is SYNTHETIC (built here or `fixtures/`); no third-party model is read.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import importlib.util
@@ -30,7 +31,7 @@ REPO = Path(__file__).resolve().parents[2]
 
 
 # --------------------------------------------------------------------------- #
-# 3MF (Q7)
+# 3MF
 # --------------------------------------------------------------------------- #
 def test_3mf_is_not_offered_and_opening_one_says_so(qapp, tmp_path):
     from ajslice.gui import batch_dialog, window
@@ -75,7 +76,7 @@ def test_the_navigator_says_layer_and_kinds_in_words(qapp):
 
 
 # --------------------------------------------------------------------------- #
-# ASSUMED / VERIFY badges (Q3, review §5)
+# ASSUMED / VERIFY badges (review §5)
 # --------------------------------------------------------------------------- #
 def test_every_assumed_and_verify_badge_says_what_and_what_checks_it(qapp):
     from ajslice.gui.widgets import ParamRow, TagLabel, badge_tip, label, set_line
@@ -211,7 +212,7 @@ def test_settings_show_the_three_values_and_fold_the_rest(qapp):
     g = sp.groups()
     assert not g["process_more"].expanded() and g["process_more"].header_button().text() == "MORE PROCESS VALUES"
     proc = g["process"].body
-    for f in ("droplet_um", "layer_height_um", "critical_angle_deg"):
+    for f in ("arc_diameter_um", "layer_height_um", "critical_angle_deg"):
         assert proc.indexOf(sp._rows[f]) >= 0
     more = g["process_more"].body
     for f in ("min_trace_um", "clearance_um", "scan_speed_mm_s", "shutter_cycle_s", "focus_ratio", "passes"):
@@ -367,7 +368,7 @@ def test_the_light_themes_warn_indicators_reach_3_to_1():
 
 
 def test_a_batch_folder_leaves_a_3mf_out_and_says_so(tmp_path):
-    """v1.6 (Q7, merge of WP-G, 2026-11-10): adding a folder to a batch no longer picks up a .3mf (no reader is
+    """v1.6 (merge of, 2026-11-10): adding a folder to a batch no longer picks up a .3mf (no reader is
     shipped); the folder's notes say so with the app's own sentence, and the other meshes still run."""
     from ajslice import batch as B
     d = tmp_path / "m"

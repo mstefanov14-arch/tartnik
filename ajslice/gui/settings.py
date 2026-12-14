@@ -1,5 +1,5 @@
 """
-ajslice.gui.settings — the settings panel (left): the Streamlit sidebar regrouped for an engineer (v0.8, module).
+ajslice.gui.settings — the settings panel (left): the Streamlit sidebar regrouped for an engineer (v0.8).
 
 Groups: Machine & nozzle · Process (the three values you confirm first: droplet, layer height estimate, critical angle;
 then min trace, clearance, scan speed, focus ratio, passes) · Rules & paths · Advanced (collapsed).  The profile the
@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QHBoxLayout, QLineE
                                QSizePolicy, QVBoxLayout, QWidget)
 
 from ..services import helpers as H
+from ..slicer import short_stroke as _SS
 from . import adapters as A
 from . import tokens as T
 from .widgets import (Banner, CollapsibleSection, NumberField, ParamRow, SearchField, SegmentedControl, TagLabel,
@@ -34,9 +35,9 @@ SP = T.SPACE
 HELP = {
     "nozzle": "Preset table: rows of ajslice/config/nozzles.json (or the file named by $AJSLICE_NOZZLES). A new system "
               "is a new row — no code change.",
-    "droplet_um": "Your value: the deposited dot / line diameter for THIS nozzle and ink (measure it when you can). "
-                  "Always overrides the preset.",
-    "line_width_um": "Printed width of ONE continuous trace (walls, outlines, fills); one wall trace "
+    "arc_diameter_um": "Your value: the arc diameter — the circle the toolpath draws for one drop (an Arc of half this "
+                  "radius) for THIS nozzle and ink. Always overrides the preset.",
+    "line_width_um": "Bead width: the printed width of ONE continuous trace (walls, outlines, fills); one wall trace "
                      "makes a 50–60 µm wall. Pillar layers are discs of 2 × ArcR, not this width.",
     "scan_speed_mm_s": "Global per .prg in VMTools (the AJ300 as programmed); a speed ramp needs one file per band. "
                        "Every printer time the app shows uses this speed.",
@@ -50,7 +51,7 @@ HELP = {
                           "the surface may sit below it.",
     "clearance_um": "Overspray clearance between separate features, edge to edge (default ~60 µm; "
                     "pillars at 36 µm centre spacing fused).",
-    "pillar_max_diam_um": "Blank = 4 × droplet. Compact contours up to this diameter become one Arc per layer; larger "
+    "pillar_max_diam_um": "Blank = 4 × arc diameter. Compact contours up to this diameter become one Arc per layer; larger "
                           "ones become outline + fill. As-printed pillars are Ø 128 µm — raise this if your pillars slice "
                           "as fills.",
     "leaning_clearance_um": "Minimum centre gap for leaning columns (angled sweeps used 300–500 µm).",
@@ -59,37 +60,49 @@ HELP = {
     # v1.6.0 (UI review UI-24): plain words, no layer name, flag or decision number
     "cal_box": "Adds the 10 mm calibration square, checked by eye after the print. Off by default. It prints, as one "
                "more feature in the .prg (the Export sheet counts it); its label does not print.",
+    "reference_set": "Adds one small pillar and one wall beside the part in each file, to measure this print's growth "
+                     "and bead width (STL slices and the pad, wavy wall and grid shapes). Off by default.",
     "square_fillets": "STL mode. On (default): a rounded or chamfered bottom / top edge of the STL (a 3D edge fillet, "
                       "up to 2 droplets tall [ASSUMED]) is printed as the sharp edge it rounds. At our scale an FDM "
                       "model's edge round shrinks to a few µm and the first layers come out smaller than the wall above "
                       "them — an overhang right at the substrate. 2D fillets (rounded vertical "
-                      "corners) are left as designed either way. Off = slice the STL exactly as drawn "
-                      "(CLI: --keep-fillets).",
+                      "corners) are left as designed either way. Off = slice the STL exactly as drawn.",
     "outline_only": "STL mode. On: every solid cross-section prints as its outline only — one closed trace around it "
                     "(and one around each hole), no infill: vase mode, for models drawn solid that should print as a "
                     "single wall (e.g. a solid 'vase-mode' bin with a wavy edge). Thin walls and pillars print as "
-                    "before. Off (default): solid sections get outline + infill. CLI: --fill none. The size suggestion "
-                    "and the print-time estimate before slicing still assume infill; the result's print time is exact.",
+                    "before. Off (default): solid sections get outline + infill. The size suggestion and the "
+                    "print-time estimate before slicing still assume infill; the result's print time is exact.",
     "thin_widen": "STL mode. On (default): a contour thinner than the min trace is printed as "
                   "ONE trace along its centreline — wider than designed, same layout, so a fine pattern keeps its "
                   "strokes and gaps (like an infill drawn in single traces) — and every gap of the pattern it narrows "
-                  "is checked (GAP). Off: such contours are left out. CLI: --thin widen / drop.",
+                  "is checked (GAP). Off: such contours are left out of the print, and each layer that loses one "
+                  "says so with its width (SUBTRACE).",
+    "short_strokes": (f"STL mode. On (default): one warning per run of layers where a line one trace wide, shorter "
+                      f"than {_SS.SHORT_STROKE_BEAD_WIDTHS:g} bead widths, prints on {_SS.SHORT_STROKE_MIN_LAYERS} or "
+                      "more layers in a row — it builds up as a cone, not a wall (est.; both limits assumed; a preset "
+                      "fitted on the calibration coupon's short strokes uses its own measured number of bead widths, "
+                      "and the warning says so). Off: no such warning, nothing else changes."),
     "growth_match": "STL mode. With a measured preset (300-NMC) pillars, walls "
                     "and fills build at different rates per pass (NMC: 3.59 / 2.74 / 1.35 µm); walls and fills get "
                     "extra passes (or pillars fewer drops) so every feature keeps up with the layer height. No effect "
-                    "on presets without measured rates. Off: one pass per layer. CLI: --growth auto / off.",
+                    "on presets without measured rates. Off: one pass per layer.",
     "print_order": "STL mode. Nearest: every "
                    "layer starts at the same corner and goes to the nearest feature next (every feature waits one "
                    "layer time). Chain: each layer starts where the last ended — least travel, but the last feature of "
-                   "a layer is printed again first. Rows: pillars in row-major boustrophedon, then paths. "
-                   "CLI: --order.",
+                   "a layer is printed again first. Rows: pillars in row-major boustrophedon, then paths.",
+    # one plain line each (no command line in the app); both off by default, not yet confirmed by a print
+    "alternate_starts": "Every second layer prints each wall from its other end and each loop from its far side, so "
+                        "the starts and stops do not pile up in one place (not yet checked by a print).",
+    "lead_in": "Each closed loop starts a short way before its seam, on its own path, so that short stretch prints "
+               "twice (not yet checked by a print).",
     "edge": "STL mode. Where a fill section's outline bead sits. "
             "Full coverage centres it on the design contour — the print is half a line width wider all "
             "round, holes and gaps one line width narrower. Inset centres it half a line width inside, so the bead's "
             "outer edge lands on the design contour — holes, gaps and outer dimensions keep their size. Auto "
             "(default) insets every body, as Inset does (since 1.6: the print's outer edge is the model's); Full "
-            "coverage is the choice for a pad that wants it. Walls, rings and pillars are unchanged. CLI: --edge "
-            "auto / inset / contour.",
+            "coverage is the choice for a pad that wants it. Walls, rings and pillars are unchanged.",
+    "growth_margin": "Leans are judged, and angles turned into steps, at a growth this share lower (0.10 = 10 %); "
+                     "0 = none.",
     "shutter_cycle_s": "Time per printed feature beyond deposition and travel (shutter open / close and the move "
                        "overheads) — a starting baseline fitted to measured run times (0.2 s) [ASSUMED]. Every "
                        "estimated print time adds features × this. Blank = not timed (shutter cycles counted, not "
@@ -98,8 +111,10 @@ HELP = {
                  "pores, tortuosity), a 3D unit cell checked against the TauFactor table, the math with this design's "
                  "numbers and the battery check with its profile through the thickness. Remembered on this computer.",
     "confirm": "Tick to record the three values as yours even where they equal the preset. A slice waits until each "
-               "of droplet, layer height and critical angle is changed or confirmed (they are never assumed).",
+               "of arc diameter, layer height and critical angle is changed or confirmed (they are never assumed).",
 }
+#: the one line under the Slice option that can leave material out (with its before / after picture beside it)
+THIN_LINE = "On: parts thinner than one trace print one trace wide. Off: they are left out."
 ORDER_ITEMS = [("nearest", "Nearest", None, "Nearest feature next (default)"),
                ("chain", "Chain", None, "Chain — least travel"),
                ("rows", "Rows", None, "Rows — pillars first, row by row")]
@@ -109,7 +124,7 @@ EDGE_ITEMS = [("auto", "Auto", None, "Auto — by design (default)"),
 
 #: numeric settings: field → (group, label, unit, min, max, step, decimals)
 NUM = {
-    "droplet_um": ("process", "Droplet", "µm", 1.0, 1000.0, 1.0, 2),
+    "arc_diameter_um": ("process", "Arc diameter", "µm", 1.0, 1000.0, 1.0, 2),
     "layer_height_um": ("process", "Layer height (est.)", "µm", 0.1, 200.0, 0.1, 3),
     "critical_angle_deg": ("process", "Critical angle", "°", 1.0, 90.0, 1.0, 2),
     "min_trace_um": ("process_more", "Min trace", "µm", 1.0, 1000.0, 1.0, 2),
@@ -117,16 +132,21 @@ NUM = {
     "scan_speed_mm_s": ("process_more", "Scan speed", "mm/s", 0.001, 100.0, 0.05, 3),
     "focus_ratio": ("process_more", "Focus ratio", "", 0.1, 50.0, 0.1, 3),
     "shutter_cycle_s": ("process_more", "Time per feature", "s", 0.0, 60.0, 0.01, 3),
+    "growth_margin": ("process_more", "Growth margin", "", 0.0, 0.9, 0.05, 2),
     "pillar_max_diam_um": ("advanced", "Pillar max Ø", "µm", 1.0, 10000.0, 1.0, 2),
     "leaning_clearance_um": ("advanced", "Leaning clearance", "µm", 0.0, 10000.0, 10.0, 2),
-    "line_width_um": ("advanced", "Printed line width", "µm", 1.0, 1000.0, 1.0, 2),
+    "line_width_um": ("advanced", "Bead width", "µm", 1.0, 1000.0, 1.0, 2),
 }
 TOGGLES = {  # key → (group, label, default)
     "square_fillets": ("rules", "Square off 3D edge fillets", True),
     "outline_only": ("rules", "Outlines only, no infill (vase mode)", False),
-    "thin_widen": ("rules", "Widen features thinner than one trace", True),
-    "growth_match": ("rules", "Match growth to the layer height", True),      # v1.3 (item 3): ≤ 6 words
+    "thin_widen": ("rules", "Keep thin features as one trace", True),   # off leaves them out: said in place
+    "growth_match": ("rules", "Match growth to the layer height", True),      # v1.3: ≤ 6 words
+    "short_strokes": ("rules", "Warn where short lines build cones", True),
     "cal_box": ("rules", "10 mm calibration square", False),     # v1.3 fix round: CALIB_BOX: its tooltip
+    "alternate_starts": ("rules", "Alternate path start ends", False),  # beside the print order (lisp.order)
+    "lead_in": ("rules", "Lead-in on closed loops", False),
+    "reference_set": ("rules", "Reference pillar and wall", False),
 }
 
 
@@ -147,6 +167,9 @@ class SettingsState:
     confirmed: bool
     valid: bool = True             # every field holds a valid value
     error: Optional[str] = None
+    alternate_starts: bool = False  # the print order's starts change layer by layer (lisp.order)
+    lead_in: bool = False           # closed paths start a lead-in before their seam (lisp.order)
+    reference_set: bool = False    # a reference pillar and wall beside the part in every file (ajslice.refset)
 
 
 class ToggleRow(QWidget):
@@ -165,7 +188,7 @@ class ToggleRow(QWidget):
         self.box.setToolTip(help_text)
         self.box.setAccessibleName(text)
         self.text = label(text, None, wrap=True, parent=self)
-        self.text.setProperty("uiText", "label")       # v1.3 (item 3): a check box's label (≤ 6 words), not a caption
+        self.text.setProperty("uiText", "label")       # v1.3: a check box's label (≤ 6 words), not a caption
         self.text.setToolTip(help_text)
         self.text.setCursor(Qt.CursorShape.PointingHandCursor)
         self.text.mousePressEvent = lambda ev: self.box.toggle() if self.box.isEnabled() else None
@@ -175,6 +198,29 @@ class ToggleRow(QWidget):
 
     def matches(self, q: str) -> bool:
         return not q or q.casefold() in self.search_text
+
+
+def explain_row(row: "ToggleRow", line: str, picture: str) -> None:
+    """Put a one-line explanation and a before / after picture (`illustrations.OptionPicture`) under a toggle row's
+    label, inside the row (a search shows or hides them with it)."""
+    from .illustrations import OptionPicture
+    note = label(line, "caption", wrap=True)
+    note.setToolTip(row.box.toolTip())
+    pic = OptionPicture(picture)
+    lay = row.layout()
+    lay.removeWidget(row.text)
+    col = QVBoxLayout()
+    col.setSpacing(3)
+    col.addWidget(row.text)
+    col.addWidget(note)
+    prow = QHBoxLayout()                    # the picture keeps its width; the column still takes the row's width
+    prow.setContentsMargins(0, 0, 0, 0)
+    prow.addWidget(pic)
+    prow.addStretch(1)
+    col.addLayout(prow)
+    lay.addLayout(col, 1)
+    row.note, row.picture = note, pic
+    row.search_text += f" {line} remove removed removing left out".casefold()
 
 
 class SegRow(QWidget):
@@ -205,7 +251,7 @@ class SettingsPanel(QFrame):
     changed = Signal()
     presetChanged = Signal(object)
     inkChanged = Signal()                  # v1.1 (G2): Settings › Ink (the electrode card's areal loading)
-    echemToggled = Signal(bool)            # v1.3 (item 4): Settings › Ink › Show Echem tab (the shell remembers it)
+    echemToggled = Signal(bool)            # v1.3: Settings › Ink › Show Echem tab (the shell remembers it)
 
     def __init__(self, parent: Optional[QWidget] = None, *, nozzle: Any = None) -> None:
         super().__init__(parent)
@@ -253,7 +299,7 @@ class SettingsPanel(QFrame):
         self.scroll.setWidget(inner)
         outer.addWidget(self.scroll, 1)
 
-        self._no_match = label("", "muted", wrap=True)          # a search without a match says so (QA #23)
+        self._no_match = label("", "muted", wrap=True)          # a search without a match says so
         self._no_match.hide()
         self._body.addWidget(self._no_match)
         if self._error:
@@ -299,7 +345,7 @@ class SettingsPanel(QFrame):
         g = self._group("machine", "Machine & nozzle")
         self.preset_combo = QComboBox()
         self.preset_combo.setToolTip(HELP["nozzle"])
-        for n in H.nozzle_options():                   # v1.3 (item 3): id + machine; the full label is the tooltip
+        for n in H.nozzle_options():                   # v1.3: id + machine; the full label is the tooltip
             self.preset_combo.addItem(A.preset_short(n), n)
             self.preset_combo.setItemData(self.preset_combo.count() - 1, A.preset_label(n),
                                           Qt.ItemDataRole.ToolTipRole)
@@ -320,6 +366,10 @@ class SettingsPanel(QFrame):
         pl.addWidget(self.preset_combo)
         self.preset_src = label("", "caption", wrap=True)
         pl.addWidget(self.preset_src)
+        # a preset fitted on the coupon with a growth range: the low end the leans are judged at (hidden otherwise)
+        self.preset_growth = label("", "caption", wrap=True)
+        self.preset_growth.hide()
+        pl.addWidget(self.preset_growth)
         pr.search_text = ("preset nozzle machine system aj300 " + HELP["nozzle"]).casefold()
         pr.matches = lambda q, w=pr: not q or q.casefold() in w.search_text
         g.body.addWidget(pr)
@@ -327,7 +377,7 @@ class SettingsPanel(QFrame):
 
         # Process: the three values first, then the confirmation
         self._group("process", "Process")
-        for f in ("droplet_um", "layer_height_um", "critical_angle_deg"):
+        for f in ("arc_diameter_um", "layer_height_um", "critical_angle_deg"):
             self._num_row(f)
         self.confirm_frame = QFrame()
         self.confirm_frame.setProperty("role", "callout")
@@ -338,22 +388,23 @@ class SettingsPanel(QFrame):
         self.confirm.setToolTip(HELP["confirm"])
         self.confirm.toggled.connect(lambda _on: self._emit())
         cl.addWidget(self.confirm)
-        self.confirm_note = must_read(label("", "caption", wrap=True))      # v1.6 work-package (G12): read to go on
+        self.confirm_note = must_read(label("", "caption", wrap=True))      # v1.6 (G12): read to go on
         cl.addWidget(self.confirm_note)
         cw = QWidget()
         cwl = QVBoxLayout(cw)
         cwl.setContentsMargins(22, 2, 0, 6)
         cwl.addWidget(self.confirm_frame)
-        cw.search_text = ("these are my values confirm droplet layer height critical angle " + HELP["confirm"]).casefold()
+        cw.search_text = ("these are my values confirm arc diameter droplet layer height critical angle "
+                          + HELP["confirm"]).casefold()
         cw.matches = lambda q, w=cw: not q or q.casefold() in w.search_text
         self._groups["process"].body.addWidget(cw)
         self._group_rows["process"].append(cw)
-        # v1.6 work-package (review G6): the preset and the three values are what a lab-mate sets; the rest of the process
+        # v1.6: the preset and the three values are what a lab-mate sets; the rest of the process
         # folds under "More process values" (a search opens it).  It folds once the panel has been laid out, so
         # every row has its place (the pill under its label) when it is opened
         self._group("process_more", "More process values", expanded=True)
         self._more_open: Optional[bool] = False
-        for f in ("min_trace_um", "clearance_um", "scan_speed_mm_s", "shutter_cycle_s", "focus_ratio"):
+        for f in ("min_trace_um", "clearance_um", "scan_speed_mm_s", "shutter_cycle_s", "focus_ratio", "growth_margin"):
             self._num_row(f)
         self.passes = NumberField(minimum=1, maximum=200, step=1, integer=True, value=1)
         prow = ParamRow("passes", "Passes", self.passes, help_text=HELP["passes"], field_w=104)
@@ -365,7 +416,7 @@ class SettingsPanel(QFrame):
         self._group_rows["process_more"].append(prow)
 
         # Ink (v1.1 Phase 2, G2): what the electrode card's areal loading needs — optional, empty by default, kept for
-        # this session only (never saved, never a typical value); module turns it into an ink library
+        # this session only (never saved, never a typical value); turns it into an ink library
         self._group("ink", "Ink (electrode metrics)", expanded=False)
         self._ink_fields: dict = {}
         from ..electrode import INK_KEYS, INK_OPTIONAL_KEYS
@@ -390,7 +441,7 @@ class SettingsPanel(QFrame):
                         field_w=104)
         self._groups["ink"].body.addWidget(nrow)
         self._group_rows["ink"].append(nrow)
-        note = label("Kept for this session only — never a typical value.", "caption", wrap=True)   # v1.3 (item 3)
+        note = label("Kept for this session only — never a typical value.", "caption", wrap=True)   # v1.3
         note.setToolTip("Kept for this session only. The areal loading uses these two values and never a typical "
                         "one.")
         nw = QWidget()
@@ -401,13 +452,13 @@ class SettingsPanel(QFrame):
         nw.matches = lambda q, w=nw: not q or q.casefold() in w.search_text
         self._groups["ink"].body.addWidget(nw)
         self._group_rows["ink"].append(nw)
-        # v1.3 (item 4): the Echem tab — off by default; the shell keeps the choice per user (its Prefs)
+        # v1.3: the Echem tab — off by default; the shell keeps the choice per user (its Prefs)
         self.echem_row = ToggleRow("echem_tab", "Show Echem tab", False, HELP["echem_tab"])
         self.echem_row.search_text += " diffusion tortuosity battery echem".casefold()
         self.echem_row.box.toggled.connect(self.echemToggled.emit)
         self._groups["ink"].body.addWidget(self.echem_row)
         self._group_rows["ink"].append(self.echem_row)
-        # 1.4 (review R05): one line under the switch's label (inside its row: the search hides both) — it is a view
+        # 1.4: one line under the switch's label (inside its row: the search hides both) — it is a view
         self.echem_note = label("A view beside Layer and Split: diffusion map, battery check.", "caption")
         _rl = self.echem_row.layout()
         _rl.removeWidget(self.echem_row.text)
@@ -419,8 +470,9 @@ class SettingsPanel(QFrame):
 
         # Rules & paths
         self._group("rules", "Rules & paths")
-        for key in ("square_fillets", "outline_only", "thin_widen", "growth_match"):
+        for key in ("square_fillets", "outline_only", "thin_widen", "growth_match", "short_strokes"):
             self._toggle(key)
+        explain_row(self._toggles["thin_widen"], THIN_LINE, "thin")      # off leaves material out: said in place
         for key, text, items, cur in (("print_order", "Print order within a layer", ORDER_ITEMS, "nearest"),
                                       ("edge", "Fill edges", EDGE_ITEMS, "auto")):
             r = SegRow(key, text, items, cur, HELP[key])
@@ -428,7 +480,11 @@ class SettingsPanel(QFrame):
             self._segs[key] = r
             self._groups["rules"].body.addWidget(r)
             self._group_rows["rules"].append(r)
+            if key == "print_order":                    # the two start switches, beside the order they change
+                self._toggle("alternate_starts")
+                self._toggle("lead_in")
         self._toggle("cal_box")
+        self._toggle("reference_set")
 
         # Advanced
         self._group("advanced", "Advanced", expanded=False)
@@ -484,7 +540,7 @@ class SettingsPanel(QFrame):
         self.inkChanged.emit()
 
     def echem_tab(self) -> bool:
-        """v1.3 (item 4): Show Echem tab is ticked."""
+        """v1.3: Show Echem tab is ticked."""
         row = getattr(self, "echem_row", None)
         return bool(row is not None and row.box.isChecked())
 
@@ -539,9 +595,9 @@ class SettingsPanel(QFrame):
                     has = d.get(f) is not None
                     fld._opt = not has
                     fld.setPlaceholderText("" if has else
-                                           f"auto: {float(d['droplet_um']) * 55.0 / 30.0:.3g}")
+                                           f"auto: {float(d['arc_diameter_um']) * 55.0 / 30.0:.3g}")
                 if f == "pillar_max_diam_um":
-                    fld.setPlaceholderText(f"auto: {4.0 * float(d['droplet_um']):g}")
+                    fld.setPlaceholderText(f"auto: {4.0 * float(d['arc_diameter_um']):g}")
                 if f == "shutter_cycle_s":
                     fld.setPlaceholderText("not timed")
                 fld.setValue(d.get(f))
@@ -554,12 +610,16 @@ class SettingsPanel(QFrame):
         own = bool(os.environ.get("AJSLICE_NOZZLES"))
         self.preset_src.setText("From your preset table" if own else "Built-in preset table")
         self.preset_src.setToolTip(f"{tp}" + (" ($AJSLICE_NOZZLES)" if own else "") + f"\n\n{HELP['nozzle']}")
+        cap, tip = A.preset_growth_line(nozzle)
+        self.preset_growth.setText(cap)
+        self.preset_growth.setToolTip(tip)
+        self.preset_growth.setVisible(bool(cap))
         self.presetChanged.emit(nozzle)
         self._emit() if emit else self._refresh()
 
     # ------------------------------------------------------------------ edits
     def _edited(self, f: str) -> None:
-        if f == "droplet_um":                       # the auto placeholders follow the droplet
+        if f == "arc_diameter_um":                  # the auto placeholders follow the droplet
             v = self._rows[f].field.value()
             if v:
                 self._rows["pillar_max_diam_um"].field.setPlaceholderText(f"auto: {4.0 * float(v):g}")
@@ -575,7 +635,8 @@ class SettingsPanel(QFrame):
             return
         if nozzle is not None and nozzle != self._nozzle:
             self._apply_preset(nozzle, emit=False)
-        for f, v in (values or {}).items():
+        from ..model import read_old_names            # a value under its earlier name is read as its field
+        for f, v in read_old_names(values or {}, "The Settings values").items():
             row = self._rows.get(f)
             if row is not None and f in NUM:
                 row.field.setValue(None if v is None else float(v))
@@ -592,6 +653,38 @@ class SettingsPanel(QFrame):
     def _reset(self, f: str) -> None:
         self._rows[f].field.setValue(self._defaults.get(f))
         self._emit()
+
+    # ------------------------------------------------------------------ the Settings navigator writes here
+    def set_field(self, f: str, v: Optional[float]) -> None:
+        """A value typed in the Settings navigator: the same path as an edit in this panel (one `changed`). The
+        panel's field holds the value; the navigator only shows it."""
+        if self._error:
+            return
+        if f in NUM and f in self._rows:
+            self._rows[f].field.setValue(None if v is None else float(v))
+            self._edited(f)
+        elif f == "passes":
+            self.passes.setValue(max(1, int(v or 1)))
+            self._emit()
+        elif f == "workers":
+            self.workers.setValue(None if v is None else int(v))
+            self._emit()
+
+    def reset_field(self, f: str) -> None:
+        """The navigator's reset of a row: what this panel's reset does."""
+        if f in NUM and f in self._rows:
+            self._reset(f)
+        elif f == "passes":
+            self.passes.setValue(1)
+            self._emit()
+        elif f == "workers":
+            self.workers.setValue(None)
+            self._emit()
+
+    def field_changed(self, f: str) -> bool:
+        """The row shows "changed from the preset" (its dot or its reset button)."""
+        row = self._rows.get(f)
+        return bool(row is not None and (row.reset.isVisibleTo(row) or row._dot.isVisibleTo(row)))
 
     def _emit(self) -> None:
         self._refresh()
@@ -621,6 +714,9 @@ class SettingsPanel(QFrame):
                                    confirmed=H.CRITICAL_USER_FIELDS if confirm else ())
         except Exception as exc:                    # a preset that cannot build a profile: one line
             prof, err = None, f"{exc.__class__.__name__}: {exc}"
+        if prof is not None and not self._toggles["short_strokes"].box.isChecked():
+            import dataclasses                       # the short-stroke warning off: a rule, not a value you typed
+            prof = dataclasses.replace(prof, short_stroke_check=False)
         valid = all(r.field.isValid() for r in self._rows.values() if isinstance(r.field, NumberField))
         w = self.workers.value()
         return SettingsState(
@@ -633,7 +729,10 @@ class SettingsPanel(QFrame):
             growth="auto" if self._toggles["growth_match"].box.isChecked() else "off",
             order=self._segs["print_order"].seg.current() or "nearest",
             edge=self._segs["edge"].seg.current() or "auto",
-            confirmed=confirm, valid=valid and prof is not None, error=err)
+            confirmed=confirm, valid=valid and prof is not None, error=err,
+            alternate_starts=self._toggles["alternate_starts"].box.isChecked(),
+            lead_in=self._toggles["lead_in"].box.isChecked(),
+            reference_set=self._toggles["reference_set"].box.isChecked())
 
     def _refresh(self) -> None:
         """Recompute the profile; re-tag every row (provenance depends on what you changed)."""
@@ -661,14 +760,15 @@ class SettingsPanel(QFrame):
             unconf = H.unconfirmed_critical(prof)
             sev = "ok" if not unconf else "warn"
             set_prop(self.confirm_frame, "status", sev)
-            self.confirm_note.setText(                 # v1.3 (item 3): one line; the values in its tooltip
-                "Droplet, layer height and critical angle are recorded as yours." if not unconf else
+            self.confirm_note.setText(                 # v1.3: one line; the values in its tooltip
+                "Arc diameter, layer height and critical angle are recorded as yours." if not unconf else
                 "Still from the preset — a slice waits for this.")
             self.confirm_note.setToolTip("" if not unconf else
-                                         "Droplet, layer height and critical angle — still from the preset: "
+                                         "Arc diameter, layer height and critical angle — still from the preset: "
                                          + "; ".join(unconf) + ".")
             self.prov_text.setPlainText("\n".join(prof.provenance_lines()))
-            self.supplied_lbl.setText("user_supplied: " + (", ".join(prof.user_supplied) or "none"))
+            from ..model import record_names              # the names the header and the provenance lines use
+            self.supplied_lbl.setText("user_supplied: " + (", ".join(record_names(prof.user_supplied)) or "none"))
         self._groups["process"].set_summary("")
 
     # ------------------------------------------------------------------ search / focus
@@ -718,7 +818,7 @@ class SettingsPanel(QFrame):
             if k in self._groups:
                 self._groups[k].set_expanded(bool(on), emit=False)
             if k == "process_more" and getattr(self, "_more_open", None) is not None:
-                self._more_open = bool(on)              # v1.6 work-package (G6): the user's own choice wins the first fold
+                self._more_open = bool(on)              # v1.6 (G6): the user's own choice wins the first fold
 
     def showEvent(self, ev) -> None:
         super().showEvent(ev)
@@ -726,7 +826,7 @@ class SettingsPanel(QFrame):
             QTimer.singleShot(0, self._fold_more)
 
     def _fold_more(self) -> None:
-        """v1.6 work-package (G6): the first fold of *More process values*, after the rows were laid out (once)."""
+        """v1.6 (G6): the first fold of *More process values*, after the rows were laid out (once)."""
         if self._more_open is None or "process_more" not in self._groups:
             return
         from PySide6.QtCore import QCoreApplication, QEvent

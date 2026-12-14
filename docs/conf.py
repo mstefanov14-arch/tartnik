@@ -74,4 +74,5 @@ suppress_warnings = ["myst.xref_missing"]
 linkcheck_ignore = [
     r"^https://github\.com/mstefanov14-arch/tartnik.*",
     r"^https://mstefanov14-arch\.github\.io/tartnik.*",
+    r"^https://www\.printables\.com/.*",
 ]

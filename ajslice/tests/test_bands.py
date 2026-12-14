@@ -1,4 +1,5 @@
 """Band splitting: equal splits, remainder handling, feature budgets, validation."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import pytest
@@ -31,7 +32,7 @@ def test_make_bands_equal_split_last_takes_remainder(grid, prof):
     _contiguous(bands, 203)
     assert [(b.k_start, b.k_end) for b in bands] == [(0, 50), (50, 100), (100, 150), (150, 203)]
     assert [b.z_raise_um for b in bands] == [0, 100, 200, 300]
-    assert all(b.droplet_um == prof.droplet_um and b.scan_speed_mm_s == prof.scan_speed_mm_s for b in bands)
+    assert all(b.arc_diameter_um == prof.arc_diameter_um and b.scan_speed_mm_s == prof.scan_speed_mm_s for b in bands)
     assert validate_bands(grid, bands) == []
 
 
@@ -44,7 +45,7 @@ def test_make_bands_layers_per_band(grid):
 def test_make_bands_lists_scalars_and_flags(grid):
     bands = make_bands(grid, n_bands=3, speeds=[0.1, 0.2, 0.3], droplets_um=24, z_raise=False, notes=["a", "b", "c"])
     assert [b.scan_speed_mm_s for b in bands] == [0.1, 0.2, 0.3]
-    assert {b.droplet_um for b in bands} == {24.0}
+    assert {b.arc_diameter_um for b in bands} == {24.0}
     assert {b.z_raise_um for b in bands} == {0.0}
     assert [b.note for b in bands] == ["a", "b", "c"]
 
@@ -128,7 +129,7 @@ from ajslice.lisp.emit import (BAND_CHECKLIST_MARKER, CAL_BOX_LINE, LAB_ROUTE, N
 
 
 def test_band_checklist_wording_is_the_checkpoint_text():
-    # CHECKPOINT1 item 6 / brief task 4, verbatim — guards accidental edits of the shared constant.
+    # CHECKPOINT1 / brief task 4, verbatim — guards accidental edits of the shared constant.
     assert BAND_CHECKLIST == (
         "B1 → Bn in order; origin 0,0 shared, k global, never re-centre. For each band: APPLOAD "
         "<name>_Bi.lsp → type <name>_Bi → VMTools extension → .prg → confirm feature count = predicted → "
@@ -144,7 +145,8 @@ def test_runsheet_route_provenance_markers(grid, tmp_path):
     assert LAB_ROUTE in txt and format_band_checklist("G", 3) in txt and BAND_CHECKLIST_MARKER in txt
     assert "DXF" not in txt.upper()
     assert "[ASSUMED] estimate" in txt
-    for ln in grid.profile.provenance_lines():
+    # 2026-12-11 (1.9): the header and the run sheet give the provenance lines with the arc diameter and the bead width named
+    for ln in grid.profile.provenance_lines(named=True):
         assert ln in txt
     assert Z_RAISE_DATUM in txt and NO_CAL_BOX_LINE in txt and CAL_BOX_LINE not in txt
     assert "[ASSUMED: default, not user-supplied]" in txt          # fixture profile has no critical angle
@@ -161,7 +163,7 @@ def test_runsheet_cal_box_line_when_present(prof, tmp_path):
     plan = pillar_grid(prof, layers=20, cell_gap_mm=0.5, rows=1, col_angles_deg=[90], name="CB")
     plan.cal_box_mm = 10.0
     be = emit_bands(plan, tmp_path, make_bands(plan, n_bands=2))
-    # 2026-11-11 work-package (M7, process rule: "the calibration box prints, but the text does not"): the run sheet's count
+    # 2026-11-11 (M7: the calibration box prints, but the text does not): the run sheet's count
     # line says the box prints (predicted + 1) instead of CAL_BOX_LINE's "freeze CALIB_BOX before the VMTools run"
     from ajslice.lisp.bands import CAL_BOX_PRINTS_LINE
     assert CAL_BOX_PRINTS_LINE in be.runsheet and CAL_BOX_LINE not in be.runsheet and "--cal-box-kept" in be.runsheet

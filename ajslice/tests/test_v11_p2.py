@@ -1,5 +1,5 @@
 """
-v1.1 P2 (briefs/2026-11-02_v110/FIX8_pinch_mesh.md): a design's mesh with pinch edges — the truss tower's preserve
+v1.1 P2: a design's mesh with pinch edges — the truss tower's preserve
 candidate ("Solid legs + hollow support at 60°", 300-LFP) had 17 edges used by 4 faces, so its STL was refused "not
 closed".
 
@@ -33,7 +33,7 @@ PROFILES = {"300@40": lambda: H.build_profile(300, {}), "300-LFP@55": lambda: H.
 
 @pytest.fixture(scope="module", autouse=True)
 def v11_prism_axis():
-    """v1.6 WP-D (F3, the staircase mesh — D4): the leaning prism's axis now goes through each drop's centre at its
+    """v1.6 (F3, the staircase mesh — D4): the leaning prism's axis now goes through each drop's centre at its
     slice plane, and this fixture no longer pinches at all (`test_v16_wpD`).  The defect and its repair are rebuilt
     here with the v1.1 axis (`stack.PRISM_THROUGH_DROPS = False`), so the repair stays tested."""
     keep = S.PRISM_THROUGH_DROPS
@@ -119,7 +119,7 @@ def test_the_pinches_are_where_the_strut_prism_equals_the_layers_drop(unrepaired
 
 
 def test_without_the_repair_no_stl_is_written(unrepaired, held, prof):
-    """Never a failing STL: the pinched mesh is refused (as the truss's was).  v1.6 WP-D (F3, the staircase mesh):
+    """Never a failing STL: the pinched mesh is refused (as the truss's was).  v1.6 (F3, the staircase mesh):
     `verified_mesh` now also patches a pinch point (PINCH_PATCH_MM; it closes this one too, checked) — both repairs are
     switched off here."""
     with pytest.raises(S.ExportRefused) as ei:

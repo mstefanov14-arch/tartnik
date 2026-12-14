@@ -1,5 +1,5 @@
 """
-ajslice.orient — suggest turning the model before it is sliced (v1.6 work-package; D8, process rule: "Yes" — Tartnik
+ajslice.orient — suggest turning the model before it is sliced (v1.6; D8: Tartnik
 suggests turning the model; it never turns it silently).
 
 A model is often drawn the way it stands on a desk, not the way it builds best by aerosol jet: a bracket with its arm in
@@ -51,7 +51,7 @@ STABLE_POSES_MAX = 12
 #: footprints (π · (droplet / 2)² at the asked size) score the same — a smaller difference cannot change what the
 #: printer deposits [ASSUMED] (ours)
 SURFACE_MARGIN_DROPS = 1.0
-#: how many of the best-scored ways up a real slice confirms (work-package brief: "the best one or two")
+#: how many of the best-scored ways up a real slice confirms (brief: "the best one or two")
 N_CONFIRM = 2
 #: two down directions closer than this (1 − cos) are the same pose — float noise of the hull's normals
 SAME_POSE_TOL = 1e-9
@@ -59,11 +59,11 @@ SAME_POSE_TOL = 1e-9
 register(Assumption(
     "STABLE_POSES_MAX", __name__, lambda: STABLE_POSES_MAX, "poses",
     "how many resting faces of the model's convex hull are tried as other ways up (largest first), besides the six "
-    "axis flips", "ours, a cost cap (v1.6 work-package) [ASSUMED]", ""))
+    "axis flips", "ours, a cost cap (v1.6) [ASSUMED]", ""))
 register(Assumption(
     "SURFACE_MARGIN_DROPS", __name__, lambda: SURFACE_MARGIN_DROPS, "droplet footprints",
     "how much less surface too flat to print another way up must have before a slice checks it",
-    "ours (v1.6 work-package) [ASSUMED]", ""))
+    "ours (v1.6) [ASSUMED]", ""))
 
 _DOWN = np.array([0.0, 0.0, -1.0])
 _AXIS_NAMES = ((np.array([1.0, 0.0, 0.0]), "X"), (np.array([0.0, 1.0, 0.0]), "Y"), (np.array([0.0, 0.0, 1.0]), "Z"))
@@ -133,7 +133,7 @@ class Pose:
         ax = self.axis
         nm = _side_name(ax)
         if nm is not None:
-            # v1.6.0 (blind QA Q2-11): when no side of the file faces down, the axis keeps its sign — "46.6° about +X"
+            # v1.6.0: when no side of the file faces down, the axis keeps its sign — "46.6° about +X"
             # and "46.6° about −X" are two different turns; with a side down that side already tells them apart
             return f"about {nm if _side_name(self.d) is None else nm.lstrip('+−')}"
         c = [round(float(v), 2) + 0.0 for v in ax]                       # + 0.0: no "−0.00"
@@ -273,7 +273,7 @@ def score_poses(mesh, profile, scale: float, poses: Optional[list[Pose]] = None,
     crit = float(profile.critical_angle_deg)
     h_mm = float(profile.layer_height_mm)
     tan_flat = math.tan(math.radians(crit)) / float(FLAT_STEP_ALLOWED)
-    drop = math.pi * (float(profile.droplet_um) / 2.0) ** 2
+    drop = math.pi * (float(profile.arc_diameter_um) / 2.0) ** 2
     out = []
     for i, p in enumerate(poses):
         if cancel is not None:

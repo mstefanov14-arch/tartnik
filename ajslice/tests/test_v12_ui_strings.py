@@ -1,6 +1,6 @@
 """
-v1.2 item 8 (Mike 2026-11-05 02:40 / 02:54) — the finished look: Tartnik as the display name and the .exe title only,
-Mike's logo as the icon, and no leftover decision text in the app.
+v1.2 — the finished look: Tartnik as the display name and the .exe title only,
+the logo as the icon, and no leftover decision text in the app.
 
 * No user-facing string in `ajslice/gui` (labels, captions, tooltips, help) carries a person's name, a date, a decision
   ID, a builder label, a plan item or an old version tag; visible text says "(est.)" for our own estimates — "(ours)"
@@ -30,13 +30,13 @@ SKIP = {"demo.py", "demo_g4.py", "view_demo.py", "contracts.py", "__init__.py", 
         "report.py", "style.py"}
 STRICT = re.compile(r"\bMike\b|\b20\d\d-\d\d-\d\d\b|\bD-\d{3}\b|\bbuilder [A-Z]\w*\b|\bQA ?m\d+|\bG\d\b|\bv0\.\d+\b"
                     r"|\bv1\.[01](\.\d)?\b|\bitem \d+\b|\bPLAN\b")
-# v1.3 (item 3, 2026-11-07): every form of the mark — "(ours, …)" and "(…, ours)" too. Was: r"\(ours\)|\bare ours\b"
+# v1.3 (2026-11-07): every form of the mark — "(ours, …)" and "(…, ours)" too. Was: r"\(ours\)|\bare ours\b"
 OURS = re.compile(r"\(ours\)|\bare ours\b|\(ours,|[,;] ours\)")
 #: (file, start of the string): text written to a file, not shown — keeps the files' "(ours)" convention
 WRITTEN = {("calib_page.py", "ajslice desktop app — Calibrate from images")}
 #: (file, exact string): the "(ours)" → "(est.)" translation table itself (adapters.ui_marks), never shown
 MARK_TABLE = {("adapters.py", "(ours)"), ("adapters.py", " (ours)"),
-              # v1.3 (item 3, 2026-11-07): the translation table grew the "(est., ours)" forms
+              # v1.3 (2026-11-07): the translation table grew the "(est., ours)" forms
               ("adapters.py", "(est., ours)"), ("adapters.py", "est., ours)")}
 LOGF = {"debug", "info", "warning", "error", "exception", "getLogger", "critical"}
 TIPF = {"setToolTip", "setStatusTip", "setWhatsThis"}
@@ -79,7 +79,7 @@ def test_no_decision_leftovers_in_gui_text():
 
 
 def test_visible_estimates_say_est_not_ours():
-    # v1.3 (item 3, 2026-11-07): tooltips included — nothing the app shows says "(ours)" (maintainer 01:43, H3).
+    # v1.3 (2026-11-07): tooltips included — nothing the app shows says "(ours)" (H3).
     # Was: `if not is_tip and OURS.search(s) …` (1.2 let tooltips keep "(ours)")
     hits = [f"{f.name}:{ln}: {s[:90]!r}" for f in _gui_files() for ln, s, is_tip in _strings(f)
             if OURS.search(s) and not any(f.name == w and s.startswith(p) for w, p in WRITTEN)

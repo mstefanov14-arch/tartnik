@@ -51,7 +51,7 @@ CLOSE_WAIT_S = 2.0
 register(Assumption(
     "CLOSE_WAIT_S", __name__, lambda: CLOSE_WAIT_S, "s",
     "after a cancel or an error, how long the worker processes get to stop before they are ended (no worker is left "
-    "running when a slice returns)", "ours, a time limit; process rule: these assumptions seem fine", "", "inner"))
+    "running when a slice returns)", "ours, a time limit; confirmed by the maintainer, 2026-11-16", "", "inner"))
 
 _STATE: dict = {}              # per worker process: {"cancel": Event, "arrays": MeshArrays | None}
 

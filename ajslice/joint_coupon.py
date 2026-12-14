@@ -1,8 +1,9 @@
 """
-ajslice.joint_coupon — G6: a joint coupon that measures how chevron joints print with your ink (design specification; module).
+ajslice.joint_coupon — G6: a joint coupon that measures how chevron joints print with your ink (docs/PLAN_v1.0.md §3
+G6).
 
-process rule: "Sure, make a joint coupon for testing"; articulation "depends on the material" (LFP "may fracture
-even after drying or sintering", metal is "more forgiving"); the smallest gap between two parts comes from the
+A joint coupon for testing; articulation depends on the material (LFP may fracture even after drying or
+sintering, metal is more forgiving); the smallest gap between two parts comes from the
 calibration coupon until this one is printed (NMC data borrowed).
 
 What is on it (one .lsp, layer-first like every ajslice plan; mm in the plan, µm in the text):
@@ -43,7 +44,7 @@ from typing import Optional, Sequence
 from .model import BuildPlan, PathFeature, ProcessProfile
 from .model import printed_arc_radius_mm                     # v1.6 M1: the one drop model
 
-#: defaults (the brief, parent 2026-10-31)
+#: defaults (2026-10-31)
 DEFAULT_ANGLES = (55, 60, 70, 80)
 DEFAULT_GAPS_UM = (40, 60, 80, 100, 120)
 DEFAULT_STRUTS = (1, 2, 3)
@@ -51,7 +52,7 @@ DEFAULT_STRUTS = (1, 2, 3)
 #: tongues (TONGUE_LAYERS): the row adds ≈ 18 min of deposition to the ≈ 50 min coupon (300-LFP), 20 layers 35 min
 DEFAULT_PIN_GAPS_UM = (40, 50, 60, 70, 80, 90, 100)
 PIN_LAYERS = 10
-#: v1.7 work-package: the slotted-loop row (opt-in, ``slot_fits_um``): the fit per side of a channel, µm, stepped across the
+#: v1.7: the slotted-loop row (opt-in, ``slot_fits_um``): the fit per side of a channel, µm, stepped across the
 #: 15 µm the optimizer uses at preset 300 (half a droplet) [ASSUMED] (ours); the U's base bar and its arms, in layers
 #: [ASSUMED] (ours); the arm's length along y, in lines [ASSUMED] (ours); the ring's height, in layers [ASSUMED] (ours)
 DEFAULT_SLOT_FITS_UM = (5, 10, 15, 20, 25, 30)
@@ -59,7 +60,7 @@ SLOT_BASE_LAYERS = 5
 SLOT_LAYERS = 30
 SLOT_ARM_Y_L = 2.0
 SLOT_RING_LAYERS = 10
-#: v1.7 work-package: the flat slotted-ring row (opt-in, ``ring_fits_um``): a flat one-trace C-ring whose straight gap is one
+#: v1.7: the flat slotted-ring row (opt-in, ``ring_fits_um``): a flat one-trace C-ring whose straight gap is one
 #: line + 2 × the fit, and a flat closed ring beside it to thread through the gap — the fits stepped as the slotted-loop
 #: row's (DEFAULT_SLOT_FITS_UM); both rings this many layers tall [ASSUMED] (ours, as the slotted-loop row's ring)
 RING_LAYERS = 10
@@ -87,10 +88,10 @@ MEASURES = {"joint": (("gap_open", "yes = a clear gap between the tongue and bot
             # v1.3 (H2): the pin-hinge row
             "pin": (("turns", "yes = a clear gap all round, and the ring turns freely around its pin (nudge its bar "
                               "with a probe) after drying (or sintering)"),),
-            # v1.7 work-package: the slotted-loop row
+            # v1.7: the slotted-loop row
             "slot": (("slides", "yes = the ring printed beside it, held by its far side, slides down the channel "
                                 "between the U's arms onto its base and lifts out again, without force"),),
-            # v1.7 work-package: the flat slotted-ring row
+            # v1.7: the flat slotted-ring row
             "ring": (("threads", "yes = the closed ring printed beside it, held on edge, passes its wire through the "
                                  "C-ring's gap into the C-ring's hole and back out again, without force"),)}
 
@@ -218,8 +219,8 @@ def _add_pin(plan: BuildPlan, profile: ProcessProfile, fid: str, cx: float, cy: 
         plan.columns.append(Column(id=f"{fid}pin", centers=[(k, cx, cy) for k in range(int(n_layers))],
                                    radius_mm=float(s["arc"]), base_xy=(cx, cy), layer_name="JC_PIN"))
     else:
-        # v1.5 (process rule: the pin "should be solid once printed … a circular print, or a pillar like we
-        # have on our test coupons, depending on the size"): the optimizer's pin is too wide for one solid Arc, so the
+        # v1.5 (the pin is solid once printed — a circular print, or a pillar as on the test coupons, depending on its
+        # size): the optimizer's pin is too wide for one solid Arc, so the
         # coupon prints it as the optimizer's pin prints — a traced circle, its bead inside the pin's printed edge,
         # and a centre drop where the circle's bead leaves a core
         r_c = max(float(s["r_print"]) - L / 2.0, 0.0)
@@ -239,7 +240,7 @@ def _add_pin(plan: BuildPlan, profile: ProcessProfile, fid: str, cx: float, cy: 
 
 
 def slot_cell_sizes(profile: ProcessProfile, fit_um: float) -> dict:
-    """v1.7 work-package: one slotted-loop cell (mm) — a standing U (the vertical loop with its channel open: a base bar
+    """v1.7: one slotted-loop cell (mm) — a standing U (the vertical loop with its channel open: a base bar
     along x, then two one-trace arms along y) whose channel, edge to edge, is one line + 2 × the fit (the ring's wire
     as it prints + the fit on each side, as the optimizer cuts it); beside it a flat one-trace ring whose hole passes an
     arm with the fit and a line to spare."""
@@ -256,7 +257,7 @@ def slot_cell_sizes(profile: ProcessProfile, fit_um: float) -> dict:
 
 
 def _add_slot(plan: BuildPlan, profile: ProcessProfile, fid: str, cx: float, cy: float, fit_um: float) -> int:
-    """v1.7 work-package: one slotted-loop cell centred at (cx, cy): the U (base bar SLOT_BASE_LAYERS tall, arms up to
+    """v1.7: one slotted-loop cell centred at (cx, cy): the U (base bar SLOT_BASE_LAYERS tall, arms up to
     SLOT_LAYERS) on the left, the ring (SLOT_RING_LAYERS tall, one closed trace) on the right.  Returns the features
     added."""
     s = slot_cell_sizes(profile, fit_um)
@@ -283,7 +284,7 @@ def _add_slot(plan: BuildPlan, profile: ProcessProfile, fid: str, cx: float, cy:
 
 
 def ring_cell_sizes(profile: ProcessProfile, fit_um: float) -> dict:
-    """v1.7 work-package: one flat slotted-ring cell (mm) — a flat one-trace C-ring whose straight gap, edge to edge, is one
+    """v1.7: one flat slotted-ring cell (mm) — a flat one-trace C-ring whose straight gap, edge to edge, is one
     line + 2 × the fit (the other ring's wire as it prints + the fit on each side, as the optimizer cuts it), its hole
     the slotted-loop row's ring hole; beside it a flat closed one-trace ring of the same size, whose wire threads the
     gap."""
@@ -298,7 +299,7 @@ def ring_cell_sizes(profile: ProcessProfile, fit_um: float) -> dict:
 
 
 def _add_ring(plan: BuildPlan, profile: ProcessProfile, fid: str, cx: float, cy: float, fit_um: float) -> int:
-    """v1.7 work-package: one flat slotted-ring cell centred at (cx, cy): the C-ring (an open trace, its gap in the middle of
+    """v1.7: one flat slotted-ring cell centred at (cx, cy): the C-ring (an open trace, its gap in the middle of
     its top side) on the left, the closed ring on the right, both RING_LAYERS tall.  Returns the features added."""
     s = ring_cell_sizes(profile, fit_um)
     L = s["L"]
@@ -383,10 +384,10 @@ def joint_coupon(profile: ProcessProfile, *, angles_deg: Sequence[float] = DEFAU
         raise ValueError(f"joint_coupon(): pin gaps must be positive µm (got {pgaps})")
     if pgaps and int(pin_layers) < 1:
         raise ValueError("joint_coupon(): pin_layers must be ≥ 1")
-    sfits = [float(g) for g in (slot_fits_um or ())]     # v1.7 work-package: the slotted-loop row (opt-in)
+    sfits = [float(g) for g in (slot_fits_um or ())]     # v1.7: the slotted-loop row (opt-in)
     if any(g <= 0 for g in sfits):
         raise ValueError(f"joint_coupon(): slot fits must be positive µm (got {sfits})")
-    rfits = [float(g) for g in (ring_fits_um or ())]     # v1.7 work-package: the flat slotted-ring row (opt-in)
+    rfits = [float(g) for g in (ring_fits_um or ())]     # v1.7: the flat slotted-ring row (opt-in)
     if any(g <= 0 for g in rfits):
         raise ValueError(f"joint_coupon(): ring fits must be positive µm (got {rfits})")
     plan = BuildPlan(name=name, profile=profile, passes=1, cal_box_mm=None, order="nearest")
@@ -442,7 +443,7 @@ def joint_coupon(profile: ProcessProfile, *, angles_deg: Sequence[float] = DEFAU
                                           None, n, rname))
                 x_max = max(x_max, cx + ss["half_w"])
                 continue
-            if rname == "ring":                        # v1.7 work-package
+            if rname == "ring":                        # v1.7
                 rs = ring_cell_sizes(profile, g)
                 cx = px + rs["half_w"]
                 px = cx + rs["half_w"] + COL_GAP_MM
@@ -503,7 +504,7 @@ def joint_coupon(profile: ProcessProfile, *, angles_deg: Sequence[float] = DEFAU
             for r, items in rows),
         f"Gaps are edge to edge at the 1-layer line width ({L * 1000:g} um), like the calibration gap comb; strut "
         f"traces overlap {TRACE_OVERLAP:.0%} [ASSUMED]; estimated {t} (ours).",
-        "Material (process rule): LFP may fracture even after drying or sintering; metal is more forgiving — "
+        "Material: LFP may fracture even after drying or sintering; metal is more forgiving — "
         "print one coupon per ink."]
     if n_p:
         plan.extra_header.append(
@@ -634,10 +635,10 @@ def fit_joint_report(rows_or_csv) -> tuple[dict, list[str]]:
     for fid, d in by.items():
         r = d["row"]
         g, span = _num(r.get("gap_um")), _num(r.get("span_um"))
-        if g is not None and d.get("threads") is not None:  # v1.7 work-package: the flat slotted-ring row
+        if g is not None and d.get("threads") is not None:  # v1.7: the flat slotted-ring row
             thread_ok[g] = thread_ok.get(g, True) and bool(d["threads"])
             continue
-        if g is not None and d.get("slides") is not None:  # v1.7 work-package: the slotted-loop row
+        if g is not None and d.get("slides") is not None:  # v1.7: the slotted-loop row
             slide_ok[g] = slide_ok.get(g, True) and bool(d["slides"])
             continue
         if g is not None and d.get("turns") is not None:   # v1.3 (H2): the pin-hinge row
@@ -669,7 +670,7 @@ def fit_joint_report(rows_or_csv) -> tuple[dict, list[str]]:
     # value of the report: nothing reads a slot or ring fit — the optimizer sizes both slotted forms from the pin fit
     # (``joint_fit_um``, `optimize.pins.pin_clearance_mm`), and `joint_preset_table` writes only the three values above.
     # A report value nothing reads would look like a setting; the note keeps the measurement for the user.
-    if slide_ok:                                       # (v1.7 work-package: only when the sheet has the slotted-loop row)
+    if slide_ok:                                       # (v1.7: only when the sheet has the slotted-loop row)
         slot_fit, n4 = _threshold(sorted(slide_ok.items()), larger_is_easier=True)
         notes += [f"slotted loops: {n}" for n in n4]
         if slot_fit is None:
@@ -677,7 +678,7 @@ def fit_joint_report(rows_or_csv) -> tuple[dict, list[str]]:
         else:
             notes.append(f"slotted loops: the smallest fit that slid, with every wider one sliding: {slot_fit:g} µm — "
                          + UNUSED_FIT_TAIL)
-    if thread_ok:                                      # (v1.7 work-package: only when the sheet has the flat slotted-ring row)
+    if thread_ok:                                      # (v1.7: only when the sheet has the flat slotted-ring row)
         ring_fit, n5 = _threshold(sorted(thread_ok.items()), larger_is_easier=True)
         notes += [f"flat slotted rings: {n}" for n in n5]
         if ring_fit is None:

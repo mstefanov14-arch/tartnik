@@ -1,4 +1,4 @@
-"""AJ-MM2 (Mike 2026-11-21, method 1): the distinct bodies of one STL, each with its own ink and place, and the order of
+"""AJ-MM2 (method 1): the distinct bodies of one STL, each with its own ink and place, and the order of
 the ink runs.
 
 Every shape is SYNTHETIC (fixtures/synthetic_mm/, made by its generator); the presets are the existing table rows,
@@ -148,7 +148,7 @@ def test_clearance_between_inks():
     assert pr.findings == [] and pr.contact_z_um is not None
     # contact area on body 1's layers: 100 µm of outline × 20 layers × 2 µm = 4000 µm² (hand)
     assert pr.contact_area_um2 == pytest.approx(100 * 20 * H_LFP, rel=1e-3)
-    # 2026-11-23 (process rule: inks do not pass through each other; A10): the overlap is still found
+    # 2026-11-23 (inks do not pass through each other; A10): the overlap is still found
     # (BODY_OVERLAP) and the layout is now REFUSED with the pair named, where it used to be written with a FAIL
     _pl, _r, _j, pairs = _checked("gap", "1:300-LFP,2:300-NMC", moves=["2:-250,0"])
     assert [f.code for f in pairs[0].findings] == ["BODY_OVERLAP"]
@@ -209,7 +209,7 @@ def test_bar_on_two_posts_schedule():
 
 def test_interlocking_hooks_are_refused_with_the_pair_named():
     # 2026-11-23 — was test_interlocking_hooks_force_the_inks_to_alternate (three runs NMC, LFP, NMC). Changed on
-    # process rule: "There is no method of doing simultaneous or alternating depositions" — every ink prints
+    # the inks are never deposited at once or alternately — every ink prints
     # in one run, so the hooks (each body holds the other from below and above) are REFUSED, the pair and the two
     # resting layers named, nothing written. The rests, the joint checks and the side contact are still found.
     placed, rests, joints, pairs = _checked("hooks", "1:300-LFP,2:300-NMC")
@@ -226,7 +226,8 @@ def test_interlocking_hooks_are_refused_with_the_pair_named():
     assert "bodies 1 (300-LFP) and 2 (300-NMC) pass through each other" in msg
     assert "body 2 (300-NMC) layer 33" in msg and "rests on body 1 (300-LFP) layer 59" in msg
     assert "body 1 (300-LFP) layer 40" in msg and "rests on body 2 (300-NMC) layer 21" in msg
-    assert "two runs" in msg and "never alternating (process rule)" in msg
+    # 2026-12-13 (1.9): the refusal names no person and no date (the attribution after "never alternating" is gone)
+    assert "two runs" in msg and "never alternating. Refused" in msg
     # one ink for both: one run, nothing refused
     o = _plan("hooks", None, "300-LFP", write_runs=False)
     assert [(r.ink, r.blocks) for r in o.runs] == [("300-LFP", [(1, 0, 60), (2, 0, o.placed[1].n_layers)])]
@@ -246,7 +247,7 @@ def test_one_ink_no_move_equals_slice_byte_for_byte(key, tmp_path, monkeypatch):
 
 
 def test_run_sheet_and_summary(tmp_path, monkeypatch):
-    # 2026-11-23 (process rule: no alternating depositions; A10): the hooks are refused now (exit 2, nothing
+    # 2026-11-23 (no alternating depositions; A10): the hooks are refused now (exit 2, nothing
     # written), so the run sheet and summary are checked on the two-ink stack (raise, tallest printed before) and the
     # side contact's note on the touching pair (gap, body 2 moved 200 µm); every assertion kept where it still applies
     monkeypatch.chdir(tmp_path)
@@ -272,7 +273,7 @@ def test_run_sheet_and_summary(tmp_path, monkeypatch):
     rows = [ln for ln in sheet.splitlines() if ln[:4] in ("| 1 ", "| 2 ", "| 3 ") and ".lsp" in ln]
     assert [r.split("|")[2].strip() for r in rows] == ["Hk_R1.lsp", "Hk_R2.lsp"]
     assert "body 2: 1–11" in rows[1] and "+39.49" in rows[1]
-    # AJ-F1 2026-11-21 (user/process answers of recorded date): no standoff [MISSING], the tallest printed before kept as
+    # AJ-F1 2026-11-21 (the answers of 2026-11-21 14:34): no standoff [MISSING], the tallest printed before kept as
     # information, the ink change a plain caution, the Z raise absolute
     assert "[MISSING: Mike" not in sheet and "(the plate) [VERIFY]" not in sheet and "standoff" not in sheet
     assert "standoff" not in json.dumps(d)

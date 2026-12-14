@@ -1,7 +1,8 @@
-"""1.7a wave 3, package A11 (FOLLOWUPS_v1.7a rows S and J; Mike's decision 2026-11-24 01:09, D-160): the smallest hole
+"""1.7a A11 (decided 2026-11-24): the smallest hole
 that takes a pin follows the drop model, and a pin is tested against the other parts where they print.  Every model
 here is SYNTHETIC: built here from boxes and discs, or a fixture of `fixtures/synthetic_v170`.  Numbers in docstrings
 are (ours)."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import pytest
@@ -17,8 +18,8 @@ NEED_UM = {"300": 85.0, "300-LFP": 86.3, "300-NMC": 86.3}
 
 def _profile(preset: str):
     if preset == "300":
-        return ProcessProfile.from_nozzle(300, droplet_um=30, layer_height_um=2, critical_angle_deg=40,
-                                          user_supplied=("critical_angle_deg", "layer_height_um", "droplet_um"))
+        return ProcessProfile.from_nozzle(300, arc_diameter_um=30, layer_height_um=2, critical_angle_deg=40,
+                                          user_supplied=("critical_angle_deg", "layer_height_um", "arc_diameter_um"))
     return ProcessProfile.from_nozzle(preset)
 
 
@@ -28,7 +29,7 @@ def _fixture(name: str):
 
 
 # --------------------------------------------------------------------------------------------------------------------- #
-# row S — the pin size floor is 2 · (one drop's printed radius + fit), read from the profile [ASSUMED reading of design rule]
+# row S — the pin size floor is 2 · (one drop's printed radius + fit), read from the profile [ASSUMED reading of]
 # --------------------------------------------------------------------------------------------------------------------- #
 @pytest.mark.parametrize("preset", PRESETS)
 def test_the_smallest_hole_that_takes_a_pin_follows_the_drop_model(preset):
@@ -66,7 +67,8 @@ def test_the_floor_is_recorded_as_assumed_with_the_decision():
     from ajslice import assumptions as A
     a = A.find("PIN_ONE_DROP_ARC_D", "ajslice.optimize.pins")
     assert a is not None and a.value() == 0.5
-    assert "[ASSUMED]" in a.source and "D-160" in a.source
+    # 2026-12-13 (1.9): the source no longer cites a decision number; it names the maintainer and the date
+    assert "[ASSUMED]" in a.source and "maintainer, 2026-11-24" in a.source
     assert "85.0 µm" in a.decides and "86.3 µm" in a.decides
 
 
@@ -106,7 +108,7 @@ def test_a_pin_is_tested_where_the_other_part_prints():
 
 def test_a_clash_that_remains_keeps_its_message_with_the_distance():
     """Where even the fit as assembled leaves no pin (the pin's centre within the other part), the link keeps the
-    measured message of wave 2: "its pin would stand N µm from part k (closer than the 88 µm print gap)"."""
+    measured message of 1.7a: "its pin would stand N µm from part k (closer than the 88 µm print gap)"."""
     import re
     from ajslice.optimize.pins import _strut_clash_why
     g = 0.0875

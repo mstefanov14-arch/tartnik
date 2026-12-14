@@ -1,6 +1,6 @@
 """
 ajslice.calib_images.pipeline — one image with its spec → ImageResult; many images → the sheet + overlays +
-provenance (the CLI `calibrate-images`).  The spec format is calibration imaging guide §3.
+provenance (the CLI `calibrate-images`).  The spec format is docs/CALIBRATION_IMAGES.md §3.
 """
 from __future__ import annotations
 
@@ -17,9 +17,18 @@ from .measure import kinds_for, measure
 from .register import (auto_register, detect_features, in_frame, path_centroid, refine_registration, register)
 from .review import render_overlay, review_table, write_outputs
 from .scale import (find_scale_bar, load_image, scale_from_bar, scale_from_metadata, scale_from_pitch)
-from .types import FeatureMap, Image, ImageResult, Measurement, Overlay, Registration, Scale
+from .types import TIP_UNDER_READ, FeatureMap, Image, ImageResult, Measurement, Overlay, Registration, Scale
+from ..calibration import HEIGHT_SOURCE_RANK
 
 SCALE_MODES = ("auto", "bar", "pitch", "meta")
+#: the design pitch is the image's scale, in every scale mode, when at least this many features register against the
+#: design (the registration's least-squares fit to their design positions); a scale bar, a typed µm/px or a rough
+#: scale is then the cross-check.  Fewer: the scale bar (or the mode's own scale) as before.  Metadata (an SEM pixel
+#: size) is never replaced
+PITCH_SCALE_MIN_FEATURES = 3
+#: a scale that differs from the design pitch's (or, on one whole-coupon image, from the layout's fit) by more than
+#: this many % gets a warning naming both scales [ASSUMED] (the whole-coupon cross-check's 3 %, now shared)
+SCALE_CROSSCHECK_WARN_PCT = 3.0
 
 
 def design_overlay(reg: Registration, img: Optional[Image] = None) -> Overlay:
@@ -166,10 +175,16 @@ def analyze_image(img: Image, feature_map: FeatureMap, spec: dict, *, scale_mode
          "height_map": {"colorbar_box": [x0, y0, x1, y1] | null, "z_range_um": [lo, hi]},
          "tilt_deg": 0}                                                                 # side views [VERIFY]
 
+    A tilt view ("view": "tilt": seen from above at a tilt, the tilt solved from the design's grid) goes to
+    `tilt.analyze_tilt` (its keys: "picks", "anchors", "detect", "grid", …).
+
     → scale, registration, detected features, measurements (each with confidence / overlay / method)."""
     notes: list = []
     spec = dict(spec or {})
     view = spec.get("view")
+    if view == "tilt":
+        from .tilt import analyze_tilt
+        return analyze_tilt(img, feature_map, spec)
     if not view:
         from .classify import classify_image
         view = classify_image(img, feature_map).view
@@ -205,20 +220,22 @@ def analyze_image(img: Image, feature_map: FeatureMap, spec: dict, *, scale_mode
     if spec.get("tilt_deg") is not None:
         reg.tilt_deg = float(spec["tilt_deg"])
     # refine on the dark features (top views and height-map screenshots); keep a bar / meta scale when asked
+    scale_check = None
     if mview == "top":
         sc = spec.get("scale") or {}
         keep = scale is not None and (scale_mode in ("bar", "meta") or (scale_mode == "auto" and "pitch" not in sc
                                                                         and len(anchors) <= 1))
-        if keep and scale_mode == "auto" and scale.source != "meta":
-            # auto: the coupon's own spacing beats a scale bar when ≥ 3 features register (the 2026-10-28 review
-            # found the bars ~3.5 % short on low-mag top views); else the bar stays
+        free = None
+        if keep and scale.source != "meta":
+            # the coupon's own spacing is the scale in every mode when ≥ PITCH_SCALE_MIN_FEATURES features register
+            # (the registration's fit to their design positions); the bar is then the cross-check.  Fewer: the bar
             free = refine_registration(img, reg, keep_scale=False)
-            n_used = len(free.method.split("refined on")[-1].split(":")[-1].split(",")) if "refined on" in free.method else 0
-            if n_used >= 3 and abs(free.um_per_px / scale.um_per_px - 1.0) < 0.15:
-                notes.append(f"scale: the registration's fit to {n_used} features ({free.um_per_px:.4g} µm/px) "
-                             f"instead of the bar ({scale.um_per_px:.4g}, {100 * (scale.um_per_px / free.um_per_px - 1):+.1f} %)")
+            if _n_refined(free) >= PITCH_SCALE_MIN_FEATURES:
                 keep = False
-        reg = refine_registration(img, reg, keep_scale=keep)
+            else:
+                free = None
+        # (with the pitch: the same free refinement as `free`, deterministic — computed once)
+        reg = free if free is not None else refine_registration(img, reg, keep_scale=keep)
         if keep and scale is not None:
             reg.scale = scale
         elif reg.scale is not None and reg.scale.source == "registration":
@@ -246,6 +263,7 @@ def analyze_image(img: Image, feature_map: FeatureMap, spec: dict, *, scale_mode
                              "of the features it found (a pitch scale over all of them)")
             else:
                 notes.append("--scale pitch: no pitch features in the spec and too few features for a pitch fit")
+        scale_check = _pitch_cross_check(reg, scale, notes)
     elif reg.scale is None and scale is not None:
         reg.scale = scale
     detected = detect_features(img, reg)
@@ -278,7 +296,39 @@ def analyze_image(img: Image, feature_map: FeatureMap, spec: dict, *, scale_mode
                 continue
             opts = {"reference_height_um": ref_h} if k == "stands" else {}
             ms.append(measure(img, reg, f, k, height_map=hm, **opts))
-    return ImageResult(img, view, reg.scale or scale, reg, detected, ms, hm, notes)
+    return ImageResult(img, view, reg.scale or scale, reg, detected, ms, hm, notes, scale_check=scale_check)
+
+
+def _n_refined(reg: Registration) -> int:
+    """How many features `refine_registration` fitted the registration to (0 when it did not refine)."""
+    if "refined on" not in reg.method:
+        return 0
+    return len(reg.method.split("refined on")[-1].split(":")[-1].split(","))
+
+
+def _pitch_cross_check(reg: Registration, given: Optional[Scale], notes: list) -> Optional[dict]:
+    """When the scale in use is the design pitch over ≥ PITCH_SCALE_MIN_FEATURES registered features and the image
+    also had another scale (a scale bar, a typed µm/px, a rough one; never metadata): both scales and their
+    difference, as a note (a warning beyond SCALE_CROSSCHECK_WARN_PCT) and as a record → the dict for
+    `ImageResult.scale_check`, else None."""
+    used = reg.scale
+    if given is None or used is None or given.source == "meta" or used.source != "pitch":
+        return None
+    n = _n_refined(reg)
+    if n < PITCH_SCALE_MIN_FEATURES:
+        return None
+    diff = 100.0 * (given.um_per_px / used.um_per_px - 1.0)
+    warn = abs(diff) > SCALE_CROSSCHECK_WARN_PCT
+    what = {"bar": "the scale bar", "given": "the µm/px given", "feature size": "the rough scale from a feature's "
+            "expected size"}.get(given.source, f"the {given.source} scale")
+    notes.append(f"scale: the design pitch over {n} registered features, {used.um_per_px:.4g} µm/px; {what} "
+                 f"({given.um_per_px:.4g} µm/px) is the cross-check: {diff:+.1f} %"
+                 + (f" — more than {SCALE_CROSSCHECK_WARN_PCT:g} % apart: check the bar's length and its two ends"
+                    if warn and given.source == "bar" else
+                    (f" — more than {SCALE_CROSSCHECK_WARN_PCT:g} % apart: check {what}" if warn else "")))
+    return {"used": used.source, "used_um_per_px": float(used.um_per_px), "check": given.source,
+            "check_um_per_px": float(given.um_per_px), "diff_pct": round(diff, 2), "n_features": int(n),
+            "warn": bool(warn)}
 
 
 def _versions() -> dict:
@@ -312,6 +362,9 @@ def calibrate_images(paths: Sequence[Union[str, Path]], feature_map: FeatureMap,
         except (ValueError, KeyError) as e:
             res = ImageResult(img, spec.get("view", "unknown"), None, None, [], [], None, [f"failed: {e}"])
         ovs = [design_overlay(res.registration, img)] + [m.overlay for m in res.measurements]
+        if res.tilt is not None:
+            from .tilt import tilt_overlay
+            ovs.insert(1, tilt_overlay(res.tilt, feature_map, img))
         title = (f"{p.name} — {res.view}; {len(res.measurements)} measures; "
                  + (f"{res.scale.um_per_px:.3f} µm/px ({res.scale.source})" if res.scale else "no scale") + " (ours)")
         overlays[p.stem + "_overlay"] = render_overlay(img, ovs, max_px=overlay_px, title=title)
@@ -320,11 +373,14 @@ def calibrate_images(paths: Sequence[Union[str, Path]], feature_map: FeatureMap,
                           "scale": res.scale.as_dict() if res.scale else None,
                           "registration": res.registration.as_dict() if res.registration else None,
                           "height_map_notes": res.height_map.notes if res.height_map else None,
-                          "spec": spec, "notes": res.notes,
+                          "spec": spec, "notes": res.notes, "scale_check": res.scale_check,
                           "measurements": [{"feature_id": m.feature_id, "measure": m.measure, "value": m.value,
                                             "unit": m.unit, "confidence": m.confidence, "accepted": m.is_accepted,
-                                            "method": m.method, "alternates": m.alternates, "notes": m.notes}
+                                            "method": m.method, "alternates": m.alternates, "notes": m.notes,
+                                            "source": m.source, "flags": m.flags}
                                            for m in res.measurements]})
+        if res.tilt is not None:
+            prov_imgs[-1]["tilt"] = res.tilt.as_dict()
         res.image = Image(img.path, np.zeros((1, 1, 3), np.uint8), img.sha256, img.metadata, img.name)  # release
         res.height_map = None
         results.append(res)
@@ -336,12 +392,16 @@ def calibrate_images(paths: Sequence[Union[str, Path]], feature_map: FeatureMap,
             "images": prov_imgs, "versions": _versions(),
             "raw_data": "images were read in place and never modified (sha256 of the files as stored)"}
     paths_out = write_outputs(rows, overlays, out, provenance=prov, sheet=sheet, overwrite=overwrite)
+    if any(r.tilt is not None for r in results):        # tilt views: the projection and the per-feature table
+        from .tilt import write_tilt_tables
+        t = write_tilt_tables(results, out)
+        paths_out.update(tilt_projection=t["projection"], tilt_features=t["features"])
     paths_out.update(results=results, rows=rows)
     return paths_out
 
 
 # --------------------------------------------------------------------------- #
-# v1.2 item 7 (module): calibration from ONE whole-coupon Keyence colour-map image
+# v1.2: calibration from ONE whole-coupon Keyence colour-map image
 # --------------------------------------------------------------------------- #
 #: a screenshot's overlay is semi-transparent over the optical image, so the HUE carries the height and the HSV value
 #: (max of R, G, B) carries the optical darkness whatever the hue: the luminance of a blue overlay is low everywhere
@@ -371,8 +431,9 @@ def _layout_scale_report(reg: Registration, given: Optional[Scale]) -> list:
     if given is not None and reg.scale is not None:
         diff = 100.0 * (given.um_per_px / reg.um_per_px - 1.0)
         notes.append(f"scale cross-check: {given.source} {given.um_per_px:.4g} µm/px vs the layout's fit "
-                     f"{reg.um_per_px:.4g} µm/px ({diff:+.1f} %)" + (" — more than 3 % apart: check the scale you "
-                                                                       "gave" if abs(diff) > 3.0 else ""))
+                     f"{reg.um_per_px:.4g} µm/px ({diff:+.1f} %)"
+                     + (f" — more than {SCALE_CROSSCHECK_WARN_PCT:g} % apart: check the scale you gave"
+                        if abs(diff) > SCALE_CROSSCHECK_WARN_PCT else ""))
     return notes
 
 
@@ -395,12 +456,19 @@ def _derive_stands(ms: list, fm: FeatureMap, img: Image) -> list:
         # the vertical reference reaches ref; a standing lean reaches ref × sin(angle) at least [ASSUMED]
         need = 0.75 * float(ref.value) * math.sin(math.radians(f.value or 90.0))
         stands = bool(float(m.value) >= need)
+        dnotes = ["derived from heights, not seen from the side [VERIFY with a side view]"]
+        # a height flagged as under-read at a pointed tip does not decide a stands either (it would feed the fit)
+        under = [x.feature_id for x in (m, ref) if TIP_UNDER_READ in x.flags]
+        if under:
+            dnotes.append(f"{TIP_UNDER_READ}: derived from {' and '.join(under)}'s height, read low at a pointed tip "
+                          "on a screenshot — left out of the fit")
+        src = max((x.source for x in (m, ref) if x.source), key=lambda v: HEIGHT_SOURCE_RANK.get(v, -1), default="")
         out.append(Measurement(f.id, "stands", stands, "yes/no", conf,
                                f"top-down height map: the tip {m.value:g} µm vs {need:.0f} µm = 75 % of the "
                                f"vertical reference {ref.feature_id} ({ref.value:g} µm) × sin {f.value:g}° "
                                "[ASSUMED]", img.name, img.sha256, "height_map", Overlay(),
                                {"tip_um": m.value, "reference_um": ref.value, "needed_um": round(need, 1)},
-                               ["derived from heights, not seen from the side [VERIFY with a side view]"]))
+                               dnotes, source=src, flags=[TIP_UNDER_READ] if under else []))
     return out
 
 
@@ -408,7 +476,7 @@ def calibrate_one_image(path, profile=None, *, z_range_um=None, colorbar_box=Non
                         um_per_px: Optional[float] = None, out_dir=None, overwrite: bool = False,
                         feature_map: Optional[FeatureMap] = None, max_rotation_deg: float = 8.0,
                         overlay_px: int = 1800) -> dict:
-    """Calibration from ONE whole-coupon Keyence colour-map image (calibration imaging guide §8).
+    """Calibration from ONE whole-coupon Keyence colour-map image (docs/CALIBRATION_IMAGES.md §8).
 
     path           the screenshot (read, never modified).
     profile        a ProcessProfile (→ `coupon_map(profile)`: today's layout), or None for the defaults.  Give
@@ -621,7 +689,8 @@ def write_one_image(res: dict, out_dir, *, overwrite: bool = False) -> dict:
     prov = dict(res["_prov"])
     prov["measurements"] = [{"feature_id": m.feature_id, "measure": m.measure, "value": m.value, "unit": m.unit,
                              "confidence": m.confidence, "accepted": m.is_accepted, "method": m.method,
-                             "alternates": m.alternates, "notes": m.notes} for m in ms]
+                             "alternates": m.alternates, "notes": m.notes, "source": m.source, "flags": m.flags}
+                            for m in ms]
     w = write_outputs(rows, {res["_overlay_name"]: res["overlay_png"]}, out, provenance=prov, sheet="coupon",
                       overwrite=overwrite)
     res.update(rows=rows, csv=w["csv"], overlays=w["overlays"], provenance=w["provenance"])
@@ -629,6 +698,8 @@ def write_one_image(res: dict, out_dir, *, overwrite: bool = False) -> dict:
 
 
 def _zoom_hint(m) -> str:
+    if TIP_UNDER_READ in m.flags:
+        return "a tilt view or exported height data of this feature (its pointed tip reads low on a screenshot)"
     g = {"width": "a zoomed top view of this line", "opening": "a zoomed top view of this gap pair",
          "open": "a zoomed top view of this gap pair", "turn_gap": "a zoomed top view of this pad",
          "height": "a zoomed height map of this feature", "thickness": "a zoomed height map of this pad"}

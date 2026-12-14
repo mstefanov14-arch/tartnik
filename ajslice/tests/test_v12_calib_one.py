@@ -1,5 +1,5 @@
 """
-v1.2 item 7 (builder D): calibration from ONE whole-coupon Keyence colour-map image.
+v1.2: calibration from ONE whole-coupon Keyence colour-map image.
 
 SYNTHETIC images only (`calib_images.synth.whole_coupon_image`: the 300-LFP coupon layout drawn with KNOWN printed
 widths / heights, coloured with the bar over a grey optical layer, blur, noise, a small rotation, an optional mirror,
@@ -214,7 +214,7 @@ def test_a_given_scale_is_kept_and_cross_checked_against_the_layout(tmp_path_fac
     w = _val(res, "W50", "width")                                      # measured at the GIVEN scale: ~4 % wide
     free = ci.calibrate_one_image(p, _profile(), z_range_um=tr["z_range_um"])                   # the layout's own scale
     w0 = _val(free, "W50", "width")
-    # (parent, v1.2: the given scale must be the one used — the same wall reads 4 % wider than at the layout scale;
+    # (v1.2: the given scale must be the one used — the same wall reads 4 % wider than at the layout scale;
     #  compared with itself so the optical half-depth halo bias of this wall, ≈ +7 % at 8 µm/px, cancels)
     assert w.value is not None and w0.value is not None
     assert w.value / w0.value == pytest.approx(8.32 / free["scale"].um_per_px, rel=0.01)
@@ -401,7 +401,7 @@ def test_stands_is_derived_from_heights_and_marked(tmp_path_factory):
 pytest.importorskip("PySide6")
 from .test_gui_app import pump, qapp, win  # noqa: E402,F401  (the offscreen window fixture)
 
-#: work-package (2026-11-14; brief work-package, T-d, maintainer "Keep the plan" recorded date): one window for this module, reset
+#: (2026-11-14): one window for this module, reset
 #: between tests, and the app's slices shared (test_gui_app.win, ajslice/tests/test_v17_t4.py)
 SHARED_WINDOW = True
 

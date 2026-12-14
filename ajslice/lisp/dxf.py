@@ -36,7 +36,7 @@ import ezdxf
 from ..model import BandSpec, BuildPlan, Column, PathFeature
 from ..rules.constraints import validate_name
 from .emit import LAYER_COLORS, label_lines
-from .order import layer_entities, plan_start, tour_cache
+from .order import drawn_passes, layer_entities, plan_start, seq_layer, tour_cache
 
 log = logging.getLogger(__name__)
 
@@ -93,12 +93,18 @@ def emit_dxf(plan: BuildPlan, out_dir: Union[Path, str], *, name: Optional[str] 
     for pf in paths_active:
         if pf.layer_name not in layer_names:
             layer_names.append(pf.layer_name)
+    ref = getattr(plan, "reference_set", None)
+    if ref is not None:                  # the reference set (ajslice.refset): its own layer, as in the .lsp
+        from ..refset import REF_LAYER
+        layer_names.append(REF_LAYER)
+        _s, rk0, rk1 = ref.file_range(plan, band)
+        predicted += 2 * max(0, rk1 - rk0) * passes
     for ln in layer_names:
         doc.layers.add(ln, color=LAYER_COLORS.get(ln.split("_")[0], 1))
     doc.layers.add("CALIB_BOX", color=3)
     doc.layers.add("LABEL", color=6)
 
-    # calibration square — Tartnik 1.7a (A10, process rule): drawn by the first file of a print only, as
+    # calibration square — Tartnik 1.7a (A10): drawn by the first file of a print only, as
     # `lisp.bands.emit_bands` writes the .lsp of a later band (`later_file_plan`: no mark, the label at the origin)
     box = plan.cal_box_mm if (band is None or int(band.index) <= 1) else None
     if box:
@@ -121,11 +127,21 @@ def emit_dxf(plan: BuildPlan, out_dir: Union[Path, str], *, name: Optional[str] 
     pos = start
     cache = tour_cache(plan)
     layers_out = []
-    for k in range(k0, k1):
-        ents_k, _t, pos = layer_entities(plan, k, band, order=order, paths=by_k.get(k, []), start=start, pos=pos,
-                                         cache=cache)
-        if ents_k:
-            layers_out.append(ents_k)
+    # alternate starts with copy passes: every pass drawn out, as `emit_lisp` writes it (`lisp.order.drawn_passes`);
+    # the reference set at the end of each of the file's layers, in every drawn pass (merge of 1.9 A2e and A3g)
+    reps = passes if drawn_passes(plan) else 1
+    for r in range(reps):
+        part = []
+        for k in range(k0, k1):
+            kw = {"seq_k": seq_layer(k, k0, k1, passes, r)} if reps > 1 else {}
+            ents_k, _t, pos = layer_entities(plan, k, band, order=order, paths=by_k.get(k, []), start=start, pos=pos,
+                                             cache=cache, **kw)
+            if ents_k:
+                part.append((k, ents_k))
+        if ref is not None:
+            from ..refset import merge_layers
+            part = merge_layers(plan, band, part, start)[0]
+        layers_out.extend(e for _k, e in part if e)
 
     def one_pass() -> None:
         for ents_k in layers_out:
@@ -135,7 +151,7 @@ def emit_dxf(plan: BuildPlan, out_dir: Union[Path, str], *, name: Optional[str] 
                 else:
                     _add_poly(msp, e.vertices, e.bulges, e.closed, e.layer_name)
 
-    for _ in range(passes):
+    for _ in range(passes // reps):
         one_pass()
 
     doc.saveas(path)

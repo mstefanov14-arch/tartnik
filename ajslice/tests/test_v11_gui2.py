@@ -1,5 +1,5 @@
 """
-v1.1 Phase 2 (builder G2): the GUI's Lattice page, the Electrode metrics card and the Phase 1 GUI fixes
+v1.1 Phase 2: the GUI's Lattice page, the Electrode metrics card and the Phase 1 GUI fixes
 (docs/GUI.md "v1.1 Phase 2", docs/LATTICE.md).
 
 * Lattice — every offered family's card is built from `lattice.lattice_params` (its defaults passed explicitly: a
@@ -19,6 +19,7 @@ v1.1 Phase 2 (builder G2): the GUI's Lattice page, the Electrode metrics card an
 SYNTHETIC inputs only (lattices generated here, the committed synthetic fixtures and images, the contract stub
 optimizer).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import time
@@ -45,8 +46,8 @@ TEST_INK = {"dried_density_g_cm3": 2.0, "solids_fraction": 0.5, "name": "TEST in
 
 
 def p40():
-    """Mike's app profile: preset 300 with his values (droplet 30 µm, layer 2 µm, critical 40°)."""
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    """The app profile: preset 300 with his values (droplet 30 µm, layer 2 µm, critical 40°)."""
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 def lfp():
@@ -54,7 +55,7 @@ def lfp():
 
 
 def lattice_page(win, family: str, n: int = 3, **values):
-    win.settings.set_values({"droplet_um": 30.0, "layer_height_um": 2.0, "critical_angle_deg": 40.0}, nozzle=300)
+    win.settings.set_values({"arc_diameter_um": 30.0, "layer_height_um": 2.0, "critical_angle_deg": 40.0}, nozzle=300)
     win.settings.confirm.setChecked(True)
     pump(0.3)
     win.set_source("param")
@@ -78,7 +79,7 @@ def lattice_page(win, family: str, n: int = 3, **values):
 def test_lattice_cards_are_built_from_lattice_params_with_their_own_defaults(qapp, monkeypatch):
     assert LP.offered_kinds() == ("pillar_strut", "truss", "cellular")
     monkeypatch.setattr(L, "OFFERED_KINDS", ("pillar_strut", "logpile", "truss"), raising=False)
-    assert "logpile" not in LP.offered_kinds()                       # never offered in v1.1 (process rule)
+    assert "logpile" not in LP.offered_kinds()                       # never offered in v1.1
     monkeypatch.undo()
     page = LP.LatticePage()
     assert [page.family.itemData(i) for i in range(page.family.count())] == list(L.OFFERED_KINDS)
@@ -150,7 +151,9 @@ def test_lattice_3x3_of_each_family_generates_0_fail_with_check_lattice(qapp, mo
         calls.clear()
         g = PP.generate("lattice", dict(family=kind, values=vals, name=None), prof, 1, None)
         plan = g["plan"]
-        assert "generate_lattice" in calls                         # the GUI's own self-check is check_lattice
+        # 2026-12-13 (1.9): Generate runs the lattice self-check once, the one `lattice()` ends with (the page ran it a
+        # second time on the same plan); was `"generate_lattice" in calls` — now: exactly once, from the generator
+        assert calls == ["lattice"]                                # the GUI's own self-check is check_lattice
         assert g["check"] == "lattice.check_lattice" and plan.self_check == "lattice.check_lattice"
         assert getattr(plan, "lattice_support", {}).get("layers_checked", 0) > 0     # SUPPORT kept
         assert not [f for f in plan.flags if f.severity == Severity.FAIL], (kind, profile)
@@ -192,21 +195,21 @@ def test_lattice_long_print_is_amber_but_never_blocked_and_cancel_stops_generate
     lp = lattice_page(win, "pillar_strut", 10, cell="x")
     t0 = time.monotonic()
     est = lp.estimate_now()
-    # 2026-11-14, T-c (process rule, design rule: seconds become counts of work; seconds are reported): was
+    # 2026-11-14, (seconds become counts of work; seconds are reported): was
     # `assert time.monotonic() - t0 < 30` — the column replay, not a full build — asserted now by the route the
     # estimate took (`estimate()`'s "how": the replay, never `lattice()`)
     print(f"lattice estimate: {time.monotonic() - t0:.1f} s (reported, not asserted)")
     assert est["how"] == "the generator's column steps (no design, no check)", est.get("how")
-    assert est["features"] == 127009                                 # 10 × 10 hex X at 40° (module: 127k)
+    assert est["features"] == 127009                                 # 10 × 10 hex X at 40° (127k)
     sev, txt = LP.estimate_line(est)
     # v1.3 fix round (2026-11-07): the line is one line; the advice is its tooltip. Was: … and "fewer cells" in txt
-    # v1.2 (item 8, 2026-11-05): the app marks its numbers (est.) (was (ours))
+    # v1.2 (2026-11-05): the app marks its numbers (est.) (was (ours))
     assert sev == "warn" and "of printing (est.)" in txt and "127k drops" in txt
     assert "Fewer cells" in lp.est.toolTip()
     assert est["seconds"] > L.LONG_PRINT_WARN_S and est.get("warn")             # L's own warning, same threshold
     assert lp.est.isVisible() and win.struct_card.invalid_reason() is None
     win._update_action()
-    assert win.inspector.action.primary.isEnabled()                  # maintainer: never capped or blocked
+    assert win.inspector.action.primary.isEnabled()                  # never capped or blocked
     before = win.ps
     win.generate()
     pump(0.6)
@@ -262,12 +265,12 @@ def test_electrode_card_rows_are_ours_loading_missing_without_ink_and_a_number_w
     card = win.inspector.electrode
     assert wait(lambda: card.metrics is not None, 60)
     assert card.isVisible() and not card.expanded()              # folded by default: the inspector stays ≤ 60 words
-    assert "est." in card.fold._summary.text() and "solid" in card.fold._summary.text()  # v1.3 (item 3, 2026-11-06): one "est." badge on the card, not on every row
+    assert "est." in card.fold._summary.text() and "solid" in card.fold._summary.text()  # v1.3 (2026-11-06): one "est." badge on the card, not on every row
     card.fold.header_button().click()
     assert card.expanded()
     rows = dict(card.texts())
     assert list(rows)[:5] == ["Solid volume", "Footprint", "Solid fraction", "Surface / footprint", "Height"]
-    assert all("(est.)" not in v and "(ours)" not in v for v in rows.values()), rows  # v1.3 (item 3, 2026-11-06): one "est." badge on the card, not on every row
+    assert all("(est.)" not in v and "(ours)" not in v for v in rows.values()), rows  # v1.3 (2026-11-06): one "est." badge on the card, not on every row
     assert rows["Areal loading"] == MISSING_TEXT and card.ink_btn.isVisible()
     assert card.how.isVisible()                                      # "How measured" holds every basis
     # the TEST ink (made-up values): the loading is a number; nothing about it is saved
@@ -278,7 +281,7 @@ def test_electrode_card_rows_are_ours_loading_missing_without_ink_and_a_number_w
     from ajslice.electrode import electrode_metrics
     ref = electrode_metrics(win.ps.plan, win.ps.plan.profile, ink=TEST_INK)
     assert m["areal_loading_mg_cm2"] == pytest.approx(ref["areal_loading_mg_cm2"])
-    assert dict(card.texts())["Areal loading"].endswith("mg cm⁻²")  # v1.3 (item 3, 2026-11-06): one "est." badge on the card, not on every row
+    assert dict(card.texts())["Areal loading"].endswith("mg cm⁻²")  # v1.3 (2026-11-06): one "est." badge on the card, not on every row
     assert not any("ink" in k.lower() for k in win.prefs.s.allKeys())          # kept for the session only
     win.settings.set_ink(None)
     assert wait(lambda: card.metrics is not None and card.metrics.get("areal_loading_mg_cm2") is None, 30)
@@ -295,7 +298,7 @@ def test_electrode_card_on_a_sliced_model_and_in_the_compare_panes(win, stub, mo
     sliced_mushroom(win)
     card = win.inspector.electrode
     assert wait(lambda: card.metrics is not None, 60) and card.isVisible()
-    assert dict(card.texts())["Solid volume"].endswith("mm³")  # v1.3 (item 3, 2026-11-06): one "est." badge on the card, not on every row
+    assert dict(card.texts())["Solid volume"].endswith("mm³")  # v1.3 (2026-11-06): one "est." badge on the card, not on every row
     prof = win.settings.state().prof
     j, s = link_pair_candidate(prof), link_pair_candidate(prof, fused=True)
     monkeypatch.setattr(stub, "optimize", lambda source, profile, **kw: [j, s])
@@ -306,7 +309,7 @@ def test_electrode_card_on_a_sliced_model_and_in_the_compare_panes(win, stub, mo
     pump(0.1)
     for p in panes:
         rows = dict(p.electrode.texts())
-        assert rows.get("Solid volume", "").endswith("mm³") and rows["Areal loading"] == EC.MISSING_TEXT  # v1.3 (item 3, 2026-11-06): one "est." badge on the card, not on every row
+        assert rows.get("Solid volume", "").endswith("mm³") and rows["Areal loading"] == EC.MISSING_TEXT  # v1.3 (2026-11-06): one "est." badge on the card, not on every row
 
 
 # --------------------------------------------------------------------------- #
@@ -319,7 +322,7 @@ def test_p4_1_compare_caption_is_the_candidates_own_label_and_links_show_their_s
     prof = win.settings.state().prof
     j, s = link_pair_candidate(prof), link_pair_candidate(prof, fused=True)
     rep = j.ops[0]
-    rep.params["jointed_label"] = "Jointed (1 of 1 link move)"          # G5's own label (module)
+    rep.params["jointed_label"] = "Jointed (1 of 1 link move)"          # G5's own label
     rep.params["links"] = [{"style": "bracket", "captured": True, "gap_um": 100.0}]
     rep.params["styles"] = {"chevron": 0, "bracket": 1}
     monkeypatch.setattr(stub, "optimize", lambda source, profile, **kw: [j, s])
@@ -369,7 +372,7 @@ def test_p4_3_the_sheet_subtitle_names_the_joint_gaps(win, stub):
     win.open_optimizer()
     sh = win._opt_sheet
     texts = [w.text() for w in sh.findChildren(type(sh.summary))]
-    # v1.3 (item 3, 2026-11-07), pinned wording changed: the subtitle shows one short line; the full SUBTITLE (with
+    # v1.3 (2026-11-07), pinned wording changed: the subtitle shows one short line; the full SUBTITLE (with
     # the joint gaps) is its tooltip. Was: assert any("except the open gaps of a jointed design" in t for t in texts)
     assert "except the open gaps of a jointed design" in sh.subtitle.toolTip() and sh.subtitle.text() in texts
     assert not any(t.endswith("Nothing is removed; the original stays as it is.") for t in texts)
@@ -451,7 +454,7 @@ def test_v11_gui2_demos_are_registered():
 
 
 # --------------------------------------------------------------------------- #
-# Part 3 — Calibrate from images (module's calib_images; its SYNTHETIC images only)
+# Part 3 — Calibrate from images (the calib_images; its SYNTHETIC images only)
 # --------------------------------------------------------------------------- #
 def calib_sheet(win, names):
     from ajslice.gui import demo as DM
@@ -495,7 +498,7 @@ def test_calib_proposal_stays_proposed_until_confirmed_and_corrections_are_kept(
     sh.select(lines)
     assert sh.what_tag.text() == "proposed" and sh.b_confirm.isEnabled()
     assert "proposed" in sh.list.item(0).text()
-    # maintainer corrects the side view's features: kept with what was proposed; the view is still the classifier's
+    # the user corrects the side view's features: kept with what was proposed; the view is still the classifier's
     sh.select(side)
     sh.assign(side, features=["P25", "P100"])
     assert side.corrections[-1]["field"] == "features" and side.corrections[-1]["proposed"] == ["P25", "P50", "P100"]
@@ -518,7 +521,10 @@ def test_calib_two_clicks_on_the_bar_anchors_and_the_review_table(win):
     spec = __import__("ajslice.gui.calib_page", fromlist=["x"]).spec_for(e, sh.fm)
     assert spec["scale"]["bar"]["length_um"] == tr["bar_um"] and spec["scale"]["bar"]["p0"] and e.scale_mode == "bar"
     res = e.result
-    assert res.scale.source == "bar" and res.scale.um_per_px == pytest.approx(tr["um_per_px"], rel=0.01)
+    # 2026-12-11 (1.9): three lines register against the design, so their design pitch is the scale in every mode
+    # (was: the bar, in the bar mode); the bar is the cross-check, with the difference shown
+    assert res.scale.source == "pitch" and res.scale.um_per_px == pytest.approx(tr["um_per_px"], rel=0.01)
+    assert res.scale_check["check"] == "bar" and abs(res.scale_check["diff_pct"]) < 3.0
     w = {m.feature_id: m.value for m in res.measurements if m.measure == "width"}
     for fid, truth in zip(("L1", "L2", "L3"), tr["widths_um"]):
         assert abs(w[fid] - truth) <= 2.0, (fid, w[fid], truth)
@@ -603,7 +609,7 @@ def test_calib_height_map_draws_the_substrate_ring_and_labels_heights(win, tmp_p
     sh = calib_sheet(win, ["SYNTH_heightmap_pad10.png"])
     e = sh.entry("SYNTH_heightmap_pad10.png")
     tr = DM.synth_truth(e.name)
-    assert e.view == "height_map" and e.features == []          # the classifier names no feature: maintainer sets it
+    assert e.view == "height_map" and e.features == []          # the classifier names no feature: the user sets it
     sh.select(e)
     sh.assign(e, features=["D8"])
     sh.measure(e, wait=True)

@@ -1,4 +1,4 @@
-"""v1.3: hsa.battery_grade never returns a negative tier density (Builder E: the defaults' ρ̄ 0.016 gave one)."""
+"""v1.3: hsa.battery_grade never returns a negative tier density (the defaults' ρ̄ 0.016 gave one)."""
 import pytest
 from ajslice import hsa
 

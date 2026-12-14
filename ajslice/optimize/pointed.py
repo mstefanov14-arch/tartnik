@@ -1,10 +1,10 @@
 """
-ajslice.optimize.pointed — a hollow kept by giving it a pointed top (1.8, package E6 stage B; design rule;
-`docs/v1.8/POINTED_TOP.md`).
+ajslice.optimize.pointed — a hollow kept by giving it a pointed top (1.8, package E6 stage B;
+`docs/explanation/optimizer.md`).
 
-maintainer (design rule): "A cavity is fine to keep (hollow geometry) so long as its not a bride of suspended material. IE, a
-square or circular hole through a part on the yz plane, could be a diamond of a given critical angle, a chevron like
-this one /\\, but likely not a chevron like this one \\/ as it would result in a bridge at its peak."  Since package F1
+A cavity (hollow geometry) may stay so long as it is not a bridge of suspended material: a square or circular
+hole through a part in the yz plane may become a diamond at the critical angle, or a chevron like /\\, but not a
+chevron like \\/, which leaves a bridge at its peak.  Since package F1
 the slicer judges exactly that: a ceiling that steps in within the critical angle down to a last gap narrower than one
 trace is a closing (it prints); any flatter stretch is a bridge (FAIL).  Until this package the optimizer filled a
 hollow whose ceiling has a bridge.  This module offers, for a SPACE of one body (a room, a sealed cavity, a socket:
@@ -53,7 +53,7 @@ try:                                                   # the Assumptions page (E
     _register_assumption(Assumption(
         "SEED_TRACE_SHARE", __name__, lambda: SEED_TRACE_SHARE, "× the min trace",
         "a pointed ceiling added inside a hollow closes on a ridge this share of one trace across: under one trace, "
-        "so the slicer prints over it (the last gap of a closing, design rule)", "E6 stage B (ours) [ASSUMED]", ""))
+        "so the slicer prints over it (the last gap of a closing)", "E6 stage B (ours) [ASSUMED]", ""))
 except Exception:                                      # (never fatal: the module works without the page)
     log.debug("pointed: assumption not registered", exc_info=True)
 

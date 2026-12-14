@@ -1,9 +1,9 @@
-"""v1.7 WP-J8 — the flat slotted ring (Mike 2026-11-15 21:51, "3 separate rings, or 3 slotted rings, would be the
-options offered"; 21:57, "whichever is easiest to print"; 2026-11-16 10:03, "seperate links with geometry slots should
-be an option") and three things WP-J5 found: a part the original does not hold is laid apart, never cut (Mike
-2026-11-16 10:14); no "[open with Mike]" for one channel per loop; a static pattern whose units would print joined says
+"""v1.7 — the flat slotted ring (three separate rings, or three slotted rings, are the options offered; the
+easier to print is taken; separate links with slots in their geometry are an option) and three things found: a
+part the original does not hold is laid apart, never cut; no "open question" note for one channel per loop; a static pattern whose units would print joined says
 so.  Every model here is a SYNTHETIC test fixture (fixtures/synthetic_v170, fixtures/synthetic_v160) or is built here
 from boxes (also synthetic)."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 from pathlib import Path
@@ -21,7 +21,7 @@ CHAIN3 = FIX / "synthetic_v160" / "SYNTH_v160_chain3.stl"           # three link
 
 @pytest.fixture(scope="module")
 def p300():
-    return ProcessProfile.from_nozzle(300, droplet_um=30, layer_height_um=2, critical_angle_deg=40)
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30, layer_height_um=2, critical_angle_deg=40)
 
 
 def _stack(mesh, prof, height_um: float, name: str = "synthetic"):
@@ -54,8 +54,8 @@ def _part_volumes(out, h):
 
 
 # --------------------------------------------------------------------------------------------------------------------- #
-# 1. a part the original does not hold, inside a jointed design, is laid apart whole — never cut (work-package's finding;
-#    process rule: separate bodies are "split and spread", never cut)
+# 1. a part the original does not hold, inside a jointed design, is laid apart whole — never cut (
+#    separate bodies are split and spread, never cut)
 # --------------------------------------------------------------------------------------------------------------------- #
 def test_two_unheld_blocks_within_the_print_gap_are_laid_apart_whole(p300):
     """The pin operator's path without loops: two blocks 30 µm apart (the print gap at preset 300 is 87.5 µm), held by
@@ -75,7 +75,7 @@ def test_two_unheld_blocks_within_the_print_gap_are_laid_apart_whole(p300):
 def test_an_unheld_block_beside_a_pinned_keyring_is_laid_apart_whole(p300):
     """The pins-in-loops path: the keyring pair whose loop takes a pin, and a block 30 µm beside the part with the pin
     (which stays where it is) — the block prints laid apart, whole; the pin link keeps its pin.  (1.6 / v17 before
-    WP-J8: "part 1 gives way: a vertical cut, 88 µm open" — 19 % of the block, ours.)"""
+    "part 1 gives way: a vertical cut, 88 µm open" — 19 % of the block, ours.)"""
     import trimesh
     m = trimesh.util.concatenate([trimesh.load(str(KR_HOLE140)), _box(-0.78, -0.15, 0, -0.48, 0.15, 0.1)])
     st = _stack(m, p300, 300.0)
@@ -97,7 +97,7 @@ def test_a_pattern_whose_units_would_print_joined_says_so():
             "not spread over the plate as loose parts; a redesign of such a pattern (fewer, larger units, or the same "
             "count resized so the gaps open) is not built yet, and its gaps are narrower than the 88 µm print gap, so "
             "the units print joined")
-    # 2026-12-03 (1.8 wave 3, E5c): the reason is chosen from a fact, not from the note's words — the run passes the
+    # 2026-12-03 (1.8 E5c): the reason is chosen from a fact, not from the note's words — the run passes the
     # pattern's note as `pattern_joined` (set where it finds the units print joined); the assertions are unchanged
     why, sug = no_candidate_reason(None, {"fail_layers": 0}, [], [note], "preserve", False, pattern_joined=note)
     assert "would print joined" in why and "not built yet" in why
@@ -130,7 +130,7 @@ def test_the_joint_coupon_has_an_opt_in_flat_slotted_ring_row(p300):
         if r["feature_id"].startswith("R"):
             r["measured"] = "yes" if float(r["gap_um"]) >= 15 else "no"
     res, _notes = jc.fit_joint_report(rows)
-    # Changed 2026-11-23 (Tartnik 1.7a A5, FOLLOWUPS_v1.7a row T: a fit value nothing reads is removed from the
+    # Changed 2026-11-23 (Tartnik 1.7a A5, 1.7a: a fit value nothing reads is removed from the
     # report with the reason): the fit (was res["joint_ring_fit_um"] == 15) is in the notes, said to be for the record
     assert "joint_ring_fit_um" not in res
     assert any(n.startswith("flat slotted rings: the smallest fit that threaded") and ": 15 µm — " in n and "joint_fit_um" in n for n in _notes), _notes
@@ -148,7 +148,7 @@ def flat(p300):
 
 
 def test_the_easier_slotted_form_is_taken_and_both_are_reported(flat, p300):
-    """Mike 2026-11-15 21:57, "whichever is easiest to print": support added first, then the share cut.  On the
+    """The easier to print: support added first, then the share cut.  On the
     loops-only pair the standing loop needs support under its arch, the flat ring none (ours: 222,529 µm³ against 0
     at 300 µm) — the flat ring is taken, and the link reports both forms' numbers side by side."""
     from ajslice.optimize.joints import link_kind, link_line
@@ -213,7 +213,7 @@ def test_the_flat_ring_checks_hold_one_piece_no_fail_and_the_gate(flat, p300):
 
 
 def test_the_gate_refuses_a_flat_ring_with_a_second_way_out(flat, p300):
-    """Orchestrator 2026-11-16 (the rule of WP-J8's proposal): a flat ring passes the offer gate only when the gap is
+    """2026-11-16 (the rule of the proposal): a flat ring passes the offer gate only when the gap is
     its only way apart.  The same design whose record puts back a piece that does not fill the gap (or none at all)
     is refused, and says why."""
     import copy
@@ -260,9 +260,9 @@ def test_the_forms_can_be_asked_for_one_at_a_time(p300):
 
 
 def test_a_keyring_whose_loop_hangs_on_a_body_gets_neither_slotted_form(p300, monkeypatch):
-    """Mike 2026-11-16 (10:03, answer 4): a keyring whose flat loop hangs on a body above the plate stays loose parts —
+    """(10:03, answer 4): a keyring whose flat loop hangs on a body above the plate stays loose parts —
     neither the standing loop nor the flat ring is made there, and the line says why."""
-    # 2026-11-24, design rule (maintainer 01:09, "sounds fine", read as yes to lowering [ASSUMED]): the pair's 88 µm hole now takes
+    # 2026-11-24 (read as yes to lowering [ASSUMED]): the pair's 88 µm hole now takes
     # a pin of one drop (85 µm needed at preset 300; was 90 µm), so no slotted form is tried.  This test judges the
     # slotted forms where no pin is taken: the one-drop column is set one droplet / 4 wider (a need of 100 µm, ours), as
     # under the 90 µm floor.  The pin the hole now takes: test_v17a_w3_pins.py and the scorecard's keyring runs
@@ -276,7 +276,7 @@ def test_a_keyring_whose_loop_hangs_on_a_body_gets_neither_slotted_form(p300, mo
 
 
 def test_the_loose_parts_design_is_still_offered_beside_a_flat_ring():
-    """Mike 2026-11-15 21:51 ("3 separate rings, or 3 slotted rings"): a design with flat slotted rings counts as
+    """Three separate rings, or three slotted rings: a design with flat slotted rings counts as
     slotted, so the Loose parts design is still made beside it."""
     from types import SimpleNamespace
     from ajslice.optimize.candidates import slotted_links

@@ -36,7 +36,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Optional, Sequence
 
-#: what trimesh reads as a mesh (the CLI's `slice` loads any of them).  v1.6 (Q7, work-package): 3MF is not picked up from a
+#: what trimesh reads as a mesh (the CLI's `slice` loads any of them).  v1.6: 3MF is not picked up from a
 #: folder — no reader is shipped for it; the folder's notes say so with the app's own sentence
 MESH_SUFFIXES = (".stl", ".obj", ".ply", ".off", ".glb", ".gltf")
 NO_3MF_TEXT = "3MF is not supported yet: export an STL"
@@ -54,7 +54,7 @@ FINISHED = ("done", "error")
 POLL_S = 0.2
 
 #: batch / slice profile flag (argparse dest) → ProcessProfile field
-PROFILE_FIELDS = {"droplet": "droplet_um", "layer": "layer_height_um", "crit": "critical_angle_deg",
+PROFILE_FIELDS = {"droplet": "arc_diameter_um", "layer": "layer_height_um", "crit": "critical_angle_deg",
                   "min_trace": "min_trace_um", "clearance": "clearance_um",
                   "leaning_clearance": "leaning_clearance_um", "pillar_max": "pillar_max_diam_um",
                   "speed": "scan_speed_mm_s", "focus": "focus_ratio", "sweep": "arc_sweep_deg",
@@ -125,7 +125,7 @@ def collect_inputs(items: Sequence[Any]) -> tuple[list[BatchInput], list[str]]:
             kids = sorted((q for q in p.iterdir() if q.is_file()
                            and q.suffix.lower() in MESH_SUFFIXES + (PROJECT_SUFFIX,)), key=lambda q: q.name.lower())
             notes.extend(f"{q.name}: {NO_3MF_TEXT}" for q in sorted(p.iterdir(), key=lambda q: q.name.lower())
-                         if q.is_file() and q.suffix.lower() == ".3mf")              # v1.6 (Q7)
+                         if q.is_file() and q.suffix.lower() == ".3mf")              # v1.6
             if not kids:
                 notes.append(f"{p}: no mesh files ({', '.join(MESH_SUFFIXES)}) in this folder")
             files = kids
@@ -194,7 +194,7 @@ class BatchSpec:
 @functools.lru_cache(maxsize=8)
 def _parser_options(sub: str) -> tuple[frozenset, dict]:
     """(option strings, {dest: choices}) of one `ajslice` subcommand — what this build's CLI accepts (feature
-    detection: module may extend `optimize`)."""
+    detection: may extend `optimize`)."""
     from .cli import build_parser
     ap = build_parser("ajslice")
     for act in ap._actions:                                 # noqa: SLF001 — argparse has no public walk
@@ -374,8 +374,10 @@ def _profile_check(d: dict, expect: Optional[dict]) -> str:
     got = d.get("profile")
     if not isinstance(got, dict) or not expect:
         return ""
-    diff = [f"{k} {got.get(k)} (batch: {v})" for k, v in expect.items()
-            if got.get(k) is not None and v is not None and abs(float(got[k]) - float(v)) > 1e-9]
+    from .model import read_record_value, record_key     # the summary's keys: the record's (an earlier name kept)
+    diff = [f"{record_key(k)} {read_record_value(got, k)} (batch: {v})" for k, v in expect.items()
+            if read_record_value(got, k) is not None and v is not None
+            and abs(float(read_record_value(got, k)) - float(v)) > 1e-9]
     return ("[VERIFY] the optimizer ran with another profile: " + ", ".join(diff)) if diff else ""
 
 
@@ -439,7 +441,7 @@ def _expect_profile(spec: "BatchSpec") -> Optional[dict]:
     prof = getattr(spec, "_profile_obj", None)
     if prof is None:
         return None
-    return {"droplet_um": prof.droplet_um, "layer_height_um": prof.layer_height_um,
+    return {"arc_diameter_um": prof.arc_diameter_um, "layer_height_um": prof.layer_height_um,
             "critical_angle_deg": prof.critical_angle_deg}
 
 
@@ -513,8 +515,10 @@ def summary_rows(state: dict) -> list[dict]:
 def _profile_text(p: Optional[dict]) -> str:
     if not isinstance(p, dict):
         return ""
-    return (f"{p.get('preset')}: droplet {p.get('droplet_um'):g} µm, layer {p.get('layer_height_um'):g} µm, "
-            f"critical {p.get('critical_angle_deg'):g}°") if p.get("droplet_um") is not None else str(p.get("preset"))
+    from .model import read_record_value                 # the summary's keys: the record's (an earlier name kept)
+    d = read_record_value(p, "arc_diameter_um")
+    return (f"{p.get('preset')}: arc diameter {d:g} µm, layer {p.get('layer_height_um'):g} µm, "
+            f"critical {p.get('critical_angle_deg'):g}°") if d is not None else str(p.get("preset"))
 
 
 def summary_csv(state: dict) -> bytes:

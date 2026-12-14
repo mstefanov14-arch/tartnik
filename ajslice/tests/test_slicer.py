@@ -122,7 +122,7 @@ def test_vertical_cylinder_one_column(cyl_vertical_stl, profile_300):
     assert c.id == "P000" and c.layer_name == "PILLAR_P000"
     assert len(c.centers) == 200 and c.k_start == 0 and c.k_end == 200
     assert c.min_lean_deg == pytest.approx(90.0, abs=1.0)
-    # R1 (process rule): one drop per layer, arc radius = droplet/2; the modelled width is reported
+    # R1: one drop per layer, arc radius = droplet/2; the modelled width is reported
     # v1.6 D1 (2026-11-10): ArcR = d/2 + (D − line)/2 so the drop prints D (M1's drop model): 15 + (60 − 55)/2 = 17.5 µm
     # for a Ø60 µm pillar (was D/2 = 30 µm, which prints 85 µm under M1)
     assert c.radius_mm == pytest.approx(0.0175, rel=0.01)
@@ -216,7 +216,7 @@ def test_thick_wall_concentric(wall_stl, profile_300):
     """v0.2 rule ([ASSUMED], docs/classify_rules.md): a 100 µm wall with a 30 µm droplet (2–4 droplets
     wide, elongated) → contour-parallel rings at inset d/2 + j·pitch chained into ONE polyline.
 
-    v1.6 D3 (Mike 2026-11-10): the rings start half the printed LINE width in (L/2 + j·pitch, L = 55 µm), so the
+    v1.6 D3: the rings start half the printed LINE width in (L/2 + j·pitch, L = 55 µm), so the
     55 µm bead's edge is on the contour: 2 rings at 27.5 / 42.5 µm (was 3 at 15 / 30 / 45 µm, measured with a
     droplet-wide bead)."""
     m, _ = prepare_mesh(load_mesh(wall_stl))
@@ -432,11 +432,10 @@ def test_leaning_plate_stays_a_wall(profile_300, make_synthetic):
 
 
 def test_pillar_max_from_profile_and_near_miss(profile_300):
-    """Mike's as-printed pillars are Ø128 µm > the 120 µm default: sliced as fill and COUNTED, so the
+    """The as-printed pillars are Ø128 µm > the 120 µm default: sliced as fill and COUNTED, so the
     pipeline can say "raise --pillar-max"; with pillar_max_diam_um = 130 they are one column.
 
-    v1.6 D1, Mike 2026-11-10 11:49 ("if the solid post was solid in the original stl then it should remain a solid
-    filled pillar"): one Arc prints a post to size up to one line + 2 droplets (ArcR 3d/2: 115 µm at preset 300), so the
+    v1.6 D1 (a post that is solid in the original STL stays a solid filled pillar): one Arc prints a post to size up to one line + 2 droplets (ArcR 3d/2: 115 µm at preset 300), so the
     Ø128 µm post is no near miss — a higher --pillar-max would not make it a column: with 130 µm it prints traced
     (outline + fill, solid, to size) instead of as a fill over the limit.  The near miss and the profile's limit are
     shown with a lower limit: Ø110 µm posts under a 100 µm limit are counted, and are one column (ArcR 42.5 µm) at

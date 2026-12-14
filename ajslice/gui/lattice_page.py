@@ -1,13 +1,12 @@
 """
-ajslice.gui.lattice_page — the Parametric page's *Lattice* kind (v1.1 Phase 2, module; lattice specification,
-desktop GUI design notes).
+ajslice.gui.lattice_page — the Parametric page's *Lattice* kind (v1.1 Phase 2; docs/LATTICE.md,
+docs/GUI.md "v1.1 Phase 2").
 
-process rule: "make sure the parameterized build section includes building lattice structures if not included
-already"; struts: "if 40 degrees, than 40 degrees or MORE"; cells: "user should be able to specify cells, with a warning
-about the overall print time as a result."
+The parametric build section builds lattice structures; struts lean at the critical angle or MORE (40° means 40° or
+steeper); the user specifies the cells, with a warning about the overall print time that results.
 
-* The families are `lattice.OFFERED_KINDS` (pillar-strut, truss, cellular — log-pile is not offered in v1.1, maintainer
-  2026-11-02), each card built from `lattice.lattice_params(kind)` with its own defaults passed EXPLICITLY (the frozen
+* The families are `lattice.OFFERED_KINDS` (pillar-strut, truss, cellular — log-pile is not offered since
+  v1.1), each card built from `lattice.lattice_params(kind)` with its own defaults passed EXPLICITLY (the frozen
   signature's `cell_shape="hex"` would give a truss a hex grid).
 * Live hints from `lattice.lattice_limits(kind, profile, **params)`: the minimum strut angle (= the active critical
   angle), the tier height, the minimum wall, the footprint. A value `lattice()` would refuse shows its message in plain
@@ -17,7 +16,7 @@ about the overall print time as a result."
   (ours), in a worker thread; amber above 1 h of printing (`lattice.LONG_PRINT_WARN_S`, [ASSUMED]). Large sizes are never capped or
   blocked.
 * Generate (`generate_lattice`, the window runs it on a cancellable thread): `lattice.lattice(…)` then the lattice's
-  own self-check `lattice.check_lattice(plan)` — never `run_all_checks`, which drops the SUPPORT flags (module). The
+  own self-check `lattice.check_lattice(plan)` — never `run_all_checks`, which drops the SUPPORT flags. The
   name is the generator's (e.g. Lattice_PS_X_Hex_300um_5x5x1_D1p2mm_Pad) unless you type one.
 
 The estimate of a strut family replays the generator's column steps (its private `_Grid`, `_build_struts`,
@@ -25,8 +24,8 @@ The estimate of a strut family replays the generator's column steps (its private
 falls back to `lattice()` itself when those change; the cellular family runs `lattice()` (~2–3 s). The cap's layers are
 counted only by Generate. Every number is ajslice's own (ours).
 
-1.4 (lattice specification):
-* the page opens on the simple developer (`gui.lattice_builder.SimpleBuilder`): unit cell, critical angle, pillar
+1.4 (docs/LATTICE.md §8):
+* the page opens on the simple builder (`gui.lattice_builder.SimpleBuilder`): unit cell, critical angle, pillar
   diameter, pitch / height / footprint sliders and a live side / top preview; a value the generator would refuse
   snaps to the nearest buildable one with one line saying why. It writes the full card's values, which sit under
   *Advanced* (collapsed) with their old behaviour (a refused value is shown under its field, nothing clamped);
@@ -55,8 +54,8 @@ from .widgets import (Banner, CollapsibleSection, CurrentStack, KeyValueList, Nu
 
 log = logging.getLogger("ajslice.gui")
 
-#: an overall print time above this is shown in amber (process rule: "a warning about the overall print time"):
-#: module's `lattice.LONG_PRINT_WARN_S` (1 h, [ASSUMED]) — the same threshold as the plan header and the CLI
+#: an overall print time above this is shown in amber (a warning about the overall print time):
+#: `lattice.LONG_PRINT_WARN_S` (1 h, [ASSUMED]) — the same threshold as the plan header and the CLI
 LONG_PRINT_S = float(getattr(L, "LONG_PRINT_WARN_S", 3600.0))
 #: the strut families (pillars / struts / nodes = drop columns) — the others are trace families
 STRUT_KINDS = ("pillar_strut", "truss")
@@ -72,7 +71,7 @@ CHOICE_TEXT = {"node": "Node", "diamond": "Diamond", "x": "X — crossing struts
                "square": "Square", "triangle": "Triangle", "plain": "Plain", "overlap": "Overlap"}
 #: NumberField step / decimals per unit
 _STEP = {"µm": (10.0, 1), "°": (1.0, 2), "drops": (1.0, 0), "": (1.0, 0)}
-#: 1.4 (review R16): the card's labels in plain words (the generator's own labels stay for the command line);
+#: 1.4: the card's labels in plain words (the generator's own labels stay for the command line);
 #: {name: label} or {name: {family: label}}
 LABELS = {"cell_um": {"pillar_strut": "Pitch (pillar to pillar)", "truss": "Pitch (cell width)",
                       "cellular": "Pitch (cell width)"},
@@ -90,7 +89,7 @@ def card_label(kind: str, p: dict) -> str:
 # Qt-free helpers
 # --------------------------------------------------------------------------- #
 def offered_kinds() -> tuple[str, ...]:
-    """The families the page offers: `lattice.OFFERED_KINDS` (master, process rule), else every kind but log-pile;
+    """The families the page offers: `lattice.OFFERED_KINDS` (master), else every kind but log-pile;
     log-pile is never shown in v1.1."""
     kinds = getattr(L, "OFFERED_KINDS", None) or tuple(k for k in L.LATTICE_KINDS if k != "logpile")
     return tuple(k for k in kinds if k in L.LATTICE_KINDS and k != "logpile")
@@ -224,14 +223,14 @@ def problem(kind: str, prof: Any, values: dict) -> Optional[P.LimitText]:
     return None
 
 
-def print_time(plan: Any) -> dict:
-    """{"seconds", "text", "features", "warn", "basis"} — module's `lattice.print_time_estimate` (deposition + travel
+def print_time(plan: Any, cancel_token: Any = None) -> dict:
+    """{"seconds", "text", "features", "warn", "basis"} — `lattice.print_time_estimate` (deposition + travel
     + shutter cycles, as the app's print-time tile; ours), so the card, the plan header and the CLI agree; the same
-    numbers from `pipeline.print_time_block` in a build without it."""
+    numbers from `pipeline.print_time_block` in a build without it. `cancel_token` (1.9): checked before the time."""
     fn = getattr(L, "print_time_estimate", None)
     try:
         if callable(fn):
-            return dict(fn(plan))
+            return dict(fn(plan) if cancel_token is None else fn(plan, cancel=cancel_token))
         from ..lisp.order import plan_travel
         from ..pipeline import print_time_block
         pt = print_time_block(plan, travel=plan_travel(plan))
@@ -243,15 +242,16 @@ def print_time(plan: Any) -> dict:
         return {"seconds": None, "text": "", "features": int(plan.predicted_features()), "warn": None, "basis": None}
 
 
-def _timed(plan: Any) -> dict:
-    pt = print_time(plan)
+def _timed(plan: Any, cancel_token: Any = None) -> dict:
+    pt = print_time(plan, cancel_token)
     return dict(features=int(plan.predicted_features()), seconds=pt.get("seconds"), warn=pt.get("warn"),
                 basis=pt.get("basis"))
 
 
-def _replay_columns(kind: str, prof: Any, kw: dict) -> tuple[list, int, str]:
+def _replay_columns(kind: str, prof: Any, kw: dict, cancel: Any = None) -> tuple[list, int, str]:
     """The drop columns `lattice()` builds for a strut family (its own steps, without the design / check / metrics):
-    (columns, k_base, the generator's default name). Raises ValueError as the generator does."""
+    (columns, k_base, the generator's default name). Raises ValueError as the generator does. `cancel` (1.9): the
+    estimate's token, checked inside the steps as `lattice()` checks it."""
     p = prof
     dz, dz_um = p.layer_height_mm, float(p.layer_height_um)
     ctype = L.canonical_cell(kind, kw.get("cell"))               # v1.2: an old "bcc" is the node cell
@@ -270,26 +270,27 @@ def _replay_columns(kind: str, prof: Any, kw: dict) -> tuple[list, int, str]:
             raise ValueError(f"height {float(kw['height_um']):g} µm is less than two layers of {dz_um:g} µm")
     g = L._Grid(shape, a, nx, ny)
     res = L._build_struts(kind, ctype, g, k_base=k_base, nz=nz, height_layers=hl, step=step, dz=dz, r_strut=r_s,
-                          r_pillar=r_p, node=kw.get("node") or "plain", dz_um=dz_um)
+                          r_pillar=r_p, node=kw.get("node") or "plain", dz_um=dz_um, cancel=cancel)
     cols = res["cols"]
     L._dedupe_drops(cols, keep_double=(kw.get("node") == "overlap"),
-                    step_lim=(p.max_lean_step_um / 1000.0) if p.max_lean_step_um else None)
+                    step_lim=(p.max_lean_step_um / 1000.0) if p.max_lean_step_um else None, cancel=cancel)
     trim = kw.get("trim_dia_um")
     if trim:
         cols, _cut, _gone = L._trim_cols(cols, float(trim) / 2000.0)
         if not cols:
             raise ValueError(f"trim circle {float(trim):g} µm across leaves nothing of the lattice")
-    L._ground(cols, k_base, dz / math.tan(math.radians(p.critical_angle_deg)))
-    columns = L._columns(cols)
+    L._ground(cols, k_base, L._allowed_step_mm(p))         # as `lattice()` grounds them (SUPPORT's step)
+    columns = L._columns(cols, cancel=cancel)
     n_layers = max(c.k_end for c in columns)
     name = L._default_name(kind, ctype, shape, float(kw["cell_um"]), nx, ny, nz, n_layers, trim, bool(kw.get("base_pad")),
                            bool(kw.get("cap")))
     return columns, k_base, name
 
 
-def estimate(kind: str, prof: Any, values: dict) -> dict:
+def estimate(kind: str, prof: Any, values: dict, cancel_token: Any = None) -> dict:
     """What Generate will make, before it runs (worker thread): {"features", "seconds" (ours), "n_layers", "name",
-    "unit" ("drops" / "features"), "cap_pending", "how"} or {"error": the generator's message}."""
+    "unit" ("drops" / "features"), "cap_pending", "how"} or {"error": the generator's message}. `cancel_token` (1.9:
+    the card's estimate job passes its own): checked between the steps, so an estimate whose values changed stops."""
     from ..model import BuildPlan
     kw = lattice_kwargs(kind, values)
     out: dict = {"unit": "drops" if kind in STRUT_KINDS else "features",
@@ -297,14 +298,16 @@ def estimate(kind: str, prof: Any, values: dict) -> dict:
     try:
         if kind in STRUT_KINDS:
             try:
-                columns, k_base, name = _replay_columns(kind, prof, kw)
+                columns, k_base, name = _replay_columns(kind, prof, kw, cancel_token)
             except (AttributeError, TypeError, KeyError):   # the generator's internals changed: build it for real
                 log.info("lattice estimate: the column replay failed — lattice() itself", exc_info=True)
-                plan = L.lattice(kind, prof, **kw)
-                out.update(_timed(plan), n_layers=int(plan.n_layers), name=plan.name, how="lattice()",
+                plan = L.lattice(kind, prof, **kw, cancel=cancel_token)
+                out.update(_timed(plan, cancel_token), n_layers=int(plan.n_layers), name=plan.name, how="lattice()",
                            cap_pending=False)
                 return out
             paths = []
+            if cancel_token is not None:
+                cancel_token.check()
             if kw.get("base_pad"):
                 from ..generators import pad_2d
                 if kw.get("trim_dia_um"):
@@ -316,10 +319,12 @@ def estimate(kind: str, prof: Any, values: dict) -> dict:
             plan = BuildPlan(name=name, profile=prof, columns=columns, paths=paths, passes=1, cal_box_mm=None,
                              order="rows")
             n = max([c.k_end for c in columns] + [pf.k + 1 for pf in paths])
-            out.update(_timed(plan), n_layers=int(n), name=name, how="the generator's column steps (no design, no check)")
+            out.update(_timed(plan, cancel_token), n_layers=int(n), name=name,
+                       how="the generator's column steps (no design, no check)")
         else:
-            plan = L.lattice(kind, prof, **kw)
-            out.update(_timed(plan), n_layers=int(plan.n_layers), name=plan.name, how="lattice()", cap_pending=False)
+            plan = L.lattice(kind, prof, **kw, cancel=cancel_token)
+            out.update(_timed(plan, cancel_token), n_layers=int(plan.n_layers), name=plan.name, how="lattice()",
+                       cap_pending=False)
     except ValueError as exc:
         return {"error": str(exc)}
     return out
@@ -339,11 +344,11 @@ def fmt_count(n: int) -> str:
 
 #: a long print's advice — the line's tooltip (v1.3 fix round, 2026-11-07)
 LONG_ADVICE = "Fewer cells, fewer tiers or a smaller trim circle print faster."
-#: 1.4 (item 3): the line under *Battery check* — what it does next (False: not generated yet / True: generated)
+#: 1.4: the line under *Battery check* — what it does next (False: not generated yet / True: generated)
 BATTERY_NEXT = {False: "Generates this lattice first, then opens Echem.", True: "Opens Echem with this lattice."}
 BATTERY_NEXT_TIP = ("The Echem tab works on the generated lattice: its diffusion map, its unit cell (when the "
                     "computed table has it) and the battery check. Generating runs in the background with Cancel.")
-#: 1.4 (item 3): the score panel of a cell the computed table does not hold (its why: `no_table_reason`)
+#: 1.4: the score panel of a cell the computed table does not hold (its why: `no_table_reason`)
 NO_TABLE_TEXT = "From its diffusion map (Echem)"
 
 
@@ -374,7 +379,7 @@ def estimate_line(est: dict, *, exact: bool = False) -> tuple[str, str]:
         t = "about " + t[2:]
     long_ = bool(est.get("warn")) if "warn" in est else bool(sec and sec > LONG_PRINT_S)
     if long_:
-        # v1.3 (item 3): one line ≤ 100 characters; the full advice (fewer tiers, a smaller trim circle) is the tooltip
+        # v1.3: one line ≤ 100 characters; the full advice (fewer tiers, a smaller trim circle) is the tooltip
         # v1.3 fix round (2026-11-07): one line at the card's width — the advice is all in the tooltip (LONG_ADVICE)
         return "warn", f"{t} of printing (est.){cap} · {fmt_count(n)} {unit}"
     return "info", f"{n:,} {unit}" + (f" · {t} of printing (est.)" if sec else "") + cap
@@ -382,8 +387,13 @@ def estimate_line(est: dict, *, exact: bool = False) -> tuple[str, str]:
 
 def generate_lattice(kind: str, values: dict, prof: Any, cal: Optional[float], name: Optional[str] = None,
                      *, cancel_token=None) -> dict:
-    """Build + check a lattice (worker thread): `lattice.lattice` then its own self-check `lattice.check_lattice`
-    (never `run_all_checks`, which drops the SUPPORT flags). Raises ValueError with the generator's message."""
+    """Build + check a lattice (worker thread): `lattice.lattice`, which ends with its own self-check
+    `lattice.check_lattice` (never `run_all_checks`, which drops the SUPPORT flags). Raises ValueError with the
+    generator's message.
+
+    1.9: the self-check runs once — inside `lattice()`. It was run a second time here, on the same columns, paths and
+    design (the calibration square, set below, is not read by any check): about half of a Generate's time for the
+    same flags. A plan without the check's record (a generator that changed) is still checked here."""
     if cancel_token is not None:
         cancel_token.check()
     try:
@@ -398,7 +408,8 @@ def generate_lattice(kind: str, values: dict, prof: Any, cal: Optional[float], n
     plan.cal_box_mm = cal                         # the settings checkbox decides for every structure
     if cancel_token is not None:
         cancel_token.check()
-    L.check_lattice(plan, cancel=cancel_token)    # the lattice self-check (SUPPORT from the deposits kept)
+    if getattr(plan, "lattice_support", None) is None:
+        L.check_lattice(plan, cancel=cancel_token)    # no record of the generator's check: the self-check here
     plan.self_check = "lattice.check_lattice"
     if cancel_token is not None:
         cancel_token.check()
@@ -421,7 +432,7 @@ def hsa_metrics(kind: str, prof: Any, values: dict, preset: str, plan: Any = Non
     try:
         info = getattr(plan, "lattice_info", None) if plan is not None else None
         if info:
-            # 1.4 (item 3): the same rule before and after Generate, and the Echem tab's (`echem.design`): pillars
+            # 1.4: the same rule before and after Generate, and the Echem tab's (`echem.design`): pillars
             # with node / pyramid struts are not a table cell (the table's node cell has no pillars)
             if info.get("kind") == "pillar_strut" and info.get("cell") != "x":
                 return None
@@ -436,7 +447,7 @@ def hsa_metrics(kind: str, prof: Any, values: dict, preset: str, plan: Any = Non
             from ..optimize.infill import periodic_density
             rho = periodic_density(tcell, float(kw["cell_um"]) / 1000.0, prof, int(kw.get("strut_drops") or 1))
             h = float(lim["tier_height_um"]) * int(kw.get("nz") or 1)
-            t = 2.0 * (int(kw.get("strut_drops") or 1) * float(prof.droplet_um) / 2.0) + float(prof.droplet_um)
+            t = 2.0 * (int(kw.get("strut_drops") or 1) * float(prof.arc_diameter_um) / 2.0) + float(prof.arc_diameter_um)
         else:
             t = float(kw.get("wall_um") or prof.line_width_um)
             a = float(kw["cell_um"])
@@ -543,7 +554,7 @@ class FamilyForm(QWidget):
             self.edited.emit()
 
     def set_values(self, values: dict) -> list[str]:
-        """1.4: the simple developer's values, set without `edited` (the page refreshes once); returns the names that
+        """1.4: the simple builder's values, set without `edited` (the page refreshes once); returns the names that
         changed."""
         changed = []
         cur = self.values()
@@ -562,7 +573,7 @@ class FamilyForm(QWidget):
             finally:
                 f.blockSignals(False)
             if isinstance(f, NumberField) and n in self.rows and isinstance(self.rows[n], ParamRow):
-                self.rows[n].set_message(None)               # the developer's value is valid: no stale message
+                self.rows[n].set_message(None)               # the builder's value is valid: no stale message
             changed.append(n)
         for dep, sw in DEPENDS.items():
             if dep in self.rows and sw in self.fields:
@@ -591,7 +602,7 @@ class FamilyForm(QWidget):
     def set_placeholders(self, prof: Any, lim: Optional[dict]) -> None:
         crit = float(prof.critical_angle_deg) if prof is not None else None
         lw = float(prof.line_width_um) if prof is not None else None
-        # 1.4 (review R16): placeholders in plain words (was "40 = θc", "from tiers", "= strut", "55 = line")
+        # 1.4: placeholders in plain words (was "40 = θc", "from tiers", "= strut", "55 = line")
         ph = {"height_um": "auto (tiers)" if self.kind in STRUT_KINDS else "from layers",
               "strut_angle_deg": f"{(lim or {}).get('strut_angle_min_deg', crit or 0):g} (preset)" if crit else "",
               "pillar_drops": "as struts", "wall_um": f"{lw:g} (one line)" if lw else "", "trim_dia_um": "none"}
@@ -605,7 +616,7 @@ class LatticePage(QWidget):
     """The Lattice kind: the family picker, its card, the live hints, the height, the estimate, the name."""
 
     changed = Signal()
-    echemRequested = Signal(object, object)    # v1.3 (item 4): Battery check → the Echem tab (design dict, profile)
+    echemRequested = Signal(object, object)    # v1.3: Battery check → the Echem tab (design dict, profile)
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -634,10 +645,10 @@ class LatticePage(QWidget):
             f.edited.connect(self._edited)
             self.forms[k] = f
             self.stack.addWidget(f)
-        # 1.4 (item 2): the simple developer first — the full card below, under Advanced (collapsed)
-        self.developer = SimpleBuilder()
-        self.developer.changed.connect(self._built)
-        lay.addWidget(self.developer)
+        # 1.4: the simple builder first — the full card below, under Advanced (collapsed)
+        self.builder = SimpleBuilder()
+        self.builder.changed.connect(self._built)
+        lay.addWidget(self.builder)
         self.hints = KeyValueList(label_w=96)
         self.hints.setToolTip("Live limits at the active profile (lattice.lattice_limits) — the numbers the generator "
                               "itself checks.")
@@ -646,7 +657,7 @@ class LatticePage(QWidget):
                                                  "nodes, base pad, cap, trim circle")
         self.advanced.body.addWidget(self.stack)
         self.advanced.body.addWidget(self.hints)
-        # v1.2 (A3, process rule): the *High surface area build* toggle — the parent places the score panel
+        # v1.2 (A3): the *High surface area build* toggle — the parent places the score panel
         from .. import hsa as _hsa
         self.hsa_box = QCheckBox("High surface area build")
         self.hsa_box.setToolTip("Scores the lattice on surface area and transport (computed table, est.).")
@@ -656,12 +667,12 @@ class LatticePage(QWidget):
         self.hsa_preset.setEnabled(False)
         self.hsa_box.toggled.connect(self._hsa_toggled)
         self.hsa_preset.currentIndexChanged.connect(lambda _i: self.changed.emit())
-        # 1.4 (item 3): the preset is offered once the box is ticked
+        # 1.4: the preset is offered once the box is ticked
         self.hsa_preset_row = ParamRow("lat_hsa_preset", "Preset", self.hsa_preset, field_w=0,
                                        help_text="Battery electrode adds the critical thickness at each C-rate and "
                                                  "the battery check.")
         self.hsa_preset_row.hide()
-        # v1.2 (parent): the score panel and the built-in battery model check (maintainer 14:51)
+        # v1.2: the score panel and the built-in battery model check
         self.score = KeyValueList(label_w=150)
         self.score.setToolTip("Computed for this cell, density and angle (TauFactor table and wall formulas, est.). "
                               "Screening values, not measurements.")
@@ -672,7 +683,7 @@ class LatticePage(QWidget):
                                     "concentration through the thickness. Model, not calibrated to your ink.")
         self.battery_btn.clicked.connect(self._battery_check)
         self.battery_btn.hide()
-        self.battery_note = label("", "caption")             # 1.4 (item 3): what the button does next, one line
+        self.battery_note = label("", "caption")             # 1.4: what the button does next, one line
         self.battery_note.hide()
         self.changed.connect(self._refresh_score)
         self.tall = label("", "caption", wrap=True)
@@ -706,29 +717,29 @@ class LatticePage(QWidget):
         self._poll = QTimer(self)
         self._poll.setInterval(100)
         self._poll.timeout.connect(self._estimate_poll)
-        self.developer.load(self.kind(), self.values(), None)
+        self.builder.load(self.kind(), self.values(), None)
 
-    # ------------------------------------------------------------------ 1.4 (item 2): the simple developer
+    # ------------------------------------------------------------------ 1.4: the simple builder
     def _built(self, values: dict, _touched: str) -> None:
-        """The developer moved: its values go to the full card (quietly), then one refresh."""
+        """The builder moved: its values go to the full card (quietly), then one refresh."""
         self.form().set_values(dict(values))
         self.generated = None
         self.refresh()
 
     def _builder_load(self) -> None:
         f = self.form()
-        self.developer.set_trim(f.values().get("trim_dia_um"))
-        self.developer.load(self.kind(), f.values(), self._prof)
+        self.builder.set_trim(f.values().get("trim_dia_um"))
+        self.builder.load(self.kind(), f.values(), self._prof)
 
     def _builder_follow(self) -> None:
-        """The card was set from outside the page (undo / redo, a project, a test): the developer reloads when the card
-        no longer holds the developer's values (after a developer move they match, so its line stays)."""
+        """The card was set from outside the page (undo / redo, a project, a test): the builder reloads when the card
+        no longer holds the builder's values (after a builder move they match, so its line stays)."""
         from .lattice_builder import to_values
-        if self.developer.design.kind != self.kind():
+        if self.builder.design.kind != self.kind():
             self._builder_load()
             return
         try:
-            want = to_values(self.developer.design, self._prof)
+            want = to_values(self.builder.design, self._prof)
         except ValueError:
             want = None
         cur = self.values()
@@ -742,7 +753,7 @@ class LatticePage(QWidget):
         self.changed.emit()
 
     def _refresh_score(self) -> None:
-        """v1.2: the score panel follows the card (toggle, preset, values).  1.4 (item 3): *Battery check* is offered
+        """v1.2: the score panel follows the card (toggle, preset, values).  1.4: *Battery check* is offered
         for every family with the battery preset (a cell without a table entry gets its transport from the diffusion
         map in the Echem tab); the line under it says what it does next."""
         on, preset = self.hsa_state()
@@ -776,7 +787,7 @@ class LatticePage(QWidget):
         self._score_metrics = m
 
     def lattice_ready(self) -> bool:
-        """1.4 (item 3): the lattice on the card has been generated (Generate since the last change)."""
+        """1.4: the lattice on the card has been generated (Generate since the last change)."""
         return bool(self.generated) and (self.generated or {}).get("plan") is not None
 
     def battery_design(self) -> Optional[dict]:
@@ -793,7 +804,7 @@ class LatticePage(QWidget):
 
     def _battery_check(self) -> None:
         d = self.battery_design()
-        # v1.3 (item 4): the battery check lives in the Echem tab; the shell opens it.  Without a shell listening (a
+        # v1.3: the battery check lives in the Echem tab; the shell opens it.  Without a shell listening (a
         # page on its own) the v1.2 dialog opens instead.
         from PySide6.QtCore import QMetaMethod
         if self.isSignalConnected(QMetaMethod.fromSignal(self.echemRequested)):
@@ -849,23 +860,23 @@ class LatticePage(QWidget):
             self.family.setCurrentIndex(i)
 
     def set_profile(self, prof: Any) -> None:
-        """The active profile: the developer re-snaps to it (an angle below the new critical angle is raised, a height
+        """The active profile: the builder re-snaps to it (an angle below the new critical angle is raised, a height
         too low for one cell is raised — one line says so) and the card takes what changed."""
         self._prof = prof
         if prof is not None:
             self._builder_load_quiet()
-            vals = self.developer.apply_profile(prof)
+            vals = self.builder.apply_profile(prof)
             if vals:
                 self.form().set_values(vals)
         else:
-            self.developer.apply_profile(None)
+            self.builder.apply_profile(None)
         self.refresh()
 
     def _builder_load_quiet(self) -> None:
-        """The developer's design from the card (keeps its line)."""
-        notes = list(self.developer.notes)
+        """The builder's design from the card (keeps its line)."""
+        notes = list(self.builder.notes)
         self._builder_load()
-        self.developer.notes = notes
+        self.builder.notes = notes
 
     # ------------------------------------------------------------------ validity
     def invalid_reason(self) -> Optional[str]:
@@ -895,7 +906,7 @@ class LatticePage(QWidget):
 
     def _edited(self) -> None:
         self.generated = None
-        self._builder_load()                         # 1.4: the developer follows the full card (no snap there)
+        self._builder_load()                         # 1.4: the builder follows the full card (no snap there)
         self.refresh()
 
     def _name_typed(self, _t: str) -> None:
@@ -941,7 +952,7 @@ class LatticePage(QWidget):
                            + (f" · built {built:.2f}°" if built is not None else ""),
                            tooltip=f"Every strut leans at the critical angle of the active profile or more. "
                                    f"{lim.get('strut_angle_source', '')}")
-            # v1.2 (item 5): the cell height from θc — the fewest whole layers that keep every strut ≥ the angle
+            # v1.2: the cell height from θc — the fewest whole layers that keep every strut ≥ the angle
             self.hints.add("Cell height", f"{lim['tier_height_um']:,.0f} µm ({int(lim['tier_layers']):,} layers)",
                            tooltip=f"One cell (tier) is {int(lim.get('strut_levels', 1))} strut level(s), each "
                                    f"spanning {lim.get('span_um', 0):,.1f} µm at ≤ {lim.get('step_per_layer_um', 0):.3f} "
@@ -997,6 +1008,19 @@ class LatticePage(QWidget):
         self._poll.start()
         self._show_estimate()
 
+    def stop_estimate(self):
+        """1.9 (the window's close): cancel a running estimate; its thread (None when none runs), for the close to
+        wait for. The builder's angle-slider worker is cancelled and waited for here too (it is light)."""
+        stop = getattr(self.builder, "stop_preview", None)
+        if callable(stop):
+            stop()
+        job = self._job
+        if job is None or not job._thread.is_alive():
+            return None
+        self._poll.stop()
+        job.cancel()
+        return job._thread
+
     def _estimate_poll(self) -> None:
         job = self._job
         if job is None or job.running:
@@ -1016,7 +1040,7 @@ class LatticePage(QWidget):
             self._timer.start()
 
     def action_estimate(self) -> tuple[str, str]:
-        """1.4 (review R11): (line, tooltip) for the action bar above Generate — the size and the print time (est.)
+        """1.4: (line, tooltip) for the action bar above Generate — the size and the print time (est.)
         of what Generate will make; ("", "") while it is being counted or refused."""
         key = self.key()
         est = self._est.get(key) if key is not None else None
@@ -1064,7 +1088,7 @@ class LatticePage(QWidget):
                 self.est.hide()
             return
         self.est.set(sev, _esc(txt))
-        from .adapters import ui_marks                  # v1.3 (item 3): a long print's full advice is the tooltip
+        from .adapters import ui_marks                  # v1.3: a long print's full advice is the tooltip
         w = est.get("warn")
         self.est.setToolTip((LONG_ADVICE + "\n\n" if sev == "warn" else "")
                             + (ui_marks(w) + "\n\n" if isinstance(w, str) and w else "") + self._est_tip)
@@ -1094,7 +1118,7 @@ class LatticePage(QWidget):
                             + ui_marks((pt.get("warn") or "") + ("\n\n" if pt.get("warn") else "") + "As generated: "
                                        + str(pt.get("basis") or "pipeline.print_time_block (est.)")))
         self.est.setVisible(bool(txt))
-        self._refresh_score()                             # 1.4 (item 3): the score and the battery line follow it
+        self._refresh_score()                             # 1.4: the score and the battery line follow it
 
 
 def _esc(text: Any) -> str:

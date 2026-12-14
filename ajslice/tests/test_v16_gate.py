@@ -1,10 +1,10 @@
-"""v1.6 (orchestrator, 2026-11-11): the 1.5 route — `optimize` falls back to the rooms as they are when the element
+"""v1.6 (2026-11-11): the 1.5 route — `optimize` falls back to the rooms as they are when the element
 redesign held a room open on columns and no design built on it was offered.
 
-Mike 2026-11-11 14:08: "nothing about what ive specified should revert functionality of 1.5".  Found by the
-1.5-regression gate on his Benchy (470 µm, preset 300, preserve): 1.5.0 offered "Hollow support" (0 FAIL); 1.6 held
+Nothing may revert a function of 1.5.  Found by the
+1.5-regression gate on the Benchy test model (470 µm, preset 300, preserve): 1.5.0 offered "Hollow support" (0 FAIL); 1.6 held
 the cabin open on columns, every design built on that either failed or closed the cabin's front opening, and nothing
-was offered.  The Benchy itself is a third-party model and stays out of the repo: the run is the orchestrator's check
+was offered.  The Benchy itself is a third-party model and stays out of the repo: the run is a release check
 (scratch); these tests pin the wiring.
 """
 from __future__ import annotations
@@ -81,7 +81,7 @@ def test_the_15_route_judges_copies_of_the_cached_elements():
 
 
 def test_the_loose_parts_design_carries_the_pin_chains_size_line():
-    """v1.6.0 (Mike's manta at 220 µm, 2026-11-11 14:07: "Jointed · 5 loose parts"): the pin chain measured the loops
+    """v1.6.0 (the manta at 220 µm: "Jointed · 5 loose parts"): the pin chain measured the loops
     (52–59 µm, a pin needs 90 µm, pins fit from about 390 µm tall, ours) but its design was dropped; the Loose parts
     fallback offered carries that record, so the card and the run say it.  A design with pins, or with its own record,
     is left alone."""
@@ -100,7 +100,7 @@ def test_the_loose_parts_design_carries_the_pin_chains_size_line():
     assert pin_size_of(loose) == rec and pin_size_of(pins) is None and pin_size_of(solid) is None
     assert pin_size_note(loose) == ("Jointed · 2 loose parts: too small for pins: the loops are 52–59 µm across, a pin "
                                     "needs 90 µm. Pins fit when the model is about 390 µm tall (est.).")
-    # (2026-11-14, work-package round 2: "Pins fit from about" → "Pins fit when the model is about" — the model's height; maintainer
-    #  14:18 read the note as the pin's height; the coordinator's wording)
+    # (2026-11-14, round 2: "Pins fit from about" → "Pins fit when the model is about" — the model's height; the note
+    #  was read as the pin's height)
     assert pin_size_line(pin_size_of(loose)).startswith("Too small for pins")
     assert C.carry_pin_size([loose], None) == 0

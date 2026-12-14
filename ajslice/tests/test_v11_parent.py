@@ -1,6 +1,6 @@
 """v1.1 parent fixes between the fix rounds (SYNTHETIC fixtures only).
 
-- QA2 defect 13, at the source (F4 hid it in the app; the CLI summary JSON still carried it): the lattice op's
+-, at the source (F4 hid it in the app; the CLI summary JSON still carried it): the lattice op's
   "What changed" lines never hold a "—" placeholder or an unchanged "a → a".
 """
 from __future__ import annotations
@@ -95,7 +95,7 @@ def test_optimizer_plain_fallback_never_shows_the_code(code):
 
 
 def test_medial_axis_is_seeded(monkeypatch):
-    """F9's finding (QA3 defect 3): `skimage.morphology.medial_axis` breaks pixel ties at random unless seeded, which
+    """F9's finding: `skimage.morphology.medial_axis` breaks pixel ties at random unless seeded, which
     moved Benchy's room ridge from run to run. Both callers pass a fixed `rng`, and the ridge is the same twice."""
     import numpy as np
     import skimage.morphology as M

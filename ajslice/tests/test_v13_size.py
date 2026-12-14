@@ -1,11 +1,9 @@
 """
-v1.3 items 6 and 8 (Builder S) — the Size step's request carries into *Optimize for AJ*, and *Find a size*.
+v1.3 items 6 and 8 — the Size step's request carries into *Optimize for AJ*, and *Find a size*.
 
-Mike 2026-11-06 01:43 (item 6): "If i set a box bound for the coasters (lets say 4mm x 4mm x 150 micron) when i
-optimize for AJ these settings should carry over. Same for similar other definitions."  01:43 / 01:49 (item 8): the
-Eiffel's *Optimize for AJ* was "just a yellow box of warning text suggesting a new height", and that height failed
-again — "there should be some method to sweep and pull a viable number if any".  02:15: "If find a size finds nothing,
-i think the closest attempt, and a large text warning".
+A box set for a model (say 4 mm × 4 mm × 150 µm) carries over to *Optimize for AJ*, as do similar settings.  The
+Eiffel's *Optimize for AJ* gave only a yellow box of warning text suggesting a new height, and that height failed
+again — so the sizes are swept for a viable one; when none prints, the closest attempt and a large warning.
 
 Function tests on SYNTHETIC inputs only (fixtures/optimizer/synthetic, or built here), one property each.  The sheet's
 *Find a size* runs with a FAKE optimizer (in-process, fast): a model printable only above H0, one never printable, a
@@ -46,7 +44,7 @@ def mushroom():
 
 
 # --------------------------------------------------------------------------- #
-# item 6 — a box carries into optimize()
+# A box carries into optimize()
 # --------------------------------------------------------------------------- #
 def test_a_box_fits_the_design_into_it(mushroom, p300):
     """Uniform: the largest scale that fits every limit — here the height (150 µm of 14 mm), X / Y follow."""
@@ -227,13 +225,13 @@ def test_the_pane_opens_with_the_size_steps_height(sheet):
     # v1.3 fix round (2026-11-07): "(from the Size step)". Was: .endswith("from Size")
     assert sh.size_from.text().startswith("150 µm tall") and sh.size_from.text().endswith("(from the Size step)")
     open_with(sh, {"mode": "height", "sha": "x", "height_um": 500.0, "width_um": 10000.0})
-    # v1.4 (item 5 / R12, 2026-11-08): the max width is blank (no limit) unless typed — it still never caps the request.
+    # v1.4 (/ R12, 2026-11-08): the max width is blank (no limit) unless typed — it still never caps the request.
     # Was: assert sh.width.value() >= 10000.0
     assert sh.width.value() is None or sh.width.value() >= 10000.0              # the max width never caps the request
 
 
 # --------------------------------------------------------------------------- #
-# item 8 — Find a size (pure)
+# Find a size (pure)
 # --------------------------------------------------------------------------- #
 def _row(h, ok, *, feats=None, n=0):
     if ok:
@@ -299,7 +297,7 @@ def test_the_cause_is_the_feature_that_fails_at_the_most_heights():
     assert c["all"] and c["heights"] == len(s.rows)
     assert c["text"] == "platforms 2–3 have nothing under them (1.4 mm wide)", c
     l1, l2 = s.warning_lines()
-    # v1.3 fix round (2026-11-07), pinned wording changed: user/process words, the grammar fixed. Was: "Cause of failure is
+    # v1.3 fix round (2026-11-07), pinned wording changed: the words kept, the grammar fixed. Was: "Cause of failure is
     # likely platforms 2–3 have nothing under them (1.4 mm wide)." / "…base model, as this feature struggles…"
     assert l1 == "Cause of failure: likely platforms 2–3, with nothing under them (1.4 mm wide)."
     assert l2 == "Consider a redesign of the base model — this feature struggles at all scales."
@@ -328,7 +326,7 @@ def test_fail_features_of_a_real_slice(p300):
 
 
 # --------------------------------------------------------------------------- #
-# item 8 — the closest attempt from the real optimizer (its repair stubbed to fail)
+# The closest attempt from the real optimizer (its repair stubbed to fail)
 # --------------------------------------------------------------------------- #
 def test_a_probe_keeps_the_closest_attempt_and_never_offers_it(mushroom, p300, monkeypatch):
     from ajslice.optimize import candidates as C
@@ -353,7 +351,7 @@ def test_a_probe_keeps_the_closest_attempt_and_never_offers_it(mushroom, p300, m
 
 
 # --------------------------------------------------------------------------- #
-# item 8 — Find a size in the sheet, with a fake optimizer
+# Find a size in the sheet, with a fake optimizer
 # --------------------------------------------------------------------------- #
 def _fake_height(kw):
     if kw.get("box_mm") is not None:
@@ -510,7 +508,7 @@ def test_the_missing_half_says_an_untested_height_is_an_estimate(qapp):
 
 
 # --------------------------------------------------------------------------- #
-# item 6 (Builder J's note) — a Jointed design printed apart is scored as assembled
+# A Jointed design printed apart is scored as assembled
 # --------------------------------------------------------------------------- #
 @pytest.fixture(scope="module")
 def hinge_apart(lfp):

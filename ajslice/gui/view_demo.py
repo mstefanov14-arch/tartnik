@@ -1,7 +1,7 @@
 """
-ajslice.gui.view_demo — open the workspace alone on a known plan (v0.8, module's harness).
+ajslice.gui.view_demo — open the workspace alone on a known plan (v0.8, the harness).
 
-For module and the parent: look at the viewports without the application shell, or capture screenshots.
+Look at the viewports without the application shell, or capture screenshots.
 
     python -m ajslice.gui.view_demo                         # the calibration coupon, split view, dark
     python -m ajslice.gui.view_demo --plan synth --mode layer --theme light
@@ -37,7 +37,7 @@ log = logging.getLogger(__name__)
 
 def profile_300():
     from ..model import ProcessProfile
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 def _param(plan) -> dict:

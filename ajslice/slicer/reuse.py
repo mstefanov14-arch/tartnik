@@ -1,6 +1,6 @@
 """Reuse a layer's results inside one optimizer call or one repair loop when nothing they depend on has changed.
 
-`docs/v1.8/INCREMENTAL_SLICE.md` is the map of what each stage's result for layer k depends on; a stage takes part only
+`docs/explanation/optimizer.md` is the map of what each stage's result for layer k depends on; a stage takes part only
 when that list is exactly the arguments of one pure function call (`classify._layer_pass`, `widen.thin_wall_pieces`).
 
 How a call is reused (`Store.call`):
@@ -16,7 +16,7 @@ How a call is reused (`Store.call`):
   the arguments as they were before the call reproduces the real arguments after the call and the real result, and
   every reuse is checked against the stage computed afresh (that computed result is returned, so proof mode never
   changes a result); `stats[stage]` counts stored, replayed and mismatches.  The tests and one full pass of the
-  equality harness run with it on.  Normal runs rely on `docs/v1.8/INCREMENTAL_SLICE.md`: the dependency map plus 0
+  equality harness run with it on.  Normal runs rely on `docs/explanation/optimizer.md`: the dependency map plus 0
   mismatches over those runs — evidence over those runs, not a proof for every input.
 
 The store lives in memory for one repair loop (`optimize.repair.repair_until_printable`, `scope`) — the only place
@@ -39,7 +39,7 @@ from typing import Any, Callable, Iterator, Optional
 
 #: the most bytes one store keeps (kept inputs + kept results); past it the least recently used entries are dropped.
 #: A program limit, not a result: a dropped entry is computed again, to the same bytes.  [ASSUMED] (ours: ≈ 20 slices of
-#: a 250-layer Benchy design; the build machine has 7 GB for three builders)
+#: a 250-layer Benchy design; the build machine has 7 GB for three jobs)
 REUSE_STORE_MAX_BYTES = 256 * 1024 * 1024
 
 _PROTOCOL = 5

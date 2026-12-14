@@ -1,5 +1,5 @@
 """
-ajslice.gui.battery_panel — the *Run battery check* panel (v1.2, item 9): a widget the parent places under
+ajslice.gui.battery_panel — the *Run battery check* panel (v1.2): a widget the parent places under
 *High surface area build* > Battery preset.
 
 Shows, for the design set with `set_design` (see `battery.tiers.tiers_from_design`):
@@ -13,10 +13,15 @@ The model runs in a worker process (`battery.worker`); the button turns into Can
 for the tiers are in the tooltip of the "How the tiers are computed" line.  Detail lives in tooltips, labels are short.
 No file is written.  Every number is a model result (ours).
 
-v1.3 (item 4): the panel lives in the Echem tab (`echem_page`).  `set_tiers` takes tiers computed elsewhere (a design
+v1.3: the panel lives in the Echem tab (`echem_page`).  `set_tiers` takes tiers computed elsewhere (a design
 with no table cell gets its transport from the diffusion map); `resultReady(result)` fires with every result; and
 `ProfileView` animates the electrolyte concentration c_e(z, t) and the local state of charge through the thickness
 over the discharge at a chosen C-rate (`battery.model` profiles).
+
+1.9 (rows E5, E5b): a parent may set `inputs_provider` — a callable returning the run's inputs (``c_rates``, ``params``,
+``chemistry``, ``runs``, ``line``); Run then takes them from it (the Echem tab's C-rates and parameter set) and a set
+that may not run is refused with its line (`set_blocked` greys Run while it stands).  `paramEdited(key, value)` fires
+after a valid edit in the parameter table; `mark_stale(text)` says the result shown is for earlier inputs.
 """
 from __future__ import annotations
 
@@ -44,7 +49,8 @@ FORMULA = ("Per tier: porosity = 1 - rho (1 - eps_wall).  Transport B = Dz(rho) 
 class BatteryPanel(QWidget):
     _progress = Signal(float, str)
     _finished = Signal(object)
-    resultReady = Signal(object)            # v1.3 (item 4): every result (the Echem tab's profile view)
+    resultReady = Signal(object)            # v1.3: every result (the Echem tab's profile view)
+    paramEdited = Signal(str, object)       # 1.9 (E5): a valid edit in the parameter table (key, value)
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -53,6 +59,9 @@ class BatteryPanel(QWidget):
         self._job: Optional[BW.BatteryJob] = None
         self._overrides: dict[str, Any] = {}
         self.result: Optional[dict] = None
+        self.inputs_provider = None             # 1.9 (E5): the parent's run inputs (C-rates, parameters, chemistry)
+        self._blocked: Optional[str] = None     # 1.9 (E5b): why Run is greyed (a set that may not run)
+        self._stale: Optional[str] = None       # 1.9 (E5): the result on screen is for earlier inputs
         self._progress.connect(self._on_progress)
         self._finished.connect(self._on_finished)
 
@@ -71,7 +80,7 @@ class BatteryPanel(QWidget):
         top.addWidget(self.chk_crit)
         top.addStretch(1)
         lay.addLayout(top)
-        self.status = label("Needs a design first.", "caption", wrap=True)     # 1.4 (item 3): the step first
+        self.status = label("Needs a design first.", "caption", wrap=True)     # 1.4: the step first
         self.bar = QProgressBar()
         self.bar.setRange(0, 1000)
         self.bar.setTextVisible(False)
@@ -184,6 +193,7 @@ class BatteryPanel(QWidget):
         self._overrides[key] = val
         if key == "eps_wall" and self._design is not None:
             self.set_design(self._design, self._profile)
+        self.paramEdited.emit(key, val)         # 1.9 (E5): the Echem tab follows (its wall porosity, the project)
 
     # ------------------------------------------------------------------ design and run
     def set_design(self, design: dict, profile: Any = None) -> list[dict]:
@@ -196,26 +206,51 @@ class BatteryPanel(QWidget):
             self.status.setText(f"This design cannot be read: {exc}")
             self.btn.setEnabled(False)
             return []
-        self.btn.setEnabled(True)
-        self.status.setText("Ready: " + ", ".join(f"tier {t['index']} porosity {t['porosity']:.2f}, B {t['B']:.2f}"
-                                                  for t in self.tiers))
+        self.btn.setEnabled(self._blocked is None)
+        self.status.setText(self._ready_text())
         return self.tiers
 
     def set_tiers(self, tiers: list[dict], profile: Any = None, note: str = "") -> list[dict]:
-        """v1.3 (item 4): tiers computed elsewhere (`battery.tiers` format: thickness_um, porosity, B, …) — a design
+        """v1.3: tiers computed elsewhere (`battery.tiers` format: thickness_um, porosity, B, …) — a design
         with no table cell, its transport from the diffusion map.  `note` goes in the status tooltip."""
         self._design, self._profile = None, profile
         self.tiers = [dict(t) for t in (tiers or [])]
         ok = bool(self.tiers) and all(t.get("thickness_um") and t.get("porosity") and t.get("B") for t in self.tiers)
-        self.btn.setEnabled(ok)
+        self.btn.setEnabled(ok and self._blocked is None)
         if not ok:
             self.tiers = []
             self.status.setText("This design has no tiers to model.")
             return []
-        self.status.setText("Ready: " + ", ".join(f"tier {t['index']} porosity {t['porosity']:.2f}, B {t['B']:.2f}"
-                                                  for t in self.tiers))
+        self.status.setText(self._ready_text())
         self.status.setToolTip(note)
         return self.tiers
+
+    def _ready_text(self) -> str:
+        """1.9: the status line with tiers set — why Run is greyed, else that the result shown is earlier, else the
+        tiers."""
+        if self._blocked:
+            return self._blocked
+        if self._stale and self.result is not None:
+            return self._stale
+        return "Ready: " + ", ".join(f"tier {t['index']} porosity {t['porosity']:.2f}, B {t['B']:.2f}"
+                                     for t in getattr(self, "tiers", None) or [])
+
+    def set_blocked(self, line: Optional[str]) -> None:
+        """1.9 (E5b): grey Run with `line` (a parameter set that may not run), or None to allow it again."""
+        was = self._blocked
+        self._blocked = str(line) if line else None
+        if self._job is not None and self._job.running:
+            return
+        has = bool(getattr(self, "tiers", None))
+        self.btn.setEnabled(has and self._blocked is None)
+        if self._blocked or (was and has):
+            self.status.setText(self._ready_text())
+
+    def mark_stale(self, text: str) -> None:
+        """1.9 (E5): the result on screen is for earlier inputs (one line in the status; the next run replaces it)."""
+        self._stale = str(text) if text else None
+        if self.result is not None and not (self._job is not None and self._job.running) and not self._blocked:
+            self.status.setText(text)
 
     def _toggle(self) -> None:
         if self._job is not None and self._job.running:
@@ -223,12 +258,24 @@ class BatteryPanel(QWidget):
             return
         if not getattr(self, "tiers", None):
             return
+        inp = self.inputs_provider() if callable(self.inputs_provider) else None      # 1.9 (E5): the tab's inputs
+        if inp is not None and not inp.get("runs", True):
+            self.status.setText(self._blocked or inp.get("line") or "This parameter set may not run.")
+            return
+        params = dict(inp["params"]) if inp is not None else dict(self._overrides)
+        from ..battery.chemistry import Unrunnable
+        try:
+            self._job = BW.start(self.tiers, params, c_rates=(inp or {}).get("c_rates"),
+                                 chemistry=(inp or {}).get("chemistry"), find_critical=self.chk_crit.isChecked(),
+                                 on_progress=lambda f, t: self._progress.emit(f, t),
+                                 on_done=lambda j: self._finished.emit(j))
+        except Unrunnable as exc:
+            self.status.setText(str(exc))
+            return
         self.btn.setText("Cancel")
         self.bar.setValue(0)
         self.bar.show()
         self.status.setText("Starting the battery model")
-        self._job = BW.start(self.tiers, dict(self._overrides), find_critical=self.chk_crit.isChecked(),
-                             on_progress=lambda f, t: self._progress.emit(f, t), on_done=lambda j: self._finished.emit(j))
 
     def _on_progress(self, frac: float, text: str) -> None:
         self.bar.setValue(int(frac * 1000))
@@ -247,6 +294,8 @@ class BatteryPanel(QWidget):
     # ------------------------------------------------------------------ result
     def set_result(self, res: dict, emit: bool = True) -> None:
         self.result = res
+        if emit:
+            self._stale = None                  # 1.9 (E5): a new result is for the inputs on screen
         p = self._pal()
         C = res["c_rates"]
         u = [100 * x for x in res["utilization"]]
@@ -282,10 +331,19 @@ class BatteryPanel(QWidget):
 
 
 # --------------------------------------------------------------------------- #
-# v1.3 (item 4): the animated profile through the thickness
+# v1.3: the animated profile through the thickness
 # --------------------------------------------------------------------------- #
 DEPLETED = 0.05            # c_e below this share of its start value counts as depleted (shown as a band; ours)
 FRAME_MS = 70              # one animation frame (80 frames ≈ 6 s)
+#: 1.9 (E4): the through-thickness plots — their axis titles, each plot's height and the left axes' common width
+#: (px; the two plots share the horizontal axis, so their left axes are as wide as each other); display only, ours
+#: [ASSUMED]
+THICKNESS_TITLE = "Thickness from the current collector (µm)"
+CE_TITLE = "Electrolyte (× start)"
+SOC_TITLE = "State of charge (0–1)"
+PROFILE_PLOT_H = 220
+PROFILE_AXIS_H = 36          # the lower plot's extra height: its thickness axis, values and title
+PROFILE_AXIS_W = 64
 
 
 def _rate_text(c: float) -> str:
@@ -303,9 +361,11 @@ def depleted_span(z: np.ndarray, rel: np.ndarray, limit: float = DEPLETED) -> Op
 
 class ProfileView(QWidget):
     """c_e(z, t) / c_e0 and the local state of charge through the thickness over a discharge, one C-rate at a time,
-    with a time slider and Play.  z runs up from the current collector (0) to the separator; the separator is the
-    shaded band at the top of the left plot, and where the electrolyte runs out (c_e < 5 % of its start) a band marks
-    the depth the diffusion limit leaves unused."""
+    with a time slider and Play.  1.9 (E4): the thickness runs across, from the current collector (0, left) to the
+    separator (the shaded band at the right of both plots); the concentration plot sits above the state-of-charge plot
+    and they share that horizontal axis.  Where the electrolyte runs out (c_e < 5 % of its start) a band marks the
+    depth the diffusion limit leaves unused.  (Before 1.9 the thickness ran up the vertical axis of two plots side by
+    side.)"""
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -338,24 +398,29 @@ class ProfileView(QWidget):
             rrow.addWidget(sw)
             rrow.addWidget(label(text, "caption"))
         lay.addLayout(rrow)
-        plots = QHBoxLayout()
-        plots.setSpacing(6)
+        # 1.9 (E4): concentration above state of charge, the thickness across both (one shared horizontal axis)
+        plots = QVBoxLayout()
+        plots.setSpacing(2)
         self.ce_plot = pg.PlotWidget()
         self.soc_plot = pg.PlotWidget()
-        for w, xl in ((self.ce_plot, "cₑ / cₑ,₀"), (self.soc_plot, "Local SOC")):
-            w.setMinimumHeight(220)
-            w.setLabel("bottom", xl)
-            w.setLabel("left", "z (µm)")
+        for w, yl, h in ((self.ce_plot, CE_TITLE, PROFILE_PLOT_H),
+                         (self.soc_plot, SOC_TITLE, PROFILE_PLOT_H + PROFILE_AXIS_H)):
+            w.setFixedHeight(h)
+            w.setLabel("left", yl)
             w.showGrid(x=True, y=True, alpha=0.15)
+            w.getAxis("bottom").enableAutoSIPrefix(False)
             w.getAxis("left").enableAutoSIPrefix(False)
+            w.getAxis("left").setWidth(PROFILE_AXIS_W)
             w.setMouseEnabled(x=False, y=False)
             w.hideButtons()
-            plots.addWidget(w, 1)
-        self.ce_plot.setToolTip("Electrolyte salt concentration through the thickness (collector at 0), as a share of "
-                                "its value before the discharge. Dashed: the start.")
+            plots.addWidget(w)
+        self.soc_plot.setLabel("bottom", THICKNESS_TITLE)
+        self.ce_plot.getAxis("bottom").setStyle(showValues=False)     # the plot below reads the thickness
+        self.ce_plot.setToolTip("Electrolyte salt concentration through the thickness (collector at 0, left), as a "
+                                "share of its value before the discharge. Dashed: the start.")
         self.soc_plot.setToolTip("Local state of charge of the LFP: 1 before the discharge, 0 where the particles are "
                                  "fully lithiated. Dashed: the start.")
-        self.soc_plot.setYLink(self.ce_plot)
+        self.soc_plot.setXLink(self.ce_plot)
         lay.addLayout(plots)
         self._timer = QTimer(self)
         self._timer.setInterval(FRAME_MS)
@@ -436,8 +501,8 @@ class ProfileView(QWidget):
         rel = np.asarray(p["c_e"][i]) / float(p["c_e0"])
         soc = np.asarray(p["soc"][i])
         zs = np.asarray(p["z_soc_um"])
-        self._items["ce_now"].setData(rel, z)
-        self._items["soc_now"].setData(soc, zs)
+        self._items["ce_now"].setData(z, rel)                   # 1.9 (E4): the thickness across
+        self._items["soc_now"].setData(zs, soc)
         cath = np.asarray(p["region"]) == 0
         span = depleted_span(z[cath], rel[cath])
         reg = self._items["depleted"]
@@ -445,8 +510,8 @@ class ProfileView(QWidget):
         self._items["depleted_txt"].setVisible(span is not None)
         if span is not None:
             reg.setRegion(span)
-            x1 = self.ce_plot.getViewBox().viewRange()[0][1]
-            self._items["depleted_txt"].setPos(x1, span[1])
+            y1 = self.ce_plot.getViewBox().viewRange()[1][1]
+            self._items["depleted_txt"].setPos(span[0], y1)
         t = float(p["t_s"][i])
         u = p.get("utilization")
         used = f" · {float(u[i]) * 100:.0f} % used" if u is not None else ""
@@ -500,17 +565,24 @@ class ProfileView(QWidget):
             return
         pal = self._pal()
         L, Ls = float(p["thickness_um"]), float(p["separator_um"])
-        sep = pg.LinearRegionItem(values=(L, L + Ls), orientation="horizontal", movable=False,
-                                  brush=pg.mkBrush(pal["surface_4"]), pen=pg.mkPen(None))
-        sep.setZValue(-10)
-        self.ce_plot.addItem(sep)
+        # 1.9 (E4): the thickness across — the separator is a band at the right of both plots
+        bands = []
+        for w in (self.ce_plot, self.soc_plot):
+            band = pg.LinearRegionItem(values=(L, L + Ls), orientation="vertical", movable=False,
+                                       brush=pg.mkBrush(pal["surface_4"]), pen=pg.mkPen(None))
+            band.setZValue(-10)
+            w.addItem(band)
+            bands.append(band)
+        sep = bands[0]
+        cmax = float(np.nanmax(np.asarray(p["c_e"]))) / float(p["c_e0"])
+        ce_top = max(1.05, cmax * 1.05)
         txt = pg.TextItem("separator", color=pal["text_muted"], anchor=(0, 0))
         self.ce_plot.addItem(txt)
-        dep = pg.LinearRegionItem(values=(0, 0), orientation="horizontal", movable=False,
+        dep = pg.LinearRegionItem(values=(0, 0), orientation="vertical", movable=False,
                                   brush=pg.mkBrush(QColorA(pal["warn"], 60)), pen=pg.mkPen(None))
         dep.setZValue(-5)
         self.ce_plot.addItem(dep)
-        dtxt = pg.TextItem("depleted", color=pal["warn_text"], anchor=(1, 0))
+        dtxt = pg.TextItem("depleted", color=pal["warn_text"], anchor=(0, 0))
         self.ce_plot.addItem(dtxt)
         z = np.asarray(p["z_um"])
         rel0 = np.asarray(p["c_e"][0]) / float(p["c_e0"])
@@ -519,15 +591,14 @@ class ProfileView(QWidget):
         now = pg.mkPen(pal["accent_text"], width=2)
         self.key_now.setPixmap(_line_pixmap(pal["accent_text"], 2, False))
         self.key_start.setPixmap(_line_pixmap(pal["text_muted"], 1, True))
-        start_ce = self.ce_plot.plot(rel0, z, pen=dash)
-        ce_now = self.ce_plot.plot(rel0, z, pen=now)
-        self.soc_plot.plot(np.asarray(p["soc"][0]), zs, pen=dash)
-        soc_now = self.soc_plot.plot(np.asarray(p["soc"][0]), zs, pen=now)
-        cmax = float(np.nanmax(np.asarray(p["c_e"]))) / float(p["c_e0"])
-        self.ce_plot.setXRange(0.0, max(1.05, cmax * 1.05), padding=0)
-        self.soc_plot.setXRange(0.0, 1.05, padding=0)
-        self.ce_plot.setYRange(0.0, L + Ls, padding=0.02)
-        txt.setPos(0.02, L + Ls)
+        start_ce = self.ce_plot.plot(z, rel0, pen=dash)
+        ce_now = self.ce_plot.plot(z, rel0, pen=now)
+        self.soc_plot.plot(zs, np.asarray(p["soc"][0]), pen=dash)
+        soc_now = self.soc_plot.plot(zs, np.asarray(p["soc"][0]), pen=now)
+        self.ce_plot.setYRange(0.0, ce_top, padding=0)
+        self.soc_plot.setYRange(0.0, 1.05, padding=0)
+        self.ce_plot.setXRange(0.0, L + Ls, padding=0.01)
+        txt.setPos(L, ce_top)
         self._items = {"ce_now": ce_now, "soc_now": soc_now, "start": start_ce, "depleted": dep,
                        "depleted_txt": dtxt, "separator": sep}
 

@@ -1,5 +1,5 @@
 """
-v1.6 WP-G2 — the live window's text rules hold when a layer also has a STRUT_DROP WARN (found at the WP-G merge: under
+v1.6 — the live window's text rules hold when a layer also has a STRUT_DROP WARN (found at the merge: under
 D1 the demo's leaning strut prints at its true width and every layer warns that its one drop covers half its section).
 
 * one caption line (≤ 100 characters) in the layer panel; the rest of a two-reason sentence leads the Why dropdown;

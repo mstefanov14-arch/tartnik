@@ -1,8 +1,8 @@
 """
 ajslice.gui.style — the application stylesheet (Qt QSS) built from ajslice.gui.tokens (v0.8).
 
-Owner: module after the parent's first version (the parent wrote the base so both builders style against one
-system from the start).  module does not edit this file: its widgets opt in through the dynamic properties below,
+The base styles every part of the app against one system from the start.  The workspace does not edit this file:
+its widgets opt in through the dynamic properties below,
 and anything view-specific goes in the workspace's own scoped stylesheet.
 
 Conventions — set with `w.setProperty(name, value)` (then `style().unpolish(w); style().polish(w)` if changed later):
@@ -18,7 +18,7 @@ Conventions — set with `w.setProperty(name, value)` (then `style().unpolish(w)
   status    on QLabel / QFrame: "ok" | "warn" | "fail" | "info" — text colour (and a left bar on QFrame[role=card])
   tag       on QLabel[role=tag]: "preset" | "default" | "assumed" | "verify" | "user" | "measured"
   dense     "true" on QTableView / QTreeView for 22-px rows
-module additions (v0.8): QToolButton role "header" (header actions) · "chip" (header confirm / job chips, with
+additions (v0.8): QToolButton role "header" (header actions) · "chip" (header confirm / job chips, with
   `status`) · "sb" (status-bar items) · "disclosure" (collapsible-section headers) · "link" (inline text actions);
   QFrame role "chip" / "banner" / "toast" / "sheet" / "sheet-head" / "actionbar" / "vsep" / "callout" / "stage" /
   "panel-head" / "workspace-host"; QLabel role "wordmark" / "label" / "kbd" / "dot" / "value"; QLineEdit role
@@ -271,7 +271,7 @@ QGroupBox::title {{ subcontrol-origin: margin; left: 0px; padding: 0px; color: {
 
 class _SpinBoxNoButtons:
     """Qt's stylesheet style collapses the editor of a QAbstractSpinBox with `NoButtons` to 1 px as soon as any box
-    rule (border, padding) styles it (reported by module; Qt 6.12).  A stylesheet cannot select the enum, so an
+    rule (border, padding) styles it (reported by; Qt 6.12).  A stylesheet cannot select the enum, so an
     application event filter marks such spin boxes `nobuttons="true"` when they are polished / shown, and the rule in
     q1_qss() gives their (absent) buttons zero width at the content origin — the editor then gets the whole field."""
 
@@ -299,7 +299,7 @@ class _SpinBoxNoButtons:
 
 
 def q1_qss(theme: str = T.DEFAULT_THEME) -> str:
-    """Rules on top of the base stylesheet for application shell components."""
+    """The rules on top of the base: the application shell's components (docs/GUI.md §3.2)."""
     c = dict(T.palette(theme))
     a = alpha
     r_sm, r_md, r_lg = T.RADIUS["sm"], T.RADIUS["md"], T.RADIUS["lg"]
@@ -401,7 +401,7 @@ QTableView[dense="true"] {{ font-size: 12px; }}
 
 
 def v10_qss(theme: str = T.DEFAULT_THEME) -> str:
-    """module v1.0 rules: the "Why" dropdowns (heading, key-value rows, bullets, the muted Basis block), the layer
+    """The v1.0 rules: the "Why" dropdowns (heading, key-value rows, bullets, the muted Basis block), the layer
     chips, the optimize prompt, the print-playback bar and the candidate cards."""
     c = dict(T.palette(theme))
     a = alpha
@@ -451,7 +451,7 @@ QFrame[role="popover"] {{ background: {c['surface_3']}; border: 1px solid {c['bo
 class _NoGC:
     """Python's cycle collector paused while Qt walks every widget (setFont / setPalette / setStyleSheet).
 
-    QA #19: a collection that runs inside Qt's repolish loop (from any Python callback it triggers — an event filter,
+    A collection that runs inside Qt's repolish loop (from any Python callback it triggers — an event filter,
     a changeEvent) can delete a Python-owned widget that loop still holds → SIGSEGV (seen under Xvfb after several
     windows in one process).  Collected first, then paused for the walk."""
 

@@ -1,12 +1,12 @@
 """
-v1.1 fix round 3, builder E1 — design elements kept as Mike decided on 2026-11-03 (docs/PLAN_v1.1.md §4 items 16–18):
+v1.1 fix round 3 — design elements kept, as decided on 2026-11-03 (docs/PLAN_v1.1.md §4 items 16–18):
 
-* item 16 — "Items with overhangs like text can be filled in, if its an overhang like a bridge or strut, these should
+* — "Items with overhangs like text can be filled in, if its an overhang like a bridge or strut, these should
   aim to be preserved with support, or redesigned to make them viable and preserve design elements.": a hollow is a
   RECESS (lettering: filled, said with the count) or a SPACE (a room an opening looks into: kept open, supported);
   a hollow that is neither clearly the one nor the other is kept;
-* item 17 — narrower is kept (KEEP_PRINT_MIN stays);
-* item 18 — "if it was open, it was an intentional design, if viable to print it should be preserved, if not, then it
+* — narrower is kept (KEEP_PRINT_MIN stays);
+* — "if it was open, it was an intentional design, if viable to print it should be preserved, if not, then it
   gets filled in": a designed hole the original prints closed is widened and kept; one no redesign can open is filled,
   with the numbers.
 
@@ -14,9 +14,10 @@ The vault claim of `elements` / `repair` (a pointed vault over a closed hollow s
 the support that does print (a column whose corbelled capital stays an island).
 
 SYNTHETIC geometry only (built here, or fixtures/optimizer/synthetic from fixtures/make_synthetic_v110_e1.py) — never a
-third-party model.  Both profiles: Mike's app profile (preset 300, droplet 30 µm, layer 2 µm, critical 40°) and
+third-party model.  Both profiles: the app profile (preset 300, droplet 30 µm, layer 2 µm, critical 40°) and
 300-LFP (55° [ASSUMED]).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import math
@@ -41,16 +42,16 @@ OPT = Path(__file__).resolve().parents[2] / "fixtures" / "optimizer" / "syntheti
 H = 0.002
 
 
-def mike() -> ProcessProfile:
-    """Mike's app profile (v1.0.0 test, 2026-11-01): preset 300, droplet 30 µm, layer 2 µm, critical 40°."""
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+def app_profile() -> ProcessProfile:
+    """The app profile (v1.0.0 test, 2026-11-01): preset 300, droplet 30 µm, layer 2 µm, critical 40°."""
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 def lfp() -> ProcessProfile:
     return ProcessProfile.from_nozzle("300-LFP")
 
 
-PROFILES = {"300@40": mike, "300-LFP@55": lfp}
+PROFILES = {"300@40": app_profile, "300-LFP@55": lfp}
 _RUNS: dict = {}
 
 
@@ -72,7 +73,7 @@ def run(name: str, prof_key: str, intent: str = "preserve"):
         prof = PROFILES[prof_key]()
         mesh = _mesh(name)
         h = float(mesh.extents[2])
-        # 2026-11-14, T-d (process rule, design rule: a shared cached run; this file keeps its own mesh developer and
+        # 2026-11-14, (a shared cached run; this file keeps its own mesh builder and
         # its own assertions): the run goes through the test cache (`cachekit.cached_optimize`), the same mesh,
         # profile and options as before (was `optimize(…)` here, once per module)
         cands = cached_optimize(mesh, prof, intent=intent, target_height_mm=h, max_width_mm=8.0, name=name)
@@ -111,7 +112,7 @@ def box_open_share(result, prof, xy_box, z0_mm: float, z1_mm: float) -> float:
 # --------------------------------------------------------------------------- #
 @pytest.mark.parametrize("prof_key", list(PROFILES))
 def test_a_closed_vault_fails_and_a_column_island_prints(prof_key):
-    """A pointed vault over a closed hollow: since 1.8 (F1, D-170) its last gap, narrower than the min trace and printed
+    """A pointed vault over a closed hollow: since 1.8 (F1) its last gap, narrower than the min trace and printed
     over, is a closing and the vault prints (until 1.8 the check called it a ceiling jutting ≥ min trace / 2: 15.3 µm at
     40°, 16.1 µm at 55°, ours); the optimizer judges it so too (E6: `vault_prints`).  A ceiling on columns whose
     corbelled capitals stay islands prints."""
@@ -130,7 +131,7 @@ def test_a_closed_vault_fails_and_a_column_island_prints(prof_key):
         secs.append(outer.difference(Point(0, 0).buffer(r, 64)) if r > 1e-4 else outer)
     secs += [outer] * 5
     res = slice_sections(_stack(secs, "vault"), p)
-    # 2026-12-03 (1.8 E6, design rule; the slicer's rule since F1): the vault's last gap is a closing — 0 FAIL, and
+    # 2026-12-03 (1.8 E6; the slicer's rule since F1): the vault's last gap is a closing — 0 FAIL, and
     # `vault_prints` says so (was: one FAIL layer, a 15.3 / 16.1 µm jut, and vault_prints False with jut_um 15.0)
     assert fail_layers(res) == [], [(f.k, f.code) for f in fails_of(res)]
     ok, num = vault_prints(p, H)
@@ -152,7 +153,7 @@ def test_a_closed_vault_fails_and_a_column_island_prints(prof_key):
 
 
 # --------------------------------------------------------------------------- #
-# item 16 — recess or space (the rule, with its numbers)
+# Recess or space (the rule, with its numbers)
 # --------------------------------------------------------------------------- #
 def _classified(name: str, prof):
     from ajslice.optimize import elements as EL
@@ -167,7 +168,7 @@ def _classified(name: str, prof):
 def test_the_hollow_rule_with_its_numbers():
     """A room an opening looks into is a space (its walls go on below with a gap); engraved lettering is a recess
     (open below, 6 µm deep, strokes 40 µm ≤ 2 lines); a wide pocket open to the substrate is neither clearly — kept."""
-    p = mike()
+    p = app_profile()
     _st, room = _classified("SYNTH_room_window_door", p)
     assert len(room) == 1 and room[0].hollow == "space" and room[0].facts["looks_in"], room[0].facts
     assert room[0].facts["walled"] >= 0.5 and room[0].facts["below_open"] >= 0.5
@@ -178,7 +179,7 @@ def test_the_hollow_rule_with_its_numbers():
         assert e.facts["on_substrate"] and e.facts["depth_um"] == 6.0 and 39.0 <= e.facts["stroke_um"] <= 50.0
     _st, pocket = _classified("SYNTH_pocket_block", p)
     assert len(pocket) == 1 and pocket[0].hollow == "space", pocket[0].facts
-    # v1.1 fix round 3 (E1b, process rule, PLAN §4 item 30), pinned result changed — before: "280 µm wide > 2
+    # v1.1 fix round 3 (E1b, 2026-11-04, PLAN §4), pinned result changed — before: "280 µm wide > 2
     # printed lines: a pocket, not lettering" (a space); now that pocket is a SOCKET: a blind pocket open to the
     # substrate (its room reaches layer 0), a roof above, no opening looking in
     assert pocket[0].is_socket and not pocket[0].facts["looks_in"] and min(pocket[0].room) == 0, pocket[0].facts
@@ -196,7 +197,7 @@ DOOR = ((0.20, -0.02, 0.26, 0.08), 0.04, 0.22)
 
 @pytest.mark.parametrize("prof_key", list(PROFILES))
 def test_the_room_stays_open_and_its_window_and_door_too(prof_key):
-    """Mike item 16: the room under the flat roof is kept open (its ceiling on a column with corbelled capitals, the
+    """The room under the flat roof is kept open (its ceiling on a column with corbelled capitals, the
     window and the door pointed arches), 0 FAIL in the app's own slice and in an independent re-slice."""
     from ajslice.gui.optimizer import element_lines
     prof, orig, cands = run("SYNTH_room_window_door", prof_key)
@@ -209,9 +210,9 @@ def test_the_room_stays_open_and_its_window_and_door_too(prof_key):
     lines = [t for _s, t, _tip in element_lines(best)[0]]
     # v1.1 fix round 3 (E1b), pinned wording changed: the layers the support fills (its capitals under the ceiling)
     # are said — before: "kept open, the ceiling on 1 column, N % open in print (M % before)"
-    # v1.6 work-package M1 (process rule: a drop prints stroke / 2 + ArcR − droplet / 2, smaller than 1.5's ArcR + d/2):
+    # v1.6 M1 (a drop prints stroke / 2 + ArcR − droplet / 2, smaller than 1.5's ArcR + d/2):
     # the support's capitals fill fewer layers under the ceiling — one layer is said "its top (layer 149)"
-    # 2026-12-03 (1.8 E6): since F1 (design rule, the slicer's ring rule) the room's top layers are said "closed in print"
+    # 2026-12-03 (1.8 E6): since F1 (the slicer's ring rule) the room's top layers are said "closed in print"
     # (seen at v18-w3 2f45180, before E6, and after E6 alike).  Measured (ours, scratch/e6/room_probe.json): the ring
     # between the capital (an island on its column: one body with the floor) and the walls' corbels drops under the
     # 30 µm min trace and is printed over — at 300 on layers 144–149, 29.55 → 24.17 → 19.07 → 13.74 → 8.31 → 2.78 µm
@@ -249,7 +250,7 @@ def test_lettering_is_filled_and_said_with_the_count():
 
 
 # --------------------------------------------------------------------------- #
-# item 18 — a designed hole: kept when a redesign prints it open, else filled with the numbers
+# A designed hole: kept when a redesign prints it open, else filled with the numbers
 # --------------------------------------------------------------------------- #
 @pytest.mark.parametrize("prof_key", list(PROFILES))
 def test_a_designed_hole_the_original_prints_closed_is_widened_and_kept(prof_key):
@@ -288,15 +289,15 @@ def test_a_hole_no_redesign_can_open_is_filled_with_its_numbers():
 # --------------------------------------------------------------------------- #
 @pytest.mark.parametrize("prof_key", list(PROFILES))
 def test_a_socket_is_tried_clear_and_offered_on_a_column_when_clear_does_not_print(prof_key):
-    """Mike 2026-11-04 (PLAN §4 item 30: "i believe its a socket, but offer the column print anyway"): the socket is
+    """2026-11-04 (PLAN §4: a socket, with the column print offered anyway): the socket is
     first tried clear — no column in it, its roof pointed at ≥ θc.  Until 1.8 that never printed at 40° / 55° (its
     roof's last gap, printed over, was judged a flat jut), so only the column version was offered.  Since 1.8 (F1,
-    D-170) the last gap is a closing: the clear socket prints and is offered first, the column version beside it.  A
+    ) the last gap is a closing: the clear socket prints and is offered first, the column version beside it.  A
     candidate that closes the socket is not offered."""
     from ajslice.gui.optimizer import element_lines
     prof, _orig, cands = run("SYNTH_pocket_block", prof_key)
     assert cands, cands.why
-    # 2026-12-03 (1.8 E6, design rule; the slicer's rule since F1 — failing at v18-w3 2f45180 already): the clear socket
+    # 2026-12-03 (1.8 E6; the slicer's rule since F1 — failing at v18-w3 2f45180 already): the clear socket
     # prints at 40° and 55° (was: never; the best was "Socket on a column", its clear_why "its pointed roof ends in a
     # gap the slicer prints over …"), so a candidate may keep it clear (status "clear")
     for c in cands:
@@ -320,11 +321,11 @@ def test_a_socket_is_tried_clear_and_offered_on_a_column_when_clear_does_not_pri
 
 def test_a_socket_that_prints_clear_is_offered_clear_first_and_on_a_column_too():
     """Where the pointed roof does print (a SYNTHETIC profile at 10°: the step is 11 µm a layer), the clear socket is
-    offered and ranks first in preserve, and the column version is offered beside it (Mike: "offer the column print
-    anyway")."""
+    offered and ranks first in preserve, and the column version is offered beside it (the column print is offered
+    anyway)."""
     from ajslice.gui.optimizer import element_lines
     from ajslice.optimize.candidates import optimize
-    prof = ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=10.0)
+    prof = ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=10.0)
     mesh = _mesh("SYNTH_pocket_block")
     cands = optimize(mesh, prof, intent="preserve", target_height_mm=float(mesh.extents[2]), max_width_mm=8.0,
                      name="SYNTH_pocket_block")
@@ -411,7 +412,7 @@ def test_a_perforated_plate_is_redesigned_in_seconds_and_its_holes_left_to_the_p
     import time
     from ajslice.optimize import elements as EL, openings as OPN
     from ajslice.pipeline import slice_sections
-    prof = mike()
+    prof = app_profile()
     st = perforated_plate()
     res0 = slice_sections(st, prof)
     els = EL.find_elements(st, prof)
@@ -432,7 +433,7 @@ def test_the_redesign_stops_at_the_runs_budget_and_says_so():
     at a budget it cannot meet it stops, every chain starts from the design as it is, and one plain line says so."""
     from ajslice.optimize import openings as OPN
     from ajslice.optimize.candidates import optimize
-    prof = mike()
+    prof = app_profile()
     # 20 holes (under the pattern size): each widened one by one, far more than 0.01 s of CPU
     st = perforated_plate(n=4, layers=8)
     cands = optimize(st, prof, intent="preserve", target_height_mm=st.n_layers * H, max_width_mm=8.0,
@@ -461,7 +462,7 @@ def test_a_room_filled_at_the_top_says_so_with_its_layers_and_a_room_left_open_s
         return EL.Element(kind="hole", k0=6, k1=n - 1, regions={k: room[k] for k in range(6, n)}, width_mm=0.2,
                           where_mm=(0.0, 0.0), roofed=True, hollow="space", room=dict(room), viable=False,
                           share_print0=1.0, print0_layers={k: 1.0 for k in range(n)})
-    prof = mike()
+    prof = app_profile()
     lines = {}
     for case, views in (("open", [walls] * n), ("top filled", [walls] * 7 + [solid] * 3)):
         j = EL.judge([room_element()], None, None, prof, height_um=n * 2.0, views=(views, views))

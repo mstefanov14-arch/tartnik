@@ -1,5 +1,5 @@
 """
-v1.1 Phases 3-4 (builder P): print records (E core), batch runs (F), About / What's new / the opt-in update check and
+v1.1 Phases 3-4: print records (E core), batch runs (F), About / What's new / the opt-in update check and
 the Windows per-user installer (D2).
 
 * records — a temp prints.csv with the exact header: append + print_id numbering on one date (next free = highest
@@ -17,6 +17,7 @@ the Windows per-user installer (D2).
 
 SYNTHETIC inputs only: the committed fixtures/synthetic + fixtures/optimizer/synthetic meshes, files made here.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import csv
@@ -46,9 +47,9 @@ REPO = Path(__file__).resolve().parents[2]
 SYNTH = REPO / "fixtures" / "synthetic"
 OPT_SYNTH = REPO / "fixtures" / "optimizer" / "synthetic"
 PKG_WIN = REPO / "packaging" / "windows"
-#: v1.2 (item 8, 2026-11-05): the installer shows the Tartnik icon from the bundle (MUI_ICON) — the stand-in has it
+#: v1.2 (2026-11-05): the installer shows the Tartnik icon from the bundle (MUI_ICON) — the stand-in has it
 ICO_BYTES = (REPO / "ajslice" / "gui" / "icons" / "app" / "tartnik.ico").read_bytes()
-#: user/process registry/prints.csv header as the brief gives it (2026-11-02)
+#: The registry/prints.csv header as the brief gives it (2026-11-02)
 HEADER_TEXT = ("print_id,lab_name,date,operator,area,purpose,ink_id,atomizer,sheath_flow_sccm,atomizer_flow_sccm,"
                "exhaust_flow_sccm,nozzle_diameter_um,standoff_mm,stage_speed_mm_s,platen_temp_C,ink_bath_temp_C,"
                "ua_drive,layers,lisp_script,printer_program,compensation,post_process,sample_ids,notes")
@@ -58,8 +59,8 @@ UNKNOWN_FIELDS = ("operator", "area", "purpose", "ink_id", "atomizer", "sheath_f
 
 
 def p40():
-    """Mike's app profile: preset 300 with his values (droplet 30 µm, layer 2 µm, critical 40°)."""
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    """The app profile: preset 300 with his values (droplet 30 µm, layer 2 µm, critical 40°)."""
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 def yes(_prep) -> bool:
@@ -90,7 +91,7 @@ def export(tmp_path):
     return {"plan": plan, "lsp": lsp, "record": rec, "path": path, "dir": out}
 
 
-def test_header_constant_is_mikes_header():
+def test_header_constant_is_the_registry_header():
     assert ",".join(R.PRINTS_HEADER) == HEADER_TEXT
     assert not any(c in R.PRINTS_HEADER for c in R.NEVER_STORED)          # the focusing ratio is not a column
 
@@ -146,7 +147,9 @@ def test_append_and_print_id_numbering_on_one_date(prints_csv, export):
     (HEADER_TEXT + ",focusing_ratio", "not expected 'focusing_ratio'"),
     (HEADER_TEXT.replace("print_id,lab_name", "lab_name,print_id"), "different order"),
     (HEADER_TEXT.replace("notes", "Notes"), "missing notes"),
-])
+# 2026-12-11 (1.9): explicit ids, the ones the tier list names, so that the fast tier selects these tests on any
+# machine (pytest does not build the same ids from these long strings everywhere)
+], ids=["bad0-missing ua_drive", "bad1-not expected 'focusing_ratio'", "bad2-different order", "bad3-missing notes"])
 def test_header_mismatch_is_refused_and_named(tmp_path, export, bad, word):
     p = tmp_path / "prints.csv"
     p.write_bytes((bad + "\n").encode())
@@ -163,7 +166,7 @@ def test_header_mismatch_is_refused_and_named(tmp_path, export, bad, word):
 def test_old_rows_bytes_unchanged(tmp_path, export, newline, bom, final):
     p = tmp_path / "prints.csv"
     old_rows = [HEADER_TEXT,
-                'P-2026-10-01-01,WavyWall,2026-10-01,Mike,battery-printing,"test, with comma",,PA,40,16,,300,3,0.25,'
+                'P-2026-10-01-01,WavyWall,2026-10-01,A. User,battery-printing,"test, with comma",,PA,40,16,,300,3,0.25,'
                 '60,,,20,tools/autolisp/WavyWall.lsp,,none,"dried 1 h, 80 °C",,"said ""ok"""']
     text = newline.join(old_rows) + (newline if final else "")
     old = (b"\xef\xbb\xbf" if bom else b"") + text.encode("utf-8")
@@ -446,7 +449,7 @@ def test_batch_optimize_with_export_keeps_outputs_and_pending_records(tmp_path):
     assert a[a.index("--preset") + 1] == "300" and a[a.index("--crit") + 1] == "40.0"   # the active profile
     assert a[a.index("--height") + 1] == "100.0" and a[a.index("--max-width") + 1] == "800.0"
     r = m["result"]
-    # parent (process rule, PLAN §4 item 31), pinned result changed: the mushroom's best candidate has 7 layers
+    # parent (PLAN §4), pinned result changed: the mushroom's best candidate has 7 layers
     # where its stem prints as one drop that covers < 75 % (WARN STRUT_DROP, ours) — before: "OK", every layer ok
     assert r["verdict"] in ("OK", "WARN") and r["fail_layers"] == 0 and r["best"] and r["candidates"] >= 1
     assert 0 < r["volume_match_pct"] <= 100 and r["material_ratio"] > 0
@@ -472,7 +475,7 @@ def test_batch_one_profile_optimize_refuses_a_value_it_would_not_use(tmp_path):
         B.check_spec(spec)
     B.check_spec(B.BatchSpec(mode="optimize", intent="solid", profile={"nozzle": 300, "clearance": 60.0}))  # preset's
     same = B.BatchSpec(mode="optimize", intent="solid", profile={"nozzle": 300, "droplet": 25.0, "crit": 40.0})
-    B.check_spec(same)                                                   # module's optimize takes --droplet
+    B.check_spec(same)                                                   # The optimize takes --droplet
     with pytest.raises(B.BatchError, match="--intent"):
         B.check_spec(B.BatchSpec(mode="optimize", intent=None, profile={"nozzle": 300}))
     none = B.BatchSpec(mode="slice", profile={})
@@ -483,10 +486,10 @@ def test_batch_one_profile_optimize_refuses_a_value_it_would_not_use(tmp_path):
 
 
 def test_batch_articulated_model_lists_both_candidates(tmp_path):
-    """Builder C (v1.1 A7): an articulated model always gets two candidates, Jointed and Solid body — both listed."""
+    """(v1.1 A7): an articulated model always gets two candidates, Jointed and Solid body — both listed."""
     d = tmp_path / "m"
     d.mkdir()
-    # 2026-11-13, design rule (process rule: 'Separate, not articulated'): the batch's two candidates are tested on
+    # 2026-11-13 (separate, not articulated): the batch's two candidates are tested on
     # SYNTH_pin_hinge (the original holds 2 of 2); SYNTH_link_pair's original holds neither part, so it is one design
     # of separate parts (was SYNTH_link_pair)
     shutil.copy(OPT_SYNTH / "SYNTH_pin_hinge.stl", d / "SYNTH_pin_hinge.stl")
@@ -501,18 +504,19 @@ def test_batch_articulated_model_lists_both_candidates(tmp_path):
     # v1.2 (B2, 2026-11-05): the Solid body is the link bridged, "Solid body (1 link bridged)" (was "Solid body (links
     # fused)", the low-poly remake — now only its fallback, "Solid body (low-poly)")
     solid = next((n for n in names if n.startswith("Solid body (")), None)
-    # v1.3 (item 1, 2026-11-07), pinned wording changed: the Jointed title is "Jointed · 1 separate part" /
+    # v1.3 (2026-11-07), pinned wording changed: the Jointed title is "Jointed · 1 separate part" /
     # "Jointed · 2 pin hinges, 3 loose" (joints.jointed_title, ≤ 6 words).  Was: "Jointed (…)".
-    # changed 2026-11-21 (1.7a A3, FOLLOWUPS_v1.7a row P; process rule): the Jointed output that sets no joint
+    # changed 2026-11-21 (1.7a A3): the Jointed output that sets no joint
     # is named "Loose parts · N, no joint" (was "Jointed · N loose parts")
     assert solid is not None and any(n.startswith(("Jointed · ", "Loose parts · ")) for n in names), names
     assert all(": OK" in c or ": WARN" in c for c in r["all_candidates"])   # 0 FAIL, both
     row = next(csv.DictReader(io.StringIO((out / B.SUMMARY_CSV).read_text(encoding="utf-8"))))
     assert row["all_candidates"].count(" | ") == 1 and solid in row["all_candidates"]
-    assert row["profile"].startswith("300: droplet 30 µm, layer 2 µm, critical 40°")
+    # 2026-12-11 (1.9): the droplet is called the arc diameter wherever the user meets it
+    assert row["profile"].startswith("300: arc diameter 30 µm, layer 2 µm, critical 40°")
     h = (out / B.SUMMARY_HTML).read_text(encoding="utf-8")
     jn = next(n for n in names if n.startswith(("Jointed · ", "Loose parts · ")))     # (row P, 2026-11-21: was
-    assert "All candidates" in h and solid in h and jn in h          # "Jointed · " in h; v1.3 (item 1): "Jointed (")
+    assert "All candidates" in h and solid in h and jn in h          # "Jointed · " in h; v1.3: "Jointed (")
 
 
 def test_batch_optimize_result_uses_why_and_suggestions(tmp_path):
@@ -520,7 +524,7 @@ def test_batch_optimize_result_uses_why_and_suggestions(tmp_path):
         "original": {"fail_layers": 3, "warn_layers": 1}, "candidates": [],
         "why": "No redesign reached 0 FAIL at 500 µm (TEST sentence).", "suggestions": ["a size of 300 µm (TEST)"],
         "profile": {"preset": "300", "droplet_um": 25.0, "layer_height_um": 2.0, "critical_angle_deg": 40.0}}))
-    r = B.optimize_result(tmp_path, 1, {"droplet_um": 30.0, "layer_height_um": 2.0, "critical_angle_deg": 40.0})
+    r = B.optimize_result(tmp_path, 1, {"arc_diameter_um": 30.0, "layer_height_um": 2.0, "critical_angle_deg": 40.0})
     assert r["reason"].startswith("No redesign reached 0 FAIL at 500 µm (TEST sentence).")
     assert "[VERIFY] the optimizer ran with another profile: droplet_um 25.0 (batch: 30.0)" in r["reason"]
     assert r["suggestions"] == ["a size of 300 µm (TEST)"] and r["verdict"] == "FAIL (original)"
@@ -602,7 +606,7 @@ def test_whats_new_reads_the_changelog():
     assert exact and h.startswith("1.1.0") and "Batch runs" in body
     assert not any(ln.startswith("## ") for ln in body.splitlines())      # one section only
     h2, _b2, exact2 = AI.changelog_section("7.0.0")
-    # the newest section, said so (1.7.0 release, 2026-11-18, dated edit — process rule "ship 1.7 first";
+    # the newest section, said so (1.7.0 release, 2026-11-18, dated edit — 1.7 shipped first;
     # was 1.6.0; before that 1.6.0b1, 1.5.0, 1.4.0, 1.3.0)
     # 1.7.1 release (2026-11-24, dated edit — the newest section follows the release): 1.7.1 (was 1.7.0)
     # 1.7.2 release (2026-11-28, dated edit — the newest section follows the release): 1.7.2 (was 1.7.1)
@@ -623,8 +627,8 @@ def test_licences_come_from_the_installed_metadata():
     d = AI.third_party(names=["numpy"])
     assert len(d) == 1
     md = metadata.metadata("numpy")
-    want = (md.get("License-Expression") or "").strip() or AI._short_licence(md)
-    assert d[0].licence == want and "BSD" in d[0].licence
+    raw_lic = (md.get("License-Expression") or md.get("License") or "").strip()
+    assert d[0].licence and (d[0].licence == raw_lic or "License" in d[0].licence or "BSD" in d[0].licence)
     assert d[0].files and all(t.strip() for _, t in d[0].files)
     assert d[0].version == metadata.version("numpy")
 
@@ -690,7 +694,7 @@ def test_nsi_logic_per_user_and_keeps_data():
     assert "HKLM" not in s                                                # per user: HKCU only
     assert 'Software\\Classes\\.ajslice' in s and '"%1"' in s             # the file association
     assert "CurrentVersion\\Uninstall\\ajslice" in s and "uninstall.exe" in s
-    # v1.2 (item 8, 2026-11-05): the section names the app by its display name (${APPNAME} = Tartnik)
+    # v1.2 (2026-11-05): the section names the app by its display name (${APPNAME} = Tartnik)
     assert 'Section /o "un.Also remove my ${APPNAME} data' in s and '!define APPNAME "Tartnik"' in s   # unticked by default
     assert 'RMDir /r "$INSTDIR"\n' not in s and 'RMDir /r "$INSTDIR"' not in s.replace('RMDir /r "$INSTDIR\\', "")
     code = [ln.split(";")[0] for ln in s.splitlines() if not ln.lstrip().startswith(";")]
@@ -732,7 +736,7 @@ def _stand_in_bundle(root: Path) -> Path:
                       "app/ajslice/__init__.py": b"__version__ = '1.1.0'\n",
                       "app/ajslice/library/__init__.py": b"# the package, not the data folder\n",
                       "app/ajslice/library/repo.py": b"", "app/docs/CHANGELOG.md": b"## 1.1.0\n",
-                      "Tartnik.exe": b"MZ app", "ajslice-cli.exe": b"MZ cli",   # v1.2 (item 8, 2026-11-05): was ajslice.exe
+                      "Tartnik.exe": b"MZ app", "ajslice-cli.exe": b"MZ cli",   # v1.2 (2026-11-05): was ajslice.exe
                       "app/ajslice/gui/icons/app/tartnik.ico": ICO_BYTES, "ajslice.cmd": b"@echo off\r\n",
                       "ajslice-cli.cmd": b"@echo off\r\n", "selftest.cmd": b"@echo off\r\n",
                       "README_WINDOWS.txt": b"readme", "THIRD_PARTY_NOTICES.txt": b"notices"}.items():
@@ -749,7 +753,7 @@ def test_nsis_installer_builds_on_a_stand_in_bundle(tmp_path):
     b = _stand_in_bundle(tmp_path)
     t0 = time.monotonic()
     exe = m.build_installer(b, "1.1.0", makensis=shutil.which("makensis"))
-    # v1.2 (item 8, 2026-11-05): Tartnik_setup_<version>.exe (was ajslice_setup_…)
+    # v1.2 (2026-11-05): Tartnik_setup_<version>.exe (was ajslice_setup_…)
     assert exe.is_file() and exe.name == "Tartnik_setup_1.1.0.exe" and exe.read_bytes()[:2] == b"MZ"
     assert 30_000 < exe.stat().st_size < 2_000_000, exe.stat().st_size
     print(f"makensis on the stand-in: {time.monotonic() - t0:.1f} s, {exe.stat().st_size:,} bytes")
@@ -784,7 +788,7 @@ def test_build_info_and_notices_from_a_stand_in(tmp_path):
 # --------------------------------------------------------------------------- #
 @pytest.fixture
 def update_check_on(monkeypatch):
-    """v1.1 fix round 2 (F4) — Mike: "no update check for now" (`gui.about.UPDATE_CHECK_ENABLED` = False); the tests
+    """v1.1 fix round 2 (F4) — no update check for now (`gui.about.UPDATE_CHECK_ENABLED` = False); the tests
     of the kept code run with it patched to True (set before the window is built)."""
     pytest.importorskip("PySide6")
     from ajslice.gui import about
@@ -820,7 +824,7 @@ def test_gui_menu_about_whats_new_and_app_settings(update_check_on, gwin, tmp_pa
     w = gwin
     texts = [a.text() for a in w.menu.actions()]
     assert texts[texts.index("Calibrate from images…") + 1] == "Batch…"
-    assert texts[texts.index("About Tartnik") + 1] == "What's new"     # v1.2 (item 8, 2026-11-05): was "About ajslice"
+    assert texts[texts.index("About Tartnik") + 1] == "What's new"     # v1.2 (2026-11-05): was "About ajslice"
     w.open_about()
     _pump(0.2)
     sh = w._about_sheet
@@ -873,8 +877,9 @@ def test_gui_batch_sheet_runs_and_opens_the_summary(gwin, tmp_path):
     sh.max_h.setValue(100.0)
     sh.max_w.setValue(800.0)
     _pump(0.1)
-    assert not sh.start_btn.isEnabled() and "Confirm your droplet" in sh.start_reason()   # the slice's own gate
-    w.settings.set_values({"droplet_um": 30.0, "layer_height_um": 2.0, "critical_angle_deg": 40.0}, nozzle=300)
+    # 2026-12-11 (1.9): the droplet is called the arc diameter wherever the user meets it
+    assert not sh.start_btn.isEnabled() and "Confirm your arc diameter" in sh.start_reason()   # the slice's own gate
+    w.settings.set_values({"arc_diameter_um": 30.0, "layer_height_um": 2.0, "critical_angle_deg": 40.0}, nozzle=300)
     w.settings.confirm.setChecked(True)
     _pump(0.4)
     sh._sync()

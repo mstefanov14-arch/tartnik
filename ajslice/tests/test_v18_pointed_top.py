@@ -1,11 +1,12 @@
-"""1.8 (package E6 stage B; D-170; `docs/v1.8/POINTED_TOP.md`): a hollow whose ceiling has a bridge is kept by giving
+"""1.8 (package E6 stage B; `docs/v1.8/POINTED_TOP.md`): a hollow whose ceiling has a bridge is kept by giving
 it a pointed top — the top cut to a point above it, or a pointed ceiling added inside — the one that changes the least
-volume and prints; else today's columns or fill.  Mike: "A cavity is fine to keep (hollow geometry) so long as its not
-a bride of suspended material."
+volume and prints; else today's columns or fill.  A cavity (hollow geometry) may stay so long as it is not
+a bridge of suspended material.
 
 SYNTHETIC shapes built here as section stacks (nothing is read from a file), at preset 300 (30 µm droplet, 2 µm
 layer, 40°) and at preset 300-LFP (55°).  For each: which way is taken, the material before / after, the hollow's
 volume kept, 0 FAIL in the redesign's own slice (`openings.redesign`, the design every chain starts from)."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import math
@@ -26,7 +27,7 @@ PRESETS = ("300", "300-LFP")
 
 def profile(preset: str) -> ProcessProfile:
     if preset == "300":
-        return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+        return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
     return ProcessProfile.from_nozzle(preset)
 
 

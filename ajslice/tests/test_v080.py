@@ -1,11 +1,12 @@
 """
-v0.8.0 (Mike 2026-10-30) — core changes behind the desktop app:
+v0.8.0 — core changes behind the desktop app:
 * fill-edge placement (`edge` = auto | inset | contour; slicer.classify): "Fill outlines should be fit as you determine
   is best, or depending on the design (IE - a stylistic geometric design may go one way, and a functional high area
   fill for something like batteries would go another)";
 * a shutter-time baseline in the presets (0.2 s per feature, from his approximate run times) counted in print times.
 SYNTHETIC shapes only (extruded shapely polygons).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import math
@@ -22,7 +23,7 @@ LW = 0.055          # the 300 preset's printed line width (mm)
 
 @pytest.fixture(scope="module")
 def p300():
-    return ProcessProfile.from_nozzle(300, droplet_um=30, layer_height_um=2, critical_angle_deg=40)
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30, layer_height_um=2, critical_angle_deg=40)
 
 
 SHAPES = {
@@ -42,7 +43,7 @@ def _outer(plan, k=0):
     return max((Polygon(pf.vertices) for pf in outl), key=lambda q: q.area)
 
 
-# v1.6 D2 (process rule, "the outer boundary of any print should be the outer edge of any line or printed droplet"):
+# v1.6 D2 (the outer boundary of any print is the outer edge of a line or a printed droplet):
 # "auto" insets every body — the solid and the far pair too (were on the contour, False); "contour" is *Full coverage*
 @pytest.mark.parametrize("name, auto_inset", [("solid", True), ("holed", True), ("pair", True), ("far", True)])
 def test_auto_insets_patterns_and_keeps_solid_isolated_fills_on_the_contour(p300, name, auto_inset):
@@ -89,7 +90,8 @@ def test_a_neck_narrower_than_a_line_keeps_its_section_on_the_contour(p300):
 def test_the_header_says_where_the_edges_went(p300):
     r = _slice(SHAPES["holed"], p300, "auto")
     line = next(h for h in r.plan.extra_header if h.startswith("fill edges"))
-    assert "inset by half the 55 um line width" in line and "(process rule)" in line
+    # 2026-12-13 (1.9): the line no longer ends with a name and a date (that clause of the assertion is gone)
+    assert "inset by half the 55 um line width" in line
     # v1.6 D2: a solid isolated section is inset in "auto" too, and the header says so (was: no line, on the contour)
     solid = next(h for h in _slice(SHAPES["solid"], p300, "auto").plan.extra_header if h.startswith("fill edges"))
     assert "inset by half the 55 um line width" in solid and ", 0 on the contour" in solid
@@ -150,7 +152,7 @@ def test_presets_carry_the_shutter_baseline_and_times_count_it():
 # v0.8 fix round, core (the blind QA of the desktop app, docs/GUI_QA_REPORT.md)
 # --------------------------------------------------------------------------- #
 def test_a_generated_plan_counts_its_layers_in_the_summary():
-    """QA #10: the coupon's summary counted 0 layers while the app showed its FAIL layers."""
+    """The coupon's summary counted 0 layers while the app showed its FAIL layers."""
     from ajslice import calibration as C
     from ajslice.pipeline import SliceResult
     from ajslice.rules.constraints import run_all_checks
@@ -166,7 +168,7 @@ def test_a_generated_plan_counts_its_layers_in_the_summary():
 
 
 def test_a_ring_spot_is_marked_where_the_text_says(p300):
-    """QA #27: a ring overhang's spot sat at its centroid — the empty centre — while the text named the rim."""
+    """A ring overhang's spot sat at its centroid — the empty centre — while the text named the rim."""
     import re
     from shapely.geometry import Point as P
     bowl = Point(0, 0).buffer(0.3, quad_segs=32).difference(Point(0, 0).buffer(0.25, quad_segs=32))
@@ -185,7 +187,7 @@ def test_a_ring_spot_is_marked_where_the_text_says(p300):
 
 
 def test_the_app_and_library_summary_is_the_clis(p300):
-    """QA #9: the app's summary.json lacked the CLI's route / CALIB_BOX / arc / band keys."""
+    """The app's summary.json lacked the CLI's route / CALIB_BOX / arc / band keys."""
     import io
     import json
     import zipfile

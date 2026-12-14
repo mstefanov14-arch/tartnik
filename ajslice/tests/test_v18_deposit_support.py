@@ -1,8 +1,9 @@
 """The deposit check (`slicer.deposit_support`, package D5 of the 1.8 line): a printed piece that starts over nothing or
 mostly over nothing is a WARN, judged on what prints, behind a switch that is off by default.
 
-Every stack here is SYNTHETIC (shapes built in the test, mm); every test runs at presets 300 (Mike's values) and
+Every stack here is SYNTHETIC (shapes built in the test, mm); every test runs at presets 300 (the values) and
 300-LFP, with the allowed step δ of the preset."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import pytest
@@ -18,7 +19,7 @@ PRESETS = ("300", "300-LFP")
 
 def profile(preset: str) -> ProcessProfile:
     if preset == "300":
-        return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+        return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
     return ProcessProfile.from_nozzle(preset)
 
 

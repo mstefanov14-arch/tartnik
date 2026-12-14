@@ -4,8 +4,8 @@ fixtures/make_links_v170.py — the procedural link family (fixtures/synthetic_v
 for the joint scorecard (kit/joint_scorecard.py).
 
 Purpose   B-8 ("continued evaluation of how to design pins in other articulated stl files") and the keyring joint of
-          user/process recorded date description (docs/v1.7/TARTNIK_v1.7_INSTRUCTIONS.md §2.3). TEST FIXTURES, not data:
-          never a print, never a measurement (CLAUDE.md §4). Every file has the SYNTH_v170_ prefix and the STL header
+          description (docs/v1.7/TARTNIK_v1.7_INSTRUCTIONS.md §2.3). TEST FIXTURES, not data:
+          never a print, never a measurement. Every file has the SYNTH_v170_ prefix and the STL header
           "SYNTHETIC TEST FIXTURE"; MANIFEST.json lists the construction, the parameters, the links with their roles,
           the sizes measured back from the mesh (ours), the expected outcome as text (formulas over the profile) and
           the SHA-256 (is_synthetic = true). The same formulas, as code, are `expected_link` in kit/joint_scorecard.py.
@@ -223,7 +223,7 @@ def ball_socket(p: dict) -> tuple[list, dict]:
 
 
 def tilted_bore(p: dict) -> tuple[list, dict]:
-    """v1.7 work-package: blind QA wave 3's M12 (scratch/qa3/models/gen_models.py `tilted_bore`, rebuilt here by the same
+    """v1.7: M12 (scratch/qa3/models/gen_models.py `tilted_bore`, rebuilt here by the same
     construction): a round peg (part 1, R peg_r) in a blind round bore (part 2, R bore_r, bottom_um clear at its
     bottom, `depth` deep) of a 360 × 360 × 300 µm block; the bore's axis leans `el` from the plate toward azimuth `az`.
     The peg's top end (120 µm above the block's top along the axis) carries a cap disc, an arm to +x and part 1's
@@ -255,12 +255,12 @@ def _kr(**kw) -> dict:
     return p
 
 
-# name → (developer, params, hold, what it steps, link roles developer)
+# name → (builder, params, hold, what it steps, link roles builder)
 FAMILY: dict = {}
 
 
-def _add(name, developer, params, hold, steps, construction):
-    FAMILY[PREFIX + name] = dict(developer=developer, params=params, hold=hold, steps=steps, construction=construction)
+def _add(name, builder, params, hold, steps, construction):
+    FAMILY[PREFIX + name] = dict(builder=builder, params=params, hold=hold, steps=steps, construction=construction)
 
 
 _KR = ("keyring pair: V {W_v:g} × {H_v:g} µm (posts {w_v:g} µm, wire {t_v:g} µm thick) threaded with H {L_h:g} µm long "
@@ -301,7 +301,7 @@ _add("ball_socket", ball_socket, dict(ball_r=100.0, c=20.0, socket_r=180.0, open
      "locked", "a ball in a socket",
      "a ball R {ball_r:g} µm on a stalk R {stalk_r:g} µm in a socket R {socket_r:g} µm, {c:g} µm clear, opening R "
      "{open_r:g} µm (narrower than the ball)")
-# v1.7 work-package (blind QA wave 3, L-3): one way off along an axis none of the hold check's fixed directions takes
+# v1.7: one way off along an axis none of the hold check's fixed directions takes
 _add("tilted_bore", tilted_bore, dict(peg_r=40.0, bore_r=60.0, depth=200.0, bottom_um=20.0, az=20.0, el=72.0),
      "hooked", "a peg in a tilted blind bore",
      "a peg R {peg_r:g} µm in a blind bore R {bore_r:g} µm, {depth:g} µm deep ({bottom_um:g} µm clear at its bottom) "
@@ -310,31 +310,31 @@ _add("tilted_bore", tilted_bore, dict(peg_r=40.0, bore_r=60.0, depth=200.0, bott
 
 # ------------------------------------------------------------------------------------------------ links and roles
 def links_of(name: str) -> list:
-    """The links of a model by construction: parts (1-based, in the order the developer returns them), the original's
+    """The links of a model by construction: parts (1-based, in the order the builder returns them), the original's
     hold, and the roles of §2.3 in the pose as modelled — the *vertical* loop (hole sideways; the channel would go
     through its top) and the *horizontal* loop (hole up and down; its wire slides down the channel). Sizes in µm at
     the native size. `None` where the link has no such loop."""
     f = FAMILY[name]
     p, hold = f["params"], f["hold"]
     vert = lambda part, width, arm: dict(part=part, width_at_cut_um=width, arm_um=arm)
-    # v1.7 work-package (2026-11-15): ``rests_on_plate`` — reading 4 of §2.3: the horizontal loop's contour reaches the plate
+    # v1.7 (2026-11-15): ``rests_on_plate`` — reading 4 of §2.3: the horizontal loop's contour reaches the plate
     # where its part prints apart in its own way up; a loop on an arm from a block (``bodies``) hangs on that block in
-    # every way up, so its slotted loop is not built (a case for maintainer); a loop alone lies flat on the plate
+    # every way up, so its slotted loop is not built (an open case); a loop alone lies flat on the plate
     on_plate = not p.get("bodies", True) if "bodies" in p else False
     horiz = lambda part, hole, wire: dict(part=part, hole_across_um=hole, wire_um=wire, rests_on_plate=on_plate)
-    if f["developer"] in (ball_socket, tilted_bore):
+    if f["builder"] in (ball_socket, tilted_bore):
         return [dict(parts=[1, 2], hold=hold, vertical=None, horizontal=None, shares_hole_with=None)]
-    if f["developer"] is corner:
+    if f["builder"] is corner:
         # both loops stand; the channel would go through V's top bar and G's lower bar slides down it [ASSUMED:
         # reading 2 of §2.3 — V, whose top is the roof over G's bar, is the vertical loop]
         return [dict(parts=[1, 2], hold=hold, vertical=vert(1, p["W_v"], p["t_v"]),
                      horizontal=horiz(2, p["hh"], p["t_h"]), shares_hole_with=None)]
-    if f["developer"] is two_wires_one_loop:
+    if f["builder"] is two_wires_one_loop:
         return [dict(parts=[1, 2], hold=hold, vertical=vert(1, p["W_v"], p["t_v"]),
                      horizontal=horiz(2, p["hh"], p["w_h"]), shares_hole_with=None),
                 dict(parts=[3, 2], hold=hold, vertical=vert(3, p["W_v"], p["t_v"]),
                      horizontal=horiz(2, p["hh"], p["w_h"]), shares_hole_with=0)]
-    if f["developer"] is keyring_two_rings:
+    if f["builder"] is keyring_two_rings:
         return [dict(parts=[2, 1], hold=hold, vertical=vert(2, p["W_v"], p["t_v"]),
                      horizontal=horiz(1, p["hh"], p["w_h"]), shares_hole_with=None, shares_channel_with=None),
                 dict(parts=[2, 3], hold=hold, vertical=vert(2, p["W_v"], p["t_v"]),
@@ -400,7 +400,7 @@ def measure(name: str, parts: list, parts_m: list, geo: dict) -> dict:
             gaps.append(dict(parts=[i + 1, j + 1], closest_um=round(g / U, 2)))
     out["closest"] = gaps
     out["top_view_holes"] = top_view_holes(parts)
-    if f["developer"] is keyring and not p["tilt"] and p.get("apart_um") is None:
+    if f["builder"] is keyring and not p["tilt"] and p.get("apart_um") is None:
         zc, x0 = geo["zc_um"], geo["x0_um"]
         # H: on the plane z = zc, the line across its hole at the hole's middle (x) → wire, hole, wire
         sec = parts[1].section(plane_origin=[0, 0, zc * U], plane_normal=[0, 0, 1])
@@ -446,7 +446,7 @@ def measure(name: str, parts: list, parts_m: list, geo: dict) -> dict:
 def stated(name: str) -> dict:
     """The sizes the construction states, for the check against `measure` (µm)."""
     p = FAMILY[name]["params"]
-    if FAMILY[name]["developer"] is keyring and not p["tilt"] and p.get("apart_um") is None:
+    if FAMILY[name]["builder"] is keyring and not p["tilt"] and p.get("apart_um") is None:
         s = dict(h_hole_across_um=p["hh"], h_wire_runs_um=[p["w_h"], p["w_h"]], h_end_bar_um=p["w_h"],
                  v_outer_width_um=p["W_v"], v_hole_across_um=p["W_v"] - 2 * p["w_v"],
                  v_post_runs_um=[p["w_v"], p["w_v"]], v_wire_thickness_um=p["t_v"])
@@ -460,25 +460,25 @@ def stated(name: str) -> dict:
 EXPECTED_TEXT = (
     "Per link, at size s (× the native height) and the profile: droplet d, line width L (line_width_um, else "
     "d · 55 / 30), fit f = joint_fit_um, else d / 2 (pins.pin_clearance_mm), cap = pins.CUT_MAX_SHARE. "
-    "(1) The original holds neither part (hold 'none') → separate parts, not articulated (B-7 as process rule: "
-    "'Separate, not articulated'); so does an original that only hooks them (hold 'hooked': one way off, "
-    "process rule: 'separate parts'). "
+    "(1) The original holds neither part (hold 'none') → separate parts, not articulated (B-7: 'Separate, not articulated'); "
+    "so does an original that only hooks them (hold 'hooked': one way off, "
+    "since 2026-11-15: 'separate parts'). "
     "(2) Pin: the widest top-view hole of one part that the other reaches into is at least 2 · (d + f) across "
     "(inscribed, s · the mesh's), the knob (the other part inside the hole part's filled top view grown by f) is at "
     "most cap of that part, and no earlier link holds a pin in the same hole. "
     "The fit is judged as designed: the preset's estimate of the fit as printed (pins.fit_as_printed) warns "
-    "and does not decide (process rule: 'As designed, warn if tight'). "
+    "and does not decide (2026-11-14: 'As designed, warn if tight'). "
     "(3) Slotted loop (§2.3, after pins): a vertical and a horizontal loop; channel k = max(s · wire, L) + 2 f; "
     "the vertical loop at least k + 2 L wide where it is cut (or it may grow to that, reading 3 [VERIFY]); the "
     "horizontal loop's hole at least max(s · arm, L) + 2 f across; one channel per vertical loop. "
-    "(3b) v1.7 work-package: not where the horizontal loop's part already holds a pin of an earlier link, and not where its "
-    "contour does not reach the plate as its part prints apart (rests_on_plate false: reading 4, a case for maintainer). "
+    "(3b) v1.7: not where the horizontal loop's part already holds a pin of an earlier link, and not where its "
+    "contour does not reach the plate as its part prints apart (rests_on_plate false: reading 4, an open case). "
     "(4) Otherwise loose, with the smallest size s at which (2) or (3) holds. Not expected yet at 1.6.0: slotted "
-    "loops (work-package), 'separate, not articulated' (work-package item 8), one pin per hole (work-package item 7).")
+    "loops, 'separate, not articulated', one pin per hole.")
 
 
 # ------------------------------------------------------------------------------------------------ QA's link models
-# v1.7 work-package (blind QA wave 3, L-4): three of QA's models (scratch/qa3/gen_models.py `chain3`, `ring_angle`,
+# v1.7: three of QA's models (scratch/qa3/gen_models.py `chain3`, `ring_angle`,
 # `held_and_hooked`), rebuilt here by the same construction into their own folder (fixtures/synthetic_v170_qa/, own
 # manifest; not part of the scorecard's family): holes that take a pin as designed and got none.  SYNTHETIC TEST
 # FIXTURES, not data.  Their mesh bytes after the 80-byte header equal QA's files (the check: --qa --check-against).
@@ -571,7 +571,7 @@ def qa_main(out: Path, overwrite: bool, against: Optional[Path]) -> int:
     out.mkdir(parents=True, exist_ok=True)
     man = {"is_synthetic": True, "note": "SYNTHETIC TEST FIXTURES for ajslice tests — not prints, not measurements, "
            "never data", "generator": GENERATOR + " --qa", "units": "mm",
-           "_doc": "v1.7 work-package: three of blind QA wave 3's linked models, rebuilt by their construction "
+           "_doc": "v1.7 WP-J7: three of blind QA wave 3's linked models, rebuilt by their construction "
                    "(holes that take a pin as designed). Drawn at µm scale; QA's heights 346 / 354 / 225 µm.",
            "files": {}}
     for name, fn in QA_FAMILY.items():
@@ -600,7 +600,7 @@ def qa_main(out: Path, overwrite: bool, against: Optional[Path]) -> int:
 # ------------------------------------------------------------------------------------------------ build & write
 def build(name: str) -> tuple[trimesh.Trimesh, list, list, dict]:
     f = FAMILY[name]
-    parts_m, geo = f["developer"](f["params"])
+    parts_m, geo = f["builder"](f["params"])
     parts = [_tm(m) for m in parts_m]
     whole = M.Manifold.batch_boolean(parts_m, M.OpType.Add) if hasattr(M.Manifold, "batch_boolean") else None
     if whole is None:
@@ -646,7 +646,7 @@ def main() -> int:
     ap.add_argument("--out", default=str(Path(__file__).resolve().parent / "synthetic_v170"))
     ap.add_argument("--overwrite", action="store_true")
     ap.add_argument("--only", nargs="*", help="build only these names (no manifest written)")
-    ap.add_argument("--qa", action="store_true", help="v1.7 work-package: QA's three link models into "
+    ap.add_argument("--qa", action="store_true", help="v1.7 WP-J7: QA's three link models into "
                     "fixtures/synthetic_v170_qa/ (or --out)")
     ap.add_argument("--check-against", default=None, help="with --qa: QA's folder, to compare the mesh bytes")
     a = ap.parse_args()
@@ -658,7 +658,7 @@ def main() -> int:
     manifest = {"is_synthetic": True,
                 "note": "SYNTHETIC TEST FIXTURES for ajslice tests — not prints, not measurements, never data",
                 "generator": GENERATOR, "units": "mm",
-                "_doc": "SYNTHETIC TEST FIXTURES for v1.7 (work-package): the procedural link family of "
+                "_doc": "SYNTHETIC TEST FIXTURES for v1.7 (WP-J0): the procedural link family of "
                         "fixtures/make_links_v170.py for kit/joint_scorecard.py. Drawn at µm scale; slice at the "
                         "model's own height (native_height_um) or a multiple of it. Not data, never a print. Every "
                         "measured_ours value is computed from the mesh (ours).",

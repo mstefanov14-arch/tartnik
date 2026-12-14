@@ -13,7 +13,7 @@ short thick traces lie above); two long traces side by side → one gap-comb pai
 by the opening, see `classify_images`); one big disc → a pad D (spiral bands visible → D4, faint → D8, none → D16, the
 rule read off the image that shows all three pads); a row of discs → pads + pillars, pillars (spacing / size ≈ 2.6)
 or the angle row's footprints (≈ 4.4).  Side views: ≥ 10 strands → an angle ARRAY; leaning strands → the angle row A;
-3 upright strands → the pillar row P; bright slabs → walls W.  Every proposal says its evidence; maintainer confirms.
+3 upright strands → the pillar row P; bright slabs → walls W.  Every proposal says its evidence; the user confirms.
 """
 from __future__ import annotations
 

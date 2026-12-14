@@ -1,9 +1,9 @@
 """
-v1.4 (Builder U, 2026-11-08) — item 4, *Find a size* above *Lattice infill*, and item 5, the readability pass.
+v1.4 (2026-11-08), *Find a size* above *Lattice infill*, and, the readability pass.
 
-Mike (09:45): "For find a size - this option should probably sit above the lattice infill menu option, as it applies
-for any geometry as opposed to the lattice in-fill." · "this whole software should be designed as if a human designed
-it … options being enabled AFTER the steps that are required of them, or done in parallel when checked."
+Find a size sits above the lattice infill option, since it applies to any geometry, not only the lattice infill.
+The software reads as if a person designed it: options are enabled only after the steps they need, or done in
+parallel when ticked.
 
 Findings of the blind review of 1.3.0 (R01–R30).  SYNTHETIC inputs only (fixtures/synthetic, fixtures/optimizer/synthetic
 or built here); the optimizer sheet runs the contract stub (`_v10_stub_optimizer`), one property each.
@@ -34,7 +34,7 @@ def _y(w, top) -> int:
 
 
 # --------------------------------------------------------------------------- #
-# item 4 — Find a size in the size block (R01, R02, R25), Max width (R12)
+# Find a size in the size block (R01, R02, R25), Max width (R12)
 # --------------------------------------------------------------------------- #
 def test_find_a_size_sits_under_the_size_above_the_infill(win, stub):
     """R01: the envelope, then *Find a size* (and its panel), then … *Lattice infill*; *Run* alone at the bottom."""
@@ -145,7 +145,8 @@ def test_these_are_my_values_sits_beside_slice(win):
     load(win, TILT30, confirm=False)
     bar = win.inspector.action
     assert bar.mine_w.isVisible() and not bar.mine.isChecked() and not bar.primary.isEnabled()
-    assert bar.mine.text() == "Droplet 30 µm · layer 2 µm · angle 40°"           # the box's label IS the values
+    # 2026-12-11 (1.9): the droplet is called the arc diameter wherever the user meets it
+    assert bar.mine.text() == "Arc Ø 30 µm · layer 2 µm · angle 40°"             # the box's label IS the values
     assert bar.mine.width() <= bar.width()
     bar.mine.click()
     settle(win)
@@ -213,7 +214,9 @@ def test_export_sheet_leads_with_the_fail_line(win):
 def test_notes_table_has_no_names_dates_or_identifiers():
     p = ProcessProfile.from_nozzle(300)
     rows = A.provenance_rows(p)
-    assert {r["label"] for r in rows} >= {"Droplet", "Layer height (est.)", "Critical angle", "Min trace", "Clearance"}
+    # 2026-12-11 (1.9): the droplet is called the arc diameter wherever the user meets it
+    assert {r["label"] for r in rows} >= {"Arc diameter", "Layer height (est.)", "Critical angle", "Min trace",
+                                         "Clearance", "Bead width"}
     for r in rows:
         assert not NAME_OR_DATE.search(r["label"] + " " + r["value"] + " " + r["tip"]), r
         assert "um" not in r["value"].split() and r["tag"] and r["tip"]
@@ -227,9 +230,11 @@ def test_notes_tab_shows_the_table_not_the_raw_lines(win):
     load(win, TILT30)
     slice_and_wait(win)
     notes = win.inspector.notes
-    assert not notes.prov.isVisible() and "Panat Lab" in notes.prov.toPlainText()      # kept for the files, never shown
+    # 2026-12-13 (1.9): the provenance names the maintainer as a value's source, no person by name
+    assert not notes.prov.isVisible() and "maintainer" in notes.prov.toPlainText()      # kept for the files, never shown
     texts = [w.text() for w in notes.prov_grid_w.findChildren(type(notes.source)) if w.text()]
-    assert "SETTING" in [t.upper() for t in texts] and "Droplet" in texts
+    # 2026-12-11 (1.9): the droplet is called the arc diameter wherever the user meets it
+    assert "SETTING" in [t.upper() for t in texts] and "Arc diameter" in texts
     assert not any(NAME_OR_DATE.search(t) for t in texts)
     assert "SliceResult" not in notes.source.text()
 
@@ -281,11 +286,13 @@ def test_model_card_lengths_in_um_and_no_hash():
 
 
 def test_suggestion_in_use_has_no_dead_button(win):
-    """R28: when the size already is the suggestion, one short line and no greyed *Use the suggestion*."""
+    """R28: one short line and no greyed button.  2026-12-12 (1.9): the model keeps its size as loaded and the
+    program's estimate is one read-only line, with no *Use the suggestion* at all (row B2).  Was: the size became the
+    suggestion on load and the line read "Suggested size in use"."""
     load(win, TILT30)
     mc = win.model_card
-    assert mc.from_suggestion()
-    assert not mc.use_sugg.isVisible() and "Suggested size in use" in mc.sugg._text.text()
+    assert mc.size_src == "loaded" and not mc.from_suggestion()
+    assert not hasattr(mc, "use_sugg") and mc.sugg._text.text().startswith("<b>Tartnik estimate:</b>")
 
 
 # --------------------------------------------------------------------------- #

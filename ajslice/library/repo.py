@@ -12,8 +12,7 @@ Layout::
           SHA256SUMS.txt            sha256 of every file in the version folder
 
 Versions are append-only: ``add()`` always creates the next ``vNN`` and never
-touches an existing one (the group's design rule "frozen versions" convention, as cited
-in the launch prompt).  ``verify()`` re-hashes a version against its SHA256SUMS.txt,
+touches an existing one (the group's "frozen versions" convention).  ``verify()`` re-hashes a version against its SHA256SUMS.txt,
 so an edit made outside the library is detected, not prevented.
 """
 from __future__ import annotations
@@ -22,12 +21,11 @@ import hashlib
 import json
 import re
 import shutil
-from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
-from ..model import BuildPlan, Flag
+from ..model import BuildPlan, Flag, profile_asdict, read_record_value, record_dict
 from ..rules.constraints import summarize, validate_name
 
 DEFAULT_CATEGORIES: tuple[str, ...] = ("pads", "walls", "pillars", "lattices", "demos", "sliced")
@@ -169,7 +167,7 @@ class StructureLibrary:
             category=category, name=name, version=version,
             created_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
             notes=notes,
-            profile=asdict(plan.profile),
+            profile=record_dict(profile_asdict(plan.profile)),
             provenance=plan.profile.provenance_lines(),
             plan=plan_summary(plan),
             files=copied,
@@ -213,7 +211,8 @@ class StructureLibrary:
             n_layers=plan.get("n_layers"), n_columns=plan.get("n_columns"), n_paths=plan.get("n_paths"),
             passes=plan.get("passes"), predicted_features=plan.get("predicted_features"),
             worst_flag=plan.get("worst_flag"), source_stl=plan.get("source_stl"),
-            nozzle_um=prof.get("nozzle_um"), droplet_um=prof.get("droplet_um"),
+            nozzle_um=prof.get("nozzle_um"),
+            **record_dict({"arc_diameter_um": read_record_value(prof, "arc_diameter_um")}),   # the record's key
             layer_height_um=prof.get("layer_height_um"), critical_angle_deg=prof.get("critical_angle_deg"),
             overhang_fraction=oh.get("fraction_below"),
             files=d.get("files", []), preview=d.get("preview"),

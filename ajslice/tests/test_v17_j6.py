@@ -1,8 +1,8 @@
-"""WP-J6 (1.7): the hold check also tries the directions a pair's own geometry gives.
+"""(1.7): the hold check also tries the directions a pair's own geometry gives.
 
-Blind QA of wave 3, L-3: a peg in a blind bore whose axis leans 72° from the plate (azimuth 20°) was read ``locked``
-at every size — none of the 66 fixed directions runs along the bore — so the model was treated as articulated. Mike
-2026-11-15: a part that can leave in one direction is "separate parts". `optimize.hold` now also tries, for a pair the
+A peg in a blind bore whose axis leans 72° from the plate (azimuth 20°) was read ``locked``
+at every size — none of the 66 fixed directions runs along the bore — so the model was treated as articulated. Since
+2026-11-15 a part that can leave in one direction is "separate parts". `optimize.hold` now also tries, for a pair the
 66 leave locked, the directions its own two parts give (module doc, step 3b), judged by the same rule.
 
 Only SYNTHETIC geometry: fixtures/synthetic_v170/SYNTH_v170_tilted_bore.stl (made by fixtures/make_links_v170.py, a

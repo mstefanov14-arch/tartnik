@@ -1,4 +1,4 @@
-"""1.7a A9 (FOLLOWUPS_v1.7a rows Q, Y): nothing is dropped from a layer without a flag; the union's fallback is guarded.
+"""1.7a A9: nothing is dropped from a layer without a flag; the union's fallback is guarded.
 
 Q. `SYNTH_v160_gear` sliced 100 µm tall at 300: its 16 teeth are narrower than one printed line (≈36 µm across at the
    widest, ours) and lie outside the fill's outline, which runs half a line inside the contour (D2).  No bead or drop
@@ -13,6 +13,7 @@ Y. `widen._union` / `_uncovered` retry a failed GEOS call on the 0.1 µm grid (A
    the optimizer's design-level catch names that design a defect with that reason (as A2 intended).
 Numbers are (ours).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 from pathlib import Path
@@ -31,9 +32,9 @@ GEAR = ROOT / "fixtures" / "synthetic_v160" / "SYNTH_v160_gear.stl"
 H = 0.002
 
 
-def _mike() -> ProcessProfile:
-    """Mike's usual values at preset 300 (droplet 30 µm, layer 2 µm, critical 40°)."""
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+def _app_profile() -> ProcessProfile:
+    """The usual values at preset 300 (droplet 30 µm, layer 2 µm, critical 40°)."""
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 def _uncovered_flags(plan, k=None):
@@ -44,7 +45,7 @@ def _uncovered_flags(plan, k=None):
 @pytest.fixture(scope="module")
 def gear():
     from ajslice.pipeline import slice_stl
-    return slice_stl(str(GEAR), _mike(), target_height_mm=0.1, workers=1)
+    return slice_stl(str(GEAR), _app_profile(), target_height_mm=0.1, workers=1)
 
 
 # ------------------------------------------------------------------------------------------------ Q: the flag
@@ -96,7 +97,7 @@ def test_a_fully_printed_section_gets_no_such_flag():
     from ajslice.pipeline import slice_sections
     g = box(0.0, 0.0, 0.3, 0.2).difference(Point(0.15, 0.1).buffer(0.04, quad_segs=32))
     st = SectionStack([g] * 3, [(k + 0.5) * H for k in range(3)], H, "SYNTH_block_hole")
-    plan = slice_sections(st, _mike(), name="t").plan
+    plan = slice_sections(st, _app_profile(), name="t").plan
     assert not _uncovered_flags(plan)
     for L in plan.layers:
         left = sum(p.area for p in (L.uncovered_left or []))
@@ -106,7 +107,7 @@ def test_a_fully_printed_section_gets_no_such_flag():
 def test_the_share_decides(monkeypatch):
     """Exactly at the share: flagged; just under it: not (the flag reads the layer's pieces, nothing else)."""
     from ajslice.model import SliceLayer
-    p = _mike()
+    p = _app_profile()
     sec = box(0.0, 0.0, 1.0, 1.0)                       # 1 mm²
     s = W.UNCOVERED_WARN_SHARE
     at = SliceLayer(k=3, z_mm=0.007, polygons=[sec])
@@ -122,7 +123,7 @@ def test_strips_along_the_beads_edge_do_not_count():
     """Pieces narrower than `UNCOVERED_MIN_WIDTH_DROPLETS` droplets (mean width) are the bead's own edge: 40 strips
     5 µm wide over 20 % of the section give no flag; one 20 µm-wide piece of the same area does."""
     from ajslice.model import SliceLayer
-    p = _mike()
+    p = _app_profile()
     assert abs(W.UNCOVERED_MIN_WIDTH_DROPLETS * p.droplet_mm - 0.015) < 1e-12     # 15 µm at preset 300
     sec = box(0.0, 0.0, 0.2, 0.2)                       # 0.04 mm²
     strips = SliceLayer(k=1, z_mm=0.003, polygons=[sec])
@@ -231,7 +232,7 @@ def test_a_second_error_is_the_designs_defect_with_its_reason(monkeypatch, tmp_p
                 monkeypatch.setattr(W, "unary_union", real)
         return real_gate(*a, **k)
     monkeypatch.setattr(C, "stl_gate", gate)
-    out = C.optimize(_mushroom(), _mike(), intent="preserve", max_candidates=3)
+    out = C.optimize(_mushroom(), _app_profile(), intent="preserve", max_candidates=3)
     assert len(out) == 1
     d = [s for s in out.skipped if s.get("reason") == "defect"]
     assert len(d) == 1 and "the geometry library failed" in d[0]["text"]

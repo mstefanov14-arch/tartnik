@@ -1,17 +1,18 @@
-"""v1.6 WP-N (check my .prg, the run sheet), WP-P (the assumptions registry and tab, the sensitivity line) and the
+"""v1.6: *Check my .prg* and the run sheet; the assumptions registry and tab and the sensitivity line; and the
 pin-size line (2026-11-11).
 
-* WP-N — M7 (Mike 2026-11-10): "the calibration box prints, but the text does not": a .prg holds the predicted count
-  + 1 when the calibration box is in the file; M8 ("use your best judgement"): each band's height above the band-1 datum
+* — M7: the calibration box prints, but the text does not: a .prg holds the predicted count
+  + 1 when the calibration box is in the file; M8: each band's height above the band-1 datum
   first, then its step from the band before.
-* WP-P — Q6 (Mike 2026-11-10 "yes"): a verdict at an assumed layer height or critical angle says what fails if they are
+* — a verdict at an assumed layer height or critical angle says what fails if they are
   off; the review's §6: one table of the [ASSUMED] thresholds.
-* The pin-size line — Mike 2026-11-11 14:07 ("why did you revert the pin and joint changes"): a Jointed design whose
+* The pin-size line: a Jointed design whose
   loops are too small for a pin says so, with the height at which the pins fit.
 
 Every model here is SYNTHETIC (built here, or the `fixtures/` SYNTH_ meshes); the three .prg files are the group's
 reference files in `fixtures/reference_prg/` (read only — the test checks that nothing is written next to them).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import ast
@@ -37,7 +38,7 @@ PRESETS = ("300", "300-LFP", "300-NMC")
 
 def _prof(preset: str) -> ProcessProfile:
     if preset == "300":
-        return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+        return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
     return ProcessProfile.from_nozzle(preset)
 
 
@@ -67,7 +68,7 @@ def wait(cond, timeout_s: float = 120.0) -> bool:
 
 
 # =========================================================================== #
-# work-package: the registry holds every [ASSUMED] constant of slicer/, rules/, optimize/
+# The registry holds every [ASSUMED] constant of slicer/, rules/, optimize/
 # =========================================================================== #
 MARK = re.compile(r"\[ASSUMED\b")
 CONST = re.compile(r"^_?[A-Z][A-Z0-9_]*$")
@@ -116,7 +117,7 @@ def _scan() -> list[tuple[str, str]]:
         for p in sorted((ROOT / "ajslice" / sub).glob("*.py")):
             mod = f"ajslice.{sub}.{p.stem}"
             found += [(mod, n) for n in assumed_constants(p.read_text(encoding="utf-8"))]
-    # 2026-11-30 (1.8, D4): pipeline.py is scanned too (PRINTABILITY_CALCULUS §10 item 11: DROPPED_LAYER_WARN_SHARE,
+    # 2026-11-30 (1.8, D4): pipeline.py is scanned too (PRINTABILITY_CALCULUS §10: DROPPED_LAYER_WARN_SHARE,
     # marked [ASSUMED] there, was not registered)
     found += [("ajslice.pipeline", n)
               for n in assumed_constants((ROOT / "ajslice" / "pipeline.py").read_text(encoding="utf-8"))]
@@ -124,7 +125,7 @@ def _scan() -> list[tuple[str, str]]:
 
 
 def test_every_assumed_constant_of_slicer_rules_and_optimize_is_in_the_registry():
-    """WP-P "done when": a module-level constant marked [ASSUMED] in slicer/, rules/ or optimize/ missing from the
+    """"done when": a module-level constant marked [ASSUMED] in slicer/, rules/ or optimize/ missing from the
     registry fails this test — and each entry reads the constant itself (a callable), never a copy."""
     from ajslice import assumptions as AS
     found = _scan()
@@ -175,7 +176,7 @@ def test_the_registry_reads_the_constant_now_not_a_copy(monkeypatch):
 
 
 # =========================================================================== #
-# work-package: the Assumptions tab (Presets & inks)
+# The Assumptions tab (Presets & inks)
 # =========================================================================== #
 def test_process_rows_say_measured_with_the_date_or_assumed():
     from ajslice.gui import presets_page as PG
@@ -190,7 +191,8 @@ def test_process_rows_say_measured_with_the_date_or_assumed():
     assert p3["critical_angle_deg"]["status"] == "assumed (the default)" and p3["critical_angle_deg"]["value"] == "40°"
     # the Arc stroke and the pin fit stand in when a preset has none — said, and assumed
     assert nmc["arc_stroke_um"]["value"] == "56.3 µm" and nmc["arc_stroke_um"]["status"] == "assumed (the default)"
-    assert p3["joint_fit_um"]["value"] == "15 µm" and "half a droplet" in p3["joint_fit_um"]["_tip_status"]
+    # 2026-12-11 (1.9): the droplet is called the arc diameter wherever the user meets it
+    assert p3["joint_fit_um"]["value"] == "15 µm" and "half the arc diameter" in p3["joint_fit_um"]["_tip_status"]
 
 
 def test_the_assumptions_tab_lists_the_registry(qapp, tmp_path):
@@ -220,7 +222,7 @@ def test_the_assumptions_tab_lists_the_registry(qapp, tmp_path):
 
 
 # =========================================================================== #
-# work-package: the sensitivity line
+# The sensitivity line
 # =========================================================================== #
 def test_the_line_reads_as_the_brief_says():
     from ajslice.gui.inspector import sensitivity_needed, sensitivity_text
@@ -304,7 +306,7 @@ def test_the_re_slices_stop_when_asked_and_never_use_the_window_pool(qapp):
 
 
 # =========================================================================== #
-# work-package: Check a .prg
+# Check a .prg
 # =========================================================================== #
 def _twin(kind: str, prof, out: Path):
     """The Tartnik .lsp of each reference .prg's design (the generators reproduce the group's reference .lsp files —
@@ -333,9 +335,9 @@ def _listing(d: Path) -> dict:
                              "print it, run the .lsp again in a new, empty drawing and leave its layer on."),
     (WAVY4, "wavy_outline", "440 features: 21 fewer than predicted (460 + 1 for the calibration box) — run the .lsp "
                             "again in a new, empty drawing, then VMTools."),
-])
-@pytest.mark.skipif(not PRG.exists(), reason="Lab reference .prg fixtures excluded from public repository")
-@pytest.mark.skipif(not PRG.exists(), reason="Lab reference .prg fixtures excluded from public repository")
+# 2026-12-11 (1.9): explicit ids, the ones the tier list names, so that the fast tier selects these tests on any
+# machine (pytest does not build the same ids from the non-ASCII lines everywhere)
+], ids=["prg0-r15-2,430 features, as predicted.", "prg1-wavy-line1", "prg2-electrode-line2", "prg3-wavy_outline-line3"])
 @pytest.mark.skipif(not PRG.exists(), reason="Lab reference .prg fixtures excluded from public repository")
 def test_the_reference_prgs_report_their_counts_against_their_lsp(prg, kind, line, tmp_path):
     from ajslice.gui.export import check_prg
@@ -392,7 +394,7 @@ def test_a_band_file_is_checked_against_its_band(preset, tmp_path):
     r = check_prg(_fake_prg(tmp_path / "BT_grid_B1.prg", n1 + 1), plan.predicted_features(), True, rows)
     assert r.band == 1 and r.line == f"Band 1: {n1 + 1:,} features, as predicted: {n1:,} + 1 for the calibration " \
                                      "box." and r.status == "ok" and "from the file's name" in r.detail   # (UI-05)
-    # Changed 2026-11-23 (Tartnik 1.7a A5; decision: process rule, A10 — the calibration square is drawn by
+    # Changed 2026-11-23 (Tartnik 1.7a A5; decision:, A10 — the calibration square is drawn by
     # the first file of a print only): band 2's .prg holds its count, no + 1 (was n2 + 1 "as predicted").
     r = check_prg(_fake_prg(tmp_path / "BT_grid_B2.prg", n2), plan.predicted_features(), True, rows)
     assert r.band == 2 and r.line == f"Band 2: {n2:,} features, as predicted." and r.status == "ok" \
@@ -435,7 +437,7 @@ def test_the_export_sheet_checks_a_prg_dropped_or_chosen(qapp, tmp_path):
 
 
 # =========================================================================== #
-# work-package: the run sheet (M8, M7)
+# The run sheet (M8, M7)
 # =========================================================================== #
 @pytest.mark.parametrize("preset", PRESETS)
 def test_each_band_gives_its_height_above_the_datum_then_its_step(preset, tmp_path):
@@ -545,20 +547,20 @@ def _jointed(mesh, prof, h_um, name):
 #: the line at 160 µm tall per preset — ours, 2026-11-11.  300-LFP / 300-NMC carry the NMC coupon's width by layers (a
 #: line stacked 10 layers prints 104 µm, 50 layers 162 µm): the loop's wall and a pin printed as a filled circle both
 #: widen as they stack (1.5.0 measures the same at 300-LFP, 420 µm: hole 82 µm, pin 264 µm as printed), so they need more
-#: 2026-11-24, design rule (maintainer 01:09, "sounds fine", read as yes to lowering [ASSUMED]): a pin of one drop needs 2 · (one
+#: 2026-11-24 (read as yes to lowering [ASSUMED]): a pin of one drop needs 2 · (one
 #: drop's printed radius + fit) — 85.0 µm at 300, 86.3 µm at 300-LFP / 300-NMC (ours; was 90 µm at all three) — so the
 #: line says 85 / 86 µm and the height the pins fit from is 160 × 85.0 / 71.9 → 190 µm at 300, 160 × 86.3 / 71.9 → 200 µm
 #: at 300-LFP / 300-NMC (ours; was 160 × 90 / 71.9 → 210 µm)
 NEED_UM = {"300": 85.0, "300-LFP": 86.3, "300-NMC": 86.3}
 CHAIN_LINES = {
-    # 2026-11-14, work-package round 2: "Pins fit from about" → "Pins fit when the model is about" (maintainer 14:18 read the note
-    # as the pin's height; the coordinator's wording)
+    # 2026-11-14, round 2: "Pins fit from about" → "Pins fit when the model is about" (read the note
+    # as the pin's height)
     "300": "Too small for pins: the loops are 72 µm across, a pin needs 85 µm. Pins fit when the model is about 190 µm "
-           "tall (est.).",                                                 # (2026-11-24, design rule: 90 → 85 µm, 210 → 190)
-    # 2026-11-16, work-package (blind QA of wave 3, L-6; process rule, "As designed, warn if tight"): the height is
+           "tall (est.).",                                                 # (2026-11-24: 90 → 85 µm, 210 → 190)
+    # 2026-11-16 (as designed, with a warning when tight): the height is
     # worked out from the hole as designed — 210 µm at every preset (was 680 µm at 300-LFP / 300-NMC, from the hole as
     # printed); run again at 210 µm both links take their pin at 300-LFP and 300-NMC too (ours, 2026-11-16)
-    # (2026-11-24, design rule: 90 → 86 µm, 210 → 200 µm at 300-LFP and 300-NMC)
+    # (2026-11-24: 90 → 86 µm, 210 → 200 µm at 300-LFP and 300-NMC)
     "300-LFP": "Too small for pins: the loops are 72 µm across (closed as printed: the lines widen as they stack), a "
                "pin needs 86 µm. Pins fit when the model is about 200 µm tall (est.).",
     "300-NMC": "Too small for pins: the loops are 72 µm across (closed as printed: the lines widen as they stack), a "
@@ -566,7 +568,7 @@ CHAIN_LINES = {
 }
 
 
-# 2026-11-14, T-b (process rule, design rule: a cut-down run for the logic, one full-size twin in nightly): at
+# 2026-11-14, (a cut-down run for the logic, one full-size twin in nightly): at
 # 300-NMC the run again at the height the line names (680 µm, 328 s at 1.6.0, ours) is the full-size twin — this test,
 # unchanged, in nightly; `test_a_chain_too_small_for_pins_says_so_at_300_nmc_without_the_run_again` below keeps the
 # 160 µm part (the record, the line, the title, the height) in the middle tier.
@@ -579,18 +581,18 @@ def test_a_chain_too_small_for_pins_says_so_and_fits_at_the_height_it_names(pres
     p = _prof(preset)
     rep = _jointed(synth_chain(), p, 160.0, "SYNTH_pin_chain")
     rec = rep.params["pins_too_small"]
-    # (2026-11-24, design rule: need_um was 90.0 at every preset)
+    # (2026-11-24: need_um was 90.0 at every preset)
     assert rec is not None and rec["links"] == [1, 2] and rec["n"] == 2 and rec["need_um"] == NEED_UM[preset]
     assert rec["holes_um"] == [71.9, 71.9] and rec["height_um"] == 160.0
     line = pin_size_line(rec)
     assert line == CHAIN_LINES[preset]
-    # 2026-11-13, work-package item 2 (the title counts parts): 2 loose links, 3 parts (was "Jointed · 2 loose parts")
+    # 2026-11-13, (the title counts parts): 2 loose links, 3 parts (was "Jointed · 2 loose parts")
     assert rep.params["links_loose"] == 2 and rep.params["jointed_label"] == "Jointed · 3 loose parts"
     h = rec["fit_height_um"]
-    assert h % 10 == 0 and h >= 160.0 * NEED_UM[preset] / 71.9          # (2026-11-24, design rule: was 160 × 90 / 71.9)
+    assert h % 10 == 0 and h >= 160.0 * NEED_UM[preset] / 71.9          # (2026-11-24: was 160 × 90 / 71.9)
     if preset == "300-LFP":
         # the run again at 680 µm takes 3.3 GB and 1,222 s on the 2-CPU build box: done once by hand on 2026-11-11 —
-        # "Jointed · 2 pins", both links pinned (work-package return); 300-NMC below runs the same width table at 680 µm (328 s)
+        # "Jointed · 2 pins", both links pinned (return); 300-NMC below runs the same width table at 680 µm (328 s)
         return
     rep2 = _jointed(synth_chain(), p, h, "SYNTH_pin_chain")
     assert rep2.params["links_pins"] == 2 and rep2.params["links_loose"] == 0, \
@@ -599,19 +601,19 @@ def test_a_chain_too_small_for_pins_says_so_and_fits_at_the_height_it_names(pres
 
 
 def test_a_chain_too_small_for_pins_says_so_at_300_nmc_without_the_run_again():
-    """The cut-down twin of the test above at 300-NMC (T-b, 2026-11-14): every assertion of its 160 µm part; the run
+    """The cut-down twin of the test above at 300-NMC (2026-11-14): every assertion of its 160 µm part; the run
     again at the height the line names is the nightly test's."""
     from ajslice.optimize.pins import pin_size_line
     p = _prof("300-NMC")
     rep = _jointed(synth_chain(), p, 160.0, "SYNTH_pin_chain")
     rec = rep.params["pins_too_small"]
-    # (2026-11-24, design rule: need_um was 90.0)
+    # (2026-11-24: need_um was 90.0)
     assert rec is not None and rec["links"] == [1, 2] and rec["n"] == 2 and rec["need_um"] == NEED_UM["300-NMC"]
     assert rec["holes_um"] == [71.9, 71.9] and rec["height_um"] == 160.0
     assert pin_size_line(rec) == CHAIN_LINES["300-NMC"]
     assert rep.params["links_loose"] == 2 and rep.params["jointed_label"] == "Jointed · 3 loose parts"
     h = rec["fit_height_um"]
-    assert h % 10 == 0 and h >= 160.0 * NEED_UM["300-NMC"] / 71.9       # (2026-11-24, design rule: was 160 × 90 / 71.9)
+    assert h % 10 == 0 and h >= 160.0 * NEED_UM["300-NMC"] / 71.9       # (2026-11-24: was 160 × 90 / 71.9)
 
 
 def test_a_pair_says_the_loop_in_the_singular_and_fits_at_its_height():
@@ -619,9 +621,9 @@ def test_a_pair_says_the_loop_in_the_singular_and_fits_at_its_height():
     p = _prof("300")
     rep = _jointed(synth_pair(), p, 120.0, "SYNTH_pin_pair")
     line = pin_size_line(rep.params["pins_too_small"])
-    # 2026-11-14, work-package round 2: "Pins fit from about N µm tall" → "Pins fit when the model is about N µm tall" (the
-    # model's height; maintainer 14:18 read the note as the pin's height; the coordinator's wording)
-    # 2026-11-24, design rule (maintainer 01:09, "sounds fine", read as yes to lowering [ASSUMED]): a pin of one drop needs 85 µm at
+    # 2026-11-14, round 2: "Pins fit from about N µm tall" → "Pins fit when the model is about N µm tall" (the
+    # model's height; read the note as the pin's height)
+    # 2026-11-24 (read as yes to lowering [ASSUMED]): a pin of one drop needs 85 µm at
     # 300 (was 90 µm), so the pair's pins fit from 190 µm (was 210 µm, ours); run again there, its link takes the pin
     assert line == "Too small for pins: the loop is 54 µm across, a pin needs 85 µm. Pins fit when the model is " \
                    "about 190 µm tall (est.)."
@@ -633,8 +635,8 @@ def test_the_line_s_words():
     from ajslice.optimize.pins import pin_size_line
     rec = {"links": [1, 2, 3, 4, 5], "n": 5, "holes_um": [52.0, 59.0], "printed_um": 52.0, "need_um": 90.0,
            "height_um": 220.0, "fit_height_um": 380.0, "uniform": True, "capped_by_width": False}
-    # 2026-11-14, work-package round 2: "Pins fit from about N µm tall" → "Pins fit when the model is about N µm tall" (the
-    # model's height; maintainer 14:18 read the note as the pin's height; the coordinator's wording)
+    # 2026-11-14, round 2: "Pins fit from about N µm tall" → "Pins fit when the model is about N µm tall" (the
+    # model's height; read the note as the pin's height)
     assert pin_size_line(rec) == "Too small for pins: the loops are 52–59 µm across, a pin needs 90 µm. Pins fit when " \
                                  "the model is about 380 µm tall (est.)."
     assert pin_size_line(dict(rec, printed_um=14.0)).startswith(
@@ -661,8 +663,8 @@ def test_the_card_says_it_under_its_title_and_offers_the_height(qapp):
            "height_um": 220.0, "fit_height_um": 380.0, "uniform": True, "capped_by_width": False}
     c = _fake_candidate(rec)
     pane = CandidatePane("A · Jointed · 5 loose parts", candidate=c, gl=False)
-    # 2026-11-14, work-package round 2: "Pins fit from about N µm tall" → "Pins fit when the model is about N µm tall" (the
-    # model's height; maintainer 14:18 read the note as the pin's height; the coordinator's wording)
+    # 2026-11-14, round 2: "Pins fit from about N µm tall" → "Pins fit when the model is about N µm tall" (the
+    # model's height; read the note as the pin's height)
     assert pane.pin_line is not None and "Too small for pins: the loops are 52–59 µm across, a pin needs 90 µm. Pins " \
                                          "fit when the model is about 380 µm tall (est.)." in pane.pin_line._text.text()
     lay = pane.layout()

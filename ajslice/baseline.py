@@ -1,7 +1,7 @@
 """The baseline tool: record what a version of Tartnik does on a set of models, and diff two records.
 
     python -m ajslice.baseline record synthetic --out DIR [--only PATTERN] [--slices-only]
-    python -m ajslice.baseline record FOLDER --name mike --heights "3DBenchy=470;articulated_manta=220,400" --out DIR
+    python -m ajslice.baseline record FOLDER --name models --heights "3DBenchy=470;articulated_manta=220,400" --out DIR
     python -m ajslice.baseline diff OLD NEW [--common]
 
 ``record`` writes, per model: the plain slice at each preset (layers, FAIL / WARN / ok counts, flag counts, failure
@@ -55,7 +55,7 @@ SYNTHETIC_SETS = (("v160", "fixtures/synthetic_v160", 300), ("opt", "fixtures/op
                   ("prim", "fixtures/synthetic", None))
 SYNTHETIC_PRESETS = ("300", "300-LFP")
 FOLDER_PRESETS = ("300",)
-#: the optimizer command of the 1.6.0 baseline (preset 300 with user/process usual values given explicitly, *Preserve*)
+#: the optimizer command of the 1.6.0 baseline (preset 300 with the usual values given explicitly, *Preserve*)
 OPT_ARGS = ("--intent", "preserve", "--preset", "300", "--crit", "40", "--layer", "2", "--droplet", "30")
 OPT_TIMEOUT_S = 5400
 
@@ -165,7 +165,7 @@ def selected(key: str, patterns: Sequence[str]) -> bool:
 def _profile(preset: str):
     from .model import ProcessProfile
     if preset == "300":
-        return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+        return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
     return ProcessProfile.from_nozzle(preset)
 
 
@@ -176,15 +176,16 @@ def slice_record(model: str, height, preset: str) -> dict:
     import shapely
 
     import ajslice
+    from .model import record_dict
     from .pipeline import slice_stl
     from .review import review, review_line
     P = _profile(preset)
     raw = open(model, "rb").read()
     rec = {"version": ajslice.__version__, "model": os.path.basename(model), "bytes": len(raw),
            "sha256": hashlib.sha256(raw).hexdigest(), "preset": preset,
-           "profile": {"droplet_um": P.droplet_um, "layer_height_um": P.layer_height_um,
-                       "critical_angle_deg": P.critical_angle_deg, "line_width_um": P.line_width_um,
-                       "clearance_um": P.clearance_um},
+           "profile": record_dict({"arc_diameter_um": P.arc_diameter_um, "layer_height_um": P.layer_height_um,
+                                   "critical_angle_deg": P.critical_angle_deg, "line_width_um": P.line_width_um,
+                                   "clearance_um": P.clearance_um}),
            "height_um": height}
     t0 = time.time()
     try:
@@ -354,20 +355,15 @@ def _alive(pid: int) -> bool:
         return False
     if os.name == "nt":
         import ctypes
-        from ctypes import wintypes
-
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        # Avoid os.kill(pid, 0) on Windows (sends CTRL_C_EVENT to console group)
-        handle = kernel32.OpenProcess(0x1000, False, int(pid))
-        if not handle:
-            return ctypes.get_last_error() == 5
+        h = ctypes.windll.kernel32.OpenProcess(0x1000, False, int(pid))
+        if not h:
+            return False
         try:
-            code = wintypes.DWORD()
-            if kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
-                return code.value == 259
-            return True
+            code = ctypes.c_ulong()
+            ok = ctypes.windll.kernel32.GetExitCodeProcess(h, ctypes.byref(code))
+            return bool(ok and code.value == 259)
         finally:
-            kernel32.CloseHandle(handle)
+            ctypes.windll.kernel32.CloseHandle(h)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:

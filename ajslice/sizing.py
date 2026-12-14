@@ -1,9 +1,8 @@
 """
 ajslice.sizing — size-to-fit: "no taller than H, no wider than W, no deeper than D" (v0.6).
 
-process rule ("when we scale for height in this factor, why aren't x and y shrinking? It should be a uniform
-scale factor (or a toggle-able option for such)") and 15:24 ("if we had it as ideal parameter of constraint (no
-taller than x, no wider than y, etc.)"); his answer to the follow-up: uniform by default + a toggle.
+Scaling for height shrinks X and Y too: one uniform factor, or, as an option, the height on its own; limits are
+constraints (no taller than x, no wider than y).  Uniform by default, with a toggle.
 
 `fit_box(extents, box, …)` → the LARGEST scale at which the model fits every limit that is given (a limit left
 blank does not constrain).  It shrinks a large model and enlarges a small one.
@@ -11,13 +10,13 @@ blank does not constrain).  It shrinks a large model and enlarges a small one.
 * Uniform (default): one factor for X, Y and Z = min(W / x, D / y, H / z) over the given limits.
 * ``separate_height=True`` (flat parts — the coasters are 729 × 747 × 4 mm, 182 : 1): X and Y keep ONE factor
   (the in-plane pattern is never distorted) = min(W / x, D / y); with no width / depth limit it is the uniform fit.
-  v1.3 (process rule, "go ahead"): the height limit is the TARGET — Z is exactly the box's Z (taller or
+  v1.3: the height limit is the TARGET — Z is exactly the box's Z (taller or
   shorter than the X / Y factor gives); with no height limit Z keeps the X / Y factor (the model's proportions).
   Was (v0.6–v1.2): Z only shrank to the limit, and grew to a 50-layer floor — so a 4 × 4 mm × 150 µm box gave the
   coasters 100 µm.
   A separate Z factor changes slopes: every angle check runs on the scaled mesh, so the verdict is for the part as
   it will print.
-* No 50-layer minimum (process rule: "Theres no such requirement in our printing"; it was ours, 2026-10-24,
+* No 50-layer minimum (the printing sets none; it was ours, 2026-10-24,
   for the size suggestion).  MIN_LAYERS = 1: a part only has to be at least one layer tall.
 
 Pure functions of the extents and the limits (ours); the pipeline applies the result as ``scale`` (+ ``z_scale``).
@@ -28,7 +27,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Optional, Sequence
 
-#: the fewest layers a fit gives: one (process rule — the printer has no layer minimum).  Was 50 (ours, 2026-10-24,
+#: the fewest layers a fit gives: one (— the printer has no layer minimum).  Was 50 (ours, 2026-10-24,
 #: the size suggestion's floor; pipeline.MIN_SUGGEST_LAYERS follows the same change).
 MIN_LAYERS = 1
 
@@ -117,7 +116,7 @@ def fit_box(extents_mm: Sequence[float], box: FitBox, layer_height_um: float, *,
         s = xy[limited_by]
         fz = s
         if "height" in ratios:
-            # v1.3 (process rule): the box's Z is the height, up or down — not only a ceiling
+            # v1.3: the box's Z is the height, up or down — not only a ceiling
             fz = ratios["height"]
             if not math.isclose(fz, s, rel_tol=1e-12):
                 notes.append(f"height set to the box's {lim['height']:,.6g} µm (Z ×{fz:.6g}, X / Y ×{s:.6g})")

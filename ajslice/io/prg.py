@@ -8,16 +8,15 @@ is the block::
     Start gIntSubBuffer,ShutterOpen;...    shutter open
     WAIT 0.01
     MSEG (X,Y),x,y                         start of the motion segment
-    ARC2 (X,Y),cx,cy,angle_rad  |  LIN (X,Y),x,y   ...geometry...
-    ENDS (X,Y)
-    Start gIntSubBuffer,ShutterClose;...
+    ARC2 (X,Y),cx,cy,a                     or LINE (X,Y),x,y  (one or more)
+    ENDS
+    Start gIntSubBuffer,ShutterClose;...   shutter close
     WAIT 0.01
     !Feature n                             TRAILING marker
 
 ``ARC2 (X,Y),cx,cy,a`` sweeps ``a`` radians (sign = direction) about centre
 ``(cx, cy)`` starting from the current position — so the radius is
 ``|MSEG start - first ARC2 centre|`` and the end point is the start rotated by ``a``.
-Verified on fixtures/reference_prg (R15 pillars: r = 0.015; wavy wall: r = 0.05).
 """
 from __future__ import annotations
 
@@ -211,7 +210,7 @@ def parse_prg(path: Union[Path, str]) -> PrgStats:
 def expected_features(predicted: int, cal_box_kept: bool = False) -> int:
     """PRG features to expect from a .lsp header's predicted count (geometry only).
 
-    v1.6 (M7, process rule): the calibration box prints — VMTools converts its closed polyline into exactly one
+    v1.6 (M7): the calibration box prints — VMTools converts its closed polyline into exactly one
     more feature; its text does not print.  (Before 1.6 the CALIB_BOX layer was frozen before the VMTools run.)
     """
     if predicted < 0:

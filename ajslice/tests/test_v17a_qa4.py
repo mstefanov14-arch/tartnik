@@ -1,6 +1,6 @@
-"""1.7a A6 (FOLLOWUPS_v1.7a §3): blind QA wave 4's 14 linked models as fixtures (`fixtures/synthetic_qa4/`, built by
-`fixtures/make_qa4_v17a.py`, byte-for-byte QA's), with what Mike's decisions predict for each of QA's runs (86: 84
-settings and two repeats); the 35 runs that missed in wave 4 are tests here (34: one was a repeat).
+"""1.7a A6: 14 linked models as fixtures (`fixtures/synthetic_qa4/`, built by
+`fixtures/make_qa4_v17a.py`, byte-for-byte QA's), with what the decisions predict for each of QA's runs (86: 84
+settings and two repeats); the 35 runs that missed in a blind test are tests here (34: one was a repeat).
 
 The fixtures' own checks run in the middle tier; the rebuild (about 40 s of manifold work, ours) is nightly; each
 missed run is one full command-line optimizer run (QA: 38 – 1,200 s each, 15,700 s for the 35, ours) and carries the
@@ -164,13 +164,14 @@ def problems(run: dict, out: Path) -> list:
 #: was measured on its design that day (ours).  Strict: the mark comes off when the run holds.
 _HOLLOW = ("the design keeps a closed cavity wider than the min trace, which prints hollow (its roof closes in at most "
            "2.32 µm a layer where 2.38 µm is allowed at 40°, no failing layer), so its STL has one shell more than "
-           "bodies; the manifest's rule (shells = bodies) does not allow for it — FOLLOWUPS row AI, to decide: fill "
+           "bodies; the manifest's rule (shells = bodies) does not allow for it — open: fill "
            "closed cavities, or count them")
 STILL_MISSED = {
     "held_hooked__S1__n": _HOLLOW, "held_hooked__S2__n": _HOLLOW, "held_hooked__S3__n": _HOLLOW,
     "held_hooked__S3__s2": _HOLLOW,
-    "dovetail__S3__s2": "two notches of the model sealed only by the mesh's hairline closing are written as cavities "
-                        "(2,355 and 2,137 µm³, 15 to 20 µm across): FOLLOWUPS row AE, open",
+    # 2026-12-14 (1.9.0): "dovetail__S3__s2" left this list — on the release code its run holds the prediction
+    # (the two notches sealed only by the mesh's hairline closing are no longer written as cavities; the strict
+    # expected failure passed on two release-suite runs).
 }
 
 

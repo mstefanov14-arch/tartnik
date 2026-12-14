@@ -1,8 +1,8 @@
 """
-ajslice.optimize.bridge — the Solid body of an articulated design by BRIDGING its links (v1.2, module, item 2).
+ajslice.optimize.bridge — the Solid body of an articulated design by BRIDGING its links (v1.2).
 
-process rule: "join the outer edges, and maybe add a fillet of appropriate size so it looks clean"; 02:54:
-"filling links is fine".  So the Solid body keeps every part as designed and only fills the gap between the two bodies
+The outer edges are joined, with a fillet of fitting size so the join looks clean; filling links is fine.  So the
+Solid body keeps every part as designed and only fills the gap between the two bodies
 of each link, with a rounded join; the low-poly remake of the whole body (`lowpoly.lowpoly_rigid`, G4) is the fallback
 when the bridged design does not print.
 
@@ -13,8 +13,8 @@ Method (ours):
    joint gap g (what G5 calls a link: a closing by g / 2, only its pieces that touch BOTH bodies), and the join is
    rounded by a closing of radius r (the fillet), keeping only corner pieces next to the filled gap (≤
    FILLET_AREA_MAX_R2 · r²).  A body's own notches, holes and openings, and a wider space between the two bodies (a
-   design opening: the link pair's tongue tip to the other part's face), are left as designed.  r = max(gap, 2 line widths) [ASSUMED] (maintainer: "a
-   fillet of appropriate size"), the gap being the closest the two bodies come on a layer.
+   design opening: the link pair's tongue tip to the other part's face), are left as designed.  r = max(gap, 2 line widths) [ASSUMED] (a
+   fillet of fitting size), the gap being the closest the two bodies come on a layer.
 3. **through the layers** — where one body passes over the other (an interlock: an arch over a tongue), the space
    between them is filled where one body lies within m layers below and the other within m layers above (m = the
    joint gap g, or the measured gap between them there, in layers), inside the link zone.
@@ -34,7 +34,7 @@ from .contracts import SectionStack
 from .skeleton import QUAD, _cancelled, numbers, sanitize_stack, section_bodies
 from .stack import EMPTY, as_section, derive, section_parts
 
-#: the fillet radius: r = max(gap, FILLET_MIN_L line widths) [ASSUMED] (maintainer 02:40: "a fillet of appropriate size")
+#: the fillet radius: r = max(gap, FILLET_MIN_L line widths) [ASSUMED] (a fillet of fitting size)
 FILLET_MIN_L = 2.0
 #: a fill piece "touches" a body when it lies within this of it (mm; numerical) (ours)
 TOUCH_MM = 1e-6

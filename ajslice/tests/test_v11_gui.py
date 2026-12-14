@@ -1,5 +1,5 @@
 """
-v1.1 Phase 1 (builder G): Mike's v1.0.0 test notes in the app (docs/PLAN_v1.1.md A1, A2, A4, A5, A7 + the 0-FAIL gate).
+v1.1 Phase 1: the v1.0.0 test notes in the app (docs/PLAN_v1.1.md A1, A2, A4, A5, A7 + the 0-FAIL gate).
 
 * A1 — *Use this design* holds the design in memory (no folder, nothing written), marks it "Optimized design — not
   saved", Export writes the .lsp / summary / plan.json AND its STL; close / open / New ask Export · Discard · Cancel; an
@@ -11,10 +11,11 @@ v1.1 Phase 1 (builder G): Mike's v1.0.0 test notes in the app (docs/PLAN_v1.1.md
 * A5 — Layers / Height on the pad and wavy cards, mirrored with Settings › Passes; the rotation row only with J's
   generator;
 * A7 — "Jointed (N of M links move)" / "Solid body (links fused)", one colour per body, per-link lines, the section with
-  the open gap, the STL with each body its own shell (builder C's per_body, feature-detected).
+  the open gap, the STL with each body its own shell (the per_body, feature-detected).
 
 The optimizer is the contract stub (`_v10_stub_optimizer`) or a synthetic candidate built here — no third-party model.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import math
@@ -151,7 +152,7 @@ def test_a1_an_edit_offers_rerun_or_slice_as_is_in_memory(win, stub):
     win.settings._edited("clearance_um")
     settle(win)
     g = win.slice_gate()
-    # v1.2 (item 8, 2026-11-05): the button reads "Slice as is" (buttons ≤ 3 words); same action
+    # v1.2 (2026-11-05): the button reads "Slice as is" (buttons ≤ 3 words); same action
     assert g["action"] == "opt_slice" and g["text"] == "Slice as is"
     assert win.b_opt_rerun.isVisible() and win.b_opt_asis.isVisible()
     how = D.slice_plan(cand, win.settings.state().prof, win.model_card.size_choice(win.settings.state().prof).height_mm)
@@ -198,7 +199,7 @@ def test_a2_sheet_optimizer_and_diagnoses_get_the_same_profile(win, stub, monkey
     from ajslice.gui import optimizer as OPT
     win.settings.confirm.setChecked(True)
     win.settings.set_nozzle(300)
-    win.settings.set_values({"critical_angle_deg": 40.0, "droplet_um": 30.0, "layer_height_um": 2.0})
+    win.settings.set_values({"critical_angle_deg": 40.0, "arc_diameter_um": 30.0, "layer_height_um": 2.0})
     seen = {}
     base_opt, base_diag = stub.optimize, stub.diagnose
 
@@ -216,7 +217,8 @@ def test_a2_sheet_optimizer_and_diagnoses_get_the_same_profile(win, stub, monkey
     sh = win._opt_sheet
     header = OPT.profile_values(win.settings.state().prof)
     assert header == ("300", 30.0, 2.0, 40.0)
-    assert sh.prof_line.text() == "300 · droplet 30 µm · layer 2 µm · critical 40°"
+    # 2026-12-11 (1.9): the droplet is called the arc diameter wherever the user meets it
+    assert sh.prof_line.text() == "300 · arc diameter 30 µm · layer 2 µm · critical 40°"
     monkeypatch.setattr(stub, "optimize", lambda source, profile, **kw: (seen.__setitem__(
         "optimize", OPT.profile_values(profile)), [])[1])          # no candidate → the envelope diagnosis runs too
     sh.height.setValue(60.0)
@@ -407,7 +409,7 @@ def test_a4_skip_repeated_layers_plays_a_run_once_then_jumps(qapp):
 
 
 def test_a4_the_3d_layer_equals_the_2d_layer_at_every_paint(qapp, grid_plan):
-    """Mike's recording: "at k 213 the 3D showed deposits only up to about k 120". On a 220-layer plan, played in
+    """A screen recording: at k 213 the 3D showed deposits only up to about k 120. On a 220-layer plan, played in
     Split for real (timer, GL), every frame the build-up paints shows the 2D view's layer (within one)."""
     from ajslice.gui import view3d as V3
     if not V3.gl_status().ok:
@@ -507,10 +509,10 @@ def test_a5_layers_height_name_and_the_passes_mirror(win):
     assert int(card.pad_layers.value()) == 16 and int(card.wavy_layers.value()) == 16
     est = card.shape_estimate_now()
     assert est.get("name") == "Pad_2D_4mm_x16" and est.get("features", 0) > 0 and est.get("seconds")
-    assert card._est_lbl["pad"].isVisible() and "(est.)" in card._est_lbl["pad"].text()  # v1.2 (item 8, 2026-11-05): was (ours)
+    assert card._est_lbl["pad"].isVisible() and "(est.)" in card._est_lbl["pad"].text()  # v1.2 (2026-11-05): was (ours)
     win.generate()
     settle(win)
-    # v1.1 (module, merged after this test was written): a rotated pad draws each layer (16 layers, passes 1);
+    # v1.1 (merged after this test was written): a rotated pad draws each layer (16 layers, passes 1);
     # rotate 0 keeps v1.0's one layer printed 16 times. Either way the plan prints 16 layers.
     from ajslice.gui import param_panel as PP
     plan = win.ps.plan
@@ -564,7 +566,7 @@ def test_a7_design_helpers_on_a_synthetic_link_pair():
     assert [ln.moves for ln in ls] == [True, False]
     assert ls[1].text == "fused — the arch is too short to capture its tongue at 4.1 mm wide"
     assert D.design_label(c2) == "Jointed (1 of 2 links move)"
-    # module's structured records win when present
+    # The structured records win when present
     rep.params["links"] = [{"style": "bracket", "moves": True, "gap_um": 90, "k": 7},
                            {"moves": False, "reason": "too short", "size_mm": 1.2}]
     ls = D.links_of(c2)

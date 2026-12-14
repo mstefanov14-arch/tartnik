@@ -1,6 +1,7 @@
-"""1.7a wave 2, package A4 (FOLLOWUPS_v1.7a rows I, J, K, S, V, W and the manta's standing slotted loop; Mike's go
+"""1.7a A4 (the go
 2026-11-23): joints of articulated models, traced first.  Every model here is SYNTHETIC: built here from boxes, or a
 fixture of `fixtures/synthetic_v170`.  Numbers in docstrings are (ours)."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -15,8 +16,8 @@ PRESETS = ("300", "300-LFP", "300-NMC")
 
 def _profile(preset: str):
     if preset == "300":
-        return ProcessProfile.from_nozzle(300, droplet_um=30, layer_height_um=2, critical_angle_deg=40,
-                                          user_supplied=("critical_angle_deg", "layer_height_um", "droplet_um"))
+        return ProcessProfile.from_nozzle(300, arc_diameter_um=30, layer_height_um=2, critical_angle_deg=40,
+                                          user_supplied=("critical_angle_deg", "layer_height_um", "arc_diameter_um"))
     return ProcessProfile.from_nozzle(preset)
 
 
@@ -66,7 +67,7 @@ def test_the_channel_as_printed_pairs_faces_of_one_piece_of_the_room():
 # --------------------------------------------------------------------------------------------------------------------- #
 @pytest.mark.parametrize("intent", ("preserve", "solid"))
 def test_no_joint_ranks_below_a_joint_with_more_fail_layers_in_both_modes(intent):
-    """Mike 2026-11-20 23:53: a design whose links are all loose ranks below any design that keeps a joint.  Under
+    """A design whose links are all loose ranks below any design that keeps a joint.  Under
     "solid" `no_joint` came after the FAIL count (`_rank_key`), so a Loose parts design with 0 FAIL layers ranked above
     a Jointed one with 1; now it sits where it sits under "preserve", before the FAIL terms.  The Solid body keeps its
     place in each mode (first under "solid" at equal FAIL, last under "preserve")."""
@@ -119,7 +120,7 @@ def test_a_pin_within_the_gap_of_another_wire_says_so_with_the_distance():
     _out, rep = articulate_pins(st, prof, join_hooked=False)
     texts = [str(e.get("text") or "") for e in rep.params["links"]]
     assert not any("its strut would run into another part" in t for t in texts)
-    # 2026-11-24, design rule (maintainer 01:09, "yes": a pin is checked where the parts print, FOLLOWUPS_v1.7a row J): the other
+    # 2026-11-24 (a pin is checked where the parts print): the other
     # wire's link is loose (the hole holds the first pin), so that wire prints laid apart and is no obstacle where it
     # only sits once assembled; assembled the pin keeps the 15 µm fit from it (40 / 25 µm, ours).  Was: both links
     # loose, "its pin would stand 40 / 25 µm from part k (closer than the 88 µm print gap)".  The message of a clash

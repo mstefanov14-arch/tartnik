@@ -1,4 +1,4 @@
-"""WP-T6 (2026-11-16): a closing window takes its pages, scenes, plot items and background pools down in an order Qt
+"""(2026-11-16): a closing window takes its pages, scenes, plot items and background pools down in an order Qt
 accepts, before the application object goes (the crash at interpreter exit: rc 134 "pure virtual method called" /
 rc 139 inside ~QGraphicsScene → clear → ~QGraphicsWidget, after every test of the file had passed).
 

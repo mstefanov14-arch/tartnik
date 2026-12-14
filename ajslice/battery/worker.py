@@ -1,5 +1,5 @@
 """
-ajslice.battery.worker — the battery check in its own process, with progress and cancel (v1.2, item 9).
+ajslice.battery.worker — the battery check in its own process, with progress and cancel (v1.2).
 
 Same pattern as ``optimize/worker.py`` (read there for the reasons): one **spawn** process per run on every OS, a
 queue for progress and the result, a reader thread in the app (never the GUI thread), cancel = terminate then kill
@@ -88,7 +88,7 @@ def _child_main(q, payload: dict) -> None:
 
         res = model.evaluate(payload["tiers"], payload.get("params"), c_rates=payload["c_rates"],
                              find_critical=payload["find_critical"], progress=progress,
-                             tier_rate=payload.get("tier_rate", 1.0))
+                             tier_rate=payload.get("tier_rate", 1.0), chemistry=payload.get("chemistry"))
         q.put(("result", res))
     except BaseException as exc:  # noqa: BLE001
         q.put(("error", f"{exc.__class__.__name__}: {exc}", traceback.format_exc()))
@@ -221,11 +221,16 @@ class BatteryJob:
 
 def start(tiers: list[dict], params: Optional[dict] = None, *, c_rates=None, find_critical: bool = True,
           tier_rate: float = 1.0, on_progress: Optional[Callable] = None, on_done: Optional[Callable] = None,
-          _test_sleep: float = 0.0) -> BatteryJob:
+          _test_sleep: float = 0.0, chemistry: Optional[str] = None) -> BatteryJob:
+    """1.9 (E5b): `chemistry` names the parameter set (None = LFP); a set that may not run is refused here, before a
+    process starts (`chemistry.Unrunnable`)."""
     from .model import DEFAULT_RATES
+    from . import chemistry as CH
 
+    if chemistry:
+        CH.require_runnable(chemistry)
     payload = dict(tiers=tiers, params=params, c_rates=tuple(c_rates or DEFAULT_RATES), find_critical=find_critical,
-                   tier_rate=tier_rate)
+                   tier_rate=tier_rate, chemistry=chemistry)
     if _test_sleep:
         payload["test_sleep"] = _test_sleep
     return BatteryJob(payload, on_progress=on_progress, on_done=on_done)

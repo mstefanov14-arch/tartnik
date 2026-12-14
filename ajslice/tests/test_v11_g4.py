@@ -1,6 +1,6 @@
 """
-v1.1 Phases 3-4 (builder G4): the preset + ink library (D4), the PDF print report (D5), the user guide + in-app help
-(D6) and the print-records GUI (E) on builder P's `ajslice.records`.
+v1.1 Phases 3-4: the preset + ink library (D4), the PDF print report (D5), the user guide + in-app help
+(D6) and the print-records GUI (E) on `ajslice.records`.
 
 * D4 — a user preset round-trips (export → import); a built-in is never written; Diff lists only the differing values;
   an import is refused naming the field (nothing written); a fit makes `_v02` and leaves `_v01` (the coupon page and
@@ -13,9 +13,10 @@ v1.1 Phases 3-4 (builder G4): the preset + ink library (D4), the PDF print repor
   are unchanged; empty stays empty; the focusing ratio is not a column (shown, computed); a header mismatch and a lock
   are said, nothing written; the Prints tab lists the row; its CSV export never goes into the registry.
 
-SYNTHETIC only: generated pads / coupons, the committed fixtures, temporary registries with Mike's prints.csv header
-and TEST inks — never Mike's files or models.  Every window uses a temporary app-data folder (a temporary Prefs).
+SYNTHETIC only: generated pads / coupons, the committed fixtures, temporary registries with the prints.csv header
+and TEST inks — never the files or models.  Every window uses a temporary app-data folder (a temporary Prefs).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import csv
@@ -39,7 +40,7 @@ from ajslice.model import ProcessProfile  # noqa: E402
 
 from .test_gui_app import pump, qapp, settle, wait, win  # noqa: E402,F401
 
-#: work-package (2026-11-14; brief work-package, T-d, maintainer "Keep the plan" recorded date): one window for this module, reset
+#: (2026-11-14): one window for this module, reset
 #: between tests, and the app's slices shared (test_gui_app.win, ajslice/tests/test_v17_t4.py)
 SHARED_WINDOW = True
 
@@ -64,7 +65,7 @@ def clean_table():
 
 
 def p40():
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 @pytest.fixture
@@ -133,13 +134,13 @@ def _export_all(win, report=False):
 # =========================================================================== #
 def test_user_preset_round_trip_and_use_in_a_profile(tmp_path):
     lib = PG.PresetLibrary(tmp_path / "a")
-    info = lib.duplicate(300, {"droplet_um": 32.0, "critical_angle_deg": 40.0}, family="300-mine")
+    info = lib.duplicate(300, {"arc_diameter_um": 32.0, "critical_angle_deg": 40.0}, family="300-mine")
     assert info.id == "300-mine_v01" and info.path.is_file() and info.path.parent == tmp_path / "a" / "presets"
-    assert set(info.user_fields) == {"droplet_um", "critical_angle_deg"}
-    assert PG.provenance(info.entry, "droplet_um", info.user_fields)[0] == "yours"
-    assert "was 30" in PG.provenance(info.entry, "droplet_um", info.user_fields)[1]
+    assert set(info.user_fields) == {"arc_diameter_um", "critical_angle_deg"}
+    assert PG.provenance(info.entry, "arc_diameter_um", info.user_fields)[0] == "yours"
+    assert "was 30" in PG.provenance(info.entry, "arc_diameter_um", info.user_fields)[1]
     prof = ProcessProfile.from_nozzle("300-mine_v01")                 # registered: the loader takes it
-    assert prof.droplet_um == 32.0 and prof.critical_angle_deg == 40.0 and prof.preset_label == info.label
+    assert prof.arc_diameter_um == 32.0 and prof.critical_angle_deg == 40.0 and prof.preset_label == info.label
     out = lib.export_preset(info.id, tmp_path / "exported.json")
     lib.unregister()
     lib2 = PG.PresetLibrary(tmp_path / "b")
@@ -159,17 +160,17 @@ def test_a_builtin_preset_is_never_written(tmp_path, monkeypatch):
     mtime = Path(_DEFAULT_PRESET_FILE).stat().st_mtime_ns
     lib = PG.PresetLibrary(tmp_path)
     assert {i.id for i in lib.all() if i.kind == "built-in"} == {300, 150, "300-LFP"}
-    lib.duplicate(300, {"droplet_um": 31.0}, family="300-x")
+    lib.duplicate(300, {"arc_diameter_um": 31.0}, family="300-x")
     table = tmp_path / "my_nozzles.json"
     t = PG.packaged_table()
-    t["presets"]["300"]["droplet_um"] = 29.0                         # a CHANGED copy of a built-in id
+    t["presets"]["300"]["arc_diameter_um"] = 29.0                         # a CHANGED copy of a built-in id
     table.write_text(json.dumps(t), encoding="utf-8")
     got = lib.import_file(table)
     assert [g.id for g in got] == ["300-imported_v01"]               # imported as its own preset, never over 300
     with pytest.raises(PG.PresetError):
         PG.check_id("300")                                           # a bare number is a built-in nozzle id
     assert Path(_DEFAULT_PRESET_FILE).read_bytes() == before and Path(_DEFAULT_PRESET_FILE).stat().st_mtime_ns == mtime
-    assert model.NOZZLE_PRESETS[300]["droplet_um"] == 30.0           # the built-in in memory is unchanged too
+    assert model.NOZZLE_PRESETS[300]["arc_diameter_um"] == 30.0           # the built-in in memory is unchanged too
     names = sorted(p.name for p in (tmp_path / "presets").iterdir())
     assert names == ["300-imported_v01.json", "300-x_v01.json"]
 
@@ -180,7 +181,7 @@ def test_diff_lists_only_the_values_that_differ(tmp_path, qapp):
     a, b = lib.get(300).entry, lib.get("300-LFP").entry
     differ = {f for f in set(a) | set(b) if f != "notes" and PG._canon(a.get(f)) != PG._canon(b.get(f))}
     assert {r["field"] for r in rows} == differ and differ
-    assert "droplet_um" not in differ and "critical_angle_deg" in differ and "clearance_um" in differ
+    assert "arc_diameter_um" not in differ and "critical_angle_deg" in differ and "clearance_um" in differ
     clr = next(r for r in rows if r["field"] == "clearance_um")
     assert clr["a"] == "60 µm" and clr["b"] == "75 µm" and clr["tag_a"] in ("preset", "assumed") and clr["tag_b"] in ("borrowed", "assumed")
     assert lib.diff(300, 300) == []
@@ -198,15 +199,15 @@ def test_diff_lists_only_the_values_that_differ(tmp_path, qapp):
 
 
 @pytest.mark.parametrize("entry,field", [
-    ({"label": "x", "droplet_um": "abc", "min_trace_um": 30, "layer_height_um": 2, "clearance_um": 60}, "droplet_um"),
-    ({"label": "x", "dropplet_um": 30, "droplet_um": 30, "min_trace_um": 30, "layer_height_um": 2,
+    ({"label": "x", "arc_diameter_um": "abc", "min_trace_um": 30, "layer_height_um": 2, "clearance_um": 60}, "arc_diameter_um"),
+    ({"label": "x", "dropplet_um": 30, "arc_diameter_um": 30, "min_trace_um": 30, "layer_height_um": 2,
       "clearance_um": 60}, "dropplet_um"),
-    ({"droplet_um": 30, "min_trace_um": 30, "layer_height_um": 2, "clearance_um": 60}, "label"),
-    ({"label": "x", "droplet_um": 30, "min_trace_um": 30, "layer_height_um": 2, "clearance_um": 60,
+    ({"arc_diameter_um": 30, "min_trace_um": 30, "layer_height_um": 2, "clearance_um": 60}, "label"),
+    ({"label": "x", "arc_diameter_um": 30, "min_trace_um": 30, "layer_height_um": 2, "clearance_um": 60,
       "line_width_by_layers": {"ten": 104}}, "line_width_by_layers"),
-    ({"label": "x", "droplet_um": 30, "min_trace_um": 30, "layer_height_um": 2, "clearance_um": 60,
+    ({"label": "x", "arc_diameter_um": 30, "min_trace_um": 30, "layer_height_um": 2, "clearance_um": 60,
       "critical_angle_deg": 120}, "critical_angle_deg"),
-    ({"label": "x", "droplet_um": 30, "min_trace_um": 30, "layer_height_um": -2, "clearance_um": 60},
+    ({"label": "x", "arc_diameter_um": 30, "min_trace_um": 30, "layer_height_um": -2, "clearance_um": 60},
      "layer_height_um"),
 ])
 def test_an_import_is_refused_naming_the_field(tmp_path, entry, field):
@@ -281,9 +282,9 @@ def test_presets_sheet_use_duplicate_and_import_refusal(win, tmp_path):
     assert info is not None and info.id == "LFP-mine_v01" and info.user_fields == ["critical_angle_deg"]
     assert win.presets.get("300-LFP").entry["critical_angle_deg"] == 55.0    # the built-in is not edited
     rows = {r["field"]: r for r in sh.vals_model.rows()}
-    assert rows["critical_angle_deg"]["tag"] == "yours" and rows["droplet_um"]["tag"] in ("preset", "assumed")
+    assert rows["critical_angle_deg"]["tag"] == "yours" and rows["arc_diameter_um"]["tag"] in ("preset", "assumed")
     bad = tmp_path / "bad.json"
-    bad.write_text(json.dumps({"schema": PG.PRESET_SCHEMA, "id": "b", "entry": {"label": "b", "droplet_um": 30,
+    bad.write_text(json.dumps({"schema": PG.PRESET_SCHEMA, "id": "b", "entry": {"label": "b", "arc_diameter_um": 30,
                                                                                "min_trace_um": 30,
                                                                                "layer_height_um": "two",
                                                                                "clearance_um": 60}}))
@@ -298,7 +299,7 @@ def test_presets_sheet_use_duplicate_and_import_refusal(win, tmp_path):
 def test_ink_values_persist_and_reach_electrode_metrics(win, registry, tmp_path):
     inks_before = (registry / "inks.csv").read_bytes()
     win.records_settings.set_folder(str(registry))
-    # v1.1 fix round 2 (F4, maintainer: "just a table which the user can fill in"): the header offers the rows of the ink
+    # v1.1 fix round 2 (F4: just a table the user fills in): the header offers the rows of the ink
     # TABLE; inks.csv's ids are only suggested in its ink_id cell (was: the header listed inks.csv)
     assert win._g4_ink_ids() == []
     sh = win.open_presets("inks")
@@ -388,7 +389,8 @@ def test_the_report_pdf_holds_the_name_profile_and_hashes(win, tmp_path):
     assert 1 <= r.pages <= 12 and r.pages == RPT.count_pages(pdf)
     lsp_sha = hashlib.sha256((folder / f"{name}.lsp").read_bytes()).hexdigest()
     line = RPT.profile_line(win.ps.plan.profile)
-    assert line == "Process profile: 300 · droplet 30 µm · layer 2 µm · critical 40°"
+    # 2026-12-11 (1.9): the droplet is called the arc diameter wherever the user meets it
+    assert line == "Process profile: 300 · arc diameter 30 µm · layer 2 µm · critical 40°"
     for t in (name, line, lsp_sha, f"{name}.lsp", "not logged yet", "(ours)"):
         assert t in r.text, t                                         # the document the PDF was printed from
     txt = _pdf_text(pdf)
@@ -475,7 +477,7 @@ def test_the_guide_as_a_pdf(tmp_path, qapp):
     txt = _pdf_text(tmp_path / "USER_GUIDE.pdf")
     if txt:
         assert "Quick start" in txt and "Print records" in txt
-    # every picture is embedded at its own size, not Qt's 16 px placeholder (parent, v1.1 follow-up)
+    # every picture is embedded at its own size, not Qt's 16 px placeholder (v1.1 follow-up)
     pypdf = pytest.importorskip("pypdf")
     sizes = [im.image.size for pg in pypdf.PdfReader(str(tmp_path / "USER_GUIDE.pdf")).pages for im in pg.images]
     assert len(sizes) == 11 and all(w >= 600 for w, h in sizes), sizes
@@ -543,7 +545,7 @@ def _fill_and_log(win, registry, tmp_path, **vals):
 
 def test_the_log_form_row_is_the_row_appended_and_old_bytes_stay(win, registry, tmp_path):
     pc = registry / "prints.csv"
-    old_row = ("P-2026-10-01-01,WavyWall,2026-10-01,Mike,battery-printing,,,PA,40,16,,300,3,0.25,,,,20,"
+    old_row = ("P-2026-10-01-01,WavyWall,2026-10-01,A. User,battery-printing,,,PA,40,16,,300,3,0.25,,,,20,"
                "tools/autolisp/x.lsp,,none,,,hand-written")
     pc.write_bytes((HEADER_TEXT + "\r\n" + old_row + "\r\n").encode())     # CRLF, as Excel writes it
     old = pc.read_bytes()
@@ -700,7 +702,7 @@ def test_report_from_the_menu_writes_where_you_pick(win):
 
 
 def test_use_and_an_ink_pick_are_one_undo_step_and_the_ink_travels_with_a_project(win, registry, tmp_path):
-    """Builder G3's undo: *Use* a preset and picking an ink are ONE step each; undo brings the previous ink back
+    """The undo: *Use* a preset and picking an ink are ONE step each; undo brings the previous ink back
     without writing its values into the other one.  G3's project keeps the ink by its id (Settings › Ink); the
     registry folder and the preset library are app-wide (QSettings / the app data)."""
     win.records_settings.set_folder(str(registry))

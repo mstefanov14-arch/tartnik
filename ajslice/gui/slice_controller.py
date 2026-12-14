@@ -27,6 +27,30 @@ def plain(html_text: str) -> str:
     return " ".join(_html.unescape(re.sub(r"<[^>]+>", "", t)).split())
 
 
+def slice_source(req: dict) -> tuple[Path, Optional[Path]]:
+    """(the file Slice reads, the temporary folder written for it or None) — 1.9.  The model's own file as before;
+    but a project's embedded copy whose file is gone, or changed on disk since, has no file that holds it: its bytes
+    are written verbatim, under the model's name, into a new temporary folder (`model_source.model_file`, as the
+    multi-material tool reads it), which the caller removes once sliced.  So is a model made in the window and never
+    saved (its path is only its name): its mesh is written there as a binary STL.  Background work."""
+    p = Path(req["path"])
+    src = req.get("src_model")
+    if src is None:
+        return p, None
+    from .model_source import model_file, model_kind
+    # a model read from a file: that file, as before; an embedded copy, or a model made in the window and never saved
+    # (no file holds it — its path is only its name): written for the slice
+    if getattr(src, "pose", None) is not None or (getattr(src, "_g3_bytes", None) is None
+                                                  and model_kind(src) == "file"):
+        return p, None                                 # (a turned model's own turn is applied by the slice)
+    try:
+        mf = model_file(src)
+    except Exception:
+        log.warning("the embedded model could not be written for the slice", exc_info=True)
+        return p, None
+    return mf.path, (mf.path.parent if mf.written else None)
+
+
 @dataclass
 class PlanState:
     kind: str                                   # "stl" | "param"
@@ -55,6 +79,8 @@ class PlanState:
     reasons: Optional[list] = None               # candidates.diagnose(result).reasons (DETAIL → the verdict)
     prompt_hidden: bool = False                  # "Slice as is" folded the optimize prompt away
     electrode: dict = field(default_factory=dict)  # {ink key: electrode.electrode_metrics(plan, …)}
+    inputs: Any = None                             # 1.9 (B7): the parametric inputs this result was made from
+    gen_args: Optional[dict] = None                # 1.9: what Generate was called with (a project makes it again)
 
 
 class SliceControllerMixin:
@@ -101,13 +127,14 @@ class SliceControllerMixin:
             self.bg.submit("overhang", H.overhang_preview, m.mesh, crit, prof,
                            on_done=lambda ov, k=okey, m=m: self._got_overhang(m, k, ov))
         survive = self.model_card.survive_fraction()
-        skey = (m.sha, float(prof.droplet_um), float(prof.min_trace_um), float(prof.layer_height_um), survive)
+        skey = (m.sha, float(prof.arc_diameter_um), float(prof.min_trace_um), float(prof.layer_height_um), survive)
         if skey in self._sug_cache:
             self.model_card.prefill(m.sha, self._sug_cache[skey], prof)
             self._estimate()
         else:
-            self.model_card.set_loading("Finding the suggested size (minimum printable scale)…")
-            self._update_action(busy="Finding the suggested size…")
+            # 1.9 (B2): the program's height estimate (the minimum printable size), shown read only — never the size
+            self.model_card.set_loading("Finding Tartnik's height estimate (minimum printable size)…")
+            self._update_action(busy="Finding Tartnik's height estimate…")
             self.bg.submit("suggest", H.suggest_for, m.mesh, prof, survive,
                            on_done=lambda sug, k=skey: self._got_suggestion(k, sug),
                            on_error=lambda e: self._got_suggestion(skey, dict(error=f"{e.__class__.__name__}: {e}",
@@ -222,7 +249,11 @@ class SliceControllerMixin:
         ex = m.info.extents_mm
         half = max(ex[0], ex[1]) * (scale_eff or 1.0) / 2.0 * 1.06
         sug = self.model_card.suggestion()
+        # 1.9: the model whose file `path` names (a turned model's file as loaded): an embedded copy whose file is gone
+        # (or changed on disk) is sliced from its own bytes (`slice_source`)
+        src = (getattr(m, "file_model", None) or m) if getattr(m, "pose", None) is not None else m
         return dict(key=key, path=str(getattr(m, "source_path", None) or m.path), pose=getattr(m, "pose", None),
+                    src_model=src,
                     disp=m.disp, name=name, prof_key=prof_key, height_mm=size.height_mm,
                     scale=size.scale, passes=int(st.passes), cal=st.cal, workers=st.workers,
                     n_layers=int(est.get("n_layers") or 0), est_seconds=est.get("est_seconds"),
@@ -231,6 +262,9 @@ class SliceControllerMixin:
                     est=dict(est),
                     square_fillets=bool(st.square_fillets), outline_only=bool(st.outline_only), z_scale=size.z_scale,
                     thin=str(st.thin), order=str(st.order), growth=str(st.growth), edge=str(st.edge),
+                    alternate_starts=bool(getattr(st, "alternate_starts", False)),
+                    lead_in=bool(getattr(st, "lead_in", False)),
+                    reference_set=bool(getattr(st, "reference_set", False)),
                     sug={k: sug.get(k) for k in ("scale", "height_mm", "n_layers", "method", "survive_fraction",
                                                  "min_scale", "min_threshold", "min_height_mm", "curve_min_trace_um")})
 
@@ -294,7 +328,8 @@ class SliceControllerMixin:
             g["review"] = True
             g["confirm_values"] = A.confirm_values_line(st.prof, short=True)
             g["tip"] = ("Still from the preset: " + "; ".join(unconf) + ". Change them or tick These are my values "
-                        "(Settings › Process). A slice waits until droplet, layer height and critical angle are yours "
+                        "(Settings › Process). A slice waits until arc diameter, layer height and critical angle are "
+                        "yours "
                         "(never assumed).")
             return g
         if ps is not None and ps.kind == "stl" and ps.optimized and ps.optimized.get("dirty"):
@@ -329,32 +364,7 @@ class SliceControllerMixin:
         if self.source != "param" and bar.page() == "confirm" and self._pending_req is not None:
             return
         if self.source == "param":
-            st = self.settings.state()
-            why = self.struct_card.invalid_reason()
-            gen_busy = self.bg.busy("generate")
-            gate = None
-            if st.prof is None:
-                gate = ("fail", A.esc(st.error or "the profile cannot be built"))
-            elif not st.valid:
-                gate = ("fail", "A setting holds an invalid value — fix the field outlined in red.")
-            elif why:
-                gate = ("fail", A.esc(why))
-            elif gen_busy:
-                job = self.bg.job("generate")
-                gate = ("info", "Generating and checking the structure…" if job is None else
-                        f"Generating and checking the lattice… {J.fmt_duration(job.elapsed_s())}")
-                if job is not None:
-                    bar.set_idle("Generate", enabled=False, gate=gate, icon_name="play",
-                                 tooltip="Generating — Cancel (Esc) stops it; nothing is made.",
-                                 cancel="Cancel generating")
-                    return
-            est = ("", "")
-            if gate is None and self.struct_card.current_kind() == "lattice":
-                est = getattr(self.struct_card.lattice, "action_estimate", lambda: ("", ""))()
-            bar.set_idle("Generate", enabled=gate is None, gate=gate, icon_name="play", estimate=est[0],
-                         estimate_tip=est[1],
-                         tooltip="Builds the structure and runs every check (Ctrl+Enter)." if gate is None else
-                         plain(gate[1]))
+            self._update_param_action(bar)               # 1.9 (B7): Generate / Export… + Regenerate (param_controller)
             return
         g = self.slice_gate()
         if busy and g["gate"] and g["gate"][1].startswith("Estimating") is False and self.model is not None \
@@ -372,7 +382,7 @@ class SliceControllerMixin:
     # ------------------------------------------------------------------ slicing
     def primary(self) -> None:
         if self.source == "param":
-            self.generate()
+            self.param_primary()                         # 1.9 (B7): Export… when the result is fresh, else Generate
         elif self.source == "stl":
             if self.inspector.action.page() == "confirm":
                 self._confirm_continue()
@@ -405,46 +415,21 @@ class SliceControllerMixin:
             self.start_job(req)
 
     def _ask_big(self, req: dict) -> None:
+        """The large-slice confirm (above LAYER_CONFIRM layers or SECONDS_CONFIRM): the layers and the time at the size
+        on the card — Continue or Cancel.  1.9 (B2): it no longer offers another height (the second offer went: the
+        size is the user's, and Optimize for AJ… is the place that changes it)."""
         self._pending_req = req
         n, secs = int(req.get("n_layers") or 0), req.get("est_seconds")
         t = f"~{J.fmt_duration(secs)}" if secs is not None else "time not estimated"
         lines = [f"This will slice <b>{n:,} layers</b> ({t}) — {req.get('est_height_mm', 0) * 1000:,.1f} µm tall at "
                  f"×{req.get('est_scale', 1.0):.4g} of the file as loaded."]
-        sug = req.get("sug") or {}
-        same = sug.get("height_mm") is not None and req.get("est_height_mm") is not None and \
-            abs(sug["height_mm"] - req["est_height_mm"]) <= max(2e-5, 1e-6 * sug["height_mm"])
         self._big_lines = lines
         caption = (f"<span style='color:{S.pal()['text_muted']}'>Asked above {LAYER_CONFIRM:,} layers or ~"
                    f"{SECONDS_CONFIRM / 60:g} min · counts and times are estimates · Enter = Continue, "
                    "Esc = Cancel</span>")
         self._big_caption = caption
         card = self.inspector.action.confirm
-        if sug.get("scale") and not same:
-            st = self.settings.state()
-            k = (self.model.sha, req["prof_key"], None, float(sug["scale"]), req.get("workers"), None,
-                 str(req.get("thin", "widen")))
-
-            def show(se: dict) -> None:
-                if self._pending_req is not req:
-                    return
-                self._est_cache[k] = se
-                st_txt = f", ~{J.fmt_duration(se['est_seconds'])}" if se.get("est_seconds") is not None else ""
-                ln = (f"The suggested scale ×{sug['scale']:.4g} gives {sug['height_mm'] * 1000:,.1f} µm and "
-                      f"{(sug.get('n_layers') or 0):,} layers{st_txt}.")
-                card.set_body("<br>".join(lines + [ln, caption]), True,
-                              method=str(sug.get("method") or ""))
-                self.inspector.action._fit()
-            if k in self._est_cache:
-                show(self._est_cache[k])
-            else:
-                card.set_body("<br>".join(lines + ["Estimating the suggested size…", caption]), True)
-                self.bg.submit("estimate_sugg", H.estimate_for, self.model.mesh, st.prof, target_height_mm=None,
-                               scale=float(sug["scale"]), workers=req.get("workers"), z_scale=None,
-                               thin=str(req.get("thin", "widen")), on_done=show, on_error=lambda e: show({}))
-        else:
-            extra = ["This already is the suggested size."] if same else []
-            card.set_body("<br>".join(lines + extra + [caption]), False,
-                          "This already is the suggested size." if same else "No size suggestion for this model.")
+        card.set_body("<br>".join(lines + [caption]), False)
         self.inspector.action.show_confirm()
         card.b_go.setFocus()
 
@@ -456,6 +441,8 @@ class SliceControllerMixin:
             self.start_job(req)
 
     def _confirm_suggested(self) -> None:
+        """The confirm's *Suggested size* (before 1.9): no control asks for it since B2 (the confirm offers no other
+        height); kept for the signal the window connects."""
         req = self._pending_req
         self._pending_req = None
         sug = (req or {}).get("sug") or {}
@@ -487,16 +474,29 @@ class SliceControllerMixin:
                        timeout_ms=10000)
             return
         prof = H.profile_from_key(req["prof_key"])
+        # the reference set is attached after the checks, as the command line's export does (passed only when on)
+        ref = {"reference_set": True} if req.get("reference_set") else {}
 
         def work(progress, cancel):
-            return H.run_pipeline(Path(req["path"]), prof, target_height_mm=req["height_mm"], scale=req["scale"],
+            path, written = slice_source(req)
+            try:
+                return _run(path, progress, cancel)
+            finally:
+                if written is not None:
+                    import shutil
+                    shutil.rmtree(written, ignore_errors=True)
+
+        def _run(path, progress, cancel):
+            return H.run_pipeline(path, prof, target_height_mm=req["height_mm"], scale=req["scale"],
                                   passes=req["passes"], cal_box_mm=req["cal"], name=req["name"],
                                   source_name=req["disp"], progress=progress, cancel=cancel, workers=req["workers"],
                                   square_fillets=req.get("square_fillets"),
                                   fill=("none" if req.get("outline_only") else None),
                                   z_scale=req.get("z_scale"), thin=req.get("thin"),
                                   order=req.get("order"), growth=req.get("growth"), edge=req.get("edge"),
-                                  pose=req.get("pose"))
+                                  pose=req.get("pose"), **ref,
+                                  # the print order's start switches: passed only when on (off = as before)
+                                  **{k: True for k in ("alternate_starts", "lead_in") if req.get(k)})
 
         self.job = J.start_slice_job(work, req["key"], f"{req['disp']} → {req['name']}", n_layers=req["n_layers"],
                                      est_seconds=req["est_seconds"], supports_progress=H.supports_progress(),

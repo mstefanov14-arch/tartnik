@@ -1,8 +1,10 @@
 """
-ajslice.echem.mathpanel — the equations behind the Echem tab with this design's numbers in them (v1.3, item 4; ours).
+ajslice.echem.mathpanel — the equations behind the Echem tab with this design's numbers in them (v1.3; ours).
 
     rows = lines(info, cut=None, cell=None)      info = `design.describe(...)`, cut = `diffusion.diffusion_map(...)`,
                                                  cell = `unitcell.unit_cell(...)`
+    rows = lines(info, cut, cell, pen=pen)       1.9 (E3m): pen = `penetration.penetration_map(...)` adds the
+                                                 penetration mode's rows (keys "pen_*")
 
 Each row is {"key", "label" (a short name), "html" (one line of rich text, the equation with the numbers, µm and SI
 units), "tip" (what it means and where the numbers come from)}.  The text follows the app's rules: short labels, one
@@ -27,6 +29,17 @@ def sci(x: float, digits: int = 2) -> str:
     return f"{m:.{max(1, digits - 1)}f} × 10<sup>{str(e).replace('-', MINUS)}</sup>"
 
 
+_SUP = str.maketrans("0123456789-", "⁰¹²³⁴⁵⁶⁷⁸⁹⁻")
+
+
+def sci_plain(x: float) -> str:
+    """3e-10 → '3 × 10⁻¹⁰' (plain text, for a tooltip; two significant figures)."""
+    if x is None or not math.isfinite(x) or x == 0:
+        return "—" if x is None or not math.isfinite(x) else "0"
+    e = int(math.floor(math.log10(abs(x))))
+    return f"{x / 10 ** e:.2g} × 10{str(e).translate(_SUP)}"
+
+
 def num(x: Optional[float], fmt: str = ".3f") -> str:
     if x is None:
         return "—"
@@ -43,7 +56,8 @@ def _list(vals, fmt=".2f") -> str:
     return " / ".join(num(v, fmt) for v in vals)
 
 
-def lines(info: dict, cut: Optional[dict] = None, cell: Optional[dict] = None) -> list[dict]:
+def lines(info: dict, cut: Optional[dict] = None, cell: Optional[dict] = None, *,
+          pen: Optional[dict] = None) -> list[dict]:
     """The math panel's rows (see the module docstring)."""
     rows: list[dict] = []
     ew = float(info.get("eps_wall", 0.27))
@@ -107,7 +121,10 @@ def lines(info: dict, cut: Optional[dict] = None, cell: Optional[dict] = None) -
             f"{num(cut['deff_ratio'])} = <b>{num(cut['tau'])}</b>; channels only {num(ch.get('tau'))}",
             "Solved on the vertical cut: c = 1 at the separator side, c = 0 at the collector, no flux through the "
             "sides; walls conduct at D0 ε_wall^α. A 2D cut lets the electrolyte move only in its plane, so a strut "
-            "crossing the cut blocks it there.")
+            "crossing the cut blocks it there."
+            + (" The cell runs from the outermost printed material on the left to the outermost on the right; "
+               f"beyond it ({cut.get('outside_share', 0.0) * 100:.0f} % of the cut's width) is outside the cell, left "
+               "out, and the cell's edges carry no flux." if cut.get("n_outside") else ""))
     if cell is not None and cell.get("tau") is not None:
         tab = (cell.get("table") or {}).get("tau")
         dev = cell.get("dev_tau")
@@ -128,7 +145,8 @@ def lines(info: dict, cut: Optional[dict] = None, cell: Optional[dict] = None) -
         add("deff", "Effective diffusivity",
             f"<i>D</i><sub>eff</sub> = <i>D</i><sub>0</sub> × {num(deff_ratio)} = {sci(D0)} × {num(deff_ratio)} = "
             f"<b>{sci(deff)}</b> m² s<sup>{MINUS}1</sup>",
-            "D0 = 3 × 10⁻¹⁰ m² s⁻¹ is an assumed electrolyte value (pending a measured one). "
+            f"D0 = {sci_plain(D0)} m² s⁻¹: the battery check's \"Electrolyte D0 for H*\", an assumed electrolyte "
+            "value (pending a measured one). "
             + ("D_eff / D0 from the table." if src == "table" else "D_eff / D0 from the diffusion map's cut."))
         rates = info.get("c_rates") or (0.5, 1, 2, 5)
         for c in rates:
@@ -168,6 +186,50 @@ def lines(info: dict, cut: Optional[dict] = None, cell: Optional[dict] = None) -
             f"<i>ρ̄</i> = {_list(g['own'], '.3f')} → <b>{_list(g['own_clamped'], '.3f')}</b> "
             + ("(lowered)" if g.get("own_changed") else "(kept)"),
             "The self-supporting clamp on the design's own tier densities (bottom first).")
+    if pen is not None:
+        rows += pen_lines(pen)
+    return rows
+
+
+def pen_lines(pen: dict) -> list[dict]:
+    """1.9 (E3m): the penetration mode's rows (`penetration.penetration_map`'s result, with its parameters)."""
+    rows: list[dict] = []
+    p = pen.get("params") or {}
+    C = float(pen.get("c_rate", 0.0))
+    ew = float(p.get("eps_wall", 0.27))
+    al = float(p.get("alpha", 1.5))
+
+    def add(key, label, html, tip):
+        rows.append({"key": key, "label": label, "html": html, "tip": tip})
+
+    add("pen_model", "Penetration (model)",
+        f"∇·(<i>D</i> ∇<i>c</i>) = (<i>S</i><sub>0</sub>/<i>c</i><sub>0</sub>) <i>c</i> in the printed lines; "
+        f"<i>c</i> = <i>c</i><sub>0</sub> at the separator side, no flux at the collector",
+        "Pseudo-steady, on the map's cut: channels conduct at D0, printed lines at D0 ε_wall^α and take ions in "
+        "proportion to the local concentration (first order, est.); every ion arrives by diffusion (migration left "
+        "out: the faster-depleting bound).")
+    add("pen_sink", "Uptake at c0",
+        f"<i>S</i><sub>0</sub> = <i>C c</i><sub>max</sub> <i>f</i><sub>AM</sub> (1 {MINUS} <i>ε</i><sub>wall</sub>) / "
+        f"3600 = {num(C, 'g')} × {num(p.get('cmax'), '.0f')} × {num(p.get('f_am'), '.3f')} × {num(1.0 - ew, '.2f')}"
+        f" / 3600 = <b>{num(pen.get('S0'), '.2f')}</b> mol m<sup>{MINUS}3</sup> s<sup>{MINUS}1</sup>",
+        "What a printed line takes per second and per unit of its volume at the C-rate (its capacity × C / F, the "
+        "battery check's capacity: c_max and f_AM of its LFP set).")
+    add("pen_length", "Decay length",
+        f"<i>λ</i> = √(<i>D</i><sub>0</sub> <i>ε</i><sub>wall</sub><sup>{num(al, '.1f')}</sup> <i>c</i><sub>0</sub> / "
+        f"<i>S</i><sub>0</sub>) = √({sci(p.get('d0'))} × {num(ew ** al, '.3f')} × {num(p.get('c0'), 'g')} / "
+        f"{num(pen.get('S0'), '.2f')}) = <b>{num(pen.get('lambda_um'), ',.0f')} µm</b>",
+        f"Inside a printed line; {num(pen.get('lambda0_um'), ',.0f')} µm in free electrolyte. D0 and c0 from the "
+        "battery check's parameters (D0 is the H* value, assumed).")
+    d = pen.get("depth_um")
+    H = float(pen.get("height_um") or 0.0)
+    dtxt = (f"<i>c̄</i> = <i>c</i><sub>0</sub>/e at <b>{num(d, ',.0f')} µm</b> of {num(H, ',.0f')} µm"
+            if d is not None else
+            f"<i>c̄</i> &gt; <i>c</i><sub>0</sub>/e down to the collector (<b>full depth</b>, {num(H, ',.0f')} µm)")
+    u = pen.get("util")
+    add("pen_depth", "Penetration depth",
+        f"{dtxt}; material used <b>{num(100.0 * u if u is not None else None, '.0f')} %</b>",
+        "c̄: the electrolyte's mean concentration per height (channels and the printed lines' pores). Used: the mean "
+        "of c / c0 over the printed material on the cut.")
     return rows
 
 

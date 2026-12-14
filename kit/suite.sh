@@ -68,7 +68,7 @@ XA=${PYTEST_ARGS:-}; OC=${OUTCOMES:-1}; TIMINGS=${TIMINGS:-$W/docs/qa/TIMINGS_v1
 cd "$W"; export PYTHONPATH=$W${PYTHONPATH:+:$PYTHONPATH} QT_QPA_PLATFORM=offscreen
 touch "$O/results.txt"; mkdir -p "$O/running"; [ "$OC" = 1 ] && mkdir -p "$O/outcomes"
 MAINPID=$$
-# the joint tier (1.7a; wave 1's lesson: a regression of test_v17_j8 reached v17 because the merge gate ran the fast
+# the joint tier (1.7a; the lesson: a regression of test_v17_j8 reached v17 because the merge gate ran the fast
 # tier and the link matrix only).  A file added to the joint work is added here.
 JOINT_FILES=${JOINT_FILES:-"test_v17_j0 test_v17_j1 test_v17_j1b test_v17_j2 test_v17_j2c test_v17_j3 test_v17_j5 \
 test_v17_j6 test_v17_j7 \

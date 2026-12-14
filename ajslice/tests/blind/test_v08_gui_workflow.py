@@ -1,9 +1,10 @@
 """
 Blind QA (v0.8 desktop app) — the STL workflow end to end, as the README (*The desktop app*, *Big models*,
-*Size-to-fit*) and Mike's brief (docs/GUI_BRIEF_2026-10-30.md §5, §6) promise it: open → model facts → size →
+*Size-to-fit*) and the brief (docs/GUI_BRIEF_2026-10-30.md §5, §6) promise it: open → model facts → size →
 suggestion → estimate → the three-values gate → slice → numbers equal the pipeline's → cancel → re-slice → cache;
 the inline large-slice confirmation (GUI_PARITY: "Enter / Esc").
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import pytest
@@ -16,7 +17,7 @@ from ajslice.tests.blind.test_v08_gui_common import (BOWL30, TILT30, VERTICAL, c
                                                      settle, tile_values, toasts, type_into, visible_text, wait,
                                                      win)  # noqa: F401  (fixture)
 
-#: work-package (2026-11-14; brief work-package, T-d, maintainer "Keep the plan" recorded date): one window for this module, reset
+#: (2026-11-14): one window for this module, reset
 #: between tests, and the app's slices shared (test_v08_gui_common.win, ajslice/tests/test_v17_t4.py)
 SHARED_WINDOW = True
 
@@ -35,7 +36,7 @@ def test_model_facts_and_suggestion_equal_the_helpers(win):
     m = win.model
     assert m is not None and m.disp == TILT30.name
     facts = visible_text(win.model_card.facts)
-    # v1.4 (item 5 / R15, 2026-11-08), pinned wording changed: the extents as loaded in µm, as every length the app
+    # v1.4 (/ R15, 2026-11-08), pinned wording changed: the extents as loaded in µm, as every length the app
     # shows (the file's own numbers, read as mm, are the row's tooltip). Was: "0.8128 × 0.06 × 0.4 mm" in facts
     assert "812.8 × 60 × 400 µm" in facts                    # as loaded (file units = mm, shown in µm)
     assert "µm" in facts                                       # after the size: µm for user lengths
@@ -44,7 +45,7 @@ def test_model_facts_and_suggestion_equal_the_helpers(win):
     assert win.model_card.suggestion()["scale"] == pytest.approx(sug["scale"])
     assert win.model_card.suggestion()["n_layers"] == sug["n_layers"]
     assert win.est is not None and win.est["n_layers"] == sug["n_layers"]
-    # v1.2 (item 8, 2026-11-05): the app marks its own numbers as estimates ("Estimate", "(est.)"), files keep "(ours)"
+    # v1.2 (2026-11-05): the app marks its own numbers as estimates ("Estimate", "(est.)"), files keep "(ours)"
     assert "Estimate" in win.inspector.action.estimate.text()
 
 
@@ -57,7 +58,7 @@ def test_three_values_gate_blocks_until_confirmed(win):
     settle(win)
     assert win.inspector.action.primary.isEnabled()
     assert win.header.confirm_chip.text() == "Values confirmed"
-    assert set(win.settings.state().prof.user_supplied) >= {"droplet_um", "layer_height_um", "critical_angle_deg"}
+    assert set(win.settings.state().prof.user_supplied) >= {"arc_diameter_um", "layer_height_um", "critical_angle_deg"}
 
 
 def test_fit_in_a_box_and_separate_height_equal_sizing(win):
@@ -73,7 +74,7 @@ def test_fit_in_a_box_and_separate_height_equal_sizing(win):
                          win.settings.state().prof.layer_height_um)
     assert err is None
     assert win.est["scale"] == pytest.approx(fit.scale)
-    # v1.3 (item 3, 2026-11-07), pinned wording changed: the Size step's fit shows one line ("400 × 30 × 150 µm · 75
+    # v1.3 (2026-11-07), pinned wording changed: the Size step's fit shows one line ("400 × 30 × 150 µm · 75
     # layers"); the fit's whole sentence is that line's tooltip. Was: assert fit.line() in visible_text(mc)
     vis = visible_text(mc)
     assert f"{fit.n_layers:,} layers" in vis and f"{fit.size_um[0]:,.0f} × {fit.size_um[1]:,.0f} × " in vis
@@ -100,10 +101,10 @@ def test_slice_numbers_equal_the_pipeline(win):
     assert tiles["FAIL / WARN / OK"].replace(" ", "") == f"{counts['fail']}/{counts['warn']}/{counts['ok']}"
     sb = {k: b.text() for k, b in win.statusbar_w.counts.items()}
     assert sb == {k: f"{counts[k]:,} {k}" for k in ("fail", "warn", "ok")}
-    assert "(est.)" in win.statusbar_w.time.text()          # v1.2 (item 8, 2026-11-05): was "(ours)"
-    # v1.3 (item 3, 2026-11-07), pinned wording changed: a button says ≤ 3 words ("Up to date"; "Sliced — up to
+    assert "(est.)" in win.statusbar_w.time.text()          # v1.2 (2026-11-05): was "(ours)"
+    # v1.3 (2026-11-07), pinned wording changed: a button says ≤ 3 words ("Up to date"; "Sliced — up to
     # date" leads its tooltip). Was: assert win.inspector.action.primary.text() == "Sliced — up to date"
-    # v1.4 (item 5 / R24, 2026-11-08), pinned wording changed: sliced and up to date, the primary slot offers the next
+    # v1.4 (/ R24, 2026-11-08), pinned wording changed: sliced and up to date, the primary slot offers the next
     # step, Export… (as after Use this design). Was: text "Up to date" and the button disabled
     assert win.inspector.action.primary.text() == "Export…"
     assert win.inspector.action.primary.isEnabled() and win.slice_gate()["action"] == "export"
@@ -120,7 +121,7 @@ def test_layer_inspector_on_a_fail_layer_is_the_explanation(win):
     ex = H.explain_for(ps.result, ps.plan, k, ps.statuses[k])
     assert win.inspector.layer.text.text() == H.no_fail_start(ex["ex"].text)
     assert "Why does layer" in win.inspector.layer.question.text()
-    # v1.0 (B1): the explanation, its spots and caption sit in the layer's "Why" dropdown (process rule: the full
+    # v1.0 (B1): the explanation, its spots and caption sit in the layer's "Why" dropdown (the full
     # rationale in a dropdown) — one click opens it, then the spots table is on screen as in v0.8
     win.inspector.layer.why.toggle()
     assert win.inspector.layer.spots.isVisible()

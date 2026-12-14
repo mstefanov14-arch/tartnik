@@ -1,5 +1,5 @@
 """
-ajslice.battery — the built-in battery model check (v1.2, item 9) and the lookup of the unit cells' transport values.
+ajslice.battery — the built-in battery model check (v1.2) and the lookup of the unit cells' transport values.
 
 Qt-free.  Importing this package never imports PyBaMM (it is imported lazily, inside `model`, after the telemetry
 switch in `_env`), so the app starts as fast as before.

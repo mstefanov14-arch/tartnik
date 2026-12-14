@@ -1,5 +1,5 @@
 """
-ajslice.gui.presets_page — the preset and ink library (v1.1 D4, module; desktop GUI design notes).
+ajslice.gui.presets_page — the preset and ink library (v1.1 D4; docs/GUI.md "v1.1 Phases 3-4 (G4)").
 
 *Presets & inks…* (the ⋯ menu, Settings › Machine's "Library…", the header ink button) opens one sheet with two tabs.
 
@@ -18,16 +18,22 @@ ajslice.gui.presets_page — the preset and ink library (v1.1 D4, module; deskto
   * user presets are registered in the in-memory preset table (`model.NOZZLE_PRESETS`) so the header, the verdict,
     the optimizer and the export use them like any preset; the files on disk are never touched by that.
 
-**Inks** (v1.1 fix round 2, F4 — process rule: "if we're going to have an ink record, make it just a table which
-the user can fill in")
+**Inks** (v1.1 fix round 2, F4 — the ink record is just a table the user fills in)
   * ONE editable table: a row per ink — `ink_id`, a name, the values the electrode metrics need
     (`dried_density_g_cm3`, `solids_fraction`: the solid share of the printed, dried volume), the optional
     `active_fraction`, and notes.  Rows are the user's to add and delete; new cells start empty ([MISSING]) and the app
     never fills in a typical value or works one out from a composition.
-  * stored in the app's own data as `ink_table.csv` (the user can open it too); Import / Export CSV.
   * the registry's `inks.csv` (Settings › Records) is never written: its ink_ids are only suggested in the ink_id
     cell.  inks.csv's `solids_loading_wt_pct` is the wet ink's solids by weight — never copied across.
   * the values an older ajslice kept in `inks.json` are moved into the table once, on first start (said in one line).
+  * every row is an **ink record** (`ajslice.inks`): + its class (polymer, metal, ceramic, composite) and the id
+    of the process preset it slices with.  The built-in records (one per packaged preset, read only) are listed above
+    the user's; *Add an ink…*, *Edit…* / *View…* and *Copy to edit* open the record form, whose fields are grouped as
+    *needed to slice* / *has a default — changes the output* / *used by the models only*.  A record missing a needed
+    field is refused, naming it.  Process values typed in the form that differ from the chosen preset are saved as a
+    new version of a preset named after the ink (presets are never replaced), and the record points at it.  Stored
+    in the app's own data as `ink_records.json` (one versioned file, written atomically); the earlier
+    `ink_table.csv` is read into it once and left as it was; Import / Export CSV as before.
 """
 from __future__ import annotations
 
@@ -40,7 +46,6 @@ import json
 import math
 import os
 import re
-import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -49,34 +54,13 @@ from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
 # --------------------------------------------------------------------------- #
 # where the app keeps its own data
 # --------------------------------------------------------------------------- #
-ENV_DATA = "AJSLICE_DATA"
+# the app's data folder and the error type are Qt-free (the command line reads the ink records too)
+from ..appinfo import ENV_DATA, data_dir, presets_dir  # noqa: E402,F401
+from ..inks import INK_SCHEMA, INKS_FILE, PresetError  # noqa: E402,F401
+
 PRESET_SCHEMA = "ajslice.preset/1"
-INK_SCHEMA = "ajslice.ink_values/1"
-INKS_FILE = "inks.json"
 VERSION_RE = re.compile(r"^(?P<family>.+?)_v(?P<n>\d{2,})$")
 ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$")
-
-
-def data_dir() -> Path:
-    """The app's own data folder: `$AJSLICE_DATA`, else `%APPDATA%\\ajslice` (Windows), `~/Library/Application
-    Support/ajslice` (macOS), `$XDG_DATA_HOME/ajslice` or `~/.local/share/ajslice`."""
-    env = os.environ.get(ENV_DATA)
-    if env:
-        return Path(env).expanduser()
-    if sys.platform.startswith("win"):
-        base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
-        return Path(base) / "ajslice"
-    if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "ajslice"
-    return Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local" / "share")) / "ajslice"
-
-
-def presets_dir(root: Optional[Path] = None) -> Path:
-    return Path(root or data_dir()) / "presets"
-
-
-class PresetError(ValueError):
-    """A preset that cannot be used as given (one sentence naming the field; nothing was written)."""
 
 
 # --------------------------------------------------------------------------- #
@@ -93,12 +77,12 @@ INT_FIELDS = ("clearance_layers",)
 #: may be 0 (a gap of zero, an untimed feature); every other number must be > 0
 ZERO_OK = ("clearance_um", "leaning_clearance_um", "shutter_cycle_s")
 #: what every built-in preset has (a user preset without them would fall back to dataclass defaults silently)
-REQUIRED = ("label", "droplet_um", "min_trace_um", "layer_height_um", "clearance_um")
+REQUIRED = ("label", "arc_diameter_um", "min_trace_um", "layer_height_um", "clearance_um")
 #: the values shown in the library, in order: (field, label, unit)
-SHOWN = (("droplet_um", "Droplet", "µm"), ("layer_height_um", "Layer height", "µm"),
+SHOWN = (("arc_diameter_um", "Arc diameter", "µm"), ("layer_height_um", "Layer height", "µm"),
          ("critical_angle_deg", "Critical angle", "°"), ("min_trace_um", "Min trace", "µm"),
          ("clearance_um", "Clearance", "µm"), ("clearance_layers", "Clearance measured at", "layers"),
-         ("line_width_um", "Line width", "µm"), ("line_width_by_layers", "Line width by layers", "µm"),
+         ("line_width_um", "Bead width", "µm"), ("line_width_by_layers", "Bead width by layers", "µm"),
          ("leaning_clearance_um", "Leaning clearance", "µm"), ("scan_speed_mm_s", "Scan speed (intended)", "mm/s"),
          ("focus_ratio", "Focus ratio (intended)", ""), ("rapid_speed_mm_s", "Rapid speed", "mm/s"),
          ("shutter_cycle_s", "Time per feature", "s"), ("pillar_drop_um", "Pillar drop", "µm"),
@@ -116,12 +100,26 @@ def _is_num(v: Any) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v))
 
 
+def resolved_entry(entry: Any, where: str = "preset") -> Any:
+    """The entry with the names the user meets read as the table's keys (`model.resolve_preset_aliases`:
+    arc_diameter_um, bead_width_um, bead_width_by_layers); both names with different values → PresetError."""
+    from ..model import PresetTableError, resolve_preset_aliases
+    if not isinstance(entry, Mapping):
+        return entry
+    try:
+        return resolve_preset_aliases(dict(entry), where)
+    except PresetTableError as e:
+        raise PresetError(str(e)) from None
+
+
 def validate_entry(entry: Any, where: str = "preset") -> None:
     """Refuse an entry the preset loader would not take as meant — the first problem, naming the field
     (`<where> › <field>: …`).  The schema is the loader's: `model._PRESET_FIELDS` + label / notes / calibration,
-    with the types `ProcessProfile` takes; then the entry must build a ProcessProfile."""
+    with the types `ProcessProfile` takes; then the entry must build a ProcessProfile.  The alias keys of
+    `model.PRESET_ALIASES` are read as their own keys first (`resolved_entry`)."""
     if not isinstance(entry, Mapping):
         raise PresetError(f"{where}: a preset is a JSON object of fields (got {type(entry).__name__})")
+    entry = resolved_entry(entry, where)
     fields_ = _preset_fields()
     known = set(fields_) | set(META_FIELDS)
     for k in entry:
@@ -130,7 +128,8 @@ def validate_entry(entry: Any, where: str = "preset") -> None:
                               "notes, calibration)")
     for k in REQUIRED:
         if k not in entry:
-            raise PresetError(f"{where} › {k}: missing (every preset has {', '.join(REQUIRED)})")
+            named = f" — the {LABELS[k].lower()} is needed to slice" if k in LABELS else ""
+            raise PresetError(f"{where} › {k}: missing{named} (every preset has {', '.join(REQUIRED)})")
     for k, v in entry.items():
         w = f"{where} › {k}"
         if k == "label":
@@ -139,7 +138,7 @@ def validate_entry(entry: Any, where: str = "preset") -> None:
         elif k == "notes":
             if not isinstance(v, Mapping) or any(not isinstance(a, str) or not isinstance(b, str)
                                                  for a, b in v.items()):
-                raise PresetError(f"{w}: must map a field to its source text ({{\"droplet_um\": \"measured …\"}})")
+                raise PresetError(f"{w}: must map a field to its source text ({{\"arc_diameter_um\": \"measured …\"}})")
             bad = [a for a in v if a not in fields_]
             if bad:
                 raise PresetError(f"{w} › {bad[0]}: a note for a field that is not a preset field")
@@ -201,7 +200,7 @@ def _canon(v: Any) -> Any:
 
 def entry_hash(entry: Mapping) -> str:
     """SHA-256 of the entry's VALUES (the notes and the label are left out: the same numbers are the same preset)."""
-    vals = {k: _canon(v) for k, v in entry.items() if k not in META_FIELDS}
+    vals = {k: _canon(v) for k, v in resolved_entry(entry).items() if k not in META_FIELDS}   # any name: its key
     return hashlib.sha256(json.dumps(vals, sort_keys=True).encode()).hexdigest()
 
 
@@ -259,7 +258,7 @@ def provenance(entry: Mapping, f: str, user_fields: Iterable[str] = ()) -> tuple
 
 
 # --------------------------------------------------------------------------- #
-# v1.6 work-package: the Assumptions tab — the process values of a preset, measured or assumed, with the date when measured
+# v1.6: the Assumptions tab — the process values of a preset, measured or assumed, with the date when measured
 # --------------------------------------------------------------------------- #
 #: (field, label, unit, what it decides, the print that measures it)
 PROCESS_VALUES = (
@@ -267,10 +266,10 @@ PROCESS_VALUES = (
      "÷ tan(critical angle)", "the coupon's pillar rows (height per drop)"),
     ("critical_angle_deg", "Critical angle", "°", "how far a layer may pass the one below, and how steep added support "
      "and struts rise (from the substrate; 90° is vertical)", "the coupon's lean rows"),
-    ("droplet_um", "Droplet", "µm", "the size of a drop column and of a pin of one drop; the noise limits",
-     "the R15 pillar array"),
-    ("line_width_um", "Line width", "µm", "how wide every wall, outline and fill bead prints", "the coupon's line rows"),
-    ("arc_stroke_um", "Arc stroke", "µm", "how wide a drop column prints: stroke ÷ 2 + Arc radius − droplet ÷ 2",
+    ("arc_diameter_um", "Arc diameter", "µm", "the circle the toolpath draws for one drop: a drop column's Arc radius and "
+     "a pin of one drop; the noise limits", "the R15 pillar array"),
+    ("line_width_um", "Bead width", "µm", "how wide every wall, outline and fill bead prints", "the coupon's line rows"),
+    ("arc_stroke_um", "Arc stroke", "µm", "how wide a drop column prints: stroke ÷ 2 + Arc radius − arc diameter ÷ 2",
      "the coupon's Arc row"),
     ("clearance_um", "Clearance", "µm", "how close two separate features may print before they fuse",
      "the coupon's gap comb"),
@@ -304,14 +303,15 @@ def process_rows(entry: Mapping, user_fields: Iterable[str] = ()) -> list[dict]:
     stroke: one line width; the pin fit: half a droplet; the critical angle: the loader's 40°) and is assumed."""
     rows = []
     lw = entry.get("line_width_um")
-    d = entry.get("droplet_um")
+    d = entry.get("arc_diameter_um")
     for f, lab, unit, decides, by in PROCESS_VALUES:
         tag, note = provenance(entry, f, user_fields)
         v = entry.get(f)
         if v is None:
-            stand_in = {"arc_stroke_um": (lw, "one line width until the coupon's Arc row is measured [ASSUMED]"),
+            stand_in = {"arc_stroke_um": (lw, "one bead width until the coupon's Arc row is measured [ASSUMED]"),
                         "joint_fit_um": (None if d is None else 0.5 * float(d),
-                                         "half a droplet until the joint coupon's fit row is printed [ASSUMED]"),
+                                         "half the arc diameter until the joint coupon's fit row is printed "
+                                         "[ASSUMED]"),
                         "critical_angle_deg": (40.0, "the loader's default 40° [ASSUMED]; you confirm it")}.get(f)
             if stand_in is None:
                 continue
@@ -336,7 +336,7 @@ def source_cells(key: str, tag: str, note: str) -> dict:
     out = {key: SOURCE_KIND.get(tag, tag), f"_tip_{key}": ui_marks(note)}
     if tag in ("assumed", "verify"):
         out[f"_badge_{key}"] = "warn"
-        out[f"_tip_{key}"] = badge_tip(SOURCE_KIND[tag], ui_marks(note))     # v1.6 work-package: what, and what checks it
+        out[f"_tip_{key}"] = badge_tip(SOURCE_KIND[tag], ui_marks(note))     # v1.6: what, and what checks it
     return out
 
 
@@ -357,7 +357,8 @@ class PresetInfo:
 
     @property
     def user_fields(self) -> list:
-        return list(self.doc.get("user_fields") or [])
+        from ..model import field_name                # a preset saved with an earlier name: read as its field
+        return list(dict.fromkeys(field_name(f) for f in (self.doc.get("user_fields") or [])))
 
     @property
     def editable(self) -> bool:
@@ -421,7 +422,7 @@ class PresetLibrary:
                     pid = str(doc.get("id") or p.stem)
                     check_id(pid)
                     validate_entry(doc.get("entry"), pid)
-                    out.append(PresetInfo(pid, "user", dict(doc["entry"]), doc, p))
+                    out.append(PresetInfo(pid, "user", dict(resolved_entry(doc["entry"], pid)), doc, p))
                 except PresetError as e:
                     errs.append(str(e))
         self.load_errors = errs
@@ -505,11 +506,12 @@ class PresetLibrary:
         builtins = self.builtin_entries()
         if pid in builtins or str(pid) in {str(k) for k in builtins}:
             raise PresetError(f"{pid}: that is a built-in preset id — pick another name")
+        from ..model import saved_field_names, saved_preset_entry     # 1.9: readable by 1.8.3 too
         doc = {"schema": PRESET_SCHEMA, "id": pid, "family": family, "version": version_of(pid),
                "created": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
                "based_on": None if based_on is None else str(based_on), "origin": origin,
-               "source": dict(source or {}), "user_fields": sorted(set(user_fields)), "note": note,
-               "entry": entry,
+               "source": dict(source or {}), "user_fields": sorted(set(saved_field_names(user_fields))), "note": note,
+               "entry": saved_preset_entry(entry),
                "about": "ajslice user preset: written once, never replaced — a fit or an edit makes the next version."}
         self.dir.mkdir(parents=True, exist_ok=True)
         path = self.dir / f"{pid}.json"
@@ -529,7 +531,8 @@ class PresetLibrary:
         notes = dict(entry.get("notes") or {})
         today = dt.date.today().isoformat()
         mine = set(base.user_fields)
-        for f, v in values.items():
+        from ..model import read_old_names
+        for f, v in read_old_names(values, "The values typed").items():   # a value under its earlier name: its field
             if f not in _preset_fields():
                 raise PresetError(f"{f}: not a preset field")
             old = entry.get(f)
@@ -575,14 +578,16 @@ class PresetLibrary:
         Save preset table… / `calibrate-fit --out`).  Every entry is validated first; one bad entry refuses the
         whole file (naming the field).  An entry already in the library (same values) is not added again; a table's
         built-in rows are skipped.  Each import is a NEW version of its family."""
+        from ..model import field_name
         doc = _load_json(path)
         name = Path(path).name
         items: list[tuple[str, dict, dict]] = []
         if isinstance(doc, dict) and doc.get("schema") == PRESET_SCHEMA:
             pid = str(doc.get("id") or Path(path).stem)
             validate_entry(doc.get("entry"), f"{name} › {pid}")
-            items.append((family_of(doc.get("family") or pid), dict(doc["entry"]),
-                          {"user_fields": list(doc.get("user_fields") or []), "source": doc.get("source") or {},
+            items.append((family_of(doc.get("family") or pid), dict(resolved_entry(doc["entry"], f"{name} › {pid}")),
+                          {"user_fields": [field_name(f) for f in (doc.get("user_fields") or [])],
+                           "source": doc.get("source") or {},
                            "based_on": doc.get("based_on")}))
         elif isinstance(doc, dict) and isinstance(doc.get("presets"), dict):
             for k, e in doc["presets"].items():
@@ -592,7 +597,8 @@ class PresetLibrary:
                 if str(k) in built and entry_hash(built[str(k)]) == entry_hash(e):
                     continue
                 fam = f"{k}-imported" if (str(k) in built or str(k).isdigit()) else family_of(str(k))
-                items.append((fam, dict(e), {"user_fields": [], "source": {}, "based_on": None}))
+                items.append((fam, dict(resolved_entry(e, f"{name} › presets › {k}")),
+                              {"user_fields": [], "source": {}, "based_on": None}))
         else:
             raise PresetError(f"{name}: not a preset file — expected an ajslice preset ({PRESET_SCHEMA}) or a preset "
                               "table ({\"presets\": {…}}, the shape of config/nozzles.json)")
@@ -618,9 +624,11 @@ class PresetLibrary:
         i = self.get(pid)
         if i is None:
             raise PresetError(f"no preset {pid!r}")
+        from ..model import saved_field_names, saved_preset_entry     # 1.9: readable by 1.8.3 too
         doc = dict(i.doc) if i.kind == "user" else {
             "schema": PRESET_SCHEMA, "id": str(i.id), "family": family_of(str(i.id)), "version": None,
             "created": None, "based_on": None, "origin": i.kind, "source": {}, "user_fields": [], "entry": i.entry}
+        doc.update(entry=saved_preset_entry(i.entry), user_fields=sorted(set(saved_field_names(i.user_fields))))
         doc["exported"] = dt.datetime.now().astimezone().isoformat(timespec="seconds")
         Path(path).write_text(json.dumps(doc, indent=2, ensure_ascii=False), encoding="utf-8")
         return Path(path)
@@ -634,7 +642,8 @@ class PresetLibrary:
             if i is None:
                 raise PresetError(f"no preset {pid!r}")
             t["presets"][str(i.id)] = i.entry
-        Path(path).write_text(json.dumps(t, indent=1, ensure_ascii=False), encoding="utf-8")
+        from ..model import saved_preset_table                        # 1.9: readable by 1.8.3 too
+        Path(path).write_text(json.dumps(saved_preset_table(t), indent=1, ensure_ascii=False), encoding="utf-8")
         return Path(path)
 
     def merged_table_file(self) -> Optional[Path]:
@@ -657,7 +666,7 @@ class PresetLibrary:
     # ---- fits (coupon / photos): a NEW version, never over one
     def fit_version(self, table_fn: Callable[[str, str], dict], base_id: Any, *, family: str, origin: str,
                     source: Optional[Mapping] = None, source_note: str = "") -> tuple[PresetInfo, bool]:
-        """`table_fn(preset_id, table_path)` = the existing fit's table developer (`calibration.preset_table(res,
+        """`table_fn(preset_id, table_path)` = the existing fit's table builder (`calibration.preset_table(res,
         base, preset_id=…, table_path=…)` or `joint_coupon.joint_preset_table(…)`); its new entry becomes the next
         version of `family`.  (info, created): the same values as the family's latest version → that one, not a
         duplicate.  `source_note` is appended to each measured field's note (the image set, its SHA-256, the date)."""
@@ -698,14 +707,13 @@ def sha256_path(p: Path) -> Optional[str]:
 
 
 # --------------------------------------------------------------------------- #
-# inks: the user's ink table (app data, v1.1 fix round 2) — inks.csv only read, for ink_id suggestions
+# inks: the user's ink records (app data; `ajslice.inks`, Qt-free) — inks.csv only read, for ink_id suggestions
 # --------------------------------------------------------------------------- #
-#: the values the electrode metrics need (electrode.INK_KEYS + the optional active fraction): (key, label, unit,
-#: min, max)
-INK_VALUES = (("dried_density_g_cm3", "Dried density", "g/cm³", 0.001, 30.0),
-              ("solids_fraction", "Solids fraction (dried deposit)", "", 0.001, 1.0),
-              ("active_fraction", "Active fraction (optional)", "", 0.001, 1.0))
-INK_VALUE_KEYS = tuple(k for k, *_ in INK_VALUES)
+from ..inks import (INK_STATE_FILE, INK_TABLE_COLUMNS, INK_TABLE_FILE, INK_TABLE_HEADERS, MISSING_CELL,  # noqa: E402,F401
+                    RECORDS_FILE, InkLibrary, InkRecord, _cell_text, _num_cell)
+from ..inks import MATERIAL_KEYS as INK_VALUE_KEYS  # noqa: E402,F401
+from ..inks import MATERIAL_VALUES as INK_VALUES  # noqa: E402,F401
+
 #: inks.csv columns shown in the list (when present)
 INK_COLUMNS = ("ink_id", "lab_name", "prep_date", "active_material", "composition_wt", "solids_loading_wt_pct",
                "solvent", "notes")
@@ -726,326 +734,6 @@ def read_inks_csv(path: Optional[Path]) -> tuple[list[dict], Optional[str]]:
     if not rd.fieldnames or "ink_id" not in rd.fieldnames:
         return [], f"{p.name}: no ink_id column"
     return [dict(r) for r in rd if (r.get("ink_id") or "").strip()], None
-
-
-#: v1.1 fix round 2 (F4) — process rule: "if we're going to have an ink record, make it just a table which the
-#: user can fill in": ONE table, a CSV in the app's own data that the user can open too
-INK_TABLE_FILE = "ink_table.csv"
-INK_STATE_FILE = "ink_state.json"
-INK_TABLE_COLUMNS = ("ink_id", "name", "dried_density_g_cm3", "solids_fraction", "active_fraction", "notes")
-INK_TABLE_HEADERS = {"ink_id": "Ink ID", "name": "Name", "dried_density_g_cm3": "Dried density (g/cm³)",
-                     "solids_fraction": "Solids fraction (dried deposit)", "active_fraction": "Active fraction "
-                                                                                              "(optional)",
-                     "notes": "Notes"}
-MISSING_CELL = "[MISSING]"
-
-
-def _num_cell(key: str, text: Any) -> Optional[float]:
-    """A numeric cell as typed: "" → None; else a number within the key's range (PresetError otherwise)."""
-    t = str("" if text is None else text).strip()
-    if t == "" or t == MISSING_CELL:
-        return None
-    lim = {k: (lo, hi) for k, _l, _u, lo, hi in INK_VALUES}
-    try:
-        v = float(t.replace(",", ".")) if t.count(",") == 1 and "." not in t else float(t)
-    except ValueError:
-        raise PresetError(f"{key}: must be a number (got {t!r})") from None
-    if not math.isfinite(v):
-        raise PresetError(f"{key}: must be a number (got {t!r})")
-    lo, hi = lim[key]
-    if not lo <= v <= hi:
-        raise PresetError(f"{key}: between {lo:g} and {hi:g} (got {t})")
-    return v
-
-
-def _cell_text(v: Optional[float]) -> str:
-    return "" if v is None else f"{float(v):.10g}"
-
-
-class InkLibrary:
-    """The user's ink table (v1.1 fix round 2, F4): one row per ink — `ink_id`, a name, the values the electrode
-    metrics need (`electrode.INK_KEYS`: `dried_density_g_cm3`, `solids_fraction`), the optional `active_fraction`, and
-    notes — kept as `root/ink_table.csv` (UTF-8, a header row; the user may open it in a spreadsheet too).  Rows are the
-    user's to add, fill and delete; an empty cell is [MISSING] and ajslice never fills in a typical value or works one
-    out from a composition.  The registry's `inks.csv` is never written (its ink_ids are only suggested).  The values
-    an older ajslice kept in `inks.json` are moved into the table once, on first start (`migrated` says so); inks.json
-    itself is left as it was.  The header's ink (`selected`) is app state: `root/ink_state.json`."""
-
-    def __init__(self, root: Optional[Path] = None) -> None:
-        self.root = Path(root) if root is not None else data_dir()
-        self.path = self.root / INK_TABLE_FILE
-        self.state_path = self.root / INK_STATE_FILE
-        self.legacy_path = self.root / INKS_FILE
-        self.load_problems: list[str] = []
-        self.migrated: Optional[str] = None
-        self._state = self._read_state()
-        self._rows = self._read()
-        self._migrate()
-
-    # ---- files
-    def _read(self) -> list[dict]:
-        self.load_problems = []
-        if not self.path.is_file():
-            return []
-        try:
-            text = self.path.read_bytes().decode("utf-8-sig")
-        except (OSError, UnicodeDecodeError) as e:
-            self.load_problems.append(f"{self.path.name}: cannot read ({e}) — left as it is")
-            return []
-        rd = csv.DictReader(io.StringIO(text, newline=""))
-        if not rd.fieldnames or "ink_id" not in rd.fieldnames:
-            self.load_problems.append(f"{self.path.name}: no ink_id column — left as it is")
-            return []
-        rows = []
-        for i, r in enumerate(rd, 2):
-            row = {k: str(r.get(k) or "").strip() for k in INK_TABLE_COLUMNS}
-            for k in INK_VALUE_KEYS:
-                try:
-                    _num_cell(k, row[k])
-                except PresetError as e:
-                    self.load_problems.append(f"{self.path.name} line {i}: {e} — read as [MISSING]")
-            rows.append(row)
-        return rows
-
-    def _atomic(self, path: Path, text: str) -> None:
-        self.root.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(prefix=f".{path.stem}.", suffix=path.suffix, dir=str(self.root))
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
-            fh.write(text)
-        os.replace(tmp, path)
-
-    def _write(self) -> None:
-        self._atomic(self.path, self.to_csv())
-
-    def to_csv(self) -> str:
-        buf = io.StringIO(newline="")
-        w = csv.DictWriter(buf, fieldnames=list(INK_TABLE_COLUMNS), lineterminator="\r\n")
-        w.writeheader()
-        for r in self._rows:
-            w.writerow({k: r.get(k, "") for k in INK_TABLE_COLUMNS})
-        return buf.getvalue()
-
-    def _read_state(self) -> dict:
-        try:
-            d = json.loads(self.state_path.read_text(encoding="utf-8"))
-            if isinstance(d, dict):
-                return d
-        except (OSError, ValueError):
-            pass
-        return {}
-
-    def _write_state(self) -> None:
-        self._atomic(self.state_path, json.dumps(self._state, indent=2, ensure_ascii=False))
-
-    def _migrate(self) -> None:
-        """Once, on first start: the values per ink_id an older ajslice kept in inks.json → rows of the table (only the
-        values typed there; nothing is filled in).  inks.json stays as it was; `migrated` is the one line saying so."""
-        if self._state.get("moved_from_inks_json") is not None or not self.legacy_path.is_file():
-            return
-        try:
-            d = json.loads(self.legacy_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return
-        if not isinstance(d, dict) or d.get("schema") != INK_SCHEMA or not isinstance(d.get("inks"), dict):
-            return
-        have = set(self.ink_ids())
-        n = 0
-        for ink_id, rec in d["inks"].items():
-            vals = dict((rec or {}).get("values") or {})
-            ink_id = str(ink_id).strip()
-            if not ink_id or ink_id in have:
-                continue
-            row = {k: "" for k in INK_TABLE_COLUMNS}
-            row["ink_id"] = ink_id
-            for k in INK_VALUE_KEYS:
-                v = vals.get(k)
-                if v is not None and _is_num(v):
-                    row[k] = _cell_text(float(v))
-            self._rows.append(row)
-            have.add(ink_id)
-            n += 1
-        when = dt.datetime.now().astimezone().isoformat(timespec="seconds")
-        self._state["moved_from_inks_json"] = {"inks": n, "at": when}
-        if d.get("selected") and not self._state.get("selected"):
-            self._state["selected"] = str(d["selected"])
-        if n:
-            self._write()
-            self.migrated = (f"Moved the values of {n} ink{'s' if n != 1 else ''} from inks.json into this table "
-                             f"(once; inks.json is left as it was).")
-        self._write_state()
-
-    # ---- the table
-    def rows(self) -> list[dict]:
-        return [dict(r) for r in self._rows]
-
-    def ink_ids(self) -> list[str]:
-        out: list[str] = []
-        for r in self._rows:
-            i = r.get("ink_id") or ""
-            if i and i not in out:
-                out.append(i)
-        return out
-
-    def row_index(self, ink_id: Optional[str]) -> Optional[int]:
-        return next((i for i, r in enumerate(self._rows) if ink_id and r.get("ink_id") == str(ink_id)), None)
-
-    def _check_id(self, ink_id: str, row: Optional[int]) -> str:
-        ink_id = str(ink_id or "").strip()
-        if ink_id and any(r.get("ink_id") == ink_id for j, r in enumerate(self._rows) if j != row):
-            raise PresetError(f"ink_id {ink_id!r} is already a row of the table")
-        return ink_id
-
-    def add_row(self, ink_id: str = "", **cells: Any) -> int:
-        """A new row (its cells empty = [MISSING] unless given); returns its index."""
-        row = {k: "" for k in INK_TABLE_COLUMNS}
-        row["ink_id"] = self._check_id(ink_id, None)
-        for k, v in cells.items():
-            row[k] = self._clean(k, v)
-        self._rows.append(row)
-        self._write()
-        return len(self._rows) - 1
-
-    def delete_row(self, index: int) -> dict:
-        gone = self._rows.pop(int(index))
-        if gone.get("ink_id") and gone["ink_id"] == self._state.get("selected"):
-            self._state["selected"] = None
-            self._write_state()
-        self._write()
-        return gone
-
-    def _clean(self, key: str, text: Any) -> str:
-        if key not in INK_TABLE_COLUMNS:
-            raise PresetError(f"{key}: not a column of the ink table ({', '.join(INK_TABLE_COLUMNS)})")
-        if key in INK_VALUE_KEYS:
-            return _cell_text(_num_cell(key, text))
-        return str("" if text is None else text).strip()
-
-    def set_cell(self, index: int, key: str, text: Any) -> str:
-        """One cell as the user typed it (validated: an ink_id once, a number in range, "" = [MISSING]); the table
-        is written at once.  Returns the stored text."""
-        index = int(index)
-        if key == "ink_id":
-            val = self._check_id(text, index)
-        else:
-            val = self._clean(key, text)
-        if self._rows[index].get(key) != val:
-            old = self._rows[index].get("ink_id")
-            self._rows[index][key] = val
-            if key == "ink_id" and old and old == self._state.get("selected"):
-                self._state["selected"] = val or None
-                self._write_state()
-            self._write()
-        return val
-
-    # ---- by ink_id (the header, Settings › Ink, the electrode card, the records)
-    def values(self, ink_id: Optional[str]) -> dict:
-        """{key: float | None} for the three values (None = [MISSING])."""
-        i = self.row_index(ink_id)
-        r = self._rows[i] if i is not None else {}
-        out = {}
-        for k in INK_VALUE_KEYS:
-            try:
-                out[k] = _num_cell(k, r.get(k, ""))
-            except PresetError:
-                out[k] = None
-        return out
-
-    def set_values(self, ink_id: str, values: Mapping[str, Optional[float]]) -> dict:
-        """The values typed for `ink_id` (Settings › Ink while it is the header's ink; None clears one) → its row (a
-        new row when the table has none yet)."""
-        ink_id = str(ink_id or "").strip()
-        if not ink_id:
-            raise PresetError("an ink_id is needed")
-        clean = {}
-        for k, v in values.items():
-            if k not in INK_VALUE_KEYS:
-                raise PresetError(f"{k}: not an ink value ({', '.join(INK_VALUE_KEYS)})")
-            if v is not None and not _is_num(v):
-                raise PresetError(f"{k}: must be a number (got {v!r})")
-            clean[k] = _cell_text(_num_cell(k, "" if v is None else repr(float(v))))
-        i = self.row_index(ink_id)
-        if i is None:
-            if not any(clean.values()):
-                return self.values(ink_id)
-            self._rows.append({**{k: "" for k in INK_TABLE_COLUMNS}, "ink_id": ink_id})
-            i = len(self._rows) - 1
-        row = self._rows[i]
-        if any(row.get(k) != v for k, v in clean.items()):
-            row.update(clean)
-            self._write()
-        return self.values(ink_id)
-
-    def ink_dict(self, ink_id: Optional[str]) -> dict:
-        """The ink for `electrode.electrode_metrics` — only the filled values, its name = the ink_id ({} = none)."""
-        if not ink_id:
-            return {}
-        vals = {k: v for k, v in self.values(ink_id).items() if v is not None}
-        return {**vals, "name": str(ink_id), "ink_id": str(ink_id)}
-
-    def missing(self, ink_id: Optional[str]) -> list[str]:
-        v = self.values(ink_id) if ink_id else {}
-        return [k for k in ("dried_density_g_cm3", "solids_fraction") if v.get(k) is None]
-
-    @property
-    def selected(self) -> Optional[str]:
-        s = self._state.get("selected")
-        return str(s) if s else None
-
-    def select(self, ink_id: Optional[str]) -> None:
-        ink_id = (str(ink_id).strip() or None) if ink_id else None
-        if self._state.get("selected") != ink_id:
-            self._state["selected"] = ink_id
-            self._write_state()
-
-    # ---- Import / Export CSV
-    def export_csv(self, path: Path) -> Path:
-        Path(path).write_text(self.to_csv(), encoding="utf-8", newline="")
-        return Path(path)
-
-    def import_csv(self, path: Path) -> tuple[int, int]:
-        """Rows of a CSV with an ink_id column (the other known columns optional, unknown ones ignored) into the
-        table: a new ink_id is a new row, an existing one gets the file's non-empty cells.  Every cell is checked
-        first: a bad file is refused naming the line and the column, and nothing is written.  (added, updated)."""
-        p = Path(path)
-        try:
-            text = p.read_bytes().decode("utf-8-sig")
-        except (OSError, UnicodeDecodeError) as e:
-            raise PresetError(f"{p.name}: cannot read ({e})") from None
-        rd = csv.DictReader(io.StringIO(text, newline=""))
-        if not rd.fieldnames or "ink_id" not in rd.fieldnames:
-            raise PresetError(f"{p.name}: no ink_id column")
-        cols = [c for c in INK_TABLE_COLUMNS if c in rd.fieldnames]
-        got: list[dict] = []
-        seen: set = set()
-        for i, r in enumerate(rd, 2):
-            ink_id = str(r.get("ink_id") or "").strip()
-            if not ink_id:
-                continue
-            if ink_id in seen:
-                raise PresetError(f"{p.name} line {i}: ink_id {ink_id!r} twice")
-            seen.add(ink_id)
-            row = {}
-            for k in cols:
-                try:
-                    row[k] = self._clean(k, r.get(k))
-                except PresetError as e:
-                    raise PresetError(f"{p.name} line {i}: {e}") from None
-            row["ink_id"] = ink_id
-            got.append(row)
-        added = updated = 0
-        for row in got:
-            i = self.row_index(row["ink_id"])
-            if i is None:
-                self._rows.append({**{k: "" for k in INK_TABLE_COLUMNS}, **row})
-                added += 1
-            else:
-                new = {k: v for k, v in row.items() if v != ""}
-                if any(self._rows[i].get(k) != v for k, v in new.items()):
-                    self._rows[i].update(new)
-                    updated += 1
-        if added or updated:
-            self._write()
-        return added, updated
 
 
 # =========================================================================== #
@@ -1086,6 +774,7 @@ class PresetsSheet(FullSheet):
     useRequested = Signal(object)            # a preset id → the header
     inkSelected = Signal(object)             # an ink_id (or None) → the header, Settings › Ink, the electrode card
     inkValuesChanged = Signal(str)
+    presetSaved = Signal(object)             # a preset the ink form saved (its id) → the header's preset list
 
     def __init__(self, host: QWidget, *, presets: PresetLibrary, inks: InkLibrary,
                  inks_csv: Callable[[], Optional[Path]], current: Callable[[], Any],
@@ -1101,12 +790,14 @@ class PresetsSheet(FullSheet):
         self._set_registry = set_registry
         self._sel: Any = None
         self._ink_sel: Optional[str] = None
+        self._ink_sel_builtin = False               # the selected ink is a built-in record
+        self._ink_form: Optional[dict] = None       # the record form's state ({"mode", "ink_id"}) while open
         self._editing: Optional[dict] = None
         self.tabs = QTabWidget(self)
         self.body.addWidget(self.tabs, 1)
         self._build_presets()
         self._build_inks()
-        self._build_assumptions()                   # v1.6 work-package
+        self._build_assumptions()                   # v1.6
         self.tabs.currentChanged.connect(lambda i: self.fill_assumptions() if i == self.ASSUMPTIONS_TAB else None)
         self.refresh()
 
@@ -1127,8 +818,8 @@ class PresetsSheet(FullSheet):
         left.addWidget(self.plist, 1)
         row = QHBoxLayout()
         self.b_import = Button("Import…", "secondary", icon_name="file-up",
-                               tooltip="A preset file, or a whole preset table (my_nozzles.json, calibrate-fit --out) "
-                                       "— checked first; a bad file is refused naming the field")
+                               tooltip="A preset file, or a whole preset table (my_nozzles.json, as a coupon fit "
+                                       "writes it) — checked first; a bad file is refused naming the field")
         self.b_import.clicked.connect(self.import_clicked)
         row.addWidget(self.b_import)
         row.addStretch(1)
@@ -1160,8 +851,9 @@ class PresetsSheet(FullSheet):
         self.b_dup.clicked.connect(lambda: self.start_edit())
         self.b_export = Button("Export…", "secondary", icon_name="download", tooltip="This preset as a JSON file")
         self.b_export.clicked.connect(self.export_clicked)
-        self.b_table = Button("Export CLI table…", "ghost", icon_name="file-code",
-                              tooltip="config/nozzles.json + this preset — AJSLICE_NOZZLES=<file>, then --nozzle <id>")
+        self.b_table = Button("Export preset table…", "ghost", icon_name="file-code",
+                              tooltip="The built-in preset table with this preset added, as one file (for the command "
+                                      "line or another computer); the user guide says how to use it")
         self.b_table.clicked.connect(self.export_table_clicked)
         for b in (self.b_use, self.b_dup, self.b_export, self.b_table):
             acts.addWidget(b)
@@ -1242,12 +934,17 @@ class PresetsSheet(FullSheet):
         lay.addLayout(right, 1)
         self.tabs.addTab(page, "Presets")
 
-    # ------------------------------------------------------------------ inks tab (v1.1 fix round 2, F4: one table)
+    # ------------------------------------------------------------------ inks tab (v1.1 fix round 2, F4: one table;
+    # ink records — the built-in ones above yours, and the record form)
     def _build_inks(self) -> None:
         from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableWidget
         page = QWidget()
-        lay = QVBoxLayout(page)
-        lay.setContentsMargins(0, 8, 0, 0)
+        outer = QVBoxLayout(page)
+        outer.setContentsMargins(0, 8, 0, 0)
+        outer.setSpacing(8)
+        self.ink_browse = QWidget()
+        lay = QVBoxLayout(self.ink_browse)
+        lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(8)
         self.ink_banner = Banner("info", "")
         self.b_set_registry = Button("Set the registry folder…", "secondary", icon_name="folder-open")
@@ -1255,6 +952,25 @@ class PresetsSheet(FullSheet):
         self.ink_banner.add_action(self.b_set_registry)
         self.ink_banner.finish_actions()
         lay.addWidget(self.ink_banner)
+        # the built-in ink records — one per packaged preset, read only
+        self.builtin_title = overline("Built-in inks (read only)")
+        self.builtin_title.setToolTip("One per built-in preset. Their material values are empty: a copy of your own "
+                                      "holds yours.")
+        lay.addWidget(self.builtin_title)
+        self.builtin_model = RowsModel([("ink_id", "Ink ID", "mono"), ("class", "Class", "text"),
+                                        ("preset", "Process preset", "mono"), ("state", "Record", "text"),
+                                        ("name", "Name", "text")],
+                                       tooltips={"class": "Polymer, metal, ceramic or composite — hover a cell for "
+                                                          "where it comes from",
+                                                 "preset": "The preset this ink slices with",
+                                                 "state": "Complete: a class, a preset and every value needed to "
+                                                          "slice"})
+        self.builtin_table = DataTable(self.builtin_model, sortable=False, stretch_col=4)
+        self.builtin_table.rowActivated.connect(lambda r: self.select_builtin(r.get("ink_id")))
+        self.builtin_table.doubleClicked.connect(lambda _i: self.open_ink_form())
+        lay.addWidget(self.builtin_table)
+        self.yours_title = overline("Your inks")
+        lay.addWidget(self.yours_title)
         self.ink_table = QTableWidget(0, len(INK_TABLE_COLUMNS))
         self.ink_table.setHorizontalHeaderLabels([INK_TABLE_HEADERS[c] for c in INK_TABLE_COLUMNS])
         self.ink_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -1268,6 +984,11 @@ class PresetsSheet(FullSheet):
         hh.setStretchLastSection(True)
         for i, w in enumerate((200, 200, 150, 190, 160)):
             self.ink_table.setColumnWidth(i, w)
+        # the class and the preset are shown after the name (the columns' order in a CSV stays as before)
+        for c, w, at in (("class", 110, 2), ("preset", 140, 3)):
+            j = INK_TABLE_COLUMNS.index(c)
+            self.ink_table.setColumnWidth(j, w)
+            hh.moveSection(hh.visualIndex(j), at)
         for i, c in enumerate(INK_TABLE_COLUMNS):
             it = self.ink_table.horizontalHeaderItem(i)
             if it is not None:
@@ -1279,17 +1000,25 @@ class PresetsSheet(FullSheet):
                                "solids_fraction": "Share of the printed, dried volume that is solid (0–1) — not "
                                                   "inks.csv's wet solids by weight",
                                "active_fraction": "Active-material share of the solids (0–1), optional",
-                               "notes": "Anything you want to keep with the ink"}[c])
+                               "notes": "Anything you want to keep with the ink",
+                               "class": "Polymer, metal, ceramic or composite — set it with Edit…",
+                               "preset": "The process preset the ink slices with — set it with Edit…"}[c])
         self._ink_delegate = _InkCellDelegate(self.ink_table, suggestions=lambda: self.ink_suggestions())
         self.ink_table.setItemDelegate(self._ink_delegate)
         self.ink_table.itemChanged.connect(self._ink_item_changed)
         self.ink_table.itemSelectionChanged.connect(self._ink_selection_changed)
+        self.ink_table.doubleClicked.connect(self._ink_double_clicked)
         lay.addWidget(self.ink_table, 1)
         row = QHBoxLayout()
         row.setSpacing(8)
-        self.b_ink_add = Button("Add an ink", "secondary", icon_name="plus", tooltip="A new row; its cells start "
-                                                                                     "empty ([MISSING])")
-        self.b_ink_add.clicked.connect(lambda: self.add_ink())
+        self.b_ink_add = Button("Add an ink…", "secondary", icon_name="plus",
+                                tooltip="A new ink record: its class, the preset it slices with and its values")
+        self.b_ink_add.clicked.connect(lambda: self.new_ink_record())
+        self.b_ink_open = Button("Edit…", "secondary", icon_name="file-text", tooltip="Open the selected ink's record")
+        self.b_ink_open.clicked.connect(lambda: self.open_ink_form())
+        self.b_ink_copy = Button("Copy to edit", "secondary", icon_name="plus",
+                                 tooltip="A new ink of your own with the selected ink's class, preset and values")
+        self.b_ink_copy.clicked.connect(lambda: self.copy_ink_record())
         self.b_ink_del = Button("Delete the ink", "secondary", icon_name="minus", tooltip="Delete the selected row")
         self.b_ink_del.clicked.connect(lambda: self.delete_ink())
         self.b_ink_use = Button("Use this ink", "primary", icon_name="check",
@@ -1301,7 +1030,7 @@ class PresetsSheet(FullSheet):
         self.b_ink_import.clicked.connect(self.import_inks_clicked)
         self.b_ink_export = Button("Export CSV…", "secondary", icon_name="download", tooltip="The table as a CSV")
         self.b_ink_export.clicked.connect(self.export_inks_clicked)
-        for b in (self.b_ink_add, self.b_ink_del, self.b_ink_use):
+        for b in (self.b_ink_add, self.b_ink_open, self.b_ink_copy, self.b_ink_del, self.b_ink_use):
             row.addWidget(b)
         row.addStretch(1)
         row.addWidget(self.b_ink_import)
@@ -1312,7 +1041,128 @@ class PresetsSheet(FullSheet):
         self.ink_file = label("", "caption", wrap=True, selectable=True)
         lay.addWidget(self.ink_file)
         self._ink_filling = False
+        outer.addWidget(self.ink_browse, 1)
+        self._build_ink_form()
+        outer.addWidget(self.ink_form_scroll, 1)
         self.tabs.addTab(page, "Inks")
+
+    # the record form — three groups of fields (needed to slice / has a default — changes the output / used by
+    # the models only); a built-in record shows read only, with Copy to edit
+    INK_GROUP_CAPTIONS = {"needed": "A slice is refused without these. Values you change are saved as a new preset.",
+                          "default": "Empty: a default or a stand-in is used (hover a name). Each changes the output.",
+                          "models": "The electrode metrics read these; a slice never does. Empty stays empty."}
+
+    def _build_ink_form(self) -> None:
+        from PySide6.QtWidgets import QScrollArea
+        from ..inks import CLASSES, FIELD_GROUPS, INT_FIELDS, MATERIAL_VALUES, TABLE_FIELDS
+        self.ink_form = QFrame()
+        self.ink_form.setProperty("role", "card")
+        fl = QVBoxLayout(self.ink_form)
+        fl.setContentsMargins(12, 10, 12, 12)
+        fl.setSpacing(6)
+        head = QHBoxLayout()
+        self.if_title = label("", "title", wrap=True)
+        head.addWidget(self.if_title, 1)
+        self.if_kind = TagLabel("yours", "user")
+        head.addWidget(self.if_kind, 0, Qt.AlignmentFlag.AlignTop)
+        fl.addLayout(head)
+        g = QGridLayout()
+        g.setHorizontalSpacing(10)
+        g.setVerticalSpacing(4)
+        self.if_id = QLineEdit()
+        self.if_id.setPlaceholderText("e.g. AG-INK-1")
+        self.if_id.setToolTip("Letters, digits and . _ + - (up to 64); a changed preset is saved under this name")
+        self.if_name = QLineEdit()
+        self.if_class = QComboBox()
+        self.if_class.addItem("— pick a class —", "")
+        for c in CLASSES:
+            self.if_class.addItem(c, c)
+        self.if_class.setToolTip("The ink's class: polymer, metal, ceramic or composite")
+        self.if_class_tag = TagLabel("", "assumed")
+        self.if_class_tag.hide()
+        self.if_preset = QComboBox()
+        self.if_preset.setMinimumWidth(200)
+        self.if_preset.setToolTip("The preset the ink slices with; its values fill the first two groups")
+        self.if_preset.activated.connect(lambda _i: self._ink_form_preset_changed())
+        self.b_if_use_preset = Button("Use this preset", "ghost", icon_name="check",
+                                      tooltip="Make the ink's preset the header's preset (every value restarts from "
+                                              "it)")
+        self.b_if_use_preset.clicked.connect(lambda: self.useRequested.emit(self.if_preset.currentData())
+                                             if self.if_preset.currentData() is not None else None)
+        g.addWidget(label("Ink ID", "label"), 0, 0)
+        g.addWidget(self.if_id, 0, 1)
+        g.addWidget(label("Name", "label"), 0, 2)
+        g.addWidget(self.if_name, 0, 3)
+        g.addWidget(label("Class", "label"), 1, 0)
+        crow = QHBoxLayout()
+        crow.addWidget(self.if_class, 1)
+        crow.addWidget(self.if_class_tag, 0)
+        g.addLayout(crow, 1, 1)
+        g.addWidget(label("Process preset", "label"), 1, 2)
+        prow = QHBoxLayout()
+        prow.addWidget(self.if_preset, 1)
+        prow.addWidget(self.b_if_use_preset, 0)
+        g.addLayout(prow, 1, 3)
+        g.setColumnStretch(1, 1)
+        g.setColumnStretch(3, 1)
+        fl.addLayout(g)
+        lim = {k: (lo, hi) for k, _l, _u, lo, hi in MATERIAL_VALUES}
+        self.if_fields: dict = {}
+        self.if_group_titles: dict = {}
+        for gkey, title, fields in FIELD_GROUPS:
+            t = overline(title)
+            self.if_group_titles[gkey] = t
+            fl.addWidget(t)
+            fl.addWidget(label(self.INK_GROUP_CAPTIONS[gkey], "caption"))
+            grid = QGridLayout()
+            grid.setHorizontalSpacing(10)
+            grid.setVerticalSpacing(4)
+            for i, (k, name, unit, what) in enumerate(fields):
+                if k in TABLE_FIELDS:
+                    w = QLineEdit()
+                    w.setReadOnly(True)
+                    w.setPlaceholderText("—")
+                    tip = f"{what}. A table by layer count: it comes with the preset (a coupon fit sets it)."
+                else:
+                    lo, hi = lim.get(k, (0.0 if k in ZERO_OK else 1e-6, 90.0 if k == "critical_angle_deg" else 1e6))
+                    w = NumberField(minimum=lo, maximum=hi, step=1.0 if gkey != "models" else 0.05, decimals=4,
+                                    integer=k in INT_FIELDS, optional=True, unit=unit, placeholder="—")
+                    tip = what[:1].upper() + what[1:] + "."
+                lab = label(name, "muted")
+                lab.setToolTip(tip)
+                w.setToolTip(tip)
+                r, c = divmod(i, 2)
+                grid.addWidget(lab, r, 2 * c)
+                grid.addWidget(w, r, 2 * c + 1)
+                self.if_fields[k] = w
+            grid.setColumnStretch(1, 1)
+            grid.setColumnStretch(3, 1)
+            fl.addLayout(grid)
+        nrow = QHBoxLayout()
+        nrow.addWidget(label("Notes", "label"))
+        self.if_notes = QLineEdit()
+        nrow.addWidget(self.if_notes, 1)
+        fl.addLayout(nrow)
+        self.if_msg = label("", "caption", wrap=True)
+        fl.addWidget(self.if_msg)
+        br = QHBoxLayout()
+        self.b_if_save = Button("Save the ink", "primary", icon_name="save")
+        self.b_if_save.clicked.connect(lambda: self.save_ink_form())
+        self.b_if_copy = Button("Copy to edit", "secondary", icon_name="plus",
+                                tooltip="A new ink of your own with this ink's class, preset and values")
+        self.b_if_copy.clicked.connect(lambda: self.copy_ink_record((self._ink_form or {}).get("ink_id")))
+        self.b_if_cancel = Button("Cancel", "secondary")
+        self.b_if_cancel.clicked.connect(lambda: self.cancel_ink_form())
+        for b in (self.b_if_save, self.b_if_copy, self.b_if_cancel):
+            br.addWidget(b)
+        br.addStretch(1)
+        fl.addLayout(br)
+        fl.addStretch(1)
+        self.ink_form_scroll = QScrollArea()
+        self.ink_form_scroll.setWidgetResizable(True)
+        self.ink_form_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.ink_form_scroll.setWidget(self.ink_form)
+        self.ink_form_scroll.hide()
 
     # ------------------------------------------------------------------ refresh
     def refresh(self, select: Any = None) -> None:
@@ -1348,14 +1198,18 @@ class PresetsSheet(FullSheet):
             sel_row = 1
         self.plist.setCurrentRow(sel_row)
         self.select(self.plist.item(sel_row).data(Qt.ItemDataRole.UserRole) if self.plist.item(sel_row) else None)
-        d = Path(self.lib.dir)                          # v1.3 (item 3): one line — the full folder in the tooltip
+        d = Path(self.lib.dir)                          # v1.3: one line — the full folder in the tooltip
         self.folder_lbl.setText(f"Your presets: …/{d.parent.name}/{d.name}" if d.parent.name else
                                 f"Your presets: {d}")
         self.folder_lbl.setToolTip(str(d))
         errs = self.lib.load_errors
-        self.load_banner.setVisible(bool(errs))
-        if errs:
-            self.load_banner.set("warn", "Not loaded (left as they are): " + "; ".join(A_esc(e) for e in errs[:4]))
+        from ..model import take_name_notes                  # a file that gave the arc diameter twice, once
+        names = take_name_notes()
+        self.load_banner.setVisible(bool(errs or names))
+        parts = (["Not loaded (left as they are): " + "; ".join(A_esc(e) for e in errs[:4])] if errs else []) + \
+            [A_esc(n) for n in names[:4]]
+        if parts:
+            self.load_banner.set("warn", "; ".join(parts))
         self.refresh_inks()
 
     def select(self, pid: Any) -> None:
@@ -1365,7 +1219,7 @@ class PresetsSheet(FullSheet):
         if info is None:
             return
         self._sel = info.id
-        # v1.3 (item 3): a title ≤ 6 words — a built-in's machine only (its note, [ASSUMED], dates: the tooltip); your
+        # v1.3: a title ≤ 6 words — a built-in's machine only (its note, [ASSUMED], dates: the tooltip); your
         # own preset's label as you typed it
         short = um_text(str(info.label).split(" — ", 1)[0].split(" (", 1)[0].split(" [", 1)[0])
         self.p_title.setText(f"{info.id} — {info.label}" if info.kind == "user" else f"{info.id} — {short}")
@@ -1385,7 +1239,7 @@ class PresetsSheet(FullSheet):
                 tip.append(f"from {src.get('kind', 'the')} sheet {Path(str(src['sheet'])).name}"
                            + (f" (sha256 {str(src.get('sha256'))[:12]}…)" if src.get("sha256") else "")
                            + (f", {src['date']}" if src.get("date") else ""))
-            # v1.3 (item 3): one line; v1.3 fix round (2026-11-07): the dates and the sheet are the tooltip
+            # v1.3: one line; v1.3 fix round (2026-11-07): the dates and the sheet are the tooltip
             self.p_meta.setText(" · ".join(b for b in bits if b))
             self.p_meta.setToolTip("\n".join(tip))
         elif info.kind == "table":
@@ -1449,7 +1303,7 @@ class PresetsSheet(FullSheet):
                 r.update({"label": "Name", "a": um_text(r["a"]), "b": um_text(r["b"]), "_tip_a": um_text(r["a_full"]),
                           "_tip_b": um_text(r["b_full"])})
         self.diff_model.set_rows(rows)
-        self.diff_title.setText(f"A = {self._sel}   ·   B = {b}   —   "                  # v1.3 (item 3): ≤ 6 words
+        self.diff_title.setText(f"A = {self._sel}   ·   B = {b}   —   "                  # v1.3: ≤ 6 words
                                 + (f"{len(rows)} differ" if rows else "the same"))
         self.diff_title.setToolTip("Only the values that differ are listed." if rows else "The same values.")
         self.diff_title.show()
@@ -1547,7 +1401,7 @@ class PresetsSheet(FullSheet):
         if not p:
             return None
         out = self.lib.export_table([self._sel] if self.lib.get(self._sel).kind != "built-in" else [], Path(p))
-        self._toast("ok", f"Wrote {out.name}: set AJSLICE_NOZZLES={out} and use --nozzle {self._sel}")
+        self._toast("ok", f"Wrote {out.name}: the built-in presets with {self._sel}")
         return out
 
     # ------------------------------------------------------------------ inks (v1.1 fix round 2, F4: one table)
@@ -1560,7 +1414,7 @@ class PresetsSheet(FullSheet):
         path = self._inks_csv()
         sug, prob = read_inks_csv(path)
         bits = [f"Your inks: one row each — empty cells are {MISSING_CELL}; Tartnik never fills in a typical value."]
-        # v1.3 (item 3): the banner shows one line; the rest (inks.csv, problems) is its tooltip
+        # v1.3: the banner shows one line; the rest (inks.csv, problems) is its tooltip
         head = ("Your inks: some rows were not loaded (hover for why)." if self.inks.load_problems else
                 self.inks.migrated or "Your inks: one row each — Tartnik never fills in a typical value.")
         if self.inks.migrated:
@@ -1583,11 +1437,40 @@ class PresetsSheet(FullSheet):
         self.ink_banner.setVisible(bool(self.inks.load_problems or self.inks.migrated or
                                         (path is None and self._set_registry is not None)))
         self.ink_table.setToolTip(f"{' '.join(bits)} Kept in the app's data: {self.inks.path}.")
+        self._fill_builtin_table()
         self._fill_ink_table()
         self.ink_file.setText(f"Kept in the app's data: {self.inks.path.name}")
-        self.ink_file.setToolTip(f"{self.inks.path} — a CSV you can open too.")
+        # one file of ink records (was the CSV ink_table.csv, read into it once)
+        self.ink_file.setToolTip(f"{self.inks.path} — your ink records, one file; Export CSV gives a table.")
         self.ink_file.hide()
-        self.b_ink_export.setToolTip(f"The table as a CSV (the app keeps it in {self.inks.path})")
+        self.b_ink_export.setToolTip(f"The table as a CSV (the app keeps your inks in {self.inks.path})")
+
+    # the built-in ink records
+    def _preset_entry(self, pid: Any) -> Optional[dict]:
+        """The values of preset `pid` (built-in, your table or yours), or None."""
+        info = self.lib.get(pid) if pid not in (None, "") else None
+        return dict(info.entry) if info is not None else None
+
+    def _fill_builtin_table(self) -> None:
+        rows = []
+        for r in self.inks.records():
+            if not r.builtin:
+                continue
+            miss = self.inks.incomplete(r, self._preset_entry)
+            row = {"ink_id": r.ink_id, "class": r.cls or "not given", "preset": r.preset,
+                   "state": "complete" if not miss else "incomplete", "name": um_text(r.name),
+                   "_tip_name": um_text(r.name),
+                   "_tip_state": "Complete: a class, a preset and every value needed to slice." if not miss else
+                   "Missing: " + ", ".join(miss) + ". Copy to edit makes your own and sets it."}
+            if r.class_note:
+                mark = "ASSUMED" if "[ASSUMED]" in r.class_note else "MISSING"
+                row["_badge_class"] = "warn"
+                row["_tip_class"] = badge_tip(mark, ui_marks(r.class_note))
+            rows.append(row)
+        self.builtin_model.set_rows(rows)
+        self.builtin_table.fit_height(max(1, len(rows)))
+        self.builtin_title.setVisible(bool(rows))
+        self.builtin_table.setVisible(bool(rows))
 
     def _fill_ink_table(self, select_row: Optional[int] = None) -> None:
         from PySide6.QtWidgets import QTableWidgetItem
@@ -1597,18 +1480,30 @@ class PresetsSheet(FullSheet):
         try:
             self.ink_table.setRowCount(len(rows))
             for i, r in enumerate(rows):
+                rec = self.inks.record(r.get("ink_id")) if r.get("ink_id") else None
+                miss = self.inks.incomplete(rec, self._preset_entry) if rec is not None else []
                 for j, c in enumerate(INK_TABLE_COLUMNS):
                     it = QTableWidgetItem(str(r.get(c, "")))
                     if c in INK_VALUE_KEYS:
                         it.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                    if c in ("class", "preset"):          # set in the record form (Edit…)
+                        it.setFlags(it.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                        it.setToolTip("Set it with Edit…")
+                    if c == "ink_id" and miss:
+                        it.setToolTip("Incomplete: " + ", ".join(miss) + " not set — Edit… sets them")
                     self.ink_table.setItem(i, j, it)
         finally:
             self._ink_filling = False
-        if rows:
+        keep_builtin = self._ink_sel_builtin and select_row is None and self.inks.is_builtin(self._ink_sel)
+        if rows and not keep_builtin:
             want = cur if cur is not None and 0 <= cur < len(rows) else self.inks.row_index(
                 self._ink_sel or self.inks.selected)
             self.ink_table.selectRow(want if want is not None else 0)
-        self._ink_selection_changed()
+            self._ink_selection_changed()
+        elif keep_builtin or self.inks.is_builtin(self._ink_sel or self.inks.selected):
+            self.select_builtin(self._ink_sel if keep_builtin else (self._ink_sel or self.inks.selected))
+        else:
+            self._ink_selection_changed()
 
     def _ink_row(self) -> Optional[int]:
         sel = self.ink_table.selectionModel().selectedRows() if self.ink_table.selectionModel() else []
@@ -1618,21 +1513,62 @@ class PresetsSheet(FullSheet):
         i = self._ink_row()
         rows = self.inks.rows()
         r = rows[i] if i is not None and i < len(rows) else None
+        if r is None and self._ink_sel_builtin and self.inks.is_builtin(self._ink_sel):
+            return                                          # a built-in ink stays the selection
+        if r is not None:
+            self.builtin_table.clearSelection()
+        self._ink_sel_builtin = False
         self._ink_sel = (r or {}).get("ink_id") or None
-        self.b_ink_del.setEnabled(r is not None)
-        self.b_ink_use.setEnabled(bool(self._ink_sel))
-        self.b_ink_use.setToolTip("The header's ink: the Electrode card and the print record's ink_id" if self._ink_sel
-                                  else "Give the row an ink_id first")
+        self._ink_buttons(r is not None)
         if r is None:
-            self.ink_msg.setText("No ink yet — Add an ink makes a row." if not rows else "")
+            self.ink_msg.setText("No ink of yours yet — Add an ink… or Copy to edit makes one." if not rows else "")
         elif not self._ink_sel:
             self.ink_msg.setText("This row has no ink_id yet: type one (inks.csv's ids are suggested).")
         else:
+            rec = self.inks.record(self._ink_sel)
+            inc = self.inks.incomplete(rec, self._preset_entry) if rec is not None else []
             miss = self.inks.missing(self._ink_sel)
-            self.ink_msg.setText(f"{self._ink_sel}: " + ("needs " + ", ".join(miss) + " — the areal loading "
-                                                         "waits for them." if miss else
-                                                         "the Electrode card's areal loading uses these values (est., "
-                                                         "with this ink)."))
+            if inc:
+                self.ink_msg.setText(f"{self._ink_sel}: incomplete — {', '.join(inc)} not set; Edit… sets them.")
+            else:
+                self.ink_msg.setText(f"{self._ink_sel}: " + ("needs " + ", ".join(miss) + " — the areal loading "
+                                                             "waits for them." if miss else
+                                                             "the Electrode card's areal loading uses these values "
+                                                             "(est., with this ink)."))
+
+    def _ink_buttons(self, mine: bool) -> None:
+        """The ink buttons for the selection: Delete only for yours; Edit… for yours, View… for a built-in."""
+        has = bool(self._ink_sel)
+        self.b_ink_del.setEnabled(mine)
+        self.b_ink_use.setEnabled(has)
+        self.b_ink_use.setToolTip("The header's ink: the Electrode card and the print record's ink_id" if has
+                                  else "Give the row an ink_id first")
+        self.b_ink_open.setEnabled(has)
+        self.b_ink_open.setText("View…" if self._ink_sel_builtin else "Edit…")
+        self.b_ink_open.setToolTip("Built-in: read only — its record, with Copy to edit" if self._ink_sel_builtin
+                                   else "Open the selected ink's record: its class, preset and values")
+        self.b_ink_copy.setEnabled(has)
+
+    def select_builtin(self, ink_id: Optional[str]) -> bool:
+        """Select a built-in ink record (its row of the built-in table)."""
+        rows = self.builtin_model.rows()
+        j = next((k for k, r in enumerate(rows) if ink_id and r.get("ink_id") == str(ink_id)), None)
+        if j is None:
+            return False
+        self.ink_table.blockSignals(True)
+        self.ink_table.clearSelection()
+        self.ink_table.blockSignals(False)
+        self.builtin_table.selectRow(j)
+        self._ink_sel, self._ink_sel_builtin = str(ink_id), True
+        self._ink_buttons(False)
+        rec = self.inks.record(ink_id)
+        cls = f"class {rec.cls} (assumed)" if rec.cls else "no class (the preset names no ink)"
+        self.ink_msg.setText(f"{ink_id}: built-in, read only — {cls}; Copy to edit makes your own.")
+        return True
+
+    def _ink_double_clicked(self, idx) -> None:
+        if INK_TABLE_COLUMNS[idx.column()] in ("class", "preset"):
+            self.open_ink_form()
 
     def _ink_item_changed(self, it) -> None:
         if self._ink_filling or it is None:
@@ -1721,10 +1657,221 @@ class PresetsSheet(FullSheet):
         self._toast("ok", f"Exported {out.name}")
         return out
 
+    # ------------------------------------------------------------------ the ink record form
+    def _fill_form_presets(self, want: Any) -> None:
+        c = self.if_preset
+        c.blockSignals(True)
+        c.clear()
+        for info in self.lib.all():
+            c.addItem(str(info.id), str(info.id))
+            c.setItemData(c.count() - 1, um_text(info.label), Qt.ItemDataRole.ToolTipRole)
+        j = c.findData(str(want)) if want not in (None, "") else -1
+        if j < 0 and want not in (None, ""):
+            c.addItem(f"{want} (not found)", str(want))           # a record's preset that is not here (yet)
+            j = c.count() - 1
+        c.setCurrentIndex(max(0, j))
+        c.blockSignals(False)
+
+    def _fill_form_process(self, entry: Optional[Mapping]) -> None:
+        from ..inks import PROCESS_KEYS, TABLE_FIELDS, fmt_value as ink_fmt
+        e = entry or {}
+        for k in PROCESS_KEYS:
+            w = self.if_fields[k]
+            v = e.get(k)
+            if k in TABLE_FIELDS:
+                w.setText("" if v is None else ink_fmt(v))
+            else:
+                w.setValue(None if v is None else float(v))
+
+    def _fill_ink_form(self, rec: Mapping, *, mode: str, title: str) -> None:
+        from ..inks import MATERIAL_KEYS
+        self._ink_form = {"mode": mode, "ink_id": rec.get("ink_id") if mode != "new" else None,
+                          "copied_from": rec.get("copied_from")}
+        ro = mode == "view"
+        self.if_title.setText(title)
+        self.if_kind.set_tag("built-in" if ro else ("yours" if mode == "edit" else "new"),
+                             "preset" if ro else "user", "read only — Copy to edit makes your own" if ro else
+                             "your ink record")
+        self.if_id.setText(str(rec.get("ink_id") or ""))
+        self.if_id.setReadOnly(mode != "new")
+        self.if_name.setText(um_text(str(rec.get("name") or "")) if ro else str(rec.get("name") or ""))
+        cls = str(rec.get("class") or "")
+        self.if_class.setCurrentIndex(max(0, self.if_class.findData(cls)))
+        note = str(rec.get("class_note") or "")
+        if ro and note:
+            mark = "ASSUMED" if "[ASSUMED]" in note else "MISSING"
+            self.if_class_tag.set_tag(mark, "assumed", ui_marks(note))
+            self.if_class_tag.show()
+        else:
+            self.if_class_tag.hide()
+        # a record that has no preset yet (a row of an earlier ink table) starts on the header's preset
+        self._fill_form_presets(rec.get("preset") or (None if ro else self._current()))
+        self._fill_form_process(self._preset_entry(self.if_preset.currentData()))
+        vals = rec.get("values") or {}
+        for k in MATERIAL_KEYS:
+            v = vals.get(k)
+            self.if_fields[k].setValue(None if v is None else float(v))
+        self.if_notes.setText(str(rec.get("notes") or ""))
+        for w in (self.if_name, self.if_notes, *self.if_fields.values()):
+            if isinstance(w, QLineEdit) and not isinstance(w, NumberField):
+                w.setReadOnly(ro or w not in (self.if_name, self.if_notes))
+            else:
+                w.setEnabled(not ro)
+        self.if_class.setEnabled(not ro)
+        self.if_preset.setEnabled(not ro)
+        self.b_if_save.setVisible(not ro)
+        self.b_if_copy.setVisible(mode != "new")
+        self.b_if_cancel.setText("Close" if ro else "Cancel")
+        self.if_msg.setText("Built-in: read only. Copy to edit makes an ink of your own from it." if ro else "")
+        self.ink_browse.hide()
+        self.ink_form_scroll.show()
+        self.ink_form_scroll.verticalScrollBar().setValue(0)
+
+    def new_ink_record(self, preset: Any = None) -> None:
+        """*Add an ink…*: an empty record on `preset` (default: the header's preset); its values fill the form."""
+        pid = preset if preset is not None else self._current()
+        self._fill_ink_form({"ink_id": "", "name": "", "class": "", "preset": None if pid is None else str(pid),
+                             "values": {}}, mode="new", title="Add an ink")
+
+    def open_ink_form(self, ink_id: Optional[str] = None) -> bool:
+        """*Edit…* (yours) / *View…* (a built-in, read only): the record in the form."""
+        rec = self.inks.record(ink_id or self._ink_sel)
+        if rec is None:
+            return False
+        if rec.builtin:
+            self._fill_ink_form(rec.as_dict(), mode="view", title=f"{rec.ink_id} — a built-in ink")
+        else:
+            self._fill_ink_form(rec.as_dict(), mode="edit", title=f"{rec.ink_id} — your ink")
+        return True
+
+    def copy_ink_record(self, ink_id: Optional[str] = None) -> bool:
+        """*Copy to edit*: a new record of yours with the ink's class, preset and values (its id still to choose)."""
+        rec = self.inks.record(ink_id or self._ink_sel)
+        if rec is None:
+            return False
+        d = rec.as_dict()
+        d.update({"ink_id": f"{rec.ink_id}-copy", "name": um_text(rec.name), "copied_from": rec.ink_id})
+        self._fill_ink_form(d, mode="new", title=f"Copy of {rec.ink_id} — yours once saved")
+        return True
+
+    def _ink_form_preset_changed(self) -> None:
+        self._fill_form_process(self._preset_entry(self.if_preset.currentData()))
+
+    def set_ink_form(self, **values: Any) -> None:
+        """Type into the form as the user does (tests): ink_id, name, class, preset, notes, or a field key (a number
+        or None for empty)."""
+        for k, v in values.items():
+            if k == "ink_id":
+                self.if_id.setText(str(v))
+            elif k == "name":
+                self.if_name.setText(str(v))
+            elif k == "notes":
+                self.if_notes.setText(str(v))
+            elif k == "class":
+                self.if_class.setCurrentIndex(max(0, self.if_class.findData(str(v or ""))))
+            elif k == "preset":
+                j = self.if_preset.findData(str(v))
+                self.if_preset.setCurrentIndex(j)
+                self._ink_form_preset_changed()
+            elif k in self.if_fields and isinstance(self.if_fields[k], NumberField):
+                f = self.if_fields[k]
+                t = "" if v is None else (str(v) if isinstance(v, str) else f.format(float(v)))
+                f.setText(t)
+                f.textEdited.emit(t)                        # as typed: the field parses and checks it
+                f.editingFinished.emit()
+            else:
+                raise KeyError(f"{k}: not a field of the ink form")
+
+    def ink_form_values(self) -> dict:
+        """What the form holds: {ink_id, name, class, preset, process: {key: value}, values: {key: value}, notes}."""
+        from ..inks import MATERIAL_KEYS, PROCESS_KEYS, TABLE_FIELDS
+        return {"ink_id": (self._ink_form or {}).get("ink_id") or self.if_id.text().strip(),
+                "name": self.if_name.text().strip(), "class": self.if_class.currentData() or "",
+                "preset": self.if_preset.currentData() or "", "notes": self.if_notes.text().strip(),
+                "process": {k: self.if_fields[k].value() for k in PROCESS_KEYS if k not in TABLE_FIELDS},
+                "values": {k: self.if_fields[k].value() for k in MATERIAL_KEYS}}
+
+    def save_ink_form(self) -> Optional[InkRecord]:
+        """*Save the ink*: the record is checked first — a missing needed field, class or preset is refused naming it,
+        and nothing is written.  Process values that differ from the chosen preset are saved as the next version of a
+        preset named after the ink (presets are never replaced); the record points at it."""
+        from ..inks import NAMES, PROCESS_KEYS, TABLE_FIELDS, validate_record
+        st = self._ink_form
+        if not st or st["mode"] == "view":
+            return None
+        bad = [NAMES.get(k, k) for k, w in self.if_fields.items() if isinstance(w, NumberField) and not w.isValid()]
+        if bad:
+            self.if_msg.setText("Not saved — fix: " + ", ".join(bad))
+            return None
+        v = self.ink_form_values()
+        base = self.lib.get(v["preset"]) if v["preset"] else None
+        entry = dict(base.entry) if base is not None else None
+        changed: dict = {}
+        if entry is not None:
+            for k in PROCESS_KEYS:
+                if k in TABLE_FIELDS:
+                    continue
+                new, old = v["process"].get(k), entry.get(k)
+                if _canon(new) != _canon(old):
+                    changed[k] = new
+            composed = dict(entry)
+            for k, x in changed.items():
+                if x is None:
+                    composed.pop(k, None)
+                else:
+                    composed[k] = x
+        else:
+            composed = None
+        rec = {"ink_id": v["ink_id"], "name": v["name"], "class": v["class"], "preset": v["preset"],
+               "values": v["values"], "notes": v["notes"]}
+        mine = [i for i in self.inks.ink_ids() if i != st.get("ink_id")]
+        try:
+            validate_record(rec, composed, builtin_ids=self.inks.builtin_ids(), taken=mine)
+        except PresetError as e:
+            self.if_msg.setText(f"Not saved: {e}")
+            return None
+        made = None
+        if changed:
+            try:
+                made = self.lib.duplicate(base.id, changed, family=rec["ink_id"],
+                                          label=f"Process values of the ink {rec['ink_id']} ({rec['name']})")
+            except (PresetError, OSError) as e:
+                self.if_msg.setText(f"Not saved: {e}")
+                return None
+            rec["preset"] = str(made.id)
+            composed = dict(made.entry)
+        try:
+            if st["mode"] == "edit":
+                self.inks.update_record(st["ink_id"], rec, composed)
+            else:
+                self.inks.add_record(rec, composed)
+        except (PresetError, OSError) as e:
+            self.if_msg.setText(f"Not saved: {e}" + (f" (the preset {made.id} was saved)" if made else ""))
+            return None
+        self._ink_form = None
+        self.if_msg.setText("")
+        self.ink_form_scroll.hide()
+        self.ink_browse.show()
+        if made is not None:
+            self.presetSaved.emit(made.id)
+            self.refresh()                                  # the preset list holds the new version
+        self._ink_sel, self._ink_sel_builtin = rec["ink_id"], False
+        self._fill_builtin_table()
+        self._fill_ink_table(select_row=self.inks.row_index(rec["ink_id"]))
+        self.inkValuesChanged.emit(rec["ink_id"])
+        self._toast("ok", f"Saved the ink {rec['ink_id']}" + (f" and its process values as preset {made.id}"
+                                                               if made is not None else ""))
+        return self.inks.record(rec["ink_id"])
+
+    def cancel_ink_form(self) -> None:
+        self._ink_form = None
+        self.ink_form_scroll.hide()
+        self.ink_browse.show()
+
     def open_tab(self, which: str) -> None:
         self.tabs.setCurrentIndex({"inks": 1, "assumptions": self.ASSUMPTIONS_TAB}.get(which, 0))
 
-    # ------------------------------------------------------------------ v1.6 work-package: the Assumptions tab (read only)
+    # ------------------------------------------------------------------ v1.6: the Assumptions tab (read only)
     ASSUMPTIONS_TAB = 2
 
     def _build_assumptions(self) -> None:
@@ -1827,6 +1974,8 @@ class _InkCellDelegate(QStyledItemDelegate):
                 option.text = MISSING_CELL
             elif key == "ink_id":
                 option.text = "(type an ink_id)"
+            elif key in ("class", "preset"):                  # not set yet (Edit… sets it)
+                option.text = "—"
 
     def createEditor(self, parent, option, index):             # noqa: N802 (Qt name)
         ed = super().createEditor(parent, option, index)

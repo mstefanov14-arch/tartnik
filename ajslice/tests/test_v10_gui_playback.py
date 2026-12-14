@@ -1,11 +1,11 @@
 """
-v1.0 (builder B1): the layer "print" playback and the coverage overlay (docs/PLAN_v1.0.md §3 B).
+v1.0: the layer "print" playback and the coverage overlay (docs/PLAN_v1.0.md §3 B).
 
-Mike 2026-10-31: "keep the speed a uniform constant, its not a physics simulation."
+The speed is one uniform constant: this is not a physics simulation.
 
 * constant speed — the marker moves the SAME distance every tick (one on-screen speed × the multiplier);
 * the order is `preview.coverage.deposition_sequence(plan, k)`; drops as discs, travel dashed;
-* the coverage chip / overlay from `layer_coverage` (a monkeypatched fake while builder B2's module is not merged);
+* the coverage chip / overlay from `layer_coverage` (a monkeypatched fake while the module is not merged);
 * with the real module still raising NotImplementedError, the mode says "coverage not available in this build" and
   stays usable (the .lsp order, approximate widths).
 """
@@ -55,9 +55,9 @@ def fake_coverage(plan, k, *, design=None):
 
 @pytest.fixture
 def no_cov(monkeypatch):
-    """A build without builder B2's model: the frozen functions raise NotImplementedError (as in Phase 0)."""
+    """A build without the model: the frozen functions raise NotImplementedError (as in Phase 0)."""
     def nie(*a, **k):
-        raise NotImplementedError("builder B2 implements preview.coverage")
+        raise NotImplementedError("preview.coverage is not in this build")
     monkeypatch.setattr(COV, "deposition_sequence", nie)
     monkeypatch.setattr(COV, "layer_coverage", nie)
     return monkeypatch
@@ -285,7 +285,7 @@ def test_buildup_shows_layer_k_as_printed(qapp, fake_cov, pad_plan):
 
 
 # --------------------------------------------------------------------------- #
-# with module's coverage model (merged 2026-10-31)
+# with the coverage model (merged 2026-10-31)
 # --------------------------------------------------------------------------- #
 def _real_model() -> bool:
     try:
@@ -297,7 +297,7 @@ def _real_model() -> bool:
 
 def test_real_model_group_pad_shows_the_gaps_dense_pad_none(qapp):
     if not _real_model():
-        pytest.skip("builder B2's coverage model is not in this build")
+        pytest.skip("the coverage model is not in this build")
     prof = H.build_profile(300, {})
     for pitch, gaps in (("group", True), ("auto", False)):
         plan = pad_2d(1.0, 1, prof, pitch=pitch, name="PadR")
@@ -312,10 +312,10 @@ def test_real_model_group_pad_shows_the_gaps_dense_pad_none(qapp):
             lc = COV.layer_coverage(plan, 0)
             assert cv.available and cv.coverage == pytest.approx(lc.coverage)
             chip = ws.layer_view.covchip.text()
-            if gaps:                                   # 100 µm per turn vs a 55 µm bead: the open bands (user/process SEM)
+            if gaps:                                   # 100 µm per turn vs a 55 µm bead: the open bands (the SEM)
                 assert "largest gap" in chip and cv.gaps and ws.layer_view.covchip.property("status") == "warn"
                 assert 35.0 < cv.largest_gap_um < 55.0
-            else:                                      # maintainer: "a fully 2D Dense circle"
+            else:                                      # a fully dense 2D circle
                 assert chip.endswith("no gaps") and cv.coverage == pytest.approx(1.0)
         finally:
             ws.close()
@@ -323,7 +323,7 @@ def test_real_model_group_pad_shows_the_gaps_dense_pad_none(qapp):
 
 def test_real_model_coverage_is_fetched_off_the_ui_thread(qapp):
     if not _real_model():
-        pytest.skip("builder B2's coverage model is not in this build")
+        pytest.skip("the coverage model is not in this build")
     import time as _t
     prof = H.build_profile(300, {})
     plan = pad_2d(1.0, 1, prof, pitch="group", name="PadR")

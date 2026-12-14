@@ -1,6 +1,7 @@
-"""1.7a package A3 (FOLLOWUPS_v1.7a rows B, C, H, L, P; Mike's go 2026-11-20 23:53): pin and slot decisions of
+"""1.7a A3: pin and slot decisions of
 articulated models, and the name and rank of a design whose links are all loose.  Every model here is SYNTHETIC: built
 here from boxes, rings and tori, or a fixture of `fixtures/synthetic_v170`.  Numbers in docstrings are (ours)."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -15,8 +16,8 @@ PRESETS = ("300", "300-LFP", "300-NMC")
 
 def _profile(preset: str, crit: float | None = None):
     if preset == "300":
-        return ProcessProfile.from_nozzle(300, droplet_um=30, layer_height_um=2, critical_angle_deg=crit or 40,
-                                          user_supplied=("critical_angle_deg", "layer_height_um", "droplet_um"))
+        return ProcessProfile.from_nozzle(300, arc_diameter_um=30, layer_height_um=2, critical_angle_deg=crit or 40,
+                                          user_supplied=("critical_angle_deg", "layer_height_um", "arc_diameter_um"))
     return ProcessProfile.from_nozzle(preset)
 
 
@@ -31,7 +32,7 @@ def test_a_hole_as_wide_as_a_pin_of_one_drop_needs_takes_it(preset):
     from ajslice.optimize.pins import hole_um_text, loop_pin_size, one_drop_printed_mm, pin_clearance_mm
     prof = _profile(preset)
     clear, _ = pin_clearance_mm(prof)
-    # 2026-11-24, design rule (maintainer 01:09, "sounds fine", read as yes to lowering [ASSUMED]): one drop is its printed radius by
+    # 2026-11-24 (read as yes to lowering [ASSUMED]): one drop is its printed radius by
     # the drop model (27.5 µm at 300, 28.15 µm at 300-LFP / 300-NMC, ours), not one droplet (30 µm) — the need is
     # 85.0 / 86.3 µm (was d + clear, 90 µm); the same rounding on both sides as before
     r1 = one_drop_printed_mm(prof)
@@ -55,7 +56,7 @@ def test_the_pin_size_line_and_the_loose_reason_agree_with_the_pin():
     raw = [[ring] * 4, [knob] * 4]
     rec: dict = {}
     why = _pin_why(raw, 0, 1, prof, rec=rec)
-    # (2026-11-24, design rule: the reason states the need the decision uses, 85 µm at preset 300 by the drop model; it said
+    # (2026-11-24: the reason states the need the decision uses, 85 µm at preset 300 by the drop model; it said
     # 90 µm while `loop_pin_size` already decided on 85 — A11's finding)
     assert "takes a pin as designed (85 µm needed)" in why and rec["pin_takes"]["need_um"] == 85.0
 
@@ -230,7 +231,7 @@ def test_the_loose_link_quotes_why_the_pin_design_is_not_offered():
 
 
 def test_the_loose_link_names_the_pin_design_that_is_offered_and_its_own_reason():
-    """Mike's manta at 390 µm, 300-LFP (1.7.0): the pin design was offered ("1 slotted loop, 4 loose") and its loose
+    """The manta at 390 µm, 300-LFP (1.7.0): the pin design was offered ("1 slotted loop, 4 loose") and its loose
     links had their reasons ("set over its pin, part 4 slides out sideways"); the loose design now says them."""
     from ajslice.optimize import candidates as C
     pl = {"link": 1, "state": "loose", "body_index": [0, 1],
@@ -279,7 +280,7 @@ def test_a_captive_design_with_no_joint_says_the_parts_cannot_be_put_together():
 
 
 def test_a_design_with_no_joint_ranks_below_one_that_keeps_a_joint():
-    """Mike 2026-11-20 23:53 ("yes"): the manta at 390 µm, 300-LFP ranked "6 loose parts" (55 % volume match, as it
+    """1.7a: the manta at 390 µm, 300-LFP ranked "6 loose parts" (55 % volume match, as it
     prints) above "1 slotted loop, 4 loose" (99 %) — the deviation ranked first.  Now no joint ranks below a joint
     whatever the scores; a design that joins bodies still ranks below both (both intents)."""
     from ajslice.optimize import candidates as C

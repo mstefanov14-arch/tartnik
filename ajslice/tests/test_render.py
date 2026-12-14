@@ -1,5 +1,5 @@
 """
-Tests for ajslice.render (v0.4, builder R): the render scene (no bpy) and the Blender build script
+Tests for ajslice.render (v0.4): the render scene (no bpy) and the Blender build script
 (through the bpy module when it is installed; skipped otherwise).
 
 Geometry here is synthetic (trimesh-built or the committed SYNTH_ fixtures) — test fixtures, not data.
@@ -7,6 +7,7 @@ The arcs in the scene are checked against the .lsp the emitter writes, the geome
 build-up view (preview.buildup), the layer status against SliceResult.layer_status(), the explanations against
 the real SliceResult.explain_layer() (v0.4).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import importlib.util
@@ -34,7 +35,7 @@ needs_bpy = pytest.mark.skipif(not HAS_BPY, reason="bpy not installed (pip insta
 
 
 def _prof() -> ProcessProfile:
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 def _grid_plan():
@@ -55,7 +56,7 @@ def test_grid_scene_arcs_status_bead():
     assert S["n_layers"] == 6 and S["n_arcs"] == 12 and S["n_paths"] == 0
     assert S["bead"]["radius_um"] == 15.0 and S["bead"]["height_um"] == 2.0 and "[ASSUMED]" in S["bead"]["note"]
     assert "droplet / 2" in S["bead"]["radius_note"]
-    # process rule: one trace = 50-60 µm (preset 55 µm); a pillar layer = disc of outer diameter 2·ArcR
+    # One trace = 50-60 µm (preset 55 µm); a pillar layer = disc of outer diameter 2·ArcR
     assert S["line_width_um"] == 55.0 and S["profile"]["line_width_um"] == 55.0
     assert S["pillar"]["model"] == "disc" and S["pillar"]["height_um"] == 2.0 and "2R" in S["pillar"]["note"]
     assert "parametric" in S["status_source"]
@@ -159,7 +160,7 @@ def test_geometry_identical_to_the_app_buildup_view(which):
 # --------------------------------------------------------------------------- #
 @pytest.fixture(scope="module")
 def bowl_result(synth):
-    # T-d (process rule, design rule; 2026-11-14): the 30° bowl is one cached slice shared with test_pipeline.py and
+    # (2026-11-14): the 30° bowl is one cached slice shared with test_pipeline.py and
     # test_support.py (`test_v17_t2.sliced_bowl30`: one worker, as there; one and two workers give the same file)
     from ajslice.tests.test_v17_t2 import sliced_bowl30
     return sliced_bowl30(synth, _prof())
@@ -236,13 +237,13 @@ def test_validate_scene_reports_problems(tmp_path, mutate, expect):
 def test_bounds_use_disc_radius_and_half_line_width():
     """Pillar layers reach their printed radius from their centre (v1.6; was ArcR); paths reach half the line width."""
     from ajslice.model import BuildPlan, Column, PathFeature
-    prof = ProcessProfile(droplet_um=30.0, layer_height_um=2.0, line_width_um=50.0)
+    prof = ProcessProfile(arc_diameter_um=30.0, layer_height_um=2.0, line_width_um=50.0)
     plan = BuildPlan(name="B", profile=prof)
     plan.columns = [Column(id="P0", centers=[(0, 0.0, 0.0), (1, 0.0, 0.0)], radius_mm=0.040)]
     plan.paths = [PathFeature(k=1, kind="wall", vertices=[(0.2, 0.0), (0.3, 0.0)], bulges=[0.0, 0.0], id="w")]
     S = sj.plan_to_scene(plan)
     lo, hi = S["deposit_bounds_um"]["min"], S["deposit_bounds_um"]["max"]
-    # v1.6 (process rule: "Yes, draw as printed"): the disc the drop PRINTS (M1: stroke / 2 + ArcR − droplet / 2
+    # v1.6 (draw as printed): the disc the drop PRINTS (M1: stroke / 2 + ArcR − droplet / 2
     # = 25 + 40 − 15 = 50 µm with a 50 µm line), was the Arc's own radius 40 µm
     assert lo[0] == pytest.approx(-50.0) and lo[1] == pytest.approx(-50.0)
     assert hi[0] == pytest.approx(325.0) and hi[1] == pytest.approx(50.0)         # the wall end + 25 µm
@@ -462,10 +463,10 @@ def test_blender_check_only(exported):
     assert "check-only: OK" in r.stdout and "in frame: True" in r.stdout and "internal fallback" in r.stdout
     assert not list(out.glob("*.png"))                              # check-only writes nothing
     # the drawn pillar layer, read back from Blender: a disc of 2·ArcR (Ø 60 µm pillar → ArcR 30 µm), one layer tall
-    # v1.6 D1 (process rule) with M1: ArcR = droplet / 2 + (W − line) / 2 ≈ 17.46 µm for the 48-gon's
+    # v1.6 D1 with M1: ArcR = droplet / 2 + (W − line) / 2 ≈ 17.46 µm for the 48-gon's
     # area-equivalent W ≈ 59.91 µm (it prints ≈ 29.96 µm); the scene draws the Arc the .lsp draws
     geo = json.loads(r.stdout.split("check-only geometry:", 1)[1].split("measured ", 1)[1].splitlines()[0])
-    # v1.6 (process rule: "Yes, draw as printed"): the disc is the drop as it PRINTS ("rp", M1), not the Arc's own
+    # v1.6 (draw as printed): the disc is the drop as it PRINTS ("rp", M1), not the Arc's own
     # radius — a Ø 60 µm pillar renders Ø ≈ 59.9 µm again (it rendered Ø 34.9 µm after D1)
     assert geo["disc_d_um"] == pytest.approx(2 * geo["disc_rp_um"], abs=1e-3)
     assert geo["disc_rp_um"] == pytest.approx(29.957, abs=0.1)     # printed: stroke / 2 + ArcR − droplet / 2

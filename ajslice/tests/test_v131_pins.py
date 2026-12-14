@@ -1,11 +1,10 @@
 """
 v1.3.1 — the Jointed design as PIN-AND-HOLE joints on every link (`optimize.pins`, G5 ``joints="pins"``).
 
-Mike 2026-11-08 09:06: "It should be a simple pin hole, the main body (or central part in this case) should remain
-solid, with two, flat flanges on its side, vertical pillars to act as the pin, and the receiving body having the
-accompanying hole, or vice versa … we no longer need to keep the circular loop geometry of the original joint";
-09:11: "YES that image is the pin in mind"; 09:14: pins on every link, "dont overtrain on the manta sample. This should
-be an articulated design gets a similar alteration when able"; the part set on the pin rests on top of the flange.
+A simple pin and hole: the main body (here the central part) stays solid, with two flat flanges on its sides;
+vertical pillars act as the pins and the receiving body has the matching hole, or the other way round; the circular
+loop geometry of the original joint need not be kept.  Pins go on every link of any articulated design, not only
+the manta; the part set on the pin rests on top of the flange.
 
 SYNTHETIC geometry only, built here: two parts linked by a tab in a tunnel, a star (one part, four linked to it), a
 chain of four (the roles alternate), and the roles of an odd loop.
@@ -142,11 +141,11 @@ def test_sizes_are_the_widest_single_drop_column_and_its_hole(p300):
     d, L = p300.droplet_mm, p300.line_width_mm
     assert sz["arc"] == pytest.approx(min(1.5 * d, p300.pillar_max_diam_mm / 2))      # one column, ArcR capped
     assert 2 * sz["arc"] <= p300.pillar_max_diam_mm + 1e-12                           # classified as a pillar
-    # v1.6 work-package M1 (2026-11-10): a drop prints stroke/2 + ArcR − droplet/2 (was ArcR + droplet/2) — 57.5 µm here, not 60
+    # v1.6 M1 (2026-11-10): a drop prints stroke/2 + ArcR − droplet/2 (was ArcR + droplet/2) — 57.5 µm here, not 60
     assert sz["r_print"] == pytest.approx(printed_arc_radius_for(p300, sz["arc"]))
     assert sz["r_hole"] == pytest.approx(sz["r_print"] + fit)
     assert sz["R"] == pytest.approx(sz["r_hole"] + L) and sz["room"] == pytest.approx(2 * sz["R"])
-    # v1.5 (P2/P3, 2026-11-09): maintainer 11:51 — the pad "up to 10 layers thick", and the pin "solid once printed": the
+    # v1.5 (P2/P3, 2026-11-09): the pad up to 10 layers thick, and the pin solid once printed: the
     # widest single Arc (45 µm) would leave a 60 µm core, so this pin is a traced circular print of its own disc
     assert sz["k_f"] == min(math.ceil(L / p300.layer_height_mm - 1e-9), 10)           # one line thick, ≤ 10 layers …
     assert sz["traced"] and sz["sec"] == pytest.approx(sz["r_print"])
@@ -181,7 +180,7 @@ def test_the_part_with_the_hole_prints_apart_and_rests_on_the_flange(pair_run, p
     assert math.hypot(*off) > 0                                          # printed away from its place
     asm = rep.params["assembly"]
     mv = [b for b in asm["bodies"] if b["dz_layers"]]
-    # v1.5 (P2, 2026-11-09): maintainer 11:51 "The pad in total to be up to 10 layers thick" — the flange too
+    # v1.5 (P2, 2026-11-09): the pad is at most 10 layers thick in total — the flange too
     assert len(mv) == 1 and mv[0]["dz_layers"] == min(math.ceil(p300.line_width_mm / p300.layer_height_mm - 1e-9),
                                                       N // 4, 10)   # one line, ≤ a quarter of the height, ≤ 10 layers
     cx, cy = e["xy_mm"]
@@ -260,8 +259,7 @@ def test_the_lines_and_the_title_say_pin(pair_run):
 
 
 def test_scored_as_assembled_the_parts_stay_as_many_as_the_model_has(pair_run, star_run):
-    """Mike 2026-11-08 09:46: "the number of bodies you detect should be the number of final bodies made, unless fused
-    together" — the assembled pose the scores read lifts each part set on a pin clear of its flange, so the scores
+    """The bodies detected are the bodies made, unless fused together — the assembled pose the scores read lifts each part set on a pin clear of its flange, so the scores
     count the model's parts (1.3's XY-only pose merged them with the flanges: "joins 6 bodies into 1")."""
     from ajslice.optimize.candidates import assembled_stack
     from ajslice.optimize.metrics import bodies

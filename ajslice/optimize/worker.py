@@ -1,5 +1,5 @@
 """
-ajslice.optimize.worker — "Optimize for AJ…" in its own process (v1.1 Phase 3, module; design specification D3).
+ajslice.optimize.worker — "Optimize for AJ…" in its own process (v1.1 Phase 3; docs/PLAN_v1.1.md D3).
 
 One worker process per optimize run, started with the **spawn** context on every OS (so a Linux test behaves like the
 Windows app).  The worker calls `candidates.optimize(...)` with the arguments the sheet passes, then does the sheet's
@@ -14,9 +14,9 @@ read in a reader thread of the app — never on the GUI thread.
   the job ends "crashed" with the exit code and the worker's last log lines.
 * **What comes back** is the optimizer's own `Candidates` list, pickled whole: its candidates (each with its slice
   result, its stack and its per-body mesh — `mesh.metadata["bodies"]` too) and, for an empty result, `why`,
-  `reasons`, `suggestions` and `notes` (module, v1.1 A3) — the sheet reads them exactly as from an in-process run.
+  `reasons`, `suggestions` and `notes` (v1.1 A3) — the sheet reads them exactly as from an in-process run.
   A geometry that carries a precision grid travels with it (`dumps_result`; WKB alone drops it, and the app's slice of
-  such a design then differs: QA's held_and_hooked Jointed plan at 300-NMC / 225, paths 1352 → 1384, ours).
+  such a design then differs: a blind test's held_and_hooked Jointed plan at 300-NMC / 225, paths 1352 → 1384, ours).
 * **The v1.0 watchdog** (`candidates.CHAIN_BUDGET_S` / `MEM_BUDGET_MB` per chain) runs inside the worker, unchanged —
   it now measures the worker's own memory.
 * The worker watches the app: if the app process disappears, the worker exits (no orphan after an app crash).
@@ -50,7 +50,7 @@ log = logging.getLogger("ajslice.optimize.worker")
 
 MODULE = "ajslice.optimize.candidates"
 START_METHOD = "spawn"
-#: terminate, then kill after this many seconds (design specification D3)
+#: terminate, then kill after this many seconds (PLAN_v1.1 D3)
 CANCEL_GRACE_S = 2.0
 #: at most one progress message per this many seconds (a stage change or the end always goes)
 PROGRESS_EVERY_S = 0.05
@@ -104,19 +104,22 @@ def dumps_result(out: Any) -> bytes:
 # --------------------------------------------------------------------------- #
 # what the sheet's post-processing needs (Qt-free; gui/optimizer.py delegates to these)
 # --------------------------------------------------------------------------- #
-def fail_layers_of(c: Any) -> int:
-    """FAIL layers in the candidate's OWN slice: `Candidate.metrics.fail_layers`, else counted from its result."""
+def fail_layers_of(c: Any) -> Optional[int]:
+    """FAIL layers in the candidate's OWN slice: `Candidate.metrics.fail_layers`, else counted from its result; None
+    ("not counted") when there is neither or the count raised — never 0, which would show the design as printable.
+    Every reader says "not counted" for None and never ranks or shows such a design as printing."""
     m = getattr(c, "metrics", None)
     if m is not None and getattr(m, "fail_layers", None) is not None:
         return int(m.fail_layers or 0)
     res = getattr(c, "result", None)
     if res is None:
-        return 0
+        return None
     try:
         from ..services import helpers as H
         return int(H.status_counts(H.layer_status_for(res)["statuses"]).get("fail", 0))
     except Exception:
-        return 0
+        log.warning("the FAIL layers of a design could not be counted", exc_info=True)
+        return None
 
 
 def envelope_reasons(C: Any, source: Any, profile: Any, prm: dict):
@@ -126,7 +129,7 @@ def envelope_reasons(C: Any, source: Any, profile: Any, prm: dict):
         from ..pipeline import slice_sections
         from .stack import stack_from_mesh
         mesh = getattr(source, "mesh", source)
-        if prm.get("box_mm") is not None:              # v1.3 (item 6): the Size step's box
+        if prm.get("box_mm") is not None:              # v1.3: the Size step's box
             st = stack_from_mesh(mesh, profile, box_mm=prm["box_mm"], separate_z=bool(prm.get("separate_z")))
         else:
             st = stack_from_mesh(mesh, profile, target_height_mm=prm["target_height_mm"],
@@ -150,8 +153,8 @@ def run_task(C: Any, source: Any, profile: Any, prm: dict, name: Optional[str], 
     except (TypeError, ValueError):
         params = {}
     if name and "name" in params:
-        kw["name"] = name                      # files and the AutoCAD command read <model>_opt1 (QA m6)
-    # v1.1 fix round (F2): "Run it without the time limit" — module's `chain_budget_s` (None = no time limit; the
+        kw["name"] = name                      # files and the AutoCAD command read <model>_opt1
+    # v1.1 fix round (F2): "Run it without the time limit" — `chain_budget_s` (None = no time limit; the
     # memory budget still holds), passed only when the sheet asks for it and this build's optimize() takes it
     if "chain_budget_s" in prm and accepts_chain_budget(C):
         kw["chain_budget_s"] = prm["chain_budget_s"]
@@ -168,8 +171,10 @@ def run_task(C: Any, source: Any, profile: Any, prm: dict, name: Optional[str], 
     if kw.get("box_mm") is not None:
         kw.pop("target_height_mm", None)
         kw.pop("max_width_mm", None)
-    if prm.get("infill") and "infill" in params:      # v1.3 (item 2): Lattice infill from the Optimize settings
+    if prm.get("infill") and "infill" in params:      # v1.3: Lattice infill from the Optimize settings
         kw["infill"] = dict(prm["infill"])
+    if prm.get("allow_loss") is False and "allow_loss" in params:   # 1.9 (D1f): on unless the sheet turns it off
+        kw["allow_loss"] = False
     # how the limits are measured ("time" | "work") and the hand-over of each design as it is scored
     if prm.get("budget") not in (None, "time") and "budget" in params:
         kw["budget"] = prm["budget"]
@@ -178,7 +183,7 @@ def run_task(C: Any, source: Any, profile: Any, prm: dict, name: Optional[str], 
     t0 = time.perf_counter()
     raw = C.optimize(source, profile, **kw)
     raw = raw if raw is not None else []
-    if prm.get("probe"):                               # v1.3 (item 8): one height of Find a size — a slim answer
+    if prm.get("probe"):                               # v1.3: one height of Find a size — a slim answer
         return probe_result(raw, prm, seconds=time.perf_counter() - t0)
     fl = [fail_layers_of(c) for c in list(raw)]
     env = None
@@ -189,7 +194,7 @@ def run_task(C: Any, source: Any, profile: Any, prm: dict, name: Optional[str], 
 
 
 def probe_result(raw: Any, prm: dict, *, seconds: Optional[float] = None) -> dict:
-    """v1.3 (item 8): what a Find-a-size probe sends back — {"probe": the table row (`find_size.probe_row`),
+    """v1.3: what a Find-a-size probe sends back — {"probe": the table row (`find_size.probe_row`),
     "closest": the closest attempt (its stack and metrics; no slice result, no mesh: the sheet meshes the one it
     shows), "raw": None} — so a printable height costs a few bytes and a failing one its design only."""
     from .find_size import probe_row
@@ -205,7 +210,7 @@ def probe_result(raw: Any, prm: dict, *, seconds: Optional[float] = None) -> dic
 
 
 def accepts_chain_budget(C: Any = None) -> bool:
-    """`candidates.optimize` takes module's ``chain_budget_s`` keyword in this build (v1.1 fix round, F2: until F1
+    """`candidates.optimize` takes ``chain_budget_s`` keyword in this build (v1.1 fix round, F2: until F1
     is merged the "Run it without the time limit" button stays hidden)."""
     import inspect
     try:
@@ -354,7 +359,7 @@ def _child_main(q, payload: dict) -> None:
     q.put(("hello", os.getpid(), time.monotonic() - t0))
     try:
         hook = payload.get("test_hook") or ""
-        if hook in ("raise", "exit9", "hang"):         # tests only: crash / raise / hang on purpose
+        if hook in ("raise", "exit9", "hang", "unchecked-hang"):   # tests only: crash / raise / hang on purpose
             _test_hook(hook, q)
         C = importlib.import_module(payload["module"])
         cache = getattr(C, "_DIAG_CACHE", None)
@@ -380,13 +385,8 @@ def _child_main(q, payload: dict) -> None:
                                suggestions=["a larger size"])
             out = {"raw": raw, "fail_layers": [], "env_reasons": None}
         else:
-            def on_design(cand, info) -> None:      # each design as it is scored → the app keeps it
-                q.put(("scored", dumps_result({"cand": cand, "info": dict(info)})))
-                if hook == "hold-after-scored":        # tests only: wait here for the app's cancel (no race with
-                    while True:                        # the run's own end)
-                        time.sleep(0.05)
             out = run_task(C, payload["source"], payload["profile"], payload["params"], payload.get("name"),
-                           progress=progress, cancel=None, on_design=on_design)
+                           progress=progress, cancel=None, on_design=_Scored(q, hook))
         cache = getattr(C, "_DIAG_CACHE", None)
         out["diag_cache"] = dict(cache) if isinstance(cache, dict) else None
         out["peak_rss_mb"] = _peak_rss_mb()
@@ -402,8 +402,29 @@ def _child_main(q, payload: dict) -> None:
     q.join_thread()
 
 
+class _Scored:
+    """The worker's hand-over: each design as it is scored → the app keeps it; the run's sentence when the model's
+    holes, bores and rooms could not be found → the app keeps it too, at once (a cancel ends the process, so it could
+    not be sent after)."""
+
+    def __init__(self, q, hook: str = "") -> None:
+        self.q, self.hook = q, hook
+
+    def __call__(self, cand, info) -> None:
+        self.q.put(("scored", dumps_result({"cand": cand, "info": dict(info)})))
+        if self.hook == "hold-after-scored":           # tests only: wait here for the app's cancel (no race with
+            while True:                                # the run's own end)
+                time.sleep(0.05)
+
+    def elements_unchecked(self, text: str) -> None:
+        self.q.put(("elements_unchecked", str(text)))
+
+
 def _test_hook(hook: str, q) -> None:
     """Tests only (never set by the app): make the worker fail the way a real one could."""
+    if hook == "unchecked-hang":                       # the run's elements sentence, then a run that goes on
+        _Scored(q).elements_unchecked("test: the model's holes, bores and rooms could not be found (on purpose).")
+        hook = "hang"
     if hook == "raise":
         raise RuntimeError("test: the worker raised on purpose")
     if hook == "exit9":
@@ -449,6 +470,9 @@ class WorkerJob:
         #: (`early_result`: the run_task dict of a stopped-early result) — None when nothing was scored
         self._scored: list = []
         self.early: Optional[dict] = None
+        #: the run's sentence when the model's holes, bores and rooms could not be found (sent by the worker as soon
+        #: as it is known), "" otherwise — what a cancel says, as the command line's stop does
+        self.elements_unchecked = ""
         self._module = payload.get("module") or MODULE
         self._profile = payload.get("profile")
         self._lock = threading.Lock()
@@ -582,6 +606,10 @@ class WorkerJob:
             with self._lock:
                 self._scored.append(msg[1])
             return False
+        if kind == "elements_unchecked":               # the run's sentence, kept for a cancel
+            with self._lock:
+                self.elements_unchecked = str(msg[1])
+            return False
         if kind == "error":
             with self._lock:
                 self.log.append(f"+{self.elapsed_s():7.1f} s  {msg[1]}")
@@ -656,10 +684,16 @@ class InProcessJob:
         self.result_bytes = 0
 
         self.early: Optional[dict] = None              # a cancelled run's scored designs (`early_result`)
+        self.elements_unchecked = ""                   # the stop's sentence when the elements could not be found
 
         def work(progress, token):
+            from ..progress import Cancelled
             cb = adapter(progress) if adapter is not None else progress
-            out = run_task(C, source, profile, prm, name, progress=cb, cancel=lambda: token.cancelled)
+            try:
+                out = run_task(C, source, profile, prm, name, progress=cb, cancel=lambda: token.cancelled)
+            except Cancelled as exc:                   # (the stop says why none could be scored, when known)
+                self.elements_unchecked = str(getattr(exc, "elements_unchecked", "") or "")
+                raise
             if getattr(out.get("raw"), "stopped_early", False):
                 with_meshes(out["raw"], profile)
                 self.early = out                       # (the job reports "cancelled"; the sheet offers these)

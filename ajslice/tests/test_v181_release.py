@@ -3,10 +3,11 @@ the `.lsp` header line, and the What's new section (present, on top, in the app'
 read the running version from `ajslice.__version__`, so the next release changes only this file.
 
 Also: the Windows bundle's slimming rule keeps `.pyi` files, so scikit-image can be imported in the package (1.6.0,
-1.7.0 and 1.7.1 shipped without them; `docs/v1.8/FOLLOWUPS_v1.8.md` row C). Nothing here changes what is drawn.
+1.7.0 and 1.7.1 shipped without them). Nothing here changes what is drawn.
 
 2026-12-01 (1.8.2): the literal pin of the running version moved to test_v182_release.py; the checks here that are
 about the RUNNING version read it from `ajslice.__version__` (RUNNING), and 1.8.1's own section is still checked."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import importlib.util
@@ -43,7 +44,7 @@ def test_the_program_says_1_8_1_everywhere():
     proj = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
     assert proj == RUNNING
     init = (REPO / "ajslice" / "__init__.py").read_text(encoding="utf-8")
-    v = re.search(r"__version__\s*=\s*['\"]([^'\"]+)['\"]", init).group(1)      # the developer's own read of it
+    v = re.search(r"__version__\s*=\s*['\"]([^'\"]+)['\"]", init).group(1)      # the builder's own read of it
     rc = _builder().launcher_rc("Tartnik", "Tartnik.exe", v)
     four = ",".join((RUNNING.split(".") + ["0", "0", "0"])[:3] + ["0"])
     assert f'VALUE "FileVersion", "{RUNNING}"' in rc and f"FILEVERSION {four}" in rc
@@ -53,7 +54,7 @@ def test_a_new_lsp_header_says_1_8_1(tmp_path):
     from ajslice import calibration as C
     from ajslice.lisp.emit import emit_lisp
     from ajslice.model import ProcessProfile
-    for prof in (ProcessProfile.from_nozzle(300, critical_angle_deg=40.0, layer_height_um=2.0, droplet_um=30.0),
+    for prof in (ProcessProfile.from_nozzle(300, critical_angle_deg=40.0, layer_height_um=2.0, arc_diameter_um=30.0),
                  ProcessProfile.from_nozzle("300-LFP")):
         plan, _ = C.coupon(prof)
         text = emit_lisp(plan, tmp_path / str(prof.nozzle_um)).text
@@ -71,7 +72,7 @@ def test_whats_new_is_the_1_8_1_section_on_top():
     head, body, exact = AI.changelog_section(VERSION)
     assert exact and head.startswith(f"{VERSION} — ")
     assert not any(ln.startswith("## ") for ln in body.splitlines())
-    # for lab-mates: no names, dates, decision numbers, package labels, developer names or markers
+    # for lab-mates: no names, dates, decision numbers, package labels, builder names or markers
     for bad in (r"\bWP-", r"\bD-\d", r"\bMike\b", r"\bwave \d", r"\b2026-\d\d", r"orchestrator", r"\bbuilder\b",
                 r"\bQA\b", r"\[ASSUMED", r"\[VERIFY", r"\bpackage K\b", r"--segments", r"--bodies", r"\(ours\)"):
         assert not re.search(bad, body), bad

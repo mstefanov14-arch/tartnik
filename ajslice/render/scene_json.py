@@ -25,8 +25,8 @@ from pathlib import Path
 from typing import Any, Iterable, Optional, Sequence
 
 SCENE_FORMAT = "ajslice-render-scene"
-SCENE_VERSION = 2           # v2 (2026-10-24, user/process answers): line_width_um for path beads, pillar layer = disc
-# v1.6 (process rule: "Yes, draw as printed"): each arc also carries "rp", the radius the drop PRINTS (M1:
+SCENE_VERSION = 2           # v2 (2026-10-24, the answers): line_width_um for path beads, pillar layer = disc
+# v1.6 (draw as printed): each arc also carries "rp", the radius the drop PRINTS (M1:
 # stroke / 2 + ArcR − droplet / 2, `model.printed_arc_radius_mm`); a figure draws the disc at rp, "r" stays the Arc's
 # own radius (the toolpath).  Optional, so a version-2 scene without it still loads (drawn at r).
 STATUS_VALUES = ("ok", "warn", "fail")          # what the render colours ("info" is drawn as ok)
@@ -35,12 +35,12 @@ RING_SEGMENTS = 24          # segments per pillar Arc = preview.buildup.RING_SEG
 COORD_DECIMALS = 3          # µm → 1 nm; far below the bead size and below float32 STL resolution
 EXPLAIN_MAX_LAYERS = 2000   # explain_layer() is called for at most this many flagged layers (FAIL first)
 SPOT_MAX_POINTS = 96        # overhang-spot outlines are simplified to about this many points (display only)
-BEAD_NOTE = ("path bead = one continuous trace drawn as an ellipse line_width_um wide (process rule: one trace "
+BEAD_NOTE = ("path bead = one continuous trace drawn as an ellipse line_width_um wide (one trace "
              "makes a 50-60 um wall; preset 55 um = midpoint [ASSUMED]) and one layer tall (height_um = the "
              "layer-height estimate [ASSUMED]), centred on the slice plane; ellipse shape [ASSUMED] (ours); no flow, "
              "spreading, sagging or coalescence is modelled")
-PILLAR_NOTE = ("pillar layer = a disc of outer diameter 2 x ArcR, one layer tall, at the Arc centre (process rule: "
-               "printed pillar = 2R); the arcs keep the commanded Arc (centre, ArcR, start / end angle)")
+PILLAR_NOTE = ("pillar layer = a disc of outer diameter 2 x ArcR, one layer tall, at the Arc centre (a "
+               "printed pillar is 2R wide); the arcs keep the commanded Arc (centre, ArcR, start / end angle)")
 
 
 # --------------------------------------------------------------------------- #
@@ -176,7 +176,7 @@ def explain_entry(ex) -> dict:
 
 def _explanations(result, statuses: list[dict], max_layers: int) -> tuple[dict[int, dict], list[str]]:
     """{k: explain block} for flagged layers (FAIL first, then WARN, low k first), when the result has
-    `explain_layer` (module, v0.4).  Errors are reported, never fatal."""
+    `explain_layer` (v0.4).  Errors are reported, never fatal."""
     out: dict[int, dict] = {}
     notes: list[str] = []
     if result is None or not hasattr(result, "explain_layer"):
@@ -256,17 +256,17 @@ def plan_to_scene(plan, summary: Optional[dict] = None, *, layer_status=None, gh
                "severity": statuses[k]["severity"], "codes": statuses[k]["codes"], "arcs": [], "paths": []}
               for k in range(n)]
     rot, sweep = float(p.arc_rotation_deg), float(p.arc_sweep_deg)
-    from ..model import printed_arc_radius_mm
+    from ..model import printed_arc_radius_mm, record_dict
     d_mm, stroke_mm = float(p.droplet_mm), float(p.arc_stroke_mm)
 
-    def _rp(r_um_: float) -> float:                  # v1.6: the disc the drop prints (process rule, draw as printed)
+    def _rp(r_um_: float) -> float:                  # v1.6: the disc the drop prints (draw as printed)
         return printed_arc_radius_mm(r_um_ / 1000.0, d_mm, stroke_mm) * 1000.0
     for col in plan.columns:
         r_um = arc_radius_mm(plan, col) * 1000.0
         for (k, x, y) in col.centers:
             if not 0 <= k < n:
                 continue
-            if getattr(col, "radii", None):            # v1.6 (work-package): the column's ArcR on this layer
+            if getattr(col, "radii", None):            # v1.6: the column's ArcR on this layer
                 r_um = arc_radius_mm(plan, col, None, k) * 1000.0
             a0 = (k * rot) % 360.0
             # v0.7: one arc per PRINTED drop (growth matching: extra drops at the same centre, left-out drops none)
@@ -292,7 +292,7 @@ def plan_to_scene(plan, summary: Optional[dict] = None, *, layer_status=None, gh
     counts = {s: 0 for s in SEVERITY_VALUES}
     for st in statuses:
         counts[st["severity"]] = counts.get(st["severity"], 0) + 1
-    bead_r = float(p.droplet_um) / 2.0
+    bead_r = float(p.arc_diameter_um) / 2.0
     lw_um = float(p.line_width_mm) * 1000.0 if hasattr(p, "line_width_mm") else 2.0 * bead_r
     scene = {
         "format": SCENE_FORMAT, "version": SCENE_VERSION, "units": "um",
@@ -300,7 +300,7 @@ def plan_to_scene(plan, summary: Optional[dict] = None, *, layer_status=None, gh
         "scale": dict(scale) if scale else None,
         "created_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "generator": {"tool": "ajslice", "version": _ajslice_version(), "module": "ajslice.render.scene_json"},
-        "profile": {"nozzle_um": p.nozzle_um, "droplet_um": float(p.droplet_um),
+        "profile": {"nozzle_um": p.nozzle_um, **record_dict({"arc_diameter_um": float(p.arc_diameter_um)}),
                     "layer_height_um": dz_um, "layer_height_note": "[ASSUMED] user estimate",
                     "critical_angle_deg": float(p.critical_angle_deg), "min_trace_um": float(p.min_trace_um),
                     "line_width_um": _r(lw_um),

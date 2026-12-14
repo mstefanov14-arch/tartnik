@@ -1,6 +1,6 @@
 {
   "is_synthetic": true,
-  "note": "SYNTHETIC TEST FIXTURES (work-package) — not data, never a print or a measurement",
+  "note": "SYNTHETIC TEST FIXTURES (WP-J5) — not data, never a print or a measurement",
   "generator": "fixtures/make_j5_fixtures.py",
   "units": "mm (drawn at µm scale)",
   "files": {

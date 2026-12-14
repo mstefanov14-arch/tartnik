@@ -1,11 +1,12 @@
 """
-v1.2 Builder A, item A2 — *Fill with lattice* (`ajslice.optimize.infill`; docs/PLAN_v1.2.md §4, docs/RESEARCH_v1.2.md
+v1.2, item A2 — *Fill with lattice* (`ajslice.optimize.infill`; docs/PLAN_v1.2.md §4, docs/RESEARCH_v1.2.md
 §3–§5). Function tests on small SYNTHETIC bodies at 300-LFP (55° [ASSUMED]); one measurable property each.
 
 The brief's "2 mm cube / 2 mm cylinder" are 1.2 mm across × 0.6 mm tall here (a 2 mm cube is 1,000 layers of 2 µm:
 minutes per test; the method is the same on every layer). A body much shorter than this has no lattice left: closing
 the top skin over the cavity takes ≈ 1.4 × the gap between strut tops in height at 55° (no bridges), ours.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import math
@@ -119,8 +120,8 @@ def test_every_strut_piece_has_support_below(lfp):
 
 
 def test_grade_falls_by_tier_and_the_width_changes_only_at_a_tier_boundary():
-    p40 = ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
-    # v1.3 (item 2, 2026-11-06): 0.8 mm tall (was 0.5 mm) — the closing under the top (posts → leaf field, ≈ 150 µm at
+    p40 = ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    # v1.3 (2026-11-06): 0.8 mm tall (was 0.5 mm) — the closing under the top (posts → leaf field, ≈ 150 µm at
     # 40° and 10 %) now takes height; the assertions below are unchanged
     st = _stack(box(-0.6, -0.6, 0.6, 0.6), 0.8)            # (preset 300: shorter tiers, two fit under the closing)
     new, rep = I.fill_with_lattice(st, p40, cell="node", density=0.2, grade=[(0, 0.25), (0.5, 0.10)])
@@ -162,8 +163,8 @@ def test_parse_infill_spec():
 # --------------------------------------------------------------------------- #
 # the slicer's verdict (the brief: 0 FAIL)
 # --------------------------------------------------------------------------- #
-# v1.3 (item 2, 2026-11-06): xfail removed — it passes (posts at the nodes, a leaf field under the top, and SUPPORT
-# counting the printed drops below, maintainer 01:50)
+# v1.3 (2026-11-06): xfail removed — it passes (posts at the nodes, a leaf field under the top, and SUPPORT
+# counting the printed drops below)
 @pytest.mark.slow
 @pytest.mark.parametrize("shape", ["cube", "cylinder"])
 def test_slice_has_0_fail(lfp, shape):

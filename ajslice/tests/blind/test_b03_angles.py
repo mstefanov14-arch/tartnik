@@ -3,7 +3,7 @@ Check 3 — angle convention + user critical angle (fact 2).  My own Ø60 µm ×
 30/45/60/75/90° from the substrate (90 = vertical), both as right cylinders (elliptical horizontal
 sections) and as oblique (sheared) ones.  Reported lean within ±1°; ANGLE FAIL exactly when lean <
 the critical angle I pass (40 and 50); the mesh-level overhang fraction from my own area-weighted face
-normals agrees with the tool; the 1 % rule (D-076) decides OVERHANG FAIL vs WARN.
+normals agrees with the tool; the 1 % rule decides OVERHANG FAIL vs WARN.
 """
 from __future__ import annotations
 
@@ -65,7 +65,7 @@ def test_overhang_fraction_matches_independent(builder, angle, crit):
 @pytest.mark.parametrize("ledge_um, expect", [(0.0, None), (2.0, "warn"), (60.0, "fail")])
 def test_one_percent_rule(ledge_um, expect):
     """A block with one horizontal ledge (a 0° ceiling): no ledge → no OVERHANG flag; a ledge whose
-    underside is ≤ 1 % of the surface → WARN (still printable, D-076); > 1 % → FAIL."""
+    underside is ≤ 1 % of the surface → WARN (still printable); > 1 % → FAIL."""
     if ledge_um == 0.0:
         mesh = _bt.extrude_xz([(0, 200), (0, 0), (200, 0), (200, 200)], 200)
     else:

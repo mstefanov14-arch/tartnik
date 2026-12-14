@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-fixtures/make_synthetic_v110_e1.py — SYNTHETIC test meshes for v1.1 fix round 3, module (design elements kept as
-maintainer decided on 2026-11-03: a recess may be filled, a bridged space is kept, a designed hole is kept when a redesign
+fixtures/make_synthetic_v110_e1.py — SYNTHETIC test meshes for v1.1 fix round 3 (design elements kept, as
+decided on 2026-11-03: a recess may be filled, a bridged space is kept, a designed hole is kept when a redesign
 prints it open).  Written into fixtures/optimizer/synthetic/ and MERGED into its MANIFEST.json (the v1.0 entries stay).
 
 TEST FIXTURES, not data: never a print, never a measurement.  Every file has the SYNTH_ prefix and the STL header
-"SYNTHETIC TEST FIXTURE".  Units mm as loaded; the tests slice them at their own height (no scaling) with user/process app
+"SYNTHETIC TEST FIXTURE".  Units mm as loaded; the tests slice them at their own height (no scaling) with the app
 profile (preset 300, droplet 30 µm, layer 2 µm, critical 40°) and 300-LFP (55° [ASSUMED]).
 
   * SYNTH_room_window_door — a box room 400 × 280 µm inside 60 µm walls on a 40 µm floor under a flat 40 µm roof

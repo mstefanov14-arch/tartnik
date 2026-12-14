@@ -1,5 +1,5 @@
 """
-ajslice.gui.infill_controls — *Lattice infill* settings for the Optimize pane (v1.3 module, design specification).
+ajslice.gui.infill_controls — *Lattice infill* settings for the Optimize pane (v1.3, PLAN v1.3).
 
 A small widget the pane embeds: the cell (Off / Node / Diamond), the density (10–30 %, default 15) and the skin lines
 (default 2). `value()` is the dict `optimize(infill=…)` takes — {"cell", "density" (a share 0–1), "skin_lines"} — or
@@ -22,11 +22,11 @@ CELLS = (
     ("diamond", "Diamond", None, "The diamond lattice stretched in height so every strut leans at the critical angle or "
                            "steeper; each node is a vertical post."),
 )
-DENSITY_RANGE = (10, 30)          # % (user/process brief: 10–30 %)
+DENSITY_RANGE = (10, 30)          # % (the brief: 10–30 %)
 DEFAULT_DENSITY = 15              # %
 SKIN_RANGE = (1, 6)               # printed lines
 DEFAULT_SKIN = 2
-#: v1.6 work-package (review G2): a 2-digit field as wide as the sheet's *Height* field, not the sheet's width
+#: v1.6: a 2-digit field as wide as the sheet's *Height* field, not the sheet's width
 FIELD_W = 130
 
 DENSITY_TIP = ("The share of the inside the posts and struts fill, as printed (each drop counted at its printed size). "
@@ -53,7 +53,7 @@ class InfillControls(QWidget):
         self.cell = SegmentedControl(CELLS, current="off", stretch=True)
         self.cell.changed.connect(self._edited)
         lay.addWidget(self.cell)
-        self.fields = QWidget(self)                      # v1.6 work-package (G2): shown only with a lattice picked
+        self.fields = QWidget(self)                      # v1.6 (G2): shown only with a lattice picked
         grid = QGridLayout(self.fields)
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setHorizontalSpacing(8)
@@ -115,7 +115,7 @@ class InfillControls(QWidget):
         on = self.cell.current() not in (None, "off")
         for w in (self.density, self.density_label, self.skin, self.skin_label):
             w.setEnabled(on)
-        self.fields.setVisible(on)                       # v1.6 work-package (G2): Density and Skin lines with a lattice only
+        self.fields.setVisible(on)                       # v1.6 (G2): Density and Skin lines with a lattice only
 
     def _edited(self, *_a) -> None:
         self._sync()

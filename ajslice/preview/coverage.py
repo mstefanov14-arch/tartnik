@@ -1,7 +1,7 @@
 """
-ajslice.preview.coverage — what a layer actually DEPOSITS vs what it is meant to cover (v1.0; FROZEN SIGNATURES, parent
-2026-10-31; implementation: module). Used by the print playback (GUI, module), the FILL_GAP check, the pad /
-wavy-wall generators (dense pads — process rule: "Battery pads should end up a fully 2D Dense circle") and the
+ajslice.preview.coverage — what a layer actually DEPOSITS vs what it is meant to cover (v1.0; FROZEN SIGNATURES,
+2026-10-31). Used by the print playback (GUI), the FILL_GAP check, the pad /
+wavy-wall generators (dense pads — a battery pad ends up a fully dense 2D circle) and the
 optimizer's metrics.
 
 Model (ours, [ASSUMED] where the preset is): a path deposits a bead of the PRINTED width at that height
@@ -22,7 +22,7 @@ Implementation notes (B2, ours):
 * overlap (double deposition): each bead is split into pieces (≤ CHUNK_TURN_DEG of turning and ≤ CHUNK_LEN_BEADS bead
   widths long); a piece overlapping an earlier piece counts, except where two consecutive pieces of one bead meet (the
   joint disc). A bead's overlap with itself inside one piece (a bend tighter than half a bead) is not counted.
-* Parent check of the model (parent measurement of the D4 image (ours), 2026-10-31): the 300-NMC D4 coupon pad
+* A check of the model (a measurement of the D4 image (ours), 2026-10-31): the 300-NMC D4 coupon pad
   (4 layers, 100 µm per turn) shows gap bands of ~25 µm FWHM, about 79 % as dark as the pad (overspray partly covers
   them); D8 / D16 look closed. This model with the log-linear width table gives a bead of ~85 µm at 4 layers → a 15 µm
   gap (the image implies a 65–75 µm bead), and ~0.6 µm at 8 layers (closed). The table's interpolation between 1 and 10
@@ -58,7 +58,7 @@ DENSE_TOL = 1e-4
 
 @dataclass
 class Stroke:
-    """One printed feature in deposition order, for the playback (constant on-screen speed — process rule:
+    """One printed feature in deposition order, for the playback (constant on-screen speed —
     "keep the speed a uniform constant, its not a physics simulation")."""
     index: int                       # order within the layer (0 = first printed)
     kind: str                        # "path" | "drop" | "travel"
@@ -109,6 +109,10 @@ def bulge_polyline(vertices, bulges, closed: bool = False, tol_mm: float = CHORD
     d = p1 - p0
     c = np.hypot(d[:, 0], d[:, 1])
     arc = (np.abs(bb) > 1e-12) & (c > 1e-12)
+    if not arc.any():
+        # no arc to sample: the centre line is the vertices (and the first again when closed) — exactly what the
+        # general route below returns then (one point per segment, its start vertex), without its arithmetic
+        return np.vstack([p0, p1[-1:] if not closed else v[:1]])
     theta = 4.0 * np.arctan(bb)                                  # signed included angle
     with np.errstate(divide="ignore", invalid="ignore"):
         R = np.where(arc, c / (2.0 * np.abs(np.sin(theta / 2.0))), 0.0)
@@ -145,15 +149,17 @@ def _polyline_length(pts: np.ndarray) -> float:
     return float(np.hypot(d[:, 0], d[:, 1]).sum())
 
 
-def _bead(pts: np.ndarray, width_mm: float):
-    """Footprint of a bead of `width_mm` on the centre line `pts` (round caps and joins)."""
+def _bead(pts: np.ndarray, width_mm: float, quad_segs: Optional[int] = None):
+    """Footprint of a bead of `width_mm` on the centre line `pts` (round caps and joins of `quad_segs` segments per
+    quarter circle; None: QUAD_SEGS, the deposit model's)."""
     import shapely
     from shapely.geometry import LineString, Point
+    q = QUAD_SEGS if quad_segs is None else int(quad_segs)
     if width_mm <= 0 or len(pts) == 0:
         return _empty()
     if len(pts) == 1 or _polyline_length(pts) < 1e-12:
-        return Point(float(pts[0, 0]), float(pts[0, 1])).buffer(width_mm / 2.0, quad_segs=QUAD_SEGS)
-    return shapely.buffer(LineString(pts), width_mm / 2.0, quad_segs=QUAD_SEGS)
+        return Point(float(pts[0, 0]), float(pts[0, 1])).buffer(width_mm / 2.0, quad_segs=q)
+    return shapely.buffer(LineString(pts), width_mm / 2.0, quad_segs=q)
 
 
 def _chunks(pts: np.ndarray, width_mm: float) -> list[np.ndarray]:
@@ -195,7 +201,7 @@ def _fingerprint(plan: Any) -> tuple:
     return (id(plan.paths), len(plan.paths), id(plan.columns), len(plan.columns), int(max(1, plan.passes)),
             getattr(plan, "order", "rows") or "rows", len(plan.layers), id(getattr(plan, "design", None)),
             len(getattr(plan, "design", {}) or {}), tuple(p.width_table()), float(p.line_width_mm),
-            float(p.arc_rotation_deg), float(p.arc_sweep_deg), float(p.droplet_um))
+            float(p.arc_rotation_deg), float(p.arc_sweep_deg), float(p.arc_diameter_um))
 
 
 def _cache(plan: Any) -> dict:
@@ -271,6 +277,19 @@ def _n_at(plan: Any, pf: Any, k: int, p: int, c: dict) -> int:
         return int(k) + 1 + p * int(plan.n_layers)
     idx, n = _families(plan, c).get(id(pf), (1, 1))
     return idx + p * n
+
+
+def bead_layers(plan: Any, pf: Any, k: Optional[int] = None, memo: Optional[dict] = None) -> int:
+    """The stack height under path `pf`'s bead on layer `k` (default: its own layer), copy passes not counted: the
+    layers printed at that spot up to and including k (≥ 1) — k + 1 in a sliced plan, the path's place in the stack
+    of layers that print the same path in a plan built directly (module notes).  The layer count at which the 2D view,
+    the print playback and the electrode metrics read a bead's width (`model.bead_width_at_mm`), as this module's
+    beads do: a bead's width never depends on the layers printed after it.  `memo`: a dict that keeps the stacks of
+    a plan built directly between calls (default: this module's cache on the plan)."""
+    k = int(pf.k if k is None else k)
+    if plan.layers:
+        return k + 1
+    return _n_at(plan, pf, k, 0, _cache(plan) if memo is None else memo)
 
 
 # --------------------------------------------------------------------------- #
@@ -642,7 +661,7 @@ def plan_coverage(plan: Any, ks: Optional[Sequence[int]] = None) -> list[LayerCo
 
 
 # --------------------------------------------------------------------------- #
-# the summary block (for the parent to wire into SliceResult.summary()["coverage"])
+# the summary block (wired into SliceResult.summary()["coverage"])
 # --------------------------------------------------------------------------- #
 #: coverage_summary looks at no more than this many layers: layers that repeat one section are sampled at their
 #: first, middle and last layer, the rest evenly (ours; fix round: lattice candidates)
@@ -720,7 +739,7 @@ def _layer_numbers(plan: Any, k: int) -> dict:
         if xy is not None and col.drops_at(k) > 0:
             from ..lisp.emit import arc_radius_mm
             r = printed_arc_radius_mm(arc_radius_mm(plan, col, None, k), plan.profile.droplet_mm,
-                                      plan.profile.arc_stroke_mm)                            # v1.6 M1; work-package per layer
+                                      plan.profile.arc_stroke_mm)                            # v1.6 M1; per layer
             h.update(np.asarray([xy[0], xy[1], r]).tobytes())
             beads.append((("drop", xy), 2.0 * r))
     key = (h.hexdigest(), _geom_signature(design))
@@ -785,7 +804,7 @@ def fill_gap_findings(plan: Any, ks: Optional[Sequence[int]] = None, *,
 
 def coverage_summary(plan: Any, ks: Optional[Sequence[int]] = None, *,
                      max_layers: Optional[int] = SUMMARY_MAX_LAYERS) -> dict:
-    """JSON-able block for `SliceResult.summary()["coverage"]` (the parent wires it; the verdict and the flags are
+    """JSON-able block for `SliceResult.summary()["coverage"]` (the pipeline wires it; the verdict and the flags are
     unchanged): coverage of the filled layers (sampled evenly when there are more than `max_layers`), the worst one,
     the largest gap and the FILL_GAP findings."""
     all_ks = _filled_layers(plan) if ks is None else [int(k) for k in ks]

@@ -15,7 +15,7 @@ TEE = REPO / "fixtures" / "synthetic_v160" / "SYNTH_v160_tee.stl"
 
 # --------------------------------------------------------------------------------------------- the command line
 # 2026-12-01 (1.8, D1c): writing each design as it is scored (`scored_so_far/`) is now the switch --write-as-scored,
-# off by default (it cost 12–28 CPU s per run, +30–41 %, at the wave gate); a stopped run still writes the designs
+# off by default (it cost 12–28 CPU s per run, +30–41 %, in the gate runs); a stopped run still writes the designs
 # scored by then (kept in memory). The signal is sent from the run's own hand-over (`_Handover.scored`), which needs
 # no callback, so the default run is tested as it is; the switch is tested beside it.
 def _signal_after_first_design(monkeypatch, sig):
@@ -107,7 +107,7 @@ def win(qapp, tmp_path, monkeypatch):
 def test_app_cancel_after_a_design_was_scored_offers_it_stopped_early(win):
     """A real worker: Cancel once it has sent its first scored design; the sheet shows the design(s) with the plain
     label, not "nothing was saved"."""
-    # 2026-12-01 (1.8 wave 3, E1; FOLLOWUPS W11): the test waited on times and raced the run's own end (the run could
+    # 2026-12-01 (1.8 E1): the test waited on times and raced the run's own end (the run could
     # finish between the first scored design and the click, or the cancel could miss the 30 s window). Now the worker
     # holds after sending its first design (test hook "hold-after-scored") until the cancel ends it, and the test
     # waits on the job's own done event; the timeouts only bound a hung test. The assertions are unchanged.
@@ -129,12 +129,17 @@ def test_app_cancel_after_a_design_was_scored_offers_it_stopped_early(win):
 
 @pytest.mark.slow
 def test_app_cancel_before_any_design_keeps_the_old_cancelled_state(win):
+    # 2026-12-13 (1.9): the last time-bound step of this file. After the click the test gave the sheet 10 s to clear
+    # its job, a race with the cancel's own helper thread (terminate, a grace period, kill) on a loaded machine. Now
+    # it waits on the job's done event first, as the test above does; the timeouts only bound a hung test, well above
+    # the time the steps take. The assertions are unchanged.
     sliced_mushroom(win)
     sh = run_sheet(win, hook="hang")
-    assert wait(lambda: sh.job is not None and sh.job.n_events > 0, 60)
+    assert wait(lambda: sh.job is not None and sh.job.n_events > 0, 120)
     job = sh.job
     sh.cancel.click()
-    finish(sh, 10)
+    assert job.wait(120), "the cancelled job did not end"
+    finish(sh, 120)
     assert job.status == "cancelled" and job.early is None
     assert "nothing was saved or shown" in sh.error._text.text() and not sh.candidates
     pump(0.1)

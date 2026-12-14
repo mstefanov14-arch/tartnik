@@ -1,9 +1,9 @@
 """
-ajslice.slicer.support — R2 (process rule): "ANY angular build will require the pillar droplet
-spacing and design, so if we were to make a bowl, it'd need to be within the spacing".
+ajslice.slicer.support — R2 (2026-10-23): ANY angled build needs the pillar droplet spacing and design, so a bowl
+must stay within that spacing.
 
-v0.4 (2026-10-24, module): the verdict comes from the CROSS-SECTIONS, not from how the paths are routed.
-user/process simple models (a cable holder, a vase) failed on layers whose section did not change at all: v0.3 measured
+v0.4 (2026-10-24): the verdict comes from the CROSS-SECTIONS, not from how the paths are routed.
+the simple models (a cable holder, a vase) failed on layers whose section did not change at all: v0.3 measured
 the new wall CENTRELINE against the old one, and the medial-axis path cover was routed differently from layer to
 layer (e.g. "deposit reaches ≈66.88 µm beyond its support" on an unchanged 16 µm wall).  Now:
 
@@ -20,12 +20,12 @@ deposit itself are never a FAIL.
 Columns keep their ANGLE rule: a strut section continuing a column (every drop after its first) is left out of
 O_k (ANGLE / OVERLAP judge it); a column's FIRST drop is a section like any other (a strut that starts on a pad
 is supported, one that starts in mid-air or widens too fast is not).  Layer 0 (on the substrate) is excluded.
-v1.3 (process rule, the one support change, design rule): the layer below's support region is its section ∪ the
+v1.3 (the one support change): the layer below's support region is its section ∪ the
 PRINTED discs of its column drops — every column centre on layer k−1 (the struts the classifier makes from the sections
 and explicit plan columns), a disc of ArcR + droplet / 2 as `slicer.widen` draws a drop's footprint — with the same
 allowed step as any section.  Nothing else changes: a section over empty space FAILs exactly as before, and the
 triangle's base (section_{k−w}) is still the section alone.
-v1.6 (work-package, review F1 / F7, user/process D5 of 2026-11-10): the check measures what prints.
+v1.6 (2026-11-10): the check measures what prints.
   * The sections it compares are all of one kind: layer k's, layer k−1's and every window layer's section is the
     design polygons ∪ the PRINTED disc of each of that layer's drops (`model.printed_arc_radius_mm`: stroke / 2 + ArcR −
     droplet / 2, the v1.6 drop model).  Before, layer k counted its design polygon (≈ ArcR) against the printed disc
@@ -35,24 +35,24 @@ v1.6 (work-package, review F1 / F7, user/process D5 of 2026-11-10): the check me
     leaning strut) and a drop whose ArcR changed count like any section.
   * D5: a one-layer jut past L and below FLAT_STEP_ALLOWED × L whose window stays within the angle is a WARN that
     names the jut ("juts N µm in one layer; the angle allows M µm") — nothing passes silently past one step.
-    v1.6 (work-package): a preset fitted from the coupon's ledge rows carries `flat_ledge_um` (the largest jut that stood); then
+    v1.6: a preset fitted from the coupon's ledge rows carries `flat_ledge_um` (the largest jut that stood); then
     a one-layer jut past it FAILs as flat and one up to it is the WARN band — without it nothing here changes.
   * The window: the triangle may be any run of j = 2 … ANGLE_WINDOW_LAYERS layers below k; the jut is within the
     angle when, for some j, the outline moved out at most j × L over those j layers.  A staircase whose risers are
     steeper than critical on average passes once j covers whole periods (a fixed 5-layer window counted ceil(5 / p)
     risers of a period-p staircase, F7); a smooth slope below critical fails every j.
-v1.6 (work-package fix 3, one cause one verdict): a moving in-column drop, no wider than its column's drop below, whose step
+v1.6 (fix 3, one cause one verdict): a moving in-column drop, no wider than its column's drop below, whose step
   is already an ANGLE FAIL of that column on that layer (`rules.constraints.step_below_critical`) is ANGLE's alone, as a
   repeating drop is; a moving drop whose step ANGLE passes is still checked here (an uneven step of a leaning strut).
 
-Verdict (v0.4.2, process rule: "Overhang is basically an immediate failure"; "overhang refers to a straight, 90
-degree overhang of the corner of a material. NOT an angled strut"; v1.6 D5):
+Verdict (v0.4.2: an overhang is an immediate failure; an overhang is a straight, 90° overhang of the corner of a
+material, NOT an angled strut; v1.6 D5):
     noise   a spot whose overhanging edge is shorter than droplet/2 AND whose area is below (droplet/2)² (a
             facet-sized sliver of the mesh tessellation, not printable geometry) is ignored — counted, never flagged;
     flat    a spot that juts ≥ FLAT_STEP_ALLOWED × L in one layer, or has nothing within L below it (floating): a
             corner sticking straight out, a bridge, a ceiling → FAIL whatever its size; it needs a support built into
-            the part (maintainer: straight or angled, not removable) or a geometry change;
-    angled  any other spot past L → user/process triangle over the last j ≤ ANGLE_WINDOW_LAYERS layers (base = how far the
+            the part (straight or angled, not removable) or a geometry change;
+    angled  any other spot past L → the triangle over the last j ≤ ANGLE_WINDOW_LAYERS layers (base = how far the
             outline moved out there, height = that run): FAIL when its slope is below critical for every j;
     jut     (v1.6, D5) an angled spot whose triangle is within the angle for some j: WARN, naming the jut;
     WARN    also the v0.2 overlap case: a protrusion above droplet/2 that is not below critical (overlap < 50 %,
@@ -88,43 +88,41 @@ AREA_EPS_MM2 = 1e-14        # parts smaller than this (1e-8 µm²) are numerical
 PRUNE_STRIDE = 16
 PRUNE_MARGIN_MM = 1e-9
 
-# S2 size rule (v0.4) → v0.4.2 (process rule: "Overhang is basically an immediate failure … completely free
-# overhangs or bridges? near impossible, it requires either straight/angled support structures which would have to be
-# non removable and built into the file"): every real spot past the allowed step FAILs its layer — no WARN tier, no
+# S2 size rule (v0.4) → v0.4.2 (an overhang is an immediate failure; completely free overhangs or bridges are near
+# impossible and need straight or angled supports that are not removable and are built into the file): every real spot past the allowed step FAILs its layer — no WARN tier, no
 # outline / area share.  Only tessellation slivers smaller than half a droplet are ignored (they are facet noise of
 # the mesh, not printable geometry: below the min trace in both directions).
 NOISE_EDGE_DROPLETS = 0.5        # noise: overhanging edge < droplet/2 …
 NOISE_AREA_DROPLETS2 = 0.25      # … and area < (droplet/2)² — a facet-sized sliver, not a feature
-# v0.4.2 (process rule): "overhang refers to a straight, 90 degree overhang of the corner of a material. NOT
-# an angled strut (IE, a branching fractal tree would be fine, a suspension bridge would not)"; angled builds: "the dx
-# spacing between droplets, and the length between lets say 5 droplets left to right, and their overall height,
-# form the base and height of a triangle".  So a spot past the allowed step is
+# v0.4.2: an overhang is a straight, 90° overhang of the corner of a material, NOT an angled strut (a branching
+# fractal tree is fine, a suspension bridge is not); for angled builds, the dx spacing between droplets over, say,
+# 5 droplets left to right and their overall height form the base and height of a triangle.  So a spot past the allowed step is
 #   flat     — it juts ≥ FLAT_STEP_ALLOWED × the allowed step in ONE layer (slope ≲ 15.6° at 40°), or floats: a
 #              corner sticking straight out, a bridge, a ceiling → FAIL at once, whatever its size;
 #   angled   — judged by the triangle over the last ANGLE_WINDOW_LAYERS layers: FAIL when the outline there moved
 #              out more than window × the allowed step (average slope below critical), else not flagged (a
 #              one-layer jog of the tessellation, or a lean that has just started from vertical).
-# v1.6 (D5, process rule: "We cant do overhangs at all really, unless its at an angle of the critical or greater"):
+# v1.6 (D5: no overhangs at all, unless at the critical angle or steeper):
 # the "else not flagged" is a WARN that names the jut; the triangle may be any run of 2 … ANGLE_WINDOW_LAYERS layers.
 FLAT_STEP_ALLOWED = 3.0          # [ASSUMED] (ours)
-ANGLE_WINDOW_LAYERS = 5          # [ASSUMED] user/process "say 5 droplets"
-# v1.6 (work-package): an in-column drop repeats the drop below (left to ANGLE / OVERLAP) when its centre is within this of its
+ANGLE_WINDOW_LAYERS = 5          # [ASSUMED] "say 5 droplets"
+# v1.6: an in-column drop repeats the drop below (left to ANGLE / OVERLAP) when its centre is within this of its
 # column's centre on layer k−1 — float noise of the section centroids, not a physical threshold (ours)
 SAME_DROP_TOL_MM = 1e-9
 
 register(Assumption(
     "FLAT_STEP_ALLOWED", __name__, lambda: FLAT_STEP_ALLOWED, "× step",
     "how many allowed steps a layer may jut past what prints below it in one layer: past one step a warning, from "
-    "this many a FAIL (a flat overhang)", "ours, v0.4.2; the WARN band below it is user/process D5 (2026-11-10) [ASSUMED]",
+    "this many a FAIL (a flat overhang)", "ours, v0.4.2; the WARN band below it is the maintainer's D5 (2026-11-10) [ASSUMED]",
     "the ledge coupon (M2)"))
 register(Assumption(
     "ANGLE_WINDOW_LAYERS", __name__, lambda: ANGLE_WINDOW_LAYERS, "layers",
     "the longest run of layers over which an outline moving out is judged against the critical angle (the triangle)",
-    "process rule, \"say 5 droplets\" [ASSUMED]", ""))
+    "maintainer, 2026-10-25 (\"say 5 droplets\") [ASSUMED]", ""))
 
 
 def _measured_ledge_mm(p) -> Optional[float]:
-    """v1.6 (work-package): the preset's measured ledge (`flat_ledge_um`, the largest one-layer jut that stood on the coupon)
+    """v1.6: the preset's measured ledge (`flat_ledge_um`, the largest one-layer jut that stood on the coupon)
     in mm, or None when the preset has none (then the D5 band of FLAT_STEP_ALLOWED steps applies, as before)."""
     v = getattr(p, "flat_ledge_um", None)
     return None if v is None else float(v) / 1000.0
@@ -256,7 +254,7 @@ class _Item:
     centre: object         # LineString | Point (mm)
     radius: float          # bead half-width / drop radius (mm)
     checked: bool          # False for an in-column drop that repeats its column's drop below (ANGLE's job; v1.6) or
-                           # whose step is an ANGLE FAIL (v1.6 work-package fix 3)
+                           # whose step is an ANGLE FAIL (v1.6 fix 3)
     drop: bool = False     # v1.3: a column drop (its printed disc, stroke / 2 + ArcR − droplet / 2, supports the layer above)
 
 
@@ -289,15 +287,15 @@ def _section(polys, items: list[_Item]):
 
 
 def _drop_discs(items: list[_Item], d: float, stroke: Optional[float] = None) -> list:
-    """v1.3 (process rule): the printed footprints of the column drops in `items` — a disc of ArcR + droplet / 2
+    """v1.3: the printed footprints of the column drops in `items` — a disc of ArcR + droplet / 2
     each (`slicer.widen`'s drop footprint)."""
     return [it.centre.buffer(printed_arc_radius_mm(it.radius, d, stroke), quad_segs=QUAD_SEGS)      # v1.6 M1
             for it in items if it.drop]
 
 
 def _support_region(polys, items: list[_Item], d: float, stroke: Optional[float] = None):
-    """What holds layer k up: layer k−1's section (`_section`) ∪ the printed discs of its column drops (v1.3, maintainer
-    recorded date — the only change to what SUPPORT counts).  None when nothing is on that layer."""
+    """What holds layer k up: layer k−1's section (`_section`) ∪ the printed discs of its column drops (v1.3,
+    2026-11-06 — the only change to what SUPPORT counts).  None when nothing is on that layer."""
     B, _ = _section(polys, items)
     discs = _drop_discs(items, d, stroke)
     if not discs:
@@ -310,7 +308,7 @@ def _dist_to(B, zero_inside: bool = False):
     """Vectorised distance to geometry B, measured to its boundary segments: right for points outside B only (the
     spots of layer k lie outside P(k−1) ⊕ step, so for P(k−1) every point measured is).
 
-    v1.8 (E4, FOLLOWUPS W1): ``zero_inside=True`` gives the distance to B as a REGION — 0 at a point inside B, the
+    v1.8 (E4): ``zero_inside=True`` gives the distance to B as a REGION — 0 at a point inside B, the
     boundary distance outside.  The window's triangle (RULES P-4, calculus §2: "P(k) \\ (P(k−j) ⊕ jδ) is empty") needs
     this for P(k−j): a spot may lie partly inside a window layer (the outline went in, then out again), and the
     boundary distance measured there how far the spot sits INSIDE P(k−j), not how far it reaches past it (the v1.6 mug
@@ -333,7 +331,7 @@ def _dist_to(B, zero_inside: bool = False):
         shapely.prepare(B)                     # v1.8 (E4): many point-in-region tests on the same B
 
     def dist(xy: np.ndarray, index: Optional[np.ndarray] = None) -> np.ndarray:
-        """σ at xy; with `index` (work-package), the nearest segment of each point measured is written to it too (free: the
+        """σ at xy; with `index`, the nearest segment of each point measured is written to it too (free: the
         same query)."""
         xy = np.asarray(xy, dtype=float).reshape(-1, 2)
         out = np.full(len(xy), np.inf)
@@ -348,7 +346,7 @@ def _dist_to(B, zero_inside: bool = False):
         return out
 
     def nearest(xy: np.ndarray) -> np.ndarray:
-        """Index (into `dist.segments`) of a nearest boundary segment of each point (work-package: for `_seg_bound`)."""
+        """Index (into `dist.segments`) of a nearest boundary segment of each point (for `_seg_bound`)."""
         xy = np.asarray(xy, dtype=float).reshape(-1, 2)
         out = np.zeros(len(xy), dtype=np.intp)
         (src, idx) = tree.query_nearest(shapely.points(xy), all_matches=False)
@@ -371,7 +369,7 @@ def _seg_point_dist(seg: np.ndarray, xy: np.ndarray) -> np.ndarray:
 
 def _seg_bound(dist, pts: np.ndarray, ends: np.ndarray, t: np.ndarray,
                known: Optional[np.ndarray] = None) -> Optional[np.ndarray]:
-    """work-package (ours): an upper bound of σ (`dist`) at the samples a + (b − a)·t of every straight piece (a, b) =
+    """(ours): an upper bound of σ (`dist`) at the samples a + (b − a)·t of every straight piece (a, b) =
     (pts[ends[i, 0]], pts[ends[i, 1]]) — piece by piece, t in order, as `_max_on_lines` lays them out — or None when
     `dist` cannot give one.  σ = the distance to the nearest boundary segment ≤ the distance d_s to any ONE segment s,
     and d_s is convex along a straight line, so σ(a + (b − a)·t) ≤ (1 − t)·d_s(a) + t·d_s(b); s = a nearest segment of
@@ -397,7 +395,7 @@ def _seg_bound(dist, pts: np.ndarray, ends: np.ndarray, t: np.ndarray,
 
 
 def _measure(dist, xy: np.ndarray, index: Optional[np.ndarray], at=None) -> np.ndarray:
-    """dist(xy), writing the nearest segments to index[at] when the caller keeps them (work-package)."""
+    """dist(xy), writing the nearest segments to index[at] when the caller keeps them."""
     if index is None:
         return dist(xy)
     got = np.full(len(xy), -1, dtype=np.intp)
@@ -410,7 +408,7 @@ def _pruned_dist(dist, pts: np.ndarray, slack: float, floor: float = -np.inf,
                  index: Optional[np.ndarray] = None) -> np.ndarray:
     """σ at `pts` exactly wherever it can matter (−inf elsewhere): σ is 1-Lipschitz, so from every
     PRUNE_STRIDE-th sample the others are bounded; only samples whose bound reaches max(floor, max − slack)
-    are measured (v0.3, ours — the same maximum as measuring every sample).  `index` (work-package): an int array the
+    are measured (v0.3, ours — the same maximum as measuring every sample).  `index`: an int array the
     length of `pts` that receives the nearest segment of every sample measured (others untouched)."""
     n = len(pts)
     if n <= 4 * PRUNE_STRIDE:
@@ -464,7 +462,7 @@ def _coarse_samples(lines, h: float) -> tuple[np.ndarray, np.ndarray]:
 
 
 def _run_fails_anyway(spot, dist, h: float, rise: float, p) -> bool:
-    """work-package (ours): True when the triangle over a run is certainly below the critical angle without measuring the
+    """(ours): True when the triangle over a run is certainly below the critical angle without measuring the
     spot in full: σ at every PRUNE_STRIDE-th coarse boundary sample is a sample `_protrusion` itself takes, so their
     maximum is at most the reach it would find, and a longer reach is only a lower slope.  False = measure it in full.
     The 1e-9° added to the slope covers float rounding of atan2 (it can only send a run to the full measurement)."""
@@ -490,7 +488,7 @@ def _max_on_lines(lines, dist, h: float, lim: Optional[float] = None) -> tuple[f
     gap[:-1] = np.where(same, np.hypot(*(pts[1:] - pts[:-1]).T), 0.0)
     slack = 0.5 * float(gap.max()) if len(gap) else 0.0
     near = np.full(len(pts), -1, dtype=np.intp) if getattr(dist, "segments", None) is not None else None
-    dd = _pruned_dist(dist, pts, slack, index=near)    # work-package: keeps the nearest segments it finds, for `_seg_bound`
+    dd = _pruned_dist(dist, pts, slack, index=near)    # Keeps the nearest segments it finds, for `_seg_bound`
     i = int(np.argmax(dd))
     best, where = float(dd[i]), (float(pts[i, 0]), float(pts[i, 1]))
     if slack <= 0 or (lim is not None and best + slack <= lim):
@@ -502,7 +500,7 @@ def _max_on_lines(lines, dist, h: float, lim: Optional[float] = None) -> tuple[f
         cand = cand[np.argsort(dd[cand])[-keep:]]
     n = max(2, int(math.ceil(COARSE_FACTOR)) + 1)
     t = np.linspace(0.0, 1.0, n)[:, None]
-    # the pieces either side of every candidate (forward, then backward), each sampled at t — work-package: laid out as the
+    # the pieces either side of every candidate (forward, then backward), each sampled at t — laid out as the
     # v1.6 loop laid them out (the same order, the same arithmetic), built only where measured
     m = len(pts)
     fw = (cand + 1 < m) & (part[np.minimum(cand + 1, m - 1)] == part[cand])
@@ -513,7 +511,7 @@ def _max_on_lines(lines, dist, h: float, lim: Optional[float] = None) -> tuple[f
         def samples(i: np.ndarray) -> np.ndarray:          # sample i = piece i // n at t[i % n]
             a, b = pts[ends[i // n, 0]], pts[ends[i // n, 1]]
             return a + (b - a) * t[i % n]
-        # work-package (ours): a sample whose bound (`_seg_bound`) stays below `best` cannot rise above it — only the others
+        # (ours): a sample whose bound (`_seg_bound`) stays below `best` cannot rise above it — only the others
         # are measured.  The same maximum and the same first sample reaching it as measuring them all (every sample
         # that can reach `best` is measured, by the same `dist`); PRUNE_MARGIN_MM covers float rounding
         ubd = _seg_bound(dist, pts, ends, t, near)
@@ -602,8 +600,8 @@ def _touching(region, where, items: list[_Item], tree) -> tuple[str, ...]:
 
 
 def _closings(parts: list, closed: list) -> tuple[list, Optional[object]]:
-    """1.8 (design rule, maintainer: "a cavity is fine to keep … so long as its not a bride of suspended material"; calculus §4,
-    triage items 1 and 2; `docs/v1.8/CLOSINGS.md`): the spots of layer k with the last gaps of closings taken out.
+    """1.8 (a cavity may stay, so long as it is not a bridge of suspended material; calculus §4,
+    triage items 1 and 2; `docs/explanation/slicing-and-rules.md`): the spots of layer k with the last gaps of closings taken out.
 
     `closed` are the gaps of layer k narrower than one trace that the slicer printed over (holes, and rings round an
     island: `slicer.slice.close_subtrace_holes`).  What lies inside one is the last gap, which the trace closes by
@@ -639,7 +637,7 @@ def _support_layer(k: int, z_mm: float, polys: list, items: list[_Item], below_p
     checked, the layer record or None when nothing sticks out).  Pure: serial loop and worker chunks share it.
     `window` = [(j, polygons of layer k−j, items of layer k−j)] for the triangle's runs j = 2 … w (v1.6).
     `closed` = layer k's gaps narrower than one trace that the slicer printed over (`SliceLayer.filled_holes`):
-    1.8 (design rule, `docs/v1.8/CLOSINGS.md`) the last gap of a closing — the part of a spot inside one is what the trace
+    1.8 (`docs/explanation/slicing-and-rules.md`) the last gap of a closing — the part of a spot inside one is what the trace
     closes by itself, not a roof; the rest of the spot is judged as before, its outline read with those gaps open."""
     p = cfg.profile
     d = cfg.d
@@ -651,7 +649,7 @@ def _support_layer(k: int, z_mm: float, polys: list, items: list[_Item], below_p
     S0, basis = _section(polys, items)
     if S0 is None or not checked:
         return [], len(checked), None
-    # v1.6 (work-package): layer k's section is the same kind as the layer below's — its polygons ∪ its drops' printed discs
+    # v1.6: layer k's section is the same kind as the layer below's — its polygons ∪ its drops' printed discs
     S = _support_region(polys, items, d, stroke)
     # drops that repeat the drop below (ANGLE's): the design polygon holding each (or the drop itself) and its disc
     incol = [it for it in items if not it.checked]
@@ -695,7 +693,7 @@ def _support_layer(k: int, z_mm: float, polys: list, items: list[_Item], below_p
         return [], len(checked), None
     dist = _dist_to(B) if B is not None else None
     edge_all = S.boundary if allowed is None else S.boundary.difference(allowed)
-    if gap_open is not None:                   # 1.8 (design rule): the outline of the layer as designed, its last gaps open
+    if gap_open is not None:                   # 1.8: the outline of the layer as designed, its last gaps open
         So = S.difference(gap_open)
         edge_open = So.boundary if allowed is None else So.boundary.difference(allowed)
     s_polys = list(shapely.get_parts(S))
@@ -716,7 +714,7 @@ def _support_layer(k: int, z_mm: float, polys: list, items: list[_Item], below_p
         return bases[j]
     flat_step = FLAT_STEP_ALLOWED * lim
     bridge_cache: dict = {}
-    # v1.6 (work-package, D5 "the band becomes FAIL or a measured number once the ledge coupon is printed"): a preset with the
+    # v1.6 (D5 "the band becomes FAIL or a measured number once the ledge coupon is printed"): a preset with the
     # coupon's measured ledge (`flat_ledge_um`) FAILs a one-layer jut only past the ledge that stood; without it the
     # band above is unchanged
     ledge = _measured_ledge_mm(p)
@@ -758,7 +756,7 @@ def _support_layer(k: int, z_mm: float, polys: list, items: list[_Item], below_p
         elif (prot >= flat_step) if ledge is None else (prot > ledge):
             kind = "flat"
         else:
-            # angled step: user/process triangle (base = how far the outline moved out, height = j × dz) over the last j
+            # angled step: the triangle (base = how far the outline moved out, height = j × dz) over the last j
             # layers, j = w … 2 — within the angle for some j: a WARN that names the jut (D5); below it for every j
             # (or no layer to measure from): FAIL, quoting the full window
             kind = "angled"
@@ -767,7 +765,7 @@ def _support_layer(k: int, z_mm: float, polys: list, items: list[_Item], below_p
                 if dist_j is None:
                     continue                   # nothing on layer k−j: no triangle from there
                 if j != w_full and _run_fails_anyway(part, dist_j, h, j * dz, p):
-                    continue                   # work-package: below the angle over this run too; a shorter run that FAILs
+                    continue                   # Below the angle over this run too; a shorter run that FAILs
                                                # records nothing, so it need not be measured in full
                 pw, _ = _protrusion(part, dist_j, h, j * lim)
                 slope_w = math.degrees(math.atan2(j * dz, pw)) if pw > 0 else 90.0
@@ -781,7 +779,7 @@ def _support_layer(k: int, z_mm: float, polys: list, items: list[_Item], below_p
         c = part.centroid
         if not part.buffer(1e-6).contains(c):  # a ring / C-shaped spot: its centroid is in the hole — mark the point
             # the text names ("near (x, y)": where it reaches farthest), else a point on the region (v0.8 fix
-            # round, blind QA #27)
+            # round)
             c = Point(where) if where is not None else part.representative_point()
         spot = OverhangSpot(xy_mm=(float(c.x), float(c.y)), protrusion_um=float(prot) * 1000.0,
                             beyond_allowed_um=(float(prot) - lim) * 1000.0, slope_deg=float(slope),
@@ -794,7 +792,7 @@ def _support_layer(k: int, z_mm: float, polys: list, items: list[_Item], below_p
                      if kind == "flat" or (kind == "angled" and sev == "fail") else None))
     if not cand and not rec.n_noise and not rec.n_window_ok:
         return [], len(checked), None
-    # the layer verdict (v0.4.2, process rule): any flat, floating or angled spot past the allowed step FAILs the
+    # the layer verdict (v0.4.2): any flat, floating or angled spot past the allowed step FAILs the
     # layer; the overlap < 50 % case (a step within the angle but wider than half a droplet) and, v1.6 (D5), a
     # one-layer jut whose triangle is within the angle are WARNs
     big = [s for s, _k, sev, *_ in cand if sev == "fail"]
@@ -820,19 +818,19 @@ def _support_layer(k: int, z_mm: float, polys: list, items: list[_Item], below_p
 def _along(k: int, s: OverhangSpot) -> str:
     """Where the spot overhangs: "along N µm of its outline", or — when no edge of the layer's outline lies in the spot
     (it rounds to 0 µm: a roof over an opening of the layer below, e.g. a hole the slicer printed over) — what happened
-    instead (2026-11-30, 1.8 D4: the message said "along 0 µm of its outline", PRINTABILITY_CALCULUS §10 item 12)."""
+    instead (2026-11-30, 1.8 D4: the message said "along 0 µm of its outline", PRINTABILITY_CALCULUS §10)."""
     if round(s.edge_len_um) > 0:
         return f"along {s.edge_len_um:.0f} µm of its outline"
     return f"over an opening in layer {k-1} that this layer closes over (a roof; no edge of its outline sticks out)"
 
 
 def _bridge(part, B, allowed, cache: dict) -> Optional[str]:
-    """1.8 (design rule): where a flat spot is a bridge of suspended material (maintainer: "so long as its not a bride of suspended
-    material"): "hole" when it lies in a hole of layer k−1 (material all round it below), "between" when it touches
+    """1.8: where a flat spot is a bridge of suspended material (a cavity may stay, so long as it is not a bridge
+    of suspended material): "hole" when it lies in a hole of layer k−1 (material all round it below), "between" when it touches
     the allowed band of two or more separate parts of layer k−1 (held at both ends); else None (a ledge sticking out).
     "Touches" as the overhanging edge is measured (the spot grown by 1 pm, `_support_layer`).  Only the words of its
     FAIL change; the verdict is the flat rule's.
-    1.8 (F3, triage item 5, RULES B-6): "around" when it touches one part of layer k−1 and lies wholly inside that
+    1.8 (F3, RULES B-6): "around" when it touches one part of layer k−1 and lies wholly inside that
     part's allowed band's convex hull — held on more than one side by one part (a slab over a U, a roof in a corner),
     not a ledge sticking out.  Also asked for an angled FAIL spot (a shallow ceiling); the angled words do not use it,
     the ceiling's fact does (`_ceilings`)."""
@@ -860,7 +858,7 @@ def _bridge(part, B, allowed, cache: dict) -> Optional[str]:
 
 
 def _bridge_text(k: int, bridge: Optional[str]) -> str:
-    """The plain words naming a bridge (1.8, design rule), put after "a flat overhang"."""
+    """The plain words naming a bridge (1.8), put after "a flat overhang"."""
     if bridge == "hole":
         return f": a bridge over open space in a hole of layer {k-1}"
     if bridge == "between":
@@ -871,9 +869,9 @@ def _bridge_text(k: int, bridge: Optional[str]) -> str:
 
 
 def _closing_text(p, bridge: Optional[str], ceiling: Optional[str] = None) -> str:
-    """What a bridge's ceiling would need instead (1.8, design rule): the closing rule in one sentence.  1.8 (F3, design rule):
-    the ceiling of a sealed hollow adds that a pointed top keeps the hollow (maintainer: "could be a diamond of a given
-    critical angle, a chevron like this one /\\")."""
+    """What a bridge's ceiling would need instead (1.8): the closing rule in one sentence.  1.8 (F3):
+    the ceiling of a sealed hollow adds that a pointed top keeps the hollow (it may be a diamond at the
+    critical angle, or a chevron like /\\)."""
     if bridge is None:
         return ""
     kept = ("; this is the ceiling of a sealed hollow (closed on every side): with a pointed top like that the "
@@ -883,19 +881,19 @@ def _closing_text(p, bridge: Optional[str], ceiling: Optional[str] = None) -> st
             f"{kept})")
 
 
-#: 1.8 (F3, RULES B-6, process rule): the three ways out for a ceiling over open space — no support tree
+#: 1.8 (F3, RULES B-6): the three ways out for a ceiling over open space — no support tree
 OPEN_CEILING_WAYS = ("turn the model (upside down, say; Tartnik never turns it by itself), make it solid, or it is "
                      "unprintable as designed")
 
 
 def _open_text() -> str:
-    """1.8 (F3, triage item 5): what a ceiling over open space is told, in place of "it needs a support"."""
+    """1.8 (F3): what a ceiling over open space is told, in place of "it needs a support"."""
     return (" — a ceiling over open space (the space under it reaches the outside of the part): nothing below holds "
             f"it, and it gets no support built under it: {OPEN_CEILING_WAYS}")
 
 
 def _angled_ceiling_text(p, ceiling: Optional[str]) -> str:
-    """1.8 (F3): what an angled FAIL that is a shallow ceiling adds — sealed: a pointed top keeps the hollow (design rule);
+    """1.8 (F3): what an angled FAIL that is a shallow ceiling adds — sealed: a pointed top keeps the hollow;
     open: B-6's three ways out."""
     if ceiling == "sealed":
         return (f"; this is the ceiling of a sealed hollow (closed on every side): a top that closes in within the "
@@ -908,7 +906,7 @@ def _angled_ceiling_text(p, ceiling: Optional[str]) -> str:
 
 def _flag(k: int, s: OverhangSpot, kind: str, sev: str, fids: tuple, where, rec: LayerSupport,
           cfg: _SupCfg, window=None, bridge: Optional[str] = None, ceiling: Optional[str] = None) -> Flag:
-    """One SUPPORT flag.  1.8 (F3, triage item 5): `bridge` and `ceiling` ("open" / "sealed", from `_ceilings`; None
+    """One SUPPORT flag.  1.8 (F3): `bridge` and `ceiling` ("open" / "sealed", from `_ceilings`; None
     = not known) are kept on the flag as facts (``ajslice_bridge``, ``ajslice_ceiling``) — never read back out of the
     words; only the words use them, the severity never does."""
     p = cfg.profile
@@ -930,7 +928,7 @@ def _flag(k: int, s: OverhangSpot, kind: str, sev: str, fids: tuple, where, rec:
                f"≈{s.protrusion_um:.2f} µm beyond layer {k-1}'s > droplet/2 = {cfg.d * 500.0:.1f} µm; layer height "
                f"{dz_um:g} µm [ASSUMED])")
     elif kind == "flat" and getattr(p, "flat_ledge_um", None) is not None:
-        # v1.6 (work-package): the preset carries the coupon's measured ledge
+        # v1.6: the preset carries the coupon's measured ledge
         msg = (f"{who} on k={k}: a flat overhang{_bridge_text(k, bridge)} — the cross-section juts "
                f"≈{s.protrusion_um:.2f} µm beyond layer "
                f"{k-1}'s in one {dz_um:g} µm layer {_along(k, s)} (past "
@@ -947,10 +945,10 @@ def _flag(k: int, s: OverhangSpot, kind: str, sev: str, fids: tuple, where, rec:
                   f": nothing below holds it — it needs a support built into the part or a geometry change"
                   f"{_closing_text(p, bridge, ceiling)}"))
     elif kind == "jut":
-        # v1.6 (D5, process rule): past one step in one layer, within the angle over its triangle — a WARN
+        # v1.6 (D5): past one step in one layer, within the angle over its triangle — a WARN
         w, pw, sw = window if window is not None else (1, s.protrusion_um, s.slope_deg)
         under = (f"under {FLAT_STEP_ALLOWED:g} × the step [ASSUMED]" if getattr(p, "flat_ledge_um", None) is None
-                 else f"within {_ledge_text(p, lim_um)}")             # v1.6 (work-package)
+                 else f"within {_ledge_text(p, lim_um)}")             # v1.6
         msg = (f"{who} on k={k}: juts {s.protrusion_um:.2f} µm in one layer; the angle allows {lim_um:.2f} µm "
                f"({p.critical_angle_deg:g}° at the {dz_um:g} µm [ASSUMED] layer height), {_along(k, s)} — a "
                f"warning, not a FAIL: {under}, and over the "
@@ -967,6 +965,9 @@ def _flag(k: int, s: OverhangSpot, kind: str, sev: str, fids: tuple, where, rec:
                    f"≈ {s.slope_deg:.1f}° < critical {p.critical_angle_deg:g}°)")
         msg = (f"{who} on k={k}: an angled build below the critical angle — {run}, {_along(k, s)}; allowed "
                f"{lim_um:.2f} µm per {dz_um:g} µm [ASSUMED] layer{_angled_ceiling_text(p, ceiling)}")
+    grow = p.lean_growth_text(None)
+    if grow:                                   # a fitted growth range: the step, heights and slopes above are at it
+        msg += f" — {grow}"
     f = Flag(Severity.FAIL if sev == "fail" else Severity.WARN, "SUPPORT", msg, k=k,
              xy_mm=(float(where[0]), float(where[1])), feature_id=fids[0] if fids else None,
              feature_ids=tuple(fids) if len(fids) > 1 else ())
@@ -978,9 +979,9 @@ def _flag(k: int, s: OverhangSpot, kind: str, sev: str, fids: tuple, where, rec:
 
 
 class _Voids:
-    """1.8 (F3, triage item 5, RULES B-6; `docs/v1.8/CEILINGS.md`): does the empty space under a ceiling reach the
+    """1.8 (F3, RULES B-6; `docs/design/decisions.md`): does the empty space under a ceiling reach the
     outside of the part (a ceiling over open space: a tabletop between legs, a deck between towers, a tunnel's roof),
-    or is it closed on every side (a sealed hollow, design rule / design rule / design rule)?
+    or is it closed on every side (a sealed hollow)?
 
     The empty space of layer j is the plane less its sections (`plan.layers[j].polygons`, as the check reads them):
     its *outside* (what lies outside every outline) and its *hollows* (the holes of the outlines less the islands in
@@ -1086,7 +1087,7 @@ class _Voids:
 
 
 def _ceilings(results: list, sections: dict, cfg: _SupCfg) -> None:
-    """1.8 (F3, triage item 5): every SUPPORT FAIL spot that is a bridge (`_bridge`: flat, or an angled FAIL — a
+    """1.8 (F3): every SUPPORT FAIL spot that is a bridge (`_bridge`: flat, or an angled FAIL — a
     shallow ceiling) gets the fact whether the space under it is open or sealed (`_Voids`), on its flag
     (``ajslice_ceiling``) and on its spot (``OverhangSpot.ajslice_ceiling``), and its flag's words say so (`_flag`).
     Severity, layer, spot, place and every other field are the flag's as before: the flag is made again from the same
@@ -1152,9 +1153,9 @@ def _name_layer(exc: BaseException, k: int) -> bool:
 
 
 def _rule_text(p) -> str:
-    # v1.6 (work-package): the rule in one plain sentence
+    # v1.6: the rule in one plain sentence
     if getattr(p, "flat_ledge_um", None) is not None:
-        # v1.6 (work-package): the preset's measured ledge replaces the assumed FLAT_STEP_ALLOWED band
+        # v1.6: the preset's measured ledge replaces the assumed FLAT_STEP_ALLOWED band
         return (f"Each layer, with its drops counted at their printed width, may stick out past what prints on the "
                 f"layer below by one step (layer height / tan {p.critical_angle_deg:g}°): past that it is a warning, a "
                 f"FAIL when it juts more than the {float(p.flat_ledge_um):g} µm ledge that stood on the calibration "
@@ -1181,41 +1182,45 @@ def check_support(plan: BuildPlan, *, on_layer=None, pool=None) -> SupportReport
         return rep
     z_of = {L.k: L.z_mm for L in plan.layers}
     sections = {L.k: L.polygons for L in plan.layers}
-    closed = {L.k: list(getattr(L, "filled_holes", None) or []) for L in plan.layers}    # 1.8 (design rule): last gaps
+    closed = {L.k: list(getattr(L, "filled_holes", None) or []) for L in plan.layers}    # 1.8: last gaps
     tanc = math.tan(math.radians(p.critical_angle_deg))
     items: dict[int, list[_Item]] = {}
-    lw = float(p.line_width_mm)               # a path deposits one trace of the printed line width (maintainer 23:44)
+    lw = float(p.line_width_mm)               # a path deposits one trace of the printed line width
     for f in plan.paths:
         items.setdefault(f.k, []).append(_Item(f.id or f"path@{f.k}", _centreline(f), lw / 2.0, True))
     from ..rules.constraints import step_below_critical
     for c in plan.columns:
         prev = None
         for (k, x, y) in c.centers:
-            # v1.6 (work-package): a drop is ANGLE's alone where it repeats its column's drop below — same ArcR and the same
-            # centre; a column's first drop, a moved drop (a lean) are checked.  v1.6 (work-package): the ArcR is the
+            # v1.6: a drop is ANGLE's alone where it repeats its column's drop below — same ArcR and the same
+            # centre; a column's first drop, a moved drop (a lean) are checked.  v1.6: the ArcR is the
             # column's on that layer (`Column.radius_at`), so a drop whose size changed is checked too
             r = c.radius_at(k)
             same = (prev is not None and prev[0] == k - 1 and abs(x - prev[1]) <= SAME_DROP_TOL_MM
                     and abs(y - prev[2]) <= SAME_DROP_TOL_MM and r == prev[3])
             if not same and prev is not None and prev[0] == k - 1 and r <= prev[3]:
-                # v1.6 (work-package fix 3, one cause one verdict): a moving drop, no wider than the drop below, whose step
+                # v1.6 (fix 3, one cause one verdict): a moving drop, no wider than the drop below, whose step
                 # is already an ANGLE FAIL of its column on this layer is ANGLE's — SUPPORT does not repeat it.  A
-                # moving drop whose step ANGLE passes (an uneven step of a leaning strut) stays SUPPORT's (item 2)
+                # moving drop whose step ANGLE passes (an uneven step of a leaning strut) stays SUPPORT's
                 dz_c = (z_of[k] - z_of[k - 1]) if (k in z_of and k - 1 in z_of) else p.layer_height_mm
-                same = step_below_critical(p, x - prev[1], y - prev[2], dz_c)
+                # (judged at ANGLE's own growth: the layer spacing, or the low end of a fitted pillar growth range)
+                same = step_below_critical(p, x - prev[1], y - prev[2], p.lean_dz_mm(dz_c, "pillar"))
             items.setdefault(k, []).append(_Item(c.id, Point(x, y), r, not same, True))
             prev = (k, x, y, r)
     ks = sorted(z_of)
     if len(ks) > 1:
-        rep.limit_um = round((z_of[ks[1]] - z_of[ks[0]]) / tanc * 1000.0, 4)
+        rep.limit_um = round(p.lean_dz_mm(z_of[ks[1]] - z_of[ks[0]], None) / tanc * 1000.0, 4)
     rep.overlap_limit_um = round(d / 2.0 * 1000.0, 4)
     rep.rule = _rule_text(p)
+    if p.lean_growth_text(None):                # a fitted growth range: the step is taken at its low end
+        rep.rule += f" The step is {p.lean_growth_text(None)}."
     rep.basis = (f"per-layer step of what prints vs the layer below (routing-independent, v0.4; v1.6 the same kind on "
                  f"both): the part of layer k's sliced section and its drops' printed discs (stroke/2 + ArcR - "
                  f"droplet/2) farther than dz/tan({p.critical_angle_deg:g}°) from layer k-1's section and printed discs, "
-                 f"with dz = the user's layer-height estimate {p.layer_height_um:g} µm [ASSUMED]; protrusion, slope "
-                 f"and overhanging outline per spot; layer 0, drops repeating the drop below and drops whose step "
-                 f"FAILs ANGLE (ANGLE's) excluded (ours)")
+                 f"with dz = the user's layer-height estimate {p.layer_height_um:g} µm [ASSUMED]"
+                 + (f" ({p.lean_growth_text(None)})" if p.lean_growth_text(None) else "")
+                 + "; protrusion, slope and overhanging outline per spot; layer 0, drops repeating the drop below and "
+                 "drops whose step FAILs ANGLE (ANGLE's) excluded (ours)")
     cfg = _SupCfg(d, tanc, p)
     jobs = []
     for k in sorted(items):
@@ -1224,7 +1229,9 @@ def check_support(plan: BuildPlan, *, on_layer=None, pool=None) -> SupportReport
         if not any(it.checked for it in items[k]):
             continue
         dz = (z_of[k] - z_of[k - 1]) if (k - 1 in z_of) else p.layer_height_mm
-        jobs.append((k, dz))
+        # the growth the layer's step is judged at: its spacing, or with a fitted growth range the lowest low end of
+        # the types a section prints (less the growth margin) — the layer's step, slope and triangle all read it
+        jobs.append((k, p.lean_dz_mm(dz, None)))
     from .parallel import run_adaptive
     n = len(jobs)
 

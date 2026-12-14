@@ -1,15 +1,15 @@
 """
-Blind QA v1.1 (QA3, 2026-11-04) — the 1.1.0 release candidate, checked the way Mike uses the app, on SYNTHETIC designs
+Blind QA v1.1 (2026-11-04) — the 1.1.0 release candidate, checked the way the app is used, on SYNTHETIC designs
 only (the committed fixtures/optimizer/synthetic files, or shapes built here in code). Nothing here reads or refers to a
 third-party model.
 
-What 1.1.0 claims (docs/CHANGELOG.md §1.1.0, docs/OPTIMIZE.md §3c, docs/USER_GUIDE.md) and Mike's rules (PLAN_v1.1 §1,
+What 1.1.0 claims (docs/CHANGELOG.md §1.1.0, docs/OPTIMIZE.md §3c, docs/USER_GUIDE.md) and the rules (PLAN_v1.1 §1,
 §4 items 16–31): an optimized design never FAILs; "Never delete a design element. Redesign it"; a room is kept (supported
 or redesigned) and a room the support fills in part says which layers; a blind pocket open to the substrate is a socket
-and its column version is offered, its line saying the column stands in it; the ink record is one table Mike fills in;
+and its column version is offered, its line saying the column stands in it; the ink record is one table the user fills in;
 no update check; F1 = the user guide, Ctrl+/ = the shortcuts.
 
-Profiles: Mike's header profile (preset 300: droplet 30 µm, layer 2 µm, critical 40°).
+Profiles: the header profile (preset 300: droplet 30 µm, layer 2 µm, critical 40°).
 
 The design elements are measured HERE, not with the app's judge: the print of a layer is rebuilt from the plan the .lsp
 gets (every path a bead of the line width along its centreline, every pillar drop a disc of stroke / 2 + ArcR − droplet / 2 — the
@@ -18,6 +18,7 @@ footprint minus the original's material, layer by layer) that the print leaves e
 
 A test that shows a real defect is xfail with the reason (so the suite stays green and the defect stays visible).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import hashlib
@@ -42,7 +43,7 @@ _RUNS: dict = {}
 
 
 def prof300():
-    return H.build_profile(300, {"critical_angle_deg": 40.0, "droplet_um": 30.0, "layer_height_um": 2.0})
+    return H.build_profile(300, {"critical_angle_deg": 40.0, "arc_diameter_um": 30.0, "layer_height_um": 2.0})
 
 
 def run(fixture: str, intent: str, height_mm: float):
@@ -54,7 +55,7 @@ def run(fixture: str, intent: str, height_mm: float):
     if k not in _RUNS:
         prof = prof300()
         mesh = load_mesh(OPT_SYN / fixture)
-        # 2026-11-14, T-d (process rule, design rule: a shared cached run; this file keeps its own mesh developer and
+        # 2026-11-14, (a shared cached run; this file keeps its own mesh builder and
         # its own assertions): the run goes through the test cache (`cachekit.cached_optimize`), the same mesh,
         # profile and options as before (was `optimize(…)` here, once per module)
         cands = cached_optimize(mesh, prof, intent=intent, target_height_mm=height_mm, max_width_mm=8.0,
@@ -88,9 +89,9 @@ def printed_views(plan, profile) -> list:
         g = Point(c[0]) if len({(round(x, 9), round(y, 9)) for x, y in c}) == 1 else LineString(c)
         per.setdefault(int(f.k), []).append(g.buffer(half, quad_segs=4))
     for col in plan.columns:
-        # v1.6 work-package M1 (process rule: an R15 pillar prints 55 µm): a drop prints stroke / 2 + ArcR − droplet / 2
+        # v1.6 M1 (an R15 pillar prints 55 µm): a drop prints stroke / 2 + ArcR − droplet / 2
         # (`model.printed_arc_radius_mm`), was ArcR + droplet / 2 — with the old disc layer 148 read closed
-        for (k, x, y) in col.centers:                  # v1.6 work-package: the drop the column prints on layer k
+        for (k, x, y) in col.centers:                  # v1.6: the drop the column prints on layer k
             r = printed_arc_radius_mm(float(col.radius_at(k)), d, float(profile.arc_stroke_mm))
             per.setdefault(int(k), []).append(Point(x, y).buffer(r, quad_segs=8))
     return [shapely.union_all(per[k]) if k in per else Polygon() for k in range(len(plan.layers))]
@@ -130,7 +131,7 @@ def _pane_lines(c) -> list:
 
 
 # --------------------------------------------------------------------------- #
-# a room the support fills in part says which layers (CHANGELOG 1.1.0; process rule item 16)
+# a room the support fills in part says which layers (CHANGELOG 1.1.0)
 # --------------------------------------------------------------------------- #
 def test_a_room_line_names_the_layers_the_print_fills_and_its_share_is_true():
     """CHANGELOG 1.1.0: "a room a support fills in part says which layers ("open up to layer 163, its top (layers
@@ -155,15 +156,15 @@ def test_a_room_line_names_the_layers_the_print_fills_and_its_share_is_true():
 
 
 # --------------------------------------------------------------------------- #
-# a socket: the column version is offered, and its line says what the print does (process rule item 30)
+# a socket: the column version is offered, and its line says what the print does
 # --------------------------------------------------------------------------- #
 def test_the_socket_gets_its_column_version_and_the_line_says_the_column_stands_in_it():
-    """PLAN §4 item 30: "i believe its a socket, but offer the column print anyway" — the column version is offered
+    """PLAN §4: "i believe its a socket, but offer the column print anyway" — the column version is offered
     and "its line says the column stands in the socket". SYNTH_pocket_block (a 280 µm pocket open to the substrate)."""
     prof, orig, cands = run("SYNTH_pocket_block.stl", "preserve", 0.2)
     assert cands, getattr(cands, "why", "")
     lines = [t for c in cands for t in _pane_lines(c) if t.startswith("Socket")]
-    # 2026-12-04 (1.8 F1 / E6, design rule; found by the wave 3 gate's full test run): the clear socket's pointed roof is a
+    # 2026-12-04 (1.8 F1 / E6; found by a full test run): the clear socket's pointed roof is a
     # closing now, so "Socket kept clear" is offered first and the column version beside it (as `test_v11_e1` pins);
     # the column version is still offered and its line still says the column stands in it
     assert lines and any("a column stands in it" in t for t in lines), lines
@@ -191,7 +192,7 @@ def test_a_socket_narrowed_by_its_support_is_said_to_be_narrower():
 
 
 # --------------------------------------------------------------------------- #
-# a strut printed as one drop that covers only part of its section (process rule item 31)
+# a strut printed as one drop that covers only part of its section
 # --------------------------------------------------------------------------- #
 def _cross_strut(arm_um: float = 170.0, w_um: float = 34.0):
     """A SYNTHETIC '+' strut, 40 µm tall: its equal-area width is under the pillar size, so the slicer prints it as one
@@ -206,7 +207,7 @@ def _cross_strut(arm_um: float = 170.0, w_um: float = 34.0):
 
 
 def _leaning_round_strut(d_um: float = 90.0, lean_deg: float = 45.0, h_um: float = 40.0):
-    """v1.6 WP-B4 (2026-11-10): a SYNTHETIC round strut, 40 µm tall, leaning 45° from the substrate along +x — an upright
+    """v1.6 (2026-11-10): a SYNTHETIC round strut, 40 µm tall, leaning 45° from the substrate along +x — an upright
     cylinder sheared, so its horizontal sections are ellipses d / sin(lean) × d: its true section is a circle its drop
     covers (a strut), its sliced one an ellipse the drop covers sin(lean) of."""
     import math
@@ -225,7 +226,7 @@ def test_a_strut_printed_as_one_drop_says_slow_down_with_the_true_share(tmp_path
     the print speed well down there, one sentence per run of layers with the share covered … The print-time estimate
     does not include the slowdown … and says so". The share is measured here: my own section (the strut as built) ∩ the
     drop's disc (the column's printed radius at its centre) / the section.
-    v1.6 WP-B4 (2026-11-10; D1, Mike 2026-11-10 11:49, and "Check the true section"): the upright '+' (Ø 115.1 µm by area,
+    v1.6 (2026-11-10; D1, and the true section checked): the upright '+' (Ø 115.1 µm by area,
     over the 115 µm one Arc prints to size) now prints filled, so this runs on a round Ø 90 µm strut leaning 45° (its
     drop covers 71 % of its sliced section; ours); the drop's disc is v1.6 M1's printed radius (stroke / 2 + ArcR −
     droplet / 2, `model.printed_arc_radius_for`; was ArcR + droplet / 2)."""
@@ -287,7 +288,7 @@ def test_the_shortcuts_sheet_lists_every_key_the_app_has(win):
     assert sk is not None and sk.isVisible()                               # Ctrl+/ opens it (this part works)
     shown = set(_label_texts(sk))
     have = {s.toString() for a in win.findChildren(QAction) for s in a.shortcuts() if s.toString()}
-    # keys maintainer uses for this release's own features: undo / redo, the optimizer, projects
+    # keys for this release's own features: undo / redo, the optimizer, projects
     wanted = [k for k in ("Ctrl+Z", "Ctrl+Y", "Ctrl+Shift+O", "Ctrl+S", "Ctrl+Alt+O") if k in have]
     assert wanted, have                                                    # the app has these keys …
     missing = [k for k in wanted if k not in shown]
@@ -307,7 +308,7 @@ def test_f1_opens_the_user_guide(win):
 
 
 def test_no_update_check_anywhere_and_whats_new_is_this_release(win):
-    """PLAN §4 item 21 ("no update check for now"); CHANGELOG: What's new shows the running version's section."""
+    """PLAN §4 ("no update check for now"); CHANGELOG: What's new shows the running version's section."""
     from PySide6.QtGui import QAction
     from ajslice import appinfo as AI
     from ajslice.gui import about as AB
@@ -317,8 +318,8 @@ def test_no_update_check_anywhere_and_whats_new_is_this_release(win):
     wn = win.open_whats_new()
     pump(0.4)
     # v1.1.1 release: the version pin follows the release (was 1.1.0)
-    # v1.2 (item 8, 2026-11-05): 1.2.0, and the sheet names the app Tartnik (was "ajslice {version}")
-    # 1.7.0 release (2026-11-18, dated edit — process rule "ship 1.7 first"): 1.7.0 (was 1.6.0; before
+    # v1.2 (2026-11-05): 1.2.0, and the sheet names the app Tartnik (was "ajslice {version}")
+    # 1.7.0 release (2026-11-18, dated edit — 1.7 shipped first): 1.7.0 (was 1.6.0; before
     # that 1.6.0b1, 1.5.0, 1.4.0, 1.3.0, 1.2.0)
     # 1.7.1 release (2026-11-24, dated edit — the version pin follows the release, as above): 1.7.1 (was 1.7.0)
     # 2026-11-30 (1.8.1): the running version is read from `ajslice.__version__` (was the literal "1.7.1"), so the next
@@ -329,7 +330,7 @@ def test_no_update_check_anywhere_and_whats_new_is_this_release(win):
 
 
 def test_the_ink_table_starts_empty_and_never_writes_the_registry(win, tmp_path):
-    """PLAN §4 item 20: "make it just a table which the user can fill in" — cells start empty ([MISSING]), add / delete
+    """PLAN §4: "make it just a table which the user can fill in" — cells start empty ([MISSING]), add / delete
     / import / export work, the registry's inks.csv is never written (its bytes before = after)."""
     from PySide6.QtWidgets import QStyleOptionViewItem
     from ajslice.gui import presets_page as PG
@@ -377,7 +378,7 @@ def test_the_use_this_design_tooltip_says_nothing_is_written(qapp):
 def test_the_optimizer_says_the_share_a_strut_drop_covers():
     from ajslice.optimize.candidates import diagnose
     from ajslice.pipeline import slice_mesh_obj
-    # v1.6 work-package (2026-11-10; D1 and "Check the true section"): the upright '+' prints filled now — the leaning round strut
+    # v1.6 (2026-11-10; D1 and "Check the true section"): the upright '+' prints filled now — the leaning round strut
     res = slice_mesh_obj(_leaning_round_strut(), prof300(), name="QA3_strut", scale=1.0)
     plain = [r.detail.get("plain") or "" for r in diagnose(res).reasons if r.code == "STRUT_DROP"]
     assert plain and all(re.search(r"\d+ % of its section", t) for t in plain), plain

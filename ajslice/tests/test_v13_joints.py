@@ -1,10 +1,10 @@
 """
-v1.3 (item 1, H2) — joints that move, short link text: the Jointed design never fuses a link.
+v1.3 (H2) — joints that move, short link text: the Jointed design never fuses a link.
 
-Mike 2026-11-06 01:43 (the articulated manta at 250 µm, preset 300, Preserve: "Jointed (0 of 5 links move: 5 fused)"):
-"the jointed design option still prints as solid when the links don't work … What happened to spacing the bodies into
-distinct parts to make an eligible articulation?" and "way too much text again explaining joints and layers"; 02:15:
-"Try print in place, but … due to the implicit overhang it would require elsewhere on the bodies, you can print apart".
+The articulated manta at 250 µm, preset 300, Preserve, printed "Jointed (0 of 5 links move: 5 fused)": the Jointed
+design still printed solid when the links did not work, the bodies were not spaced into distinct parts, and the text
+explaining joints and layers was far too long.  Print in place where it works, and apart where printing in place
+would need an overhang elsewhere on the bodies.
 
 Function tests on SYNTHETIC geometry only (fixtures/optimizer/synthetic, or built here): the pin hinge in place, the
 pin printed apart, loose parts, the never-fused invariant, the short lines and the title, the link map, the joint
@@ -241,7 +241,7 @@ def test_a_link_too_small_for_any_joint_is_loose_with_the_room_in_its_line(g5_ru
     st, new, rep, prof = g5_runs["hinge_lfp_100"]
     e = rep.params["links"][0]
     assert e["state"] == "loose" and not e["moves"] and e["tier"] in (7, 8)
-    # work-package item 2 (2026-11-13; TARTNIK_v1.7_INSTRUCTIONS §6, the plan maintainer approved recorded date): the title counts PARTS
+    # (2026-11-13; TARTNIK_v1.7_INSTRUCTIONS §6, the plan): the title counts PARTS
     # where it says parts (2 parts, 1 link); was "Jointed · 1 loose part"
     assert rep.params["jointed_label"] == "Jointed · 2 loose parts"
     assert rep.elements_after["bodies"] == 2 and rep.elements_after["fused_links"] == 0
@@ -314,7 +314,7 @@ def test_the_title_is_six_words_at_most():
     from ajslice.optimize.joints import TITLE_MAX_WORDS, _words, jointed_title
     st = lambda s, **k: dict(state=s, **k)                                   # noqa: E731
     assert jointed_title([st("pinned")] * 3 + [st("loose")] * 2) == "Jointed · 3 pin hinges, 2 loose"
-    # work-package item 2 (2026-11-13; TARTNIK_v1.7_INSTRUCTIONS §6, the plan maintainer approved recorded date): the title counts PARTS
+    # (2026-11-13; TARTNIK_v1.7_INSTRUCTIONS §6, the plan): the title counts PARTS
     # where it says parts: a record that names no part is counted by its links, without "parts" (was "Jointed · 5
     # loose parts"); with its parts named, the parts (test_v17_j1)
     assert jointed_title([st("loose")] * 5) == "Jointed · 5 loose"
@@ -374,7 +374,7 @@ def qapp():
 # H2 — the joint coupon's pin-hinge row and its fit
 # --------------------------------------------------------------------------- #
 def test_the_joint_coupon_has_a_pin_hinge_row(p300):
-    # v1.4 (item 1, 2026-11-08): the row is the optimizer's pin and hole (maintainer 09:06: "a simple pin hole") — a pin (one
+    # v1.4 (2026-11-08): the row is the optimizer's pin and hole (a simple pin and hole) — a pin (one
     # drop column) in a ring whose hole is the printed pin + the fit; it was the 1.3 pin hinge (a knob in a C socket)
     from ajslice.joint_coupon import DEFAULT_PIN_GAPS_UM, PIN_LAYERS, joint_coupon, joint_sheet_rows, pin_cell_sizes
     from ajslice.optimize.pins import pin_hole_sizes
@@ -386,7 +386,7 @@ def test_the_joint_coupon_has_a_pin_hinge_row(p300):
     assert all("pin and hole, fit" in f.design for f in pins)
     L, d = p300.line_width_mm, p300.droplet_mm
     for f in pins:                                     # the ring's inner edge is the fit from the pin's printed edge
-        # v1.5 (P3, 2026-11-09): maintainer 11:51 — the pin "should be solid once printed … a circular print, or a pillar
+        # v1.5 (P3, 2026-11-09): the pin is solid once printed — a circular print, or a pillar
         # like we have on our test coupons, depending on the size": this pin (printed 120 µm) is too wide for one solid
         # Arc, so it is a traced circle (its bead's outer edge at the pin's printed radius) with a centre drop
         sz = pin_hole_sizes(p300, 40, f.gap_um / 1000.0)
@@ -456,7 +456,7 @@ def test_the_fit_reads_the_smallest_gap_that_turns_into_joint_fit_um(tmp_path, c
     out = tmp_path / "t.json"
     assert main(["calibrate-fit", str(sheet), "--base", "300", "--id", "J70", "--out", str(out)]) == 0
     entry = json.loads(out.read_text(encoding="utf-8"))["presets"]["J70"]
-    # v1.4 (item 1, 2026-11-08): the pin row is pins in rings — "pin fit", not "pin-hinge"
+    # v1.4 (2026-11-08): the pin row is pins in rings — "pin fit", not "pin-hinge"
     assert entry["joint_fit_um"] == pytest.approx(70.0) and "pin fit" in entry["notes"]["joint_fit_um"]
     text = capsys.readouterr().out
     assert "joint-coupon sheet" in text and "pin fit (smallest that turns): 70 µm" in text
@@ -479,7 +479,7 @@ def test_g5_loose_only_makes_every_link_loose_parts(lfp):
     new, rep = articulate_chevron(_hinge_stack(lfp, 0.2), lfp, loose_only=True)
     e = rep.params["links"][0]
     assert rep.params["loose_only"] and e["state"] == "loose" and e["apart"] and not e["moves"]
-    # work-package item 2 (2026-11-13; TARTNIK_v1.7_INSTRUCTIONS §6, the plan maintainer approved recorded date): the title counts PARTS
+    # (2026-11-13; TARTNIK_v1.7_INSTRUCTIONS §6, the plan): the title counts PARTS
     # where it says parts (2 parts, 1 link); was "Jointed · 1 loose part"
     assert rep.params["jointed_label"] == "Jointed · 2 loose parts" and rep.elements_after["bodies"] == 2
     assert rep.elements_after["fused_links"] == 0
@@ -488,7 +488,7 @@ def test_g5_loose_only_makes_every_link_loose_parts(lfp):
 
 def test_when_the_joints_give_no_design_the_jointed_half_is_loose_parts(p300, monkeypatch):
     """The articulated chain: the joints made to fail → the Jointed half is still offered, as loose parts, saying
-    why (Mike's plan: "A Jointed design that is all loose parts is still offered, named honestly")."""
+    why (the plan: "A Jointed design that is all loose parts is still offered, named honestly")."""
     from ajslice.optimize import registry
     from ajslice.optimize.candidates import JOINTED_FALLBACK_CHAIN, jointed_fused_links, optimize
     registry.load_all()
@@ -499,14 +499,14 @@ def test_when_the_joints_give_no_design_the_jointed_half_is_loose_parts(p300, mo
             raise RuntimeError("forced failure (test)")
         return real(stack, profile, **kw)
     monkeypatch.setitem(registry.OPERATORS, "articulate_chevron", g5)
-    # design rule (process rule, "Separate, not articulated"; changed 2026-11-13, work-package item 8): SYNTH_link_pair's
+    # (separate, not articulated; changed 2026-11-13): SYNTH_link_pair's
     # original holds neither part (its tongue slides out from under the bridge), so it is one design of separate
     # parts, not an articulated pair; the articulated chain is tested on SYNTH_pin_hinge, whose original holds both
     # (was SYNTH_link_pair)
     cands = optimize(trimesh.load(str(SYN / "SYNTH_pin_hinge.stl")), p300, intent="preserve",
                      operators=("articulate_chevron",))
     names = [c.name for c in cands]
-    # changed 2026-11-21 (1.7a package A3, FOLLOWUPS_v1.7a row P; process rule): a Jointed design that sets
+    # changed 2026-11-21 (1.7a package A3): a Jointed design that sets
     # no joint is named for it, "Loose parts · N, no joint" (was "Jointed · N loose parts"); still the Jointed half
     from ajslice.optimize.candidates import _kind_of
     assert len(cands) == 1 and _kind_of(cands[0]) == "jointed" and re.fullmatch(r"Loose parts · \d+, no joint",
@@ -515,5 +515,5 @@ def test_when_the_joints_give_no_design_the_jointed_half_is_loose_parts(p300, mo
     assert jointed_fused_links(c) == 0 and c.metrics.fail_layers == 0
     warns = [w for r in c.ops for w in (r.warnings or [])]
     assert any("did not give a printable design" in w and "forced failure" in w for w in warns), warns
-    # v1.4 (item 1, 2026-11-08): the Jointed chain is "Pin joints" (pin and hole on every link; was "Chevron joints")
+    # v1.4 (2026-11-08): the Jointed chain is "Pin joints" (pin and hole on every link; was "Chevron joints")
     assert any(s.get("chain") == "Pin joints" for s in cands.skipped) and JOINTED_FALLBACK_CHAIN == "Loose parts"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""work-package's equality sweep: the one-pass paired slice (`ajslice.slicepair.slice_paired`, `slice_sections(pair=…)`) and
+"""The equality sweep: the one-pass paired slice (`ajslice.slicepair.slice_paired`, `slice_sections(pair=…)`) and
 the notes made without the print-time estimate, against the genuine slices, on every synthetic fixture
 (`baseline.synthetic_items`: 62) at the presets 300, 300-LFP and 300-NMC, and on six fixtures at one critical angle
 away from the presets' (70°).
@@ -35,10 +35,10 @@ from pathlib import Path
 CRIT_FIXTURES = ("SYNTH_mushroom", "SYNTH_v160_arch", "SYNTH_v160_bracket", "SYNTH_v160_frustum_out45",
                  "SYNTH_v160_mug", "SYNTH_pin_hinge")
 CRIT_DEG = 70.0
-#: fixtures whose slices take minutes each (the lattice disc: about 500 s per record slice after wave 3, ours): one
+#: fixtures whose slices take minutes each (the lattice disc: about 500 s per record slice in 1.8, ours): one
 #: process and one lock per unit, not per fixture
 SPLIT = ("SYNTH_hex_lattice_disc",)
-HEAVY = os.environ.get("HEAVY", "/home/design spec")
+HEAVY = os.environ.get("HEAVY", "heavy")
 
 
 def items() -> list:

@@ -83,6 +83,8 @@ class V11G4Mixin:
                                tip="Append ONE row to your registry/prints.csv after you confirm it")
         self.a_prints = self._act("Prints…", lambda: self.open_prints(), icon="table-2",
                                   tip="The prints logged in registry/prints.csv, newest first")
+        self.a_runs = self._act("Print runs…", lambda: self.open_runs(), icon="sliders-horizontal",
+                                tip="A run record per print, and a preset fitted across runs")
         self.a_help = self._act("User guide", lambda: self.open_help(self.help_context()), ["F1"], icon="book-open",
                                 tip="The user guide at the section for what is on screen (F1)")
         self.a_keys.setShortcuts([_QKS("Ctrl+/")])
@@ -94,7 +96,7 @@ class V11G4Mixin:
             m.insertAction(anchor, new) if anchor in acts else m.addAction(new)
         i = acts.index(self.a_save_lib) if self.a_save_lib in acts else -1
         nxt = acts[i + 1] if 0 <= i < len(acts) - 1 else None
-        for a in (self.a_report, self.a_log, self.a_prints):
+        for a in (self.a_report, self.a_log, self.a_prints, self.a_runs):
             m.insertAction(nxt, a) if nxt is not None else m.addAction(a)
         before(self.a_calib_images, self.a_presets)
         before(self.a_keys, self.a_help)
@@ -108,6 +110,7 @@ class V11G4Mixin:
             self.records_settings.install(self.settings)
             self.records_settings.changed.connect(lambda _f: self._g4_inks_changed())
             self.records_settings.openPrints.connect(self.open_prints)
+            self.records_settings.openRuns.connect(self.open_runs)
             try:
                 folds = json.loads(self.prefs.get("settings/groups", "{}") or "{}")
                 if "records" in folds:
@@ -169,6 +172,7 @@ class V11G4Mixin:
             sh.useRequested.connect(self._g4_use_preset)
             sh.inkSelected.connect(lambda i: self.pick_ink(i))
             sh.inkValuesChanged.connect(self._g4_ink_table_changed)
+            sh.presetSaved.connect(lambda _pid: self._g4_sync_presets())     # the ink form saved a preset
             self._presets_sheet = sh
         self._g4_sync_presets()
         self._presets_sheet.refresh()
@@ -289,8 +293,13 @@ class V11G4Mixin:
             self.records_settings.choose()
 
     def _g4_ink_ids(self) -> list:
-        """The inks the header and Settings › Ink offer: the rows of the user's ink table."""
+        """The user's inks (the rows of the ink table): the header and Settings › Ink offer them first."""
         return list(self.inks.ink_ids())
+
+    def _g4_builtin_ink_ids(self) -> list:
+        """The built-in ink records (read only) the header and Settings › Ink offer after the user's."""
+        mine = set(self.inks.ink_ids())
+        return [i for i in self.inks.builtin_ids() if i not in mine]
 
     def _g4_registry_ink_ids(self) -> list:
         from .presets_page import read_inks_csv
@@ -343,6 +352,8 @@ class V11G4Mixin:
         c.addItem("none — values for this session only", None)
         for i in self._g4_ink_ids():
             c.addItem(i, i)
+        for i in self._g4_builtin_ink_ids():                  # the built-in ink records, read only
+            c.addItem(f"{i} · built-in", i)
         j = c.findData(self._g4_ink)
         c.setCurrentIndex(max(0, j))
         c.blockSignals(False)
@@ -364,6 +375,14 @@ class V11G4Mixin:
             a.setChecked(i == self._g4_ink)
             a.triggered.connect(lambda _=False, i=i: self.pick_ink(i))
         m.addSeparator()
+        builtin = self._g4_builtin_ink_ids()                  # the built-in ink records, read only
+        for i in builtin:
+            a = m.addAction(f"{i}   · built-in")
+            a.setCheckable(True)
+            a.setChecked(i == self._g4_ink)
+            a.triggered.connect(lambda _=False, i=i: self.pick_ink(i))
+        if builtin:
+            m.addSeparator()
         if not ids:
             a = m.addAction("No inks in your ink table yet — add one…")
             a.triggered.connect(lambda _=False: self.open_presets("inks"))
@@ -388,7 +407,7 @@ class V11G4Mixin:
         self._g4_undoable(lambda: self.select_ink(ink_id))
 
     def _g4_known_inks(self) -> set:
-        return set(self.inks.ink_ids())
+        return set(self.inks.all_ids())
 
     def select_ink(self, ink_id: Optional[str], *, save: bool = True) -> None:
         """The header's ink: its values into Settings › Ink → the Electrode card and the print record."""
@@ -403,7 +422,10 @@ class V11G4Mixin:
             if hasattr(st, "ink_name"):
                 st.ink_name.setText(ink_id)
                 st.ink_name.setReadOnly(True)
-            if getattr(self, "_ink_note", None) is not None:
+            if getattr(self, "_ink_note", None) is not None and self.inks.is_builtin(ink_id):
+                self._ink_note.setText(f"{ink_id}: a built-in ink, read only — values typed here are for this "
+                                       "session only.")
+            elif getattr(self, "_ink_note", None) is not None:
                 miss = self.inks.missing(ink_id)
                 self._ink_note.setText(f"{ink_id}: its row of your ink table (Presets & inks › Inks; never inks.csv)."
                                        + (f" [MISSING]: {', '.join(miss)} — the areal loading waits for them."
@@ -454,7 +476,7 @@ class V11G4Mixin:
                 self._g4_syncing = False
             return
         ink_id = self._g4_ink
-        if not ink_id:
+        if not ink_id or self.inks.is_builtin(ink_id):       # a built-in ink is read only: session values
             return
         flds = getattr(self.settings, "_ink_fields", {})
         if not flds or not all(f.isValid() for f in flds.values()):
@@ -582,7 +604,12 @@ class V11G4Mixin:
                 reveal=lambda p: self.dialogs.reveal(p), toast=self.toast,
                 calib_folder=lambda: (str(Path(getattr(self._calib_sheet, "written", {})["csv"]).parent)
                                       if getattr(getattr(self, "_calib_sheet", None), "written", None) else None),
-                set_registry=self._g4_choose_registry)
+                set_registry=self._g4_choose_registry,
+                runs=dict(prefs=self.prefs, bg=self.bg, inks=lambda: self.inks.all_ids(), presets=H.nozzle_options,
+                          current_preset=lambda: self.settings.nozzle(),
+                          fit_table_source=lambda: self.presets.merged_table_file(),
+                          save_fit=lambda entry, base, family, source: self._g4_save_fit(
+                              entry, base, family=family, origin="print runs fit", source=source)))
             self._records_sheet.logged.connect(lambda _pid: self.records_settings.refresh()
                                                if self.records_settings else None)
         self._records_sheet._sync_registry()                       # noqa: SLF001
@@ -604,6 +631,14 @@ class V11G4Mixin:
         sh = self._g4_records_sheet()
         sh.tabs.setCurrentIndex(1)
         sh.refresh_prints()
+        sh.open_sheet()
+        return sh
+
+    def open_runs(self) -> Any:
+        """Print records › Runs: a run record per print, a preset fitted across runs."""
+        sh = self._g4_records_sheet()
+        sh.tabs.setCurrentWidget(sh.runs)
+        sh.runs.sync_folder()
         sh.open_sheet()
         return sh
 

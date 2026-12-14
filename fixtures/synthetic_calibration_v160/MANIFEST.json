@@ -1,7 +1,7 @@
 {
  "is_synthetic": true,
  "note": "SYNTHETIC TEST FIXTURES for ajslice tests — made-up coupon sheets and a golden fit, not prints, not measurements, never data",
- "_doc": "work-package (v1.6, 2026-11-11): calibrate-fit round trips. Moved from fixtures/calibration_v160 on 2026-11-12 so the integrity tests (blind/test_b13) see them labelled as synthetic.",
+ "_doc": "WP-L (v1.6, 2026-11-11): calibrate-fit round trips. Moved from fixtures/calibration_v160 on 2026-11-12 so the integrity tests (blind/test_b13) see them labelled as synthetic.",
  "files": {
   "SYNTH_v15_coupon_sheet_300.csv": {
    "is_synthetic": true,

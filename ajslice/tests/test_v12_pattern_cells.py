@@ -1,5 +1,5 @@
-"""v1.2 item 3 (Mike 2026-11-05: on the coasters "one single element will survive in an odd spot, and the rest of
-the 2D coaster design is just solid in-fill"): identical elements get identical decisions — a re-tiled pattern keeps
+"""v1.2 (on the coasters a single element survived in an odd spot and the rest of the 2D design was solid
+infill): identical elements get identical decisions — a re-tiled pattern keeps
 only holes whose whole symmetric orbit fits, a lone survivor sits at the centre, and a pattern too small for one
 printable cell is redesigned (a centred opening) instead of being left with openings that close in print."""
 import math
@@ -59,7 +59,7 @@ def test_lone_survivor_must_be_central():
 
 @pytest.mark.parametrize("variant", ["utilization", "fine"])
 def test_small_coaster_redesign_is_symmetric_and_not_left_unprintable(variant):
-    # a 6-fold coaster ~0.6 mm across with 18 holes far below the printable opening (like user/process coasters at 4 mm)
+    # a 6-fold coaster ~0.6 mm across with 18 holes far below the printable opening (like the coasters at 4 mm)
     holes = _ring(6, 0.09, 0.012) + _ring(12, 0.18, 0.012, phase=math.pi / 12)
     sec = _hexagon(0.32, holes)
     new, rep = P.coarsen_section(sec, L, C, variant)

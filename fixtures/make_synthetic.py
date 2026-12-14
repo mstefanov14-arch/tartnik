@@ -3,7 +3,7 @@
 fixtures/make_synthetic.py — regenerate the SYNTHETIC test meshes in fixtures/synthetic/.
 
 Purpose   Test geometry for the ajslice slicer (trimesh-built, analytically known). These are TEST
-          FIXTURES, not data: never a print, never a measurement (CLAUDE.md §4). Every file carries
+          FIXTURES, not data: never a print, never a measurement. Every file carries
           the SYNTH_ prefix, the STL header says "SYNTHETIC TEST FIXTURE", and MANIFEST.json lists
           each mesh's construction, dimensions, the expected slicer outcome and its SHA-256
           (is_synthetic = true).
@@ -28,12 +28,12 @@ Choices   (ours, 2026-10-23; dimensions chosen so a 30 µm droplet / 2 µm layer
   * degenerate inputs: open cap, open lateral strip, below z = 0, zero height, Ø 6 µm (all sub-trace);
   * min-scale oracle: a 100 × 100 µm square prism next to a 20 µm × 1 mm slab (hand answer for a
     30 µm min trace: scale 0.3 keeps the prism = 1/3 of the area, scale 1.5 keeps both).
-  * v1.1 (module, process rule — a strut printed as one drop that covers only part of its section is a WARN):
+  * v1.1 (— a strut printed as one drop that covers only part of its section is a WARN):
     an L-shaped post (arms 140 µm long, 40 µm thick, 100 µm tall: area 9,600 µm², equivalent Ø 110.6 µm ≤ the 120 µm
     pillar max, so a strut; its drop, ArcR 45 µm + droplet/2 = a Ø 120 µm disc at the centroid, covers 65.5 % of it),
     a vertical Ø 110 µm cylinder and a Ø 60 µm cylinder tilted 60° (both 200 µm tall, both covered in full by their
     drop), and a 400 × 40 × 60 µm wall (a path), each ≥ 260 µm from the others.
-  * v1.6 (work-package / work-package, 2026-11-10; D1, process rule, and process rule "Check the true section"): the
+  * v1.6 (2026-11-10; D1, and the true section checked): the
     L post is a wall / fill now (its drop would land in its notch), so the STRUT_DROP WARN gets a strut whose TRUE
     section (cut square to its axis) its one drop covers but whose sliced section it does not: a round Ø 90 µm strut
     leaning 45° from the substrate along +x, 100 µm tall (horizontal sections: 127 × 90 µm ellipses; its drop prints
@@ -43,7 +43,7 @@ Choices   (ours, 2026-10-23; dimensions chosen so a 30 µm droplet / 2 µm layer
     and 300-NMC (69.1°) 45° is under the critical angle and FAILs ANGLE — a round strut's drop covers sin(lean) of its
     sliced section, under 75 % only below 48.6°.  Apart, a '+' strut (arms 150 µm, 34 µm thick) leaning 75° along one
     arm: its drop (Ø 107.3 µm, its true width by area) would cover 67 % of its true section, so it prints as a wall /
-    fill (work-package; work-package had it as a strut).
+    fill (had it as a strut).
 Tags      ajslice, synthetic, test-fixture
 """
 from __future__ import annotations
@@ -104,7 +104,7 @@ def oblique_cylinder(radius: float, height: float, lean_deg: float, sections: in
 
 def fan_prism(section: np.ndarray, height: float) -> trimesh.Trimesh:
     """Watertight vertical prism of a CCW `section` (n, 2) that is star-shaped from its FIRST vertex (an L from its
-    outer corner), from z = 0 to `height`; caps are triangle fans from that vertex (v1.1, module)."""
+    outer corner), from z = 0 to `height`; caps are triangle fans from that vertex (v1.1)."""
     n = len(section)
     v = np.vstack([np.column_stack([section, np.zeros(n)]), np.column_stack([section, np.full(n, height)])])
     i = np.arange(n)
@@ -119,7 +119,7 @@ def fan_prism(section: np.ndarray, height: float) -> trimesh.Trimesh:
 
 
 def strut_drop_set() -> trimesh.Trimesh:
-    """v1.1 (module): the L post (a strut its one drop covers 65.5 % of), a vertical Ø 110 µm and a Ø 60 µm 60°
+    """v1.1: the L post (a strut its one drop covers 65.5 % of), a vertical Ø 110 µm and a Ø 60 µm 60°
     strut (covered in full) and a 40 µm wall, apart (module doc)."""
     arm, t, x0, y0 = 0.14, 0.04, -0.55, -0.07
     ell = np.array([(0, 0), (arm, 0), (arm, t), (t, t), (t, arm), (0, arm)], dtype=float) + np.array([x0, y0])
@@ -131,7 +131,7 @@ def strut_drop_set() -> trimesh.Trimesh:
 
 
 def leaning_cross(arm: float, thick: float, height: float, lean_deg: float) -> trimesh.Trimesh:
-    """v1.6 (work-package): a right prism of '+' section (arms `arm` long tip to tip, `thick` thick, centred on the origin)
+    """v1.6: a right prism of '+' section (arms `arm` long tip to tip, `thick` thick, centred on the origin)
     rotated to `lean_deg` from the substrate along +x (one arm) and trimmed by z = 0 and z = height: horizontal sections
     are the '+' stretched by 1 / sin(lean) along x, shifted dz·cot(lean).  The '+' is star-shaped from its centre (the
     vertex mean), so `oblique_prism`'s fan caps are valid; its watertight / winding asserts check it."""
@@ -142,7 +142,7 @@ def leaning_cross(arm: float, thick: float, height: float, lean_deg: float) -> t
 
 
 def strut_drop_lean_set() -> trimesh.Trimesh:
-    """v1.6 (work-package): `strut_drop_set` with the L post replaced by a round Ø 90 µm strut leaning 45° (100 µm tall, base
+    """v1.6: `strut_drop_set` with the L post replaced by a round Ø 90 µm strut leaning 45° (100 µm tall, base
     centred at (−500, 0) µm) and the Ø 60 µm cylinder tilted 75° (module doc)."""
     strut = tilted_cylinder(0.045, 0.1, 45.0)
     strut.apply_translation([-0.5, 0.0, 0.0])
@@ -254,7 +254,7 @@ def build() -> dict[str, tuple[trimesh.Trimesh, dict]]:
         "4 features: 3 columns + 1 wall path; WARN STRUT_DROP on the L post's layers only (one drop, a Ø120 µm disc, "
         "covers 65.5 % of its section: the flag says 66 %); the two cylinders are covered in full by their drop: no STRUT_DROP")
     add("SYNTH_strut_drop_lean45_h100", strut_drop_lean_set(),
-        "v1.6 work-package: round Ø90 µm strut leaning 45° along +x, 100 µm tall, base centred at (−500, 0) µm + vertical "
+        "v1.6 WP-B4: round Ø90 µm strut leaning 45° along +x, 100 µm tall, base centred at (−500, 0) µm + vertical "
         "Ø110 µm cylinder at (0, 0) + Ø60 µm cylinder tilted 75° at (350, 0) µm (both 200 µm tall) + 400 × 40 × 60 µm "
         "wall at y = 350 µm",
         "at preset 300: 4 features, 3 columns + 1 wall path; WARN STRUT_DROP on the leaning strut's layers only (k 0–49): "
@@ -263,10 +263,10 @@ def build() -> dict[str, tuple[trimesh.Trimesh, dict]]:
         "ANGLE and SUPPORT on k 1–49 / 1–27 (and the mesh overhang once), its WARN on k 0–49 / 0–27; the cylinders and "
         "the wall print (ours, 2026-11-10)")
     add("SYNTH_strut_cross_lean75_h100", leaning_cross(0.15, 0.034, 0.1, 75.0),
-        "v1.6 work-package: '+' strut (arms 150 µm tip to tip, 34 µm thick) leaning 75° along +x (one arm), 100 µm tall, base "
+        "v1.6 WP-B4: '+' strut (arms 150 µm tip to tip, 34 µm thick) leaning 75° along +x (one arm), 100 µm tall, base "
         "centred at (0, 0)",
         "at presets 300, 300-LFP and 300-NMC: no column and no STRUT_DROP — its drop would cover 67 % of its true section "
-        "(work-package), so it prints as a wall, one bead wide on its 34 µm arms (2 paths a layer), every layer covered; 0 FAIL "
+        "(WP-B4), so it prints as a wall, one bead wide on its 34 µm arms (2 paths a layer), every layer covered; 0 FAIL "
         "(ours, 2026-11-10)")
     return out
 

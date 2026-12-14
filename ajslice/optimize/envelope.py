@@ -1,14 +1,14 @@
 """
-ajslice.optimize.envelope — G1 `widen_below` and G2 `trim_unsupported` (v1.0, module; design specification).
+ajslice.optimize.envelope — G1 `widen_below` and G2 `trim_unsupported` (v1.0; docs/PLAN_v1.0.md §3 G).
 
 Every AJ layer can reach at most δ = dz / tan θc beyond the layer below (the SUPPORT rule, C3; 300-LFP: θc = 55°
-[ASSUMED, process rule] → δ = 0.70 dz = 1.40 µm per 2 µm layer).
+[ASSUMED] → δ = 0.70 dz = 1.40 µm per 2 µm layer).
 
 G1 widen_below — the top-down pass  S′(k−1) = S(k−1) ∪ erode(S′(k), δ(k))  (the AM filter of topology optimisation,
 applied to slices).  Material is added only where the layer above is not supported: under an overhang it builds a
 slope at the critical angle down to the substrate or to the first section that holds it (Benchy's hull, the Eiffel's
-legs, the mushroom's cap).  process rule: "more material and thicker walls is fine", "removing details should NOT be
-done" — nothing of the design is removed, ever.
+legs, the mushroom's cap).  More material and thicker walls are fine; details are never removed — nothing of the
+design is removed, ever.
   * δ is taken ``slack`` (2 %) inside the limit, so the polygon approximations of the erosion and of the check never
     leave a sliver past it (the slope is 55.6° instead of 55.0° on 300-LFP);
   * a part too thin to survive the erosion (narrower than 2δ — far below one bead) is continued straight down
@@ -17,16 +17,16 @@ done" — nothing of the design is removed, ever.
     printed widths along the new surface and leaves the inside open as a cavity whose ceiling closes at the critical
     angle (an inverted V: it widens by δ per layer on each side going down — a flat ceiling would be a bridge);
   * ``max_added_ratio``: when the solid skirt adds more than this × the design volume, the shell is used instead;
-    if that is still more, the report warns (the volume is the candidate's score — maintainer: "the overall volume is key").
+    if that is still more, the report warns (the volume is the candidate's score — the overall volume is key).
   After the pass every layer satisfies S(k) ⊆ dilate(S(k−1), δ) up to sliver tolerance (`pipeline.slice_sections`
   confirms it: 0 SUPPORT FAIL layers on the mushroom / hull fixtures).
-  v1.6 work-package (user/process Q4: "a printed wall, or angled strut"): under a slender cantilever the support is one WALL as wide
+  v1.6 ("a printed wall, or angled strut"): under a slender cantilever the support is one WALL as wide
   as the ledge whose top rises at the critical angle from the part (`_with_gussets`), not a slope that also closes in
   from its sides; the parts holding support print as walls / fills, never drop columns (``meta["no_strut"]``,
   `mark_support`); drops hold the layer above with their printed disc (M1).
 
 G2 trim_unsupported — the bottom-up pass  S′(k) = S(k) ∩ dilate(S′(k−1), δ(k)): what cannot be built is cut away.
-It REMOVES material, so it refuses unless ``allow_removal=True`` (maintainer: no detail removal by default).
+It REMOVES material, so it refuses unless ``allow_removal=True`` (no detail removal by default).
 
 Pillar drops (`PillarSpec`) count as support for the layer above; they are never changed.  Units mm (contracts).
 """
@@ -40,7 +40,7 @@ import shapely
 from shapely.geometry import Point
 
 from ..progress import poll
-from ..assumptions import Assumption, register as _register_assumption   # v1.6 work-package
+from ..assumptions import Assumption, register as _register_assumption   # v1.6
 from .contracts import OpReport, SectionStack
 from .registry import register
 from .stack import (EMPTY, as_section, derive, layer_geometry, layer_runs, pillar_centers_at, pillar_disc,
@@ -72,7 +72,7 @@ FINAL_SIMPLIFY_FRAC = 0.002
 
 
 class RemovalNotAllowed(ValueError):
-    """G2 removes material; process rule: "Removing details should NOT be done" — the user has to allow it."""
+    """G2 removes material; details are not removed by default — the user has to allow it."""
 
 
 def _check(cancel) -> None:
@@ -132,7 +132,7 @@ def _within(g, d: float, grow: float = 0.0):
 
 def _real_spots(g, d: float, droplet_mm: float, outline=None):
     """The parts of `g` (material past the layer below + δ) that are real: thicker than 2 × GROUND_EPS_FRAC × δ and
-    not the SUPPORT check's noise (`_flaggable`; v1.6 work-package: with ``outline``, the layer's own boundary, by the check's
+    not the SUPPORT check's noise (`_flaggable`; v1.6: with ``outline``, the layer's own boundary, by the check's
     edge rule), grown back by that margin so the cut takes the sliver along the outline with it (no nm-thin strip left
     standing, no cluster of vertices)."""
     if g is None or g.is_empty:
@@ -147,7 +147,7 @@ def _real_spots(g, d: float, droplet_mm: float, outline=None):
 
 def _drops(stack: SectionStack, k: int, profile=None):
     """Layer k's pillar drops.  Without ``profile``: discs of the PillarSpec's Arc radius — the DESIGN (what the stack and
-    its mesh hold).  v1.6 work-package (M1, the coordinator's hand-over from work-package): with ``profile``, discs of the PRINTED
+    its mesh hold).  v1.6 (M1): with ``profile``, discs of the PRINTED
     radius (`model.printed_arc_radius_for`, stroke / 2 + ArcR − droplet / 2) — what prints and holds the layer above,
     as `slicer.support` counts a drop."""
     d = pillar_centers_at(stack, k)
@@ -173,7 +173,7 @@ def _big(g, min_area: float):
 def _flaggable(g, d_mm: float, outline=None):
     """The parts of an unsupported residue that the SUPPORT check would flag: not tessellation noise (its noise rule:
     edge < droplet/2 AND area < (droplet/2)², here with the outline as the edge) and not a numerical sliver (area <
-    (droplet/20)²).  v1.6 work-package: with ``outline`` (the boundary of the layer the residue is cut from) the edge is the
+    (droplet/20)²).  v1.6: with ``outline`` (the boundary of the layer the residue is cut from) the edge is the
     check's own — that outline inside the part, against droplet / 2; without it the part's whole perimeter against one
     droplet, which let a thin tip with 21 µm of overhanging edge pass as noise (G1 on the truss tower at 60°: a 10 µm
     flat jut at layer 77, ours)."""
@@ -203,7 +203,7 @@ def _as_printed(g, profile, design=None, below=None, d: float = 0.0):
     layer below must hold the bead, not the thinner design outline (Benchy at 500 µm: 30 µm "flat overhangs" of the
     merged footprints otherwise).  A thin part of the DESIGN that the design layer below already holds (`below`, within
     δ = `d`) gets no bead: a straight thin wall standing on its floor or on itself prints bead on bead — the scalloped
-    cup's straight wall got a skirt (+37 % top area, QA m9) the slicer never asks for (it slices with 0 FAIL / 0 WARN)."""
+    cup's straight wall got a skirt (+37 % top area) the slicer never asks for (it slices with 0 FAIL / 0 WARN)."""
     if g is None or g.is_empty:
         return g
     from ..slicer.slice import is_thinner_than, polygon_min_width
@@ -422,15 +422,15 @@ def _with_cores(held_by, er, held, w: float):
     return shapely.union_all([er] + cores) if cores else er
 
 
-#: v1.6 work-package (user/process Q4 2026-11-10: "a printed wall, or angled strut to make an overhang possible"; plan Q4: "a slender
-#: overhang gets a gusset, not a block"): an overhang at most this many line widths across, jutting from the body's own
+#: v1.6 (a printed wall, or an angled strut, makes an overhang possible; a slender
+#: overhang gets a gusset, not a block): an overhang at most this many line widths across, jutting from the body's own
 #: material, is held by a WALL — a gusset as wide as the ledge — whose top recedes by δ a layer only in the direction
 #: away from that material; its sides stay vertical.  The plain erosion also shrank such a ledge's support from its
 #: sides (2 δ a layer): under the bracket's 60 µm arm it thinned to a sliver within 13 layers, was widened again as
-#: printed, and left a saw-tooth of thin drop columns that leaned (34 FAIL layers at preset 300, ours).  user/process "one or
-#: two lines thick" [ASSUMED]
+#: printed, and left a saw-tooth of thin drop columns that leaned (34 FAIL layers at preset 300, ours).  One or
+#: two lines thick [ASSUMED]
 GUSSET_MAX_LINES = 2.0
-#: v1.6 work-package: a ledge is a cantilever, held by a wall, when it reaches at least this many times its width from the part
+#: v1.6: a ledge is a cantilever, held by a wall, when it reaches at least this many times its width from the part
 #: (ours [ASSUMED]: the bracket's arm reaches 4 widths; a wedge or a cone's tail, about one, converges by itself)
 GUSSET_REACH_WIDTHS = 2.0
 #: an edge of the support recedes only where it faces away from the material by more than this (cos of the angle
@@ -443,14 +443,14 @@ _register_assumption(Assumption(
     "GUSSET_MAX_LINES", __name__, lambda: GUSSET_MAX_LINES, "line widths",
     "how wide (across) an overhang jutting from the part may be for the support under it to be a wall (a gusset) whose "
     "top rises at the critical angle from the part; a wider overhang gets a slope that also closes in from its sides",
-    "process rule (Q4: \"a printed wall, or angled strut\"; \"one or two lines thick\") [ASSUMED]", ""))
+    "maintainer, 2026-11-10 (a printed wall, or an angled strut; one or two lines thick) [ASSUMED]", ""))
 
 
 _register_assumption(Assumption(
     "GUSSET_REACH_WIDTHS", __name__, lambda: GUSSET_REACH_WIDTHS, "× its width",
     "how far an overhang must reach out of the part, in its own widths, to be held by a wall rising from the part "
     "rather than by a slope that closes in from all sides (a short wedge converges onto the part by itself)",
-    "ours, work-package 2026-11-11 [ASSUMED]", ""))
+    "ours, 2026-11-11 [ASSUMED]", ""))
 
 
 def _slender_ledges(T, held, d: float, profile, prev=None, design=None):
@@ -583,9 +583,9 @@ def gusset_seconds() -> float:
 
 def _with_gussets(T, er, held, d: float, profile, record: Optional[list] = None, k: Optional[int] = None,
                   prev=None, zone_out: Optional[list] = None, design=None):
-    """v1.6 work-package: `er` (the layer above `T` eroded by δ) plus, under every slender ledge of T (`_slender_ledges`), the
+    """v1.6: `er` (the layer above `T` eroded by δ) plus, under every slender ledge of T (`_slender_ledges`), the
     wall that holds it: T less the band its edges that face away from `held` give up (`_far_band`) — the wall's top
-    recedes by δ a layer from the material, its sides stay vertical (user/process Q4).  It only adds to `er` (inside T), so the
+    recedes by δ a layer from the material, its sides stay vertical.  It only adds to `er` (inside T), so the
     layer above is held at least as well.  `record` gets (k, the ledge's width µm) per wall; `prev` = the zone of the
     wall on the layer above (a wall goes on down while it is still a cantilever), `zone_out` gets this layer's.
     Its CPU time is counted (`gusset_seconds`)."""
@@ -673,7 +673,7 @@ def _solid_pass(stack: SectionStack, profile, delta_of, cancel, min_area: float,
         for k in range(a, b):
             run_of[k] = i
     clipped = set()
-    walls: list = []                                   # v1.6 work-package: (layer, ledge width µm) of every wall (gusset)
+    walls: list = []                                   # v1.6: (layer, ledge width µm) of every wall (gusset)
     wall_zone: dict = {}                               # body → the zone of its wall on the layer above
 
     def zone_of(b, layers):
@@ -738,7 +738,7 @@ def _solid_pass(stack: SectionStack, profile, delta_of, cancel, min_area: float,
             # wide is held as before — test_v11_core3d's thin_ledge, ×1.48 on 1.5, ours)
             er = _with_gussets(g, er, held, d, profile, walls, k - 1, prev=wall_zone.get(b), zone_out=zo,
                                design=orig[k].get(b))
-            wall_zone[b] = zo[0] if zo else None       # v1.6 work-package: a wall under a ledge, on down while a cantilever
+            wall_zone[b] = zo[0] if zo else None       # v1.6: a wall under a ledge, on down while a cantilever
             er = _with_cores(held_by, er, held, w)
             add = _big(er.difference(held) if not er.is_empty else EMPTY, min_area)
             # a part too thin to survive the erosion: continue it straight down (nothing floats)
@@ -815,13 +815,13 @@ def _ground(stack: SectionStack, secs: list, added: list, min_area: float, delta
         a = added[k]
         if a is None or a.is_empty:
             continue
-        below = layer_geometry_of(secs, stack, k - 1, profile)     # v1.6 work-package: the drops below as they print (M1)
+        below = layer_geometry_of(secs, stack, k - 1, profile)     # v1.6: the drops below as they print (M1)
         o_sec = stack.sections[k] if stack.sections[k] is not None else EMPTY
         d = delta_of(k)
         past = a.difference(below.buffer(d * (1.0 + 1e-6), quad_segs=QUAD_SEGS)) if not below.is_empty else a
         if past.is_empty or past.area <= min_area:
             continue
-        # v1.6 work-package (item 7): judged as the check judges it — by the overhanging edge of the layer (its outline inside
+        # v1.6: judged as the check judges it — by the overhanging edge of the layer (its outline inside
         # the spot) against droplet / 2: a thin support tip with 22 µm of edge that juts 10 µm (the truss tower after G3
         # at 60°, layer 77, ours) is cut back to what the layer below holds, so the support rises at the angle there
         cut_by = _real_spots(past, d, float(noise_droplet_mm), outline=secs[k].boundary) if not below.is_empty else a
@@ -914,7 +914,7 @@ def _shell(stack: SectionStack, profile, secs: list, added: list, delta_of, w: f
         if not cav.is_empty and k + 1 < n:
             above = out[k + 1] if out[k + 1] is not None else EMPTY
             if not above.is_empty:
-                dr = _drops(stack, k, profile)         # v1.6 work-package: what holds the layer above — printed discs (M1)
+                dr = _drops(stack, k, profile)         # v1.6: what holds the layer above — printed discs (M1)
                 held = as_section(S.difference(cav))
                 held = held if dr.is_empty else shapely.union_all([held, dr])
                 past = above.difference(held.buffer(d * (1.0 + 1e-6), quad_segs=QUAD_SEGS))
@@ -927,7 +927,7 @@ def _shell(stack: SectionStack, profile, secs: list, added: list, delta_of, w: f
 
 
 def _drop_crumbs(stack: SectionStack, secs: list, profile) -> list:
-    """v1.6 work-package (fix 2, what prints): every part G1 left on a layer that is smaller than (min trace / 2)² and not the
+    """v1.6 (fix 2, what prints): every part G1 left on a layer that is smaller than (min trace / 2)² and not the
     design's own material is dropped — a numerical crumb of the shell's cut or the support's union (as
     `skeleton._merge_added`'s crumbs), which the slicer would otherwise widen to one printed line standing on nothing
     (the truss tower after G3 at 300-LFP / 60°: four 1.3 µm² crumbs → a 10.5 µm flat overhang, ours).  A legit support
@@ -962,7 +962,7 @@ def no_strut_list(meta: Optional[dict], n: int) -> list:
 
 
 def mark_support(base: SectionStack, new: SectionStack, profile, adds: Optional[list] = None) -> int:
-    """v1.6 work-package (item 2, plan §2 change 3 — classify's hook): support material prints as a wall or a fill, never as
+    """v1.6 (plan §2 change 3 — classify's hook): support material prints as a wall or a fill, never as
     a leaning drop column.  Every part of `new`'s layers that holds added material — `adds[k]` when given, else what
     `new` has that `base` has not — of at least a crumb ((min trace / 2)², as `_drop_crumbs`) is added to
     ``new.meta["no_strut"]`` (a part with its support is one printed section: the post under the bracket's arm and its
@@ -1064,7 +1064,7 @@ def widen_below(stack: SectionStack, profile: Any, *, intent: str = "preserve", 
                 **_ignored: Any) -> tuple[SectionStack, OpReport]:
     """G1 (see the module doc).  `mode` "solid" | "shell" (default: "solid" for intent "solid", else "shell");
     `angle_deg` = the slope (default the profile's critical angle; a steeper one adds a margin); ``keep_openings``
-    (v1.1 F1 — maintainer: "Never delete a design element"; the optimizer's chains always pass True, both intents): the
+    (v1.1 F1 — a design element is never deleted; the optimizer's chains always pass True, both intents): the
     front / side see-through openings of the design (windows, doors, arches) stay open, each as a pointed arch at the
     slope.  Off when G1 is called on its own (v1.0's behaviour, e.g. `skeleton.make_printable`'s G1 pass)."""
     mode = mode or ("solid" if intent == "solid" else "shell")
@@ -1106,12 +1106,12 @@ def widen_below(stack: SectionStack, profile: Any, *, intent: str = "preserve", 
     out = secs
     if mode == "shell":
         out = _shell(stack, profile, secs, added, delta_of, w, cancel, min_area)
-    hollow = any(a is not b for a, b in zip(out, secs))   # v1.6 work-package: a hollow was made (a wall under a slender
+    hollow = any(a is not b for a, b in zip(out, secs))   # v1.6: a hollow was made (a wall under a slender
     #                                                       ledge has none: its Shell lines would say what is not so)
-    out = _drop_crumbs(stack, out, profile)            # v1.6 work-package
+    out = _drop_crumbs(stack, out, profile)            # v1.6
     new = derive(stack, sections=out, op="widen_below",
                  params={"mode": mode, "angle_deg": th, "slack": slack, "shell_beads": shell_beads})
-    mark_support(stack, new, profile)                  # v1.6 work-package: the support prints as a wall / fill, never a strut
+    mark_support(stack, new, profile)                  # v1.6: the support prints as a wall / fill, never a strut
     v1 = volume_mm3(new)
     if max_added_ratio is not None and v0 > 0 and (v1 - v0) / v0 > float(max_added_ratio):
         if mode == "solid":
@@ -1122,7 +1122,7 @@ def widen_below(stack: SectionStack, profile: Any, *, intent: str = "preserve", 
                           params={"mode": "shell", "angle_deg": th, "slack": slack, "shell_beads": shell_beads,
                                   "fallback_from": "solid"})
             v2 = volume_mm3(new2)
-            mark_support(stack, new2, profile)         # v1.6 work-package
+            mark_support(stack, new2, profile)         # v1.6
             warnings.append(f"the solid support would add {(v1 - v0) / v0:.0%} of the design's volume (cap "
                             f"{float(max_added_ratio):.0%}) — built as a shell instead")
             new, v1, used = new2, v2, "shell"
@@ -1130,18 +1130,18 @@ def widen_below(stack: SectionStack, profile: Any, *, intent: str = "preserve", 
             warnings.append(f"the support adds {(v1 - v0) / v0:.0%} of the design's volume, more than the "
                             f"{float(max_added_ratio):.0%} cap")
     n_lay = sum(1 for a in added if a is not None and not a.is_empty)
-    # v1.6 work-package (coordinator 2026-11-11: name it for what it is): the support is "a wall" when walls carry most of its
+    # v1.6 (2026-11-11: named for what it is): the support is "a wall" when walls carry most of its
     # layers and no hollow was made
     n_wall = len({k for k, _ in pnotes.get("walls") or ()})
     built = "wall" if (n_lay and n_wall >= 0.5 * n_lay and not hollow) else used
     delta_um = step_mm(profile, stack.layer_height_mm, angle_deg=th, slack=slack) * 1000.0
 
-    def held_of(k: int):                               # v1.6 work-package: the part as it prints (its drops' printed discs)
+    def held_of(k: int):                               # v1.6: the part as it prints (its drops' printed discs)
         return shapely.union_all([stack.sections[k] if stack.sections[k] is not None else EMPTY,
                                   _drops(stack, k, profile)])
 
     details = _regions(stack, added, held_of)
-    if pnotes.get("walls"):                            # v1.6 work-package (user/process Q4): the walls under slender ledges
+    if pnotes.get("walls"):                            # v1.6: the walls under slender ledges
         wl = sorted({k for k, _ in pnotes["walls"]})
         wmx = max(wd for _, wd in pnotes["walls"])
         details.append(f"Walls: under a slender ledge (up to {wmx:.0f} µm across) the support is a wall as wide as the "
@@ -1151,7 +1151,7 @@ def widen_below(stack: SectionStack, profile: Any, *, intent: str = "preserve", 
                           f"{th:g}°" if wl[0] == 0 else ""))
     if pnotes.get("openings_kept_layers"):
         kl = pnotes["openings_kept_layers"]
-        # v1.6.0 (blind QA Q2-10): the layers named are where the support was held back, not the opening's height
+        # v1.6.0: the layers named are where the support was held back, not the opening's height
         details.append(f"Openings kept: the support stays out of the design's front / side see-through openings "
                        f"(windows, doors, arches) — held back where it would have reached into one, "
                        + (f"on layer {kl[0]}" if len(kl) == 1 else f"on {len(kl)} layers, {kl[0]}–{kl[-1]}")
@@ -1196,8 +1196,8 @@ def trim_unsupported(stack: SectionStack, profile: Any, *, intent: str = "preser
     """G2 (see the module doc): bottom-up S′(k) = S(k) ∩ dilate(S′(k−1) ∪ drops(k−1), δ).  Raises
     `RemovalNotAllowed` unless ``allow_removal=True``."""
     if not allow_removal:
-        raise RemovalNotAllowed("trim_unsupported removes material that cannot be built; process rule: "
-                                "\"Removing details should NOT be done\" — pass allow_removal=True to allow it")
+        raise RemovalNotAllowed("trim_unsupported removes material that cannot be built; details are not removed "
+                                "by default — pass allow_removal=True to allow it")
     th = float(profile.critical_angle_deg if angle_deg is None else angle_deg)
     n = stack.n_layers
     secs = list(stack.sections)
@@ -1211,7 +1211,7 @@ def trim_unsupported(stack: SectionStack, profile: Any, *, intent: str = "preser
             continue
         d = step_mm(profile, _dz(stack, k), angle_deg=th, slack=slack)
         below = shapely.union_all([secs[k - 1] if secs[k - 1] is not None else EMPTY,
-                                   _drops(stack, k - 1, profile)])     # v1.6 work-package: what prints below holds it (M1)
+                                   _drops(stack, k - 1, profile)])     # v1.6: what prints below holds it (M1)
         if below.is_empty:
             new = EMPTY
         else:

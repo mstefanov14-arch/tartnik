@@ -2,12 +2,12 @@
 Usage: python -I update_tiers.py <tree> <nightly OUTDIR> <work dir> <label of the run>
 1. collect list: <work dir>/collect.txt must hold `pytest --collect-only` of <tree> (node ids).
 2. timings: the runner's per-test rows, OUTDIR/outcomes/*.tsv (node id, outcome, seconds) -> <work dir>/timings.json.
-3. gen_tiers.py (same rules as work-package, no probe runs) on those timings gives every test's tier by the rules.
+3. gen_tiers.py (same rules as, no probe runs) on those timings gives every test's tier by the rules.
 4. What changes in the table: NIGHTLY is what the rules now give (a test made cheap leaves it, a new long test
    enters it).  A run a test reads through the test cache (cachekit) is not a "shared resource" of the rules: the
    test is judged by its own seconds, so with an empty cache the first test of the middle tier that needs such a
    run pays for it once. TIER0 only loses entries (a test that is gone, or that the rules now put in nightly); no test ENTERS
-   tier0 here, because that needs the one-process probe runs of work-package (kit/tiers/t1probe.py).  Everything else is
+   tier0 here, because that needs the one-process probe runs of (kit/tiers/t1probe.py).  Everything else is
    tier1.  Tests with an explicit marker keep it whatever the table says (conftest.py).
 Every number printed is (ours)."""
 import collections, glob, importlib.util, json, os, subprocess, sys

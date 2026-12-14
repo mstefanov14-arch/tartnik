@@ -1,11 +1,12 @@
-"""1.8 (wave 2, package D2): chains held back in the first pass — docs/v1.8/PASS_PRESCREEN.md.
+"""1.8 (package D2): chains held back in the first pass — docs/v1.8/PASS_PRESCREEN.md.
 
 In the first pass (a room held open on columns, the 1.5 route as its fallback) a chain whose design already closes an
 element the gate keeps is never offered, so its slice, repair and gate wait: they are done, in order, only when the
 first pass's answer is shown.  These tests pin that the answer is then word for word the one the pass gave before,
 and that when the 1.5 route answers, the held chains are never finished.  SYNTHETIC fixture (a room with a window and
-a door), at preset 300 (Mike's values) and 300-LFP.
+a door), at preset 300 (the values) and 300-LFP.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import json
@@ -25,7 +26,7 @@ from ajslice.optimize import elements as EL  # noqa: E402
 OPT = Path(__file__).resolve().parents[2] / "fixtures" / "optimizer" / "synthetic"
 NAME = "SYNTH_room_window_door"
 PROFILES = {
-    "300": lambda: ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0),
+    "300": lambda: ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0),
     "300-LFP": lambda: ProcessProfile.from_nozzle("300-LFP"),
 }
 CLOCK = {"seconds", "chain_seconds", "timing_s", "timings", "timings_s", "gate_seconds"}

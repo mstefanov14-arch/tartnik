@@ -1,10 +1,10 @@
 """
-ajslice.optimize.pattern — F2 `lattice_coarsen` (the coasters) and F3 `thicken_strokes` (design specification, F3).
-module.
+ajslice.optimize.pattern — F2 `lattice_coarsen` (the coasters) and F3 `thicken_strokes` (docs/PLAN_v1.0.md §3 F2, F3).
+.
 
-process rule: changing the cell count is fine; offer two options — "fewer unit cells and higher thickness (IE max
-infills for high electrode utilization)" and "smaller unit cells, and a greater number (if printing at scale)".
-"Removing details should NOT be done, it should instead be redesigned to maintain the general appearance."
+Changing the cell count is fine; two options are offered — fewer unit cells with a higher thickness (maximum infill
+for high electrode utilization), and smaller unit cells, more of them (when printing at scale).  A detail is never
+removed: it is redesigned to keep the general appearance.
 
 F2 lattice_coarsen (ours):
 * detection per section: the holes (interiors) → centroids → nearest-neighbour vectors → a hex / square / oblique
@@ -20,9 +20,9 @@ F2 lattice_coarsen (ours):
   - "fine" — the most cells that print: struts = 1.25 L, holes = clearance_at(n) + margin (margin = L/2 [ASSUMED]);
   a one-hole-per-cell lattice is re-tiled with its scaled basis; a ROTATIONAL pattern (rings of holes) is shrunk
   about its centre to the printable minimum and the freed border is filled with more rings of its outer motif, each
-  ring's count a multiple of the pattern's rotational order (QA M6: user/process coasters never got this variant); other
+  ring's count a multiple of the pattern's rotational order (the coasters never got this variant); other
   multi-hole patterns are scaled about the centre (never below their own size) and their holes re-sized;
-  the fine variant is capped at MAX_FINE_FEATURES print features (≈ PATHS_PER_HOLE_LAYER per hole and layer — QA m10:
+  the fine variant is capped at MAX_FINE_FEATURES print features (≈ PATHS_PER_HOLE_LAYER per hole and layer —
   the uncapped 8 mm hex disc was a 389,000-feature .lsp), said in the report;
 * non-periodic art: narrow gaps are opened to clearance + margin, and every stroke the opening thins below one bead is
   redrawn as a full bead on its skeleton (F3); strokes left closer than the clearance merge into one (they would merge
@@ -49,7 +49,7 @@ BAND_BEADS = {"utilization": 2.0, "fine": 1.25}
 #: struts per variant, in line widths (brief: utilization ≥ 2 beads, fine = 1 bead)
 #: fine: 1.25 rather than exactly one bead (fix round 2) — a strut exactly one line wide vanishes when the slicer insets
 #: the outline bead by L/2 (fill edges "auto" / "inset"), so the slicer falls back to the contour and its beads close
-#: half a line into every opening (GAP on user/process coasters); a quarter line more keeps the inset, the openings print at
+#: half a line into every opening (GAP on the coasters); a quarter line more keeps the inset, the openings print at
 #: their design width [ASSUMED] (ours)
 STRUT_BEADS = {"utilization": 2.0, "fine": 1.25}
 #: fine holes: clearance_at(n) + this × L [ASSUMED] (ours)
@@ -70,10 +70,10 @@ LATTICE_MIN_FIT = 0.6
 REPEAT_CV = 0.25
 #: … and their nearest-neighbour spacing varies less than this (ours, fix round: Eiffel / Benchy openings are no pattern)
 SPACING_CV = 0.5
-#: the fine variant's size cap: at most this many print features (each a shutter cycle) — QA m10 / coordinator
+#: the fine variant's size cap: at most this many print features (each a shutter cycle) — / coordinator
 #: 2026-10-31 ("≤ ~50k features") (ours)
 MAX_FINE_FEATURES = 50_000
-#: print features per hole per layer (its outline + the fill pieces it cuts): QA m10 measured 389,000 paths for 631
+#: print features per hole per layer (its outline + the fill pieces it cuts): measured 389,000 paths for 631
 #: holes × 200 layers = 3.1 (ours)
 PATHS_PER_HOLE_LAYER = 3.0
 #: rasters for F3: pixel = L / RASTER_PER_L (ours)
@@ -317,7 +317,7 @@ def detect_pattern(section, L: float) -> dict:
     lattice_holes = [h for h in holes if med / 3.0 <= h["area"] <= med * 3.0]
     other = [h for h in holes if h not in lattice_holes]
     cv = float(np.std([h["area"] for h in lattice_holes]) / max(np.mean([h["area"] for h in lattice_holes]), 1e-18))
-    # stripes / slots: equal widths, different lengths — they repeat too (fix round: user/process striped coasters)
+    # stripes / slots: equal widths, different lengths — they repeat too (fix round: the striped coasters)
     widths = np.array([h["width"] for h in holes])
     cv_w = float(np.std(widths) / max(np.mean(widths), 1e-18))
     if cv > REPEAT_CV and cv_w <= REPEAT_CV:
@@ -463,7 +463,7 @@ def _retile_scaled(det: dict, f: float, delta: float, inner, min_width: float) -
 
 
 def motif_lattice(det: dict) -> Optional[dict]:
-    """A tiling with several holes per cell (user/process coasters: stars of slots, chevrons, asanoha): two translations
+    """A tiling with several holes per cell (the coasters: stars of slots, chevrons, asanoha): two translations
     T1, T2 that map many holes onto holes of the same shape and orientation, and the motif — one hole per (shape,
     position in the cell), the one nearest the centre. {"T1", "T2", "motif": [(poly about its centroid, u, v)],
     "pairs"} or None (rings of holes have no such translations)."""
@@ -613,7 +613,7 @@ def _retile_motif(det: dict, ml: dict, g: float, delta: float, inner) -> list:
 
 def _retile_rotational(det: dict, g: float, delta: float, inner, min_width: float,
                        min_strut: float = 0.0) -> tuple[list, int]:
-    """Rings of holes (QA M6, "more, smaller cells"): the pattern scaled by g about its centre (`_retile_scaled`),
+    """Rings of holes ("more, smaller cells"): the pattern scaled by g about its centre (`_retile_scaled`),
     then more rings of its OUTER ring's hole outward at the pattern's own ring pitch (× g), each ring's count = its
     circumference over the outer ring's spacing (× g), a multiple of the rotational order, only complete holes inside
     `inner`. Returns (holes, added)."""
@@ -733,7 +733,7 @@ def _rings_scale(det: dict, W: float, min_rings: int) -> float:
 
 
 def _symmetric_holes(holes: list, center, n: int, tol: float) -> list:
-    """v1.2 (process rule: "one single element will survive in an odd spot"): keep only holes whose whole orbit
+    """v1.2 (a single element survived in an odd spot): keep only holes whose whole orbit
     under the pattern's n-fold rotation about `center` is present, so identical elements get identical decisions — a
     re-tiling cut by the border band never leaves a lone or lopsided subset. n ≤ 1: unchanged."""
     if n <= 1 or len(holes) <= 1:
@@ -955,7 +955,7 @@ def _coarsen_body(section, L: float, c: float, variant: str, *, min_rings: int =
     tol_sym = 0.3 * max(f * a, 1e-9)
     holes_new = _symmetric_holes(retile(f, delta, 0.9 * h_t), det["center"], n_sym, tol_sym)
     if variant == "fine" and lattice and max_holes and len(holes_new) > max_holes:
-        n_unc = len(holes_new)                         # the size cap (QA m10): larger cells until it fits
+        n_unc = len(holes_new)                         # the size cap: larger cells until it fits
         f, holes_new = _cap_scale(lambda f_: retile(f_, (h_t - f_ * h0) / 2.0, 0.9 * h_t), f, holes_new, max_holes)
         delta = (h_t - f * h0) / 2.0
         rep["capped"] = {"cells_uncapped": n_unc, "max_cells": int(max_holes)}
@@ -1005,7 +1005,7 @@ def _coarsen_body(section, L: float, c: float, variant: str, *, min_rings: int =
 
 def _fine_rotational(section, det: dict, rep: dict, L: float, c: float, s_t: float, h_t: float, band: float, inner,
                      f_print: float, max_holes: Optional[int], ml: Optional[dict] = None) -> Optional[tuple[Any, dict]]:
-    """"More, smaller cells" on a rotational pattern (QA M6): shrink to the printable minimum (g = f_print, never above
+    """"More, smaller cells" on a rotational pattern: shrink to the printable minimum (g = f_print, never above
     1) and fill the freed border with rings of the outer motif (`_retile_rotational`); struts checked (g grows until
     the smallest strut is ≥ 0.9 × its target); capped at `max_holes` (g grows until it fits). None when that gives
     no more holes than the original (no room: the caller scales the pattern as before)."""
@@ -1030,7 +1030,7 @@ def _fine_rotational(section, det: dict, rep: dict, L: float, c: float, s_t: flo
         g = min(1.0, g * 1.1)
         holes_new, added, delta = build(g)
     n_unc = len(holes_new)
-    if max_holes and len(holes_new) > max_holes:        # the size cap (QA m10)
+    if max_holes and len(holes_new) > max_holes:        # the size cap
         g, _ = _cap_scale(lambda g_: build(g_)[0], g, holes_new, max_holes, f_max=1.0)
         holes_new, added, delta = build(g)
         rep["capped"] = {"cells_uncapped": n_unc, "max_cells": int(max_holes)}
@@ -1122,7 +1122,7 @@ def thicken_geom(geom, L: float, c: float) -> tuple[Any, dict]:
 
 
 def keep_openings(original, new):
-    """user/process rule for the pattern operators: an opening (a hole of the section) never disappears. Every hole of
+    """The rule for the pattern operators: an opening (a hole of the section) never disappears. Every hole of
     `original` that `new` filled is cut back in as it was (ours)."""
     import shapely
     lost = []
@@ -1282,7 +1282,7 @@ def _same(a: Any, b: Any) -> bool:
 
 
 def _size_clause(name: str, before: Any, target: Any, minimum: Any, min_word: str, *, at_least: bool = False) -> str:
-    """One "What changed" clause from the numbers that were measured (v1.1 fix round 2, parent — QA2 defect 13):
+    """One "What changed" clause from the numbers that were measured (v1.1 fix round 2):
     "struts 12 → ≥ 30 µm (measured min 28 µm)"; a missing number is left out, never written as "—"; an unchanged
     size is said once; "" when nothing was measured."""
     ge = "≥ " if at_least else ""
@@ -1317,7 +1317,7 @@ def lattice_coarsen(stack: SectionStack, profile: Any, *, intent: str = "preserv
     L, c = _profile_numbers(stack, profile)
     margin = None if margin_um is None else float(margin_um) / 1000.0
     max_holes = None
-    if variant == "fine":                               # the size cap (QA m10): ≤ MAX_FINE_FEATURES print features
+    if variant == "fine":                               # the size cap: ≤ MAX_FINE_FEATURES print features
         n_pat = sum(1 for sec in stack.sections if sec is not None and not sec.is_empty
                     and any(len(P.interiors) for P in _polys(sec)))
         max_holes = max(MIN_HOLES, int(MAX_FINE_FEATURES / (PATHS_PER_HOLE_LAYER * max(1, n_pat))))
@@ -1365,7 +1365,7 @@ def lattice_coarsen(stack: SectionStack, profile: Any, *, intent: str = "preserv
     else:
         rep.summary = (f"{kind.capitalize()} pattern, {label}: {main['holes_before']} holes → {main['holes_after']}, "
                        f"cell {main.get('cell_before_um', 0):.0f} → {main.get('cell_after_um', 0):.0f} µm")
-    # v1.1 fix round 2 (parent, after F4 — QA2 defect 13): no "—" placeholders and no unchanged "a → a" at the source
+    # v1.1 fix round 2 (after F4): no "—" placeholders and no unchanged "a → a" at the source
     # (the CLI summary JSON carried them): each number is said only when it was measured, a part with none is left out
     sizes = "; ".join(c for c in (_size_clause("struts", main.get("strut_before_um"), main.get("strut_target_um"),
                                                 main.get("min_strut_um"), "measured min", at_least=True),

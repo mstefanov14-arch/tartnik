@@ -1,12 +1,13 @@
-"""Tartnik 1.7a wave 2, package A5: what the optimizer writes and says, and its repair.
+"""Tartnik 1.7a A5: what the optimizer writes and says, and its repair.
 
-* The calibration square is drawn by the first file of a print only (Mike 2026-11-23 02:16, A10: "calibration square
-  is fine as well, so long as its one layer pass"): a band-2 .prg holds its band's count, no +1 (`gui/export.check_prg`,
+* The calibration square is drawn by the first file of a print only (A10: the calibration square
+  is fine as one layer pass): a band-2 .prg holds its band's count, no +1 (`gui/export.check_prg`,
   `ui/_helpers.build_bands`), and the DXF band export draws the square in band 1's file only (`lisp/dxf.emit_dxf`).
-* Rows E, F, G, R, T of `docs/v1.7/FOLLOWUPS_v1.7a.md` (tests added below as each row is done).
+* The 1.7a findings on written files (tests added below as each one is done).
 
 Every model here is SYNTHETIC (built here, or the `fixtures/` SYNTH_ meshes).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 from pathlib import Path
@@ -21,7 +22,7 @@ PRESETS = ("300", "300-LFP", "300-NMC")
 
 def _prof(preset: str) -> ProcessProfile:
     if preset == "300":
-        return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+        return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
     return ProcessProfile.from_nozzle(preset)
 
 
@@ -111,7 +112,7 @@ def test_the_dxf_band_export_draws_the_square_in_band_1_only(preset, tmp_path):
 # row G: the console's link lines hold the record's words in full
 # --------------------------------------------------------------------------- #
 def test_the_console_link_lines_hold_the_record_in_full():
-    """Blind QA of wave 4, point 7 (eye_tight S1 native): the console said "part 1 and part 2 print turned — loose,
+    """Point 7 (eye_tight S1 native): the console said "part 1 and part 2 print turned — loose,
     printed apart" and the pin's reason; the record also says where part 1 prints, both turn axes and why no slotted
     form.  SYNTHETIC record (its words are the QA run's, its numbers made up here)."""
     from ajslice.cli import _design_link_lines
@@ -235,7 +236,7 @@ def test_a_cavity_the_slicer_prints_over_is_filled_in_the_stl(preset):
 # row R: the repair adds nothing wider than the part it holds
 # --------------------------------------------------------------------------- #
 def test_the_repair_on_the_original_tee_stays_inside_its_head():
-    """FOLLOWUPS_v1.7a row R (the manual's Fig. II-4): `repair_until_printable` on the original tee (SYNTH_v160_tee, ×1,
+    """1.7a (the manual's Fig. II-4): `repair_until_printable` on the original tee (SYNTH_v160_tee, ×1,
     preset 300) added material out to 54 µm at layer 33 under a 45 µm head — a 3.6 µm ring the cone left beside the
     stem, drawn one trace wide on its own outline.  Now: on every layer, nothing farther from the axis than the design
     reaches on that layer or any layer above it; and the FAIL layer is still held."""

@@ -1,8 +1,8 @@
 """
-ajslice.gui.window — the main window and the workflows (v0.8, module; desktop GUI design notes).
+ajslice.gui.window — the main window and the workflows (v0.8; docs/GUI.md).
 
 Header (identity, source switcher, file actions, preset, confirm indicator, job chip, panel / theme toggles, menu) ·
-settings (left) · the workspace (module, through `contracts.WorkspaceAPI` only) or the library page (centre) ·
+settings (left) · the workspace (through `contracts.WorkspaceAPI` only) or the library page (centre) ·
 the inspector (right) · the status bar.  The window owns the state: the loaded model, the current plan, the job; it
 calls the existing package for everything it shows (`ajslice.services.helpers` as H, `ajslice.services.jobs` as J, the
 generators, calibration, library) and never re-implements a rule, a count or a time.
@@ -17,12 +17,12 @@ import os
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from PySide6.QtCore import QByteArray, QSettings, QTimer, Qt, QUrl
+from PySide6.QtCore import QByteArray, QEvent, QSettings, QTimer, Qt, QUrl, Signal
 from PySide6.QtGui import QAction, QDesktopServices, QKeySequence
 from PySide6.QtWidgets import (QApplication, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu,
                                QProgressBar, QSplitter, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
-from ..appinfo import APP_DISPLAY_NAME as APP_TITLE         # v1.2 (item 8): "Tartnik" in titles
+from ..appinfo import APP_DISPLAY_NAME as APP_TITLE         # v1.2: "Tartnik" in titles
 from ..services import helpers as H
 from . import adapters as A
 from . import contracts as C
@@ -30,20 +30,25 @@ from . import icons as I
 from . import style as S
 from . import tokens as T
 from .g4_bridge import V11G4Mixin, _G4CloseWatch
+from .ink_controller import InkViewMixin                # 1.9 (C2 / C3): the inks in the main views, Split here
 from .inspector import Inspector, OpenCard
 from .library import LibraryPage, SaveSheet, default_library_root
+from .material_panel import MaterialMixin              # 1.9 (C4): the material map, its panel and the body pick
 from .menu_actions import V11PMixin
 from .param_controller import ParamControllerMixin
 from .param_panel import StructureCard, generate
 from .project import ProjectMixin                     # v1.1 Phase 3 (G3): projects, recovery, undo / redo, diagnostics
 from .settings import SettingsPanel
+from .save_mixin import SaveMixin                    # 1.9: saving a file and saving to the library
+from .echem_inputs_mixin import EchemInputsMixin      # 1.9 (E5, E5b): the Echem tab's inputs, undo and project
+from .settings_nav import SettingsNavMixin
 from .sheets import AboutSheet, ShortcutsSheet
 from .slice_controller import PlanState, SliceControllerMixin, plain
 from .stl_panel import UNSAVED_TEXT, ModelSizeCard, ModelState, load_model
 from .tasks import Background
 from .widgets import Banner, IconButton, SegmentedControl, TagLabel, ToastHost, label, set_prop, vsep
 
-ORG, APP = "PanatLab", "ajslice"
+from .settings_org import APP, ORG, user_settings     # 1.9: the settings organisation, and the one-time carry-over
 #: the core modules `H` imports lazily inside its functions: imported once on the main thread before any background
 #: task, so two worker threads never import the same module at once (Python's import lock then raises _DeadlockError)
 PREIMPORT = ("ajslice.pipeline", "ajslice.io.stl", "ajslice.slicer.overhang", "ajslice.slicer.scale",
@@ -57,7 +62,7 @@ _OPT_MISSING: dict = {}
 
 
 def optimizer_available() -> tuple[bool, str]:
-    """(True, "") when `ajslice.optimize.candidates.optimize` exists in this build (module), else (False, why).
+    """(True, "") when `ajslice.optimize.candidates.optimize` exists in this build, else (False, why).
     A module that is not there is looked for once per process (the header asks often)."""
     import importlib
     import sys
@@ -88,14 +93,14 @@ def preimport() -> list[str]:
             logging.getLogger("ajslice.gui").warning("pre-import of %s failed: %s", m, exc)
             bad.append(m)
     return bad
-MESH_FILTER = "Meshes (*.stl *.obj *.ply *.off);;All files (*)"      # v1.6 work-package (Q7): 3MF is not offered
-#: v1.6 work-package (process rule, Q7): what opening a 3MF says — no reader is shipped for it
+MESH_FILTER = "Meshes (*.stl *.obj *.ply *.off);;All files (*)"      # v1.6: 3MF is not offered
+#: v1.6: what opening a 3MF says — no reader is shipped for it
 NO_3MF_TEXT = "3MF is not supported yet: export an STL"
 JOB_POLL_MS = 100
 #: v1.1 fix round (F2): during Watch it print the inspector's layer panel updates at most this often (ms) — it follows
 #: the playback and stays cheap (one panel rebuild per interval, whatever the speed) [ASSUMED]
 LAYER_FOLLOW_PLAY_MS = 120
-#: below this window width the settings panel starts collapsed unless the user set it (QA #17)
+#: below this window width the settings panel starts collapsed unless the user set it
 NARROW_W = 1400
 log = logging.getLogger("ajslice.gui")
 NO_INK = "Ink: none"                    # v1.4 (R27): the header chip says what it is
@@ -115,7 +120,7 @@ def make_workspace(cls, *, persist: bool, theme: str):
 
 
 # --------------------------------------------------------------------------- #
-# the workspace class (module) — fails loudly when it is missing
+# the workspace class — fails loudly when it is missing
 # --------------------------------------------------------------------------- #
 def workspace_class():
     """`ajslice.gui.workspace.Workspace`."""
@@ -134,7 +139,7 @@ class Prefs:
     nothing here belongs to the user: the workspace then keeps its own options in memory only (persist=False)."""
 
     def __init__(self, settings: Optional[QSettings] = None, *, temporary: Optional[bool] = None) -> None:
-        self.s = settings if settings is not None else QSettings(ORG, APP)
+        self.s = settings if settings is not None else user_settings()
         self.temporary = (settings is not None) if temporary is None else bool(temporary)
 
     def get(self, key: str, default=None):
@@ -205,7 +210,7 @@ class Dialogs:
         from .widgets import set_box_text
         box = QMessageBox(self.parent)
         box.setWindowTitle(title)
-        set_box_text(box, text)                        # v1.3 (item 3): the question in one line, the rest Details
+        set_box_text(box, text)                        # v1.3: the question in one line, the rest Details
         box.setIcon(QMessageBox.Icon.Question)
         roles = {"export": QMessageBox.ButtonRole.AcceptRole, "discard": QMessageBox.ButtonRole.DestructiveRole,
                  "cancel": QMessageBox.ButtonRole.RejectRole}
@@ -243,6 +248,9 @@ def _logo_pixmap(size: int, dpr: float = 1.0):
 
 
 class Header(QFrame):
+    #: the logo or the wordmark was clicked: the Settings navigator opens
+    settingsRequested = Signal()
+
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setProperty("role", "header")
@@ -254,6 +262,10 @@ class Header(QFrame):
         lay.addWidget(self.mark)
         self.word = label(APP_TITLE, "wordmark")
         lay.addWidget(self.word)
+        for w in (self.mark, self.word):        # the logo and the wordmark open Settings, as in other programs
+            w.setCursor(Qt.CursorShape.PointingHandCursor)
+            w.setToolTip("Settings: every setting in one place (Ctrl+,)")
+            w.installEventFilter(self)
         lay.addSpacing(10)
         lay.addWidget(vsep(self))
         lay.addSpacing(6)
@@ -305,6 +317,13 @@ class Header(QFrame):
         self._compact = None
         self.retheme(S.current_theme())
 
+    def eventFilter(self, obj, ev) -> bool:                 # noqa: N802 — Qt's name
+        if obj in (self.mark, self.word) and ev.type() == QEvent.Type.MouseButtonRelease and \
+                ev.button() == Qt.MouseButton.LeftButton:
+            self.settingsRequested.emit()
+            return True
+        return super().eventFilter(obj, ev)
+
     def set_compact(self, compact: bool) -> None:
         if compact == self._compact:
             return
@@ -323,7 +342,7 @@ class Header(QFrame):
 
     def retheme(self, theme: str) -> None:
         p = T.palette(theme)
-        logo = _logo_pixmap(22, self.devicePixelRatioF())          # v1.2 (item 8): user/process logo, else the glyph
+        logo = _logo_pixmap(22, self.devicePixelRatioF())          # v1.2: the logo, else the glyph
         self.mark.setPixmap(logo if logo is not None else I.pixmap("layers-3", 20, p["accent"]))
         self.theme_btn.set_icon("sun" if theme == "dark" else "moon")
         self.theme_btn.setToolTip(("Light" if theme == "dark" else "Dark") + " theme (Ctrl+Shift+L)")
@@ -341,7 +360,7 @@ class StatusBar(QFrame):
         for sev in ("fail", "warn", "ok"):
             parts = T.status_parts(sev, S.current_theme())
             b = IconButton(parts["icon"], f"Go to the first {sev.upper()} layer", role="sb", text=f"– {sev}", size=13)
-            b.set_icon(parts["icon"], color=parts["text"])  # v1.6 work-package (G9): the text colour (≥ 4.5 : 1), not the fill
+            b.set_icon(parts["icon"], color=parts["text"])  # v1.6 (G9): the text colour (≥ 4.5 : 1), not the fill
             self.counts[sev] = b
             lay.addWidget(b)
         self.seps = []
@@ -406,13 +425,14 @@ class StatusBar(QFrame):
     def retheme(self, theme: str) -> None:
         for sev, b in self.counts.items():
             parts = T.status_parts(sev, theme)
-            b.set_icon(parts["icon"], color=parts["text"])  # v1.6 work-package (G9)
+            b.set_icon(parts["icon"], color=parts["text"])  # v1.6 (G9)
 
 
 # --------------------------------------------------------------------------- #
 # the window
 # --------------------------------------------------------------------------- #
-class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mixin, ProjectMixin, QMainWindow):
+class MainWindow(InkViewMixin, SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mixin, ProjectMixin,
+                 SettingsNavMixin, MaterialMixin, SaveMixin, EchemInputsMixin, QMainWindow):
     def __init__(self, *, theme: Optional[str] = None, library: Optional[str] = None, prefs: Optional[Prefs] = None,
                  workspace_factory: Optional[Callable[[], QWidget]] = None) -> None:
         super().__init__()
@@ -437,11 +457,11 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
         self._pending_req: Optional[dict] = None
         self._job_msg: Optional[tuple[str, str]] = None
         self._ws_has_plan = False
-        self._plans: dict[str, Optional[PlanState]] = {"stl": None, "param": None}   # per source (QA #12)
+        self._plans: dict[str, Optional[PlanState]] = {"stl": None, "param": None}   # per source
         self._view = "stl"                      # whose state the workspace / inspector show ("stl" | "param")
         self._ws_errors: set = set()
         self._export_sheet = None
-        self._export_sheets: dict = {}          # one per source, deleted when its plan is replaced (QA #16)
+        self._export_sheets: dict = {}          # one per source, deleted when its plan is replaced
         self._left_user = None                  # the settings panel as the user set it (None = follow the width)
         self._narrow = None
         self._save_sheet = None
@@ -457,7 +477,7 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
 
         if workspace_factory is not None:
             self.ws = workspace_factory()
-        else:                                   # a temporary Prefs → the workspace keeps no options (QA #11)
+        else:                                   # a temporary Prefs → the workspace keeps no options
             self.ws = make_workspace(workspace_class(), persist=not self.prefs.temporary, theme=self.theme)
         missing = C.check_workspace(self.ws)
         if missing:
@@ -474,7 +494,9 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
         self._refresh_all()
         self._init_v11_p()                      # v1.1 P: Batch…, What's new, Settings › App update check (block below)
         self._g3_init()                         # v1.1 Phase 3 (G3, gui/project.py): projects, undo / redo, recovery
-        self._v13_echem_init()                  # v1.3 (item 4): the Echem tab (block below)
+        self._c4_init()                         # 1.9 (C4, gui/material_panel.py): the material map (after undo)
+        self._v13_echem_init()                  # v1.3: the Echem tab (block below)
+        self._ink_init()                        # 1.9 (C2 / C3): the inks in the main views, Split here (ink_controller)
 
     # ------------------------------------------------------------------ UI
     def _build_ui(self, library: Optional[str]) -> None:
@@ -572,6 +594,8 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
         self.a_export = self._act("Export…", self.open_export, ["Ctrl+E"], icon="download")
         self.a_save_lib = self._act("Save to library…", self.open_save_sheet, ["Ctrl+Shift+S"], icon="archive")
         self.a_search = self._act("Search the settings", self.focus_search, ["Ctrl+F"])
+        self.a_settings = self._act("Settings…", lambda _=False: self.open_settings_nav(), ["Ctrl+,"],
+                                    icon="settings-2", tip="Every setting in one place (Ctrl+,) — the logo opens it too")
         self.a_src = [self._act(t, lambda _=False, k=k: self.set_source(k), [f"Ctrl+{i + 1}"])
                       for i, (k, t) in enumerate((("stl", "Slice STL"), ("param", "Parametric"), ("lib", "Library")))]
         self.a_left = self._act("Settings panel", lambda on: self.set_panel("left", on, user=True), ["Ctrl+["],
@@ -602,10 +626,11 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
         m.addAction(self.a_export)
         m.addAction(self.a_save_lib)
         m.addSeparator()
-        m.addAction(self.a_cancel)              # enabled only while a slice runs (QA #20)
+        m.addAction(self.a_cancel)              # enabled only while a slice runs
         m.addAction(self.a_optimize)
         m.addAction(self.a_calib_images)
         m.addSeparator()
+        m.addAction(self.a_settings)
         m.addAction(self.a_detail)
         m.addAction(self.a_left)
         m.addAction(self.a_right)
@@ -622,7 +647,7 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
         tm = self.header.tools_menu
         tm.clear()
         for a in (getattr(self, "a_optimize", None), getattr(self, "a_calib_images", None),
-                  getattr(self, "a_batch", None)):
+                  getattr(self, "a_batch", None), getattr(self, "a_compare_print", None)):
             if a is not None:
                 tm.addAction(a)
         tm.addSeparator()
@@ -646,6 +671,7 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
         h.left_btn.toggled.connect(lambda on: self.set_panel("left", on, user=True))
         h.right_btn.toggled.connect(lambda on: self.set_panel("right", on, user=True))
         h.theme_btn.clicked.connect(self.toggle_theme)
+        h.settingsRequested.connect(lambda: self.open_settings_nav())
         self.settings.changed.connect(self._settings_changed)
         self.settings.presetChanged.connect(lambda _n: self._fill_presets())
         self.settings.inkChanged.connect(self._ink_changed)                 # v1.1 (G2): the areal loading
@@ -682,6 +708,7 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
         ins = self.inspector
         ins.layerRequested.connect(self.go_layer)
         ins.action.primaryClicked.connect(self.primary)
+        ins.action.secondaryClicked.connect(self.regenerate)                 # 1.9 (B7): Regenerate beside Export…
         ins.action.reviewValues.connect(self.review_values)
         ins.action.confirmToggled.connect(lambda on: on and self.settings.confirm.setChecked(True))   # v1.4 (R06)
         ins.action.progress.cancelRequested.connect(self.cancel_slice)
@@ -729,7 +756,7 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
             self.inspector.split_sizes = [int(x) for x in isz] if isz and len(isz) == 2 else None
         except Exception:
             self.inspector.split_sizes = None
-        lu = self.prefs.get("window/left_user")             # only an explicit toggle is remembered (QA #17)
+        lu = self.prefs.get("window/left_user")             # only an explicit toggle is remembered
         self._left_user = None if lu in (None, "") else str(lu) != "0"
         self.set_engineering(str(self.prefs.get("ui/engineering", "0")) == "1", save=False)
         right = str(self.prefs.get("window/right", "1")) != "0"
@@ -762,26 +789,64 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
         self.g3_closing()                       # v1.1 Phase 3 (G3): the optimizer worker ends, the recovery file goes
         self.save_prefs()
         self._job_timer.stop()
-        self.bg.shutdown()
-        self.teardown()
+        self.teardown()                         # 1.9: the pools stop and the window waits for their work (bounded)
         super().closeEvent(ev)
 
     def teardown(self) -> None:
         """Take the window's insides down in an order Qt accepts, while the application lives: every background pool
         of its pages stops, then the workspace (its Echem page, its plots' scenes), then any other plot. No question
-        is asked (the close asked it). Safe to call twice."""
+        is asked (the close asked it). Safe to call twice.
+
+        1.9: every pool's jobs (a lattice Generate, the way-up check, …), the lattice card's estimate and a running
+        slice are cancelled first, then ONE wait of at most `tasks.SHUTDOWN_WAIT_S` lets their threads end, so no
+        worker of this window runs on into the interpreter's shutdown; what still runs after it is named in the log."""
         from shiboken6 import isValid
         if not isValid(self):
             return
         self._job_timer.stop()
-        for b in [self.bg] + self.findChildren(Background):
-            if not b._closed:
-                b.shutdown()
+        self.stop_work()
         ws_shutdown = getattr(self.ws, "shutdown", None)
         if callable(ws_shutdown):
             ws_shutdown()
         from .view2d import close_plots
         close_plots(self)
+
+    def stop_work(self, wait_s: Optional[float] = None) -> list[str]:
+        """1.9: cancel every background job of this window — each pool's jobs and queued calls, the lattice card's
+        estimate, a running slice — then wait, at most `wait_s` (default `tasks.SHUTDOWN_WAIT_S`) in all, for their
+        threads and the pools' running calls to end. Returns what still runs after the wait (named in the log)."""
+        from . import tasks as TK
+        stop_sens = getattr(getattr(self, "inspector", None), "stop_sensitivity", None)
+        if callable(stop_sens):                 # its re-slices also hold a per-layer token of their own
+            try:
+                stop_sens()
+            except Exception:                   # noqa: BLE001 — the close goes on
+                log.debug("stopping the sensitivity re-slices at close", exc_info=True)
+        pools = [self.bg] + self.findChildren(Background)
+        for b in pools:
+            if not b._closed:
+                b.stop()
+        threads, calls = [], []
+        for b in pools:
+            t, c = b.running_work()
+            threads += t
+            calls += c
+        card = getattr(getattr(self, "struct_card", None), "lattice", None)
+        th = card.stop_estimate() if callable(getattr(card, "stop_estimate", None)) else None
+        if th is not None:
+            threads.append(th)
+        job = self.job
+        if job is not None:
+            if job.running:
+                job.cancel()
+            if getattr(job, "thread", None) is not None:
+                threads.append(job.thread)
+        threads = [t for t in threads if t.is_alive()]
+        calls = [c for c in calls if not c.done()]
+        if not threads and not calls:
+            return []
+        return TK.wait_threads(threads, calls, TK.SHUTDOWN_WAIT_S if wait_s is None else wait_s,
+                               what="the window's background work")
 
     def resizeEvent(self, ev) -> None:
         super().resizeEvent(ev)
@@ -805,6 +870,7 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
             b.blockSignals(True)
             b.setChecked(bool(on))
             b.blockSignals(False)
+        self.settings_nav_sync()                # the check marks were set with their signals blocked
 
     def toggle_theme(self) -> None:
         self.set_theme("light" if self.theme == "dark" else "dark")
@@ -826,14 +892,15 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
         self.a_theme.blockSignals(False)
         self.prefs.set("ui/theme", theme)
         self._refresh_all()
+        self.settings_nav_sync()
 
     def toast(self, sev: str, text: str, folder: Optional[Path] = None, timeout_ms: Optional[int] = None):
         action = ("Show in folder", lambda: self.dialogs.reveal(folder)) if folder else None
         return self.toasts.show_toast(sev, text, action=action, timeout_ms=timeout_ms)
 
     def _toast_region(self):
-        """Toasts stack over the inspector column, above its action bar — never over the 3D view and its axes (v1.6
-        work-package, review G16) nor the action bar (QA #21).  Without the inspector on screen: the workspace's bottom-right
+        """Toasts stack over the inspector column, above its action bar — never over the 3D view and its axes (v1.6)
+        nor the action bar.  Without the inspector on screen: the workspace's bottom-right
         corner, above its navigator, as before."""
         from PySide6.QtCore import QPoint, QRect
         root = self.centralWidget()
@@ -855,7 +922,7 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
         return r
 
     def _parametric_requested(self) -> None:
-        """The empty state's Generate: in Parametric it generates (round 2, QA #31); elsewhere it opens Parametric."""
+        """The empty state's Generate: in Parametric it generates (round 2); elsewhere it opens Parametric."""
         if self.source == "param":
             self.generate()
         else:
@@ -875,7 +942,7 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
 
     def _set_cancel(self, on: bool) -> None:
         """*Cancel slicing* (Esc, the menu): enabled only while a slice (or, v1.1 G2, a lattice Generate) runs, and says
-        why when it is not (QA #32)."""
+        why when it is not."""
         gen = bool(on) and getattr(self, "bg", None) is not None and self.bg.job("generate") is not None
         self.a_cancel.setEnabled(bool(on))
         fn = getattr(self.ws, "set_escape_enabled", None)       # v1.1 A4: never two live Esc shortcuts
@@ -887,19 +954,22 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
                                  "No slice is running — Cancel slicing works while a slice runs (Esc)")
 
     def _view_saved(self, path: str) -> None:
-        """The workspace wrote a file itself (Save view as PNG…): the same confirmation as every save (QA #14)."""
+        """The workspace wrote a file itself (Save view as PNG…): the same confirmation as every save."""
         p = Path(str(path))
         self.toast("ok", f"Saved {p.name}", folder=p)
 
-    # ------------------------------------------------------------------ v1.3 (item 4): the Echem tab
+    # ------------------------------------------------------------------ v1.3: the Echem tab
     def _v13_echem_init(self) -> None:
         """Settings › Ink › Show Echem tab → the workspace's Echem mode, remembered per user (Prefs "view/echem_tab");
         the lattice card's Battery check opens the tab with the card's design."""
         on = str(self.prefs.get("view/echem_tab", "false")).lower() in ("1", "true", "yes")
         self.settings.set_echem_tab(on, emit=False)
         self.settings.echemToggled.connect(self._v13_echem_toggled)
+        self._echem_state: Optional[dict] = None          # 1.9 (E5): the tab's edits while its page is not made
+        self.settings.inkChanged.connect(self._echem_feed_ink)
         if on and callable(getattr(self.ws, "set_echem_enabled", None)):
             self._ws("set_echem_enabled", True)
+            self._echem_hook()
         lat = getattr(getattr(self, "struct_card", None), "lattice", None)
         if lat is not None and hasattr(lat, "echemRequested"):
             lat.echemRequested.connect(self._v13_open_echem)
@@ -908,14 +978,15 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
         self.prefs.set("view/echem_tab", "true" if on else "false")
         if callable(getattr(self.ws, "set_echem_enabled", None)):
             self._ws("set_echem_enabled", bool(on))
-        if on and not quiet:                            # 1.4 (item 3): ticking it shows it, or says what comes first
+            self._echem_hook()
+        if on and not quiet:                            # 1.4: ticking it shows it, or says what comes first
             if getattr(self, "_ws_has_plan", False):
                 self._ws("set_mode", "echem")
             else:
                 self.toast("info", "Echem tab on: it shows a design once you slice a model or generate a structure.")
 
     def _v13_open_echem(self, design, profile=None) -> None:
-        """The lattice card's Battery check.  1.4 (item 3): the tab works on the generated lattice — when the card's
+        """The lattice card's Battery check.  1.4: the tab works on the generated lattice — when the card's
         lattice is not the one on screen, Generate runs first (in the background, Cancel stops it) and the tab waits
         for it."""
         if not callable(getattr(self.ws, "echem_page", None)):
@@ -942,6 +1013,7 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
             self.settings.set_echem_tab(True, emit=False)
             self._v13_echem_toggled(True, quiet=True)   # switched on and remembered
         page = self.ws.echem_page()
+        self._echem_hook()
         if ready:
             page.set_battery_design(None)               # the lattice on screen is the design
         else:
@@ -951,7 +1023,7 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
 
     def _ws(self, method: str, *args, **kw) -> bool:
         """A workspace call that never breaks a workflow: an exception is logged and shown as ONE fail toast per plan
-        (QA #2); the shell's state (job, status bar, header, inspector) is already final when it happens."""
+; the shell's state (job, status bar, header, inspector) is already final when it happens."""
         try:
             getattr(self.ws, method)(*args, **kw)
             return True
@@ -979,7 +1051,7 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
         cur = self.settings.nozzle()
         for n in (H.nozzle_options() if not A.preset_error_line() else []):
             a = m.addAction(A.preset_short(n) + ("   · measured" if A.preset_is_measured(n) else ""))
-            a.setToolTip(A.preset_label(n))            # v1.3 (item 3): the full label
+            a.setToolTip(A.preset_label(n))            # v1.3: the full label
             a.setCheckable(True)
             a.setChecked(n == cur)
             a.triggered.connect(lambda _=False, n=n: self.settings.set_nozzle(n))
@@ -1013,38 +1085,6 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
     def _start_dir(self, kind: str) -> str:
         return str(self.prefs.last_dir(kind))
 
-    def save_bytes(self, data: bytes, name: str, filt: str, kind: str = "export",
-                   rename: Optional[Callable[[str], tuple]] = None) -> Optional[Path]:
-        """Ask where, then write `data`.  `rename(stem) -> (bytes | None, why, legal stem)`: a file whose name is its
-        command (a .lsp, a band zip) is written again for the name typed in the dialog; a name that cannot be a
-        command is refused with the reason and the dialog offered once more with the legal form."""
-        start = str(Path(self._start_dir(kind)) / name)
-        for attempt in range(2):
-            p = self.dialogs.save_path(f"Save {name}", start, filt)
-            if not p:
-                return None
-            path = Path(p)
-            if rename is None or path.stem == Path(name).stem:
-                break
-            new, why, legal = rename(path.stem)
-            if new is not None:
-                data = new
-                break
-            legal_name = legal + (path.suffix or Path(name).suffix)
-            self.toast("fail", f"{path.name} not saved: the file name is the command typed in AutoCAD — {why}. "
-                               f"Try {legal_name}.")
-            if attempt:
-                return None
-            start = str(path.with_name(legal_name))
-        try:
-            path.write_bytes(data)
-        except Exception as exc:
-            self.toast("fail", f"Could not save {path.name}: {exc}")
-            return None
-        self.prefs.set_last_dir(kind, path.parent)
-        self.toast("ok", f"Saved {path.name}", folder=path)
-        return path
-
     def save_folder(self, files: list[tuple[str, bytes]], name: str, kind: str = "export") -> Optional[Path]:
         d = self.dialogs.folder(f"Folder for {name}", self._start_dir(kind))
         if not d:
@@ -1065,7 +1105,7 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
             return None
         self.prefs.set_last_dir(kind, folder)
         msg = f"Saved {len(written)} file(s) to {folder}"
-        if kept:                                        # v1.3 (item 3): the toast's one line says what matters first
+        if kept:                                        # v1.3: the toast's one line says what matters first
             msg = (f"{len(kept)} already there, not replaced — saved {len(written)} file(s) to {folder}: "
                    f"{', '.join(kept[:3])}" + ("…" if len(kept) > 3 else ""))
         self.toast("ok" if not kept else "warn", msg, folder=folder)
@@ -1100,7 +1140,7 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
         self.header.source.set_current(key)
         self.center.setCurrentIndex(1 if key == "lib" else 0)
         if key in ("stl", "param") and key != self._view:
-            self._present(key)                  # that source's own model / plan / result (QA #12)
+            self._present(key)                  # that source's own model / plan / result
         ins = self.inspector
         ins.stepper.setVisible(key == "stl")
         if key == "stl":
@@ -1115,6 +1155,9 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
             self.library.refresh()
         ins.setup_stack.setVisible(key != "lib")
         ins.action.setVisible(key != "lib")
+        panel = getattr(self, "material_panel", None)          # 1.9 (C4): the Materials panel is Slice STL's
+        if panel is not None:
+            panel.setVisible(key == "stl" and self.model is not None)
         self._update_action()
 
     # ------------------------------------------------------------------ STL: load
@@ -1136,7 +1179,7 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
         self.open_model(path)
 
     def open_model(self, path: str) -> None:
-        if Path(path).suffix.lower() == ".3mf":         # v1.6 work-package (Q7): said before anything changes
+        if Path(path).suffix.lower() == ".3mf":         # v1.6: said before anything changes
             self.toast("warn", f"{Path(path).name}: {NO_3MF_TEXT}")
             return
         if not self.confirm_unsaved("Opening another model"):
@@ -1144,7 +1187,7 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
         self.set_source("stl")
         self.model_card.set_loading(f"Reading {Path(path).name}…")
         self.inspector.setup_stack.setCurrentWidget(self.model_card)
-        self.inspector.action.est_bar.busy("Reading the model")       # v1.3 (item 5)
+        self.inspector.action.est_bar.busy("Reading the model")       # v1.3
         self.bg.submit("mesh", load_model, str(path), on_done=self._model_loaded,
                        on_error=lambda e, p=path: self._model_failed(p, e))
 
@@ -1159,6 +1202,8 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
         if self.job is not None and self.job.running:
             self.job.cancel()
         self.model = model
+        if hasattr(self, "material_map"):       # 1.9 (C4): a new model starts a new map; a project's keeps its own
+            self.material_model_changed(new_document=not getattr(self, "_g3_loading", 0))
         self.prefs.add_recent(str(model.path))
         self._fill_recent()
         self._clear_plan("stl")
@@ -1190,6 +1235,7 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
         self.a_detail.blockSignals(False)
         if save:
             self.prefs.set("ui/engineering", "1" if on else "0")
+        self.settings_nav_sync()
 
     def _ws_show_model(self, m, mask=None, scale: float = 1.0) -> bool:
         """`workspace.show_model` of a ModelState; an optimized design with several bodies (A7) is shown one colour per
@@ -1211,9 +1257,16 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
             takes = C.takes_keywords(self.ws, "show_model")          # contracts: optional keywords (v1.1)
             if hit[1] is not None and takes:
                 kw.update(face_rgba=hit[1], legend=hit[2])
+        if hasattr(self, "material_map"):       # 1.9 (C4): the bodies found once per model; the material colours
+            self._c4_shown(m, mask, scale)
+            mat = self.material_face_rgba(m)
+            if mat is not None and C.takes_keywords(self.ws, "show_model"):
+                kw.update(face_rgba=mat[0], legend=mat[1])
         return self._ws("show_model", m.mesh, **kw)
 
     def _show_layer(self) -> None:
+        if self._ink_show_layer():              # 1.9 (C2): the inks on screen — the layer of its run's own file
+            return
         ps = self.ps
         if ps is None or ps.plan.n_layers == 0:
             self.inspector.layer.show_none()
@@ -1231,8 +1284,8 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
 
     # v1.1 fix round (F2) — BEGIN
     def f2_layer_changed(self, _k: int = 0) -> None:
-        """The workspace's layer changed: the inspector's layer panel follows within one interval — a THROTTLE (QA
-        note 4: during Watch it print the 40 ms debounce restarted on every layer, so the panel read "Layer 94" with
+        """The workspace's layer changed: the inspector's layer panel follows within one interval — a THROTTLE (during
+        Watch it print the 40 ms debounce restarted on every layer, so the panel read "Layer 94" with
         the view at 183 and caught up only on pause).  While it plays the interval is LAYER_FOLLOW_PLAY_MS."""
         t = self._layer_timer
         if t.isActive():
@@ -1257,7 +1310,7 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
                 self.go_layer(k)
 
     def reset(self) -> None:
-        """New / Reset clears the source on screen only (round 2, QA #34): in Slice STL the model, its plan and a running
+        """New / Reset clears the source on screen only (round 2): in Slice STL the model, its plan and a running
         slice; in Parametric the generated structure.  The other source keeps its own state."""
         kind = self._view
         if kind == "param":
@@ -1276,6 +1329,7 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
             if self._view == "stl":
                 self._show_empty("stl")
             self.g3_model_changed("New / Reset")             # v1.1 Phase 3 (G3)
+            self.material_model_changed(new_document=True)   # 1.9 (C4): no model, no map
         self.set_source(self.source if self.source != "lib" else kind)
         self._refresh_all()
 
@@ -1285,6 +1339,11 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
             self.toast("info", "Slice or generate a plan first — then Export saves its files.")
             return
         ps = self.ps
+        if ps.kind == "param" and self.param_stale():     # 1.9 (B7): never the export of a result from other inputs
+            from .param_controller import STALE_EXPORT_TOAST
+            self.toast("warn", STALE_EXPORT_TOAST)
+            self._update_action()
+            return
         sh = self._export_sheets.get(ps.kind)
         if sh is None or sh.key != ps.key:
             self._drop_export(ps.kind)
@@ -1319,49 +1378,6 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
         self._save_sheet.set_context(self.ps.plan, self.library.root_path())
         self._save_sheet.open_sheet()
 
-    def save_to_library(self, category: str, name: str, notes: str) -> None:
-        ps = self.ps
-        if ps is None:
-            return
-        root = self.library.root_path()
-        forms = [f for f in (self.library.save_form, getattr(self._save_sheet, "form", None)) if f is not None]
-        for f in forms:
-            f.set_busy(True)
-
-        def work():
-            png = None
-            if ps.plan.n_layers:
-                try:
-                    from ..preview.frames import LayerSweep
-                    png = LayerSweep(ps.plan, layer_status=ps.statuses or None).contact_sheet(12)
-                except Exception:
-                    png = None
-            return H.save_to_library(ps.plan, ps.summary or {}, root, category, name, notes, png)
-
-        def done(res) -> None:
-            vdir, errs = res
-            for f in forms:
-                f.set_busy(False)
-                f.msg.setText("\n".join(f"note: {e}" for e in errs))
-            if vdir:
-                self.toast("ok", f"Saved {vdir}", folder=Path(vdir))
-                self.prefs.set("library/root", str(root))
-                try:
-                    v = int(Path(vdir).name.lstrip("v"))
-                except ValueError:
-                    v = None
-                self.library.refresh(select=(category, name, v) if v else None)
-                if self._save_sheet is not None:
-                    self._save_sheet.close_sheet()
-            else:
-                self.toast("fail", "save failed — " + "; ".join(errs))
-
-        def fail(exc) -> None:
-            for f in forms:
-                f.set_busy(False)
-            self.toast("fail", f"save failed: {exc}")
-        self.bg.submit("library", work, on_done=done, on_error=fail)
-
     def open_shortcuts(self) -> None:
         if self._shortcuts_sheet is None:
             self._shortcuts_sheet = ShortcutsSheet(self.centralWidget())
@@ -1383,11 +1399,7 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
         return self._palette_sheet
 
     def open_multi(self):
-        from .multimat_sheet import MultiMaterialSheet
-        if self._multi_sheet is None:
-            self._multi_sheet = MultiMaterialSheet(self.centralWidget(), app=self,
-                                                   open_guide=lambda: self.open_help("multi"))
-        self._multi_sheet.open_sheet()
+        self.multi_sheet().open_sheet()         # 1.9 (C2): made by `multi_sheet`, which follows its results
         return self._multi_sheet
 
     open_multi_cli = open_multi
@@ -1406,7 +1418,7 @@ class MainWindow(SliceControllerMixin, ParamControllerMixin, V11PMixin, V11G4Mix
                                "or confirmed — click to review (Settings › Process).")
             else:
                 h.set_chip(h.confirm_chip, "ok", "Values confirmed",
-                           tip="Droplet, layer height and critical angle are yours (user_supplied).")
+                           tip="Arc diameter, layer height and critical angle are yours (user_supplied).")
         if self.job is None or not self.job.running:
             msg = self._job_msg
             if msg and msg[0] == "fail":

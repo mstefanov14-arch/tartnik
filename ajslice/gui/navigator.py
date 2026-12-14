@@ -1,5 +1,5 @@
 """
-ajslice.gui.navigator — the layer navigator under the views (v0.8, module).
+ajslice.gui.navigator — the layer navigator under the views (v0.8).
 
 * `StatusStrip` — a custom-painted bar, one cell per layer, binned to its width (a bin shows its WORST layer,
   `preview.frames.strip_bins`, so a single failing layer is never binned away): ok muted green, WARN gold with dots,
@@ -26,7 +26,7 @@ HANDLE_HALF = 7          # half the slider handle (style.py: 14 px) — the stri
 
 
 def WARN_ON_LIGHT(pal: dict) -> str:
-    """v1.6 work-package (review G9): the WARN cells of the strip on a light surface — the amber fill measured 1.5–1.8 : 1 on
+    """v1.6: the WARN cells of the strip on a light surface — the amber fill measured 1.5–1.8 : 1 on
     the light surfaces (docs/ui_contrast_check.py; an indicator needs 3 : 1), so a darker shade of the same amber,
     3.4 : 1 on surface_3 (ours)."""
     return VD.mix(pal["warn"], "#000000", 0.35)
@@ -47,6 +47,7 @@ class StatusStrip(QtWidgets.QWidget):
         self.pd: Optional[VD.PlanData] = None
         self.k = 0
         self.pal = T.palette(T.DEFAULT_THEME)
+        self.theme = T.DEFAULT_THEME
         self._light = T.DEFAULT_THEME == "light"
         self._cache = None
         self._drag = False
@@ -62,9 +63,27 @@ class StatusStrip(QtWidgets.QWidget):
 
     def set_theme(self, theme: str):
         self.pal = T.palette(theme)
+        self.theme = theme
         self._light = theme == "light"
         self._cache = None
         self.update()
+
+    def ink_cells(self, w: int) -> list[tuple[int, int, str]]:
+        """1.9 (C2 / C3): the ink of each stretch of the track (x0, x1, colour), for a plan of several inks; [] for
+        a single-ink plan (the strip as before)."""
+        pd = self.pd
+        ink = getattr(pd, "ink", None) if pd is not None else None
+        if ink is None or not pd.n or w <= 0:
+            return []
+        colors = VD.view_colors(self.theme)
+        out = []
+        for r in ink.runs:
+            if r.n <= 0:
+                continue
+            x0 = int(round(r.k0 / pd.n * w))
+            x1 = max(x0 + 1, int(round(r.k1 / pd.n * w)))
+            out.append((x0, x1, ink.palette(colors)[r.slot]))
+        return out
 
     # geometry ---------------------------------------------------------------
     def track(self) -> QRectF:
@@ -92,7 +111,7 @@ class StatusStrip(QtWidgets.QWidget):
         """The cells as an image the width of the track (rebuilt when the plan, theme or width changes)."""
         r = self.track()
         w, h = max(1, int(r.width())), max(1, int(r.height()))
-        key = (w, h, id(self.pd), self.pal["ok"], self._light)
+        key = (w, h, id(self.pd), self.pal["ok"], self._light, id(getattr(self.pd, "ink", None)))
         if self._cache is not None and self._cache[0] == key:
             return self._cache[1]
         img = QtGui.QImage(w, h, QtGui.QImage.Format.Format_ARGB32_Premultiplied)
@@ -135,6 +154,10 @@ class StatusStrip(QtWidgets.QWidget):
                         for yy in range(2, h - 1, 4):
                             p.drawPoint(xx + ((yy // 4) % 2) * 2, yy)
                 p.restore()
+            # 1.9 (C2 / C3): a plan of several inks — the top of the strip in the colour of the ink of each run
+            band = max(3, h // 3)
+            for (x0, x1, col) in self.ink_cells(w):
+                p.fillRect(QtCore.QRect(x0, 0, x1 - x0, band), QtGui.QColor(col))
             p.end()
         self._cache = (key, img)
         return img
@@ -196,6 +219,8 @@ class Navigator(QtWidgets.QFrame):
     layerRequested = QtCore.Signal(int)
     playToggled = QtCore.Signal(bool)
     watchToggled = QtCore.Signal(bool)          # v1.1 A4: ▶ Watch it print (the deposition, layer after layer)
+    #: 1.9 (C3): the Split here menu is about to show for layer k — whoever offers Z splits fills it (int, QMenu)
+    splitMenuRequested = QtCore.Signal(int, object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -226,7 +251,7 @@ class Navigator(QtWidgets.QFrame):
         self.prev_btn.clicked.connect(self.prev_failure)
         self.next_btn.clicked.connect(self.next_failure)
         self.play_btn.toggled.connect(self.set_playing)
-        # v1.1 A4 (process rule: "Where's the deposition animation functionality?"): ONE clearly labelled control,
+        # v1.1 A4 (the deposition animation, easy to find): ONE clearly labelled control,
         # in every view mode — the nozzle prints layer after layer from the current layer up the stack
         self.watch_btn = QtWidgets.QToolButton(self)
         self.watch_btn.setObjectName("wsWatch")
@@ -248,13 +273,31 @@ class Navigator(QtWidgets.QFrame):
         self.slider.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.slider.valueChanged.connect(self._slid)
         self.slider.setToolTip("Layer — drag, or ← / → (PgUp / PgDn ± 10, Home / End)")
+        # 1.9 (C3): Split here — the layers above (or below) this one print with another ink, as a Z band
+        self.split_menu = QtWidgets.QMenu(self)
+        self.split_menu.aboutToShow.connect(lambda: self.splitMenuRequested.emit(int(self.k), self.split_menu))
+        self.split_btn = QtWidgets.QToolButton(self)
+        self.split_btn.setObjectName("wsSplit")
+        self.split_btn.setProperty("role", "tool")
+        self.split_btn.setText("Split here")
+        self.split_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.split_btn.setIconSize(QtCore.QSize(T.SIZE["icon_toolbar"], T.SIZE["icon_toolbar"]))
+        self.split_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.split_btn.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.split_btn.setMenu(self.split_menu)
+        self.split_btn.setAccessibleName("Split here")
+        self.split_btn.setToolTip("Split here — the layers from this one up (or below it) print with another ink: a "
+                                  "Z band, coloured in the views; the multi-material tool shows the same bands")
+        self.split_btn.setVisible(False)
+        self.slider.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.slider.customContextMenuRequested.connect(self._slider_menu)
 
         self.spin_label = QtWidgets.QLabel("Layer", self)
         self.spin_label.setProperty("role", "muted")
         self.spin = QtWidgets.QSpinBox(self)
         self.spin.setObjectName("wsLayerSpin")
         self.spin.setKeyboardTracking(False)
-        # (NoButtons leaves a 1-px line edit under the application stylesheet — the arrows stay; reported to Q1)
+        # (NoButtons leaves a 1-px line edit under the application stylesheet — the arrows stay; reported to)
         self.spin.setAlignment(Qt.AlignmentFlag.AlignRight)
         self.spin.setToolTip("Go to a layer — type its number and press Enter")
         self.spin.valueChanged.connect(self._spun)
@@ -290,7 +333,12 @@ class Navigator(QtWidgets.QFrame):
         right.addWidget(self.spin_label)
         right.addWidget(self.spin)
         right.addWidget(self.of_label)
-        g.addWidget(self.counts, 0, 2, 1, 2, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        top = QtWidgets.QHBoxLayout()               # the counts; 1.9 (C3): Split here on their right (the row of
+        top.setSpacing(6)                           # the slider keeps its room)
+        top.addWidget(self.counts, 0, Qt.AlignmentFlag.AlignVCenter)
+        top.addStretch(1)
+        top.addWidget(self.split_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+        g.addLayout(top, 0, 2, 1, 2)
         g.addLayout(right, 1, 2)
         g.setColumnStretch(1, 1)
         self._narrow = None
@@ -352,6 +400,25 @@ class Navigator(QtWidgets.QFrame):
         self._readout()
         self._buttons()
 
+    def set_split_enabled(self, on: bool, tip: str = ""):
+        """1.9 (C3): show the Split here button (a window that offers Z splits); `tip` = why it is greyed out."""
+        self.split_btn.setVisible(bool(on) or bool(tip))
+        self.split_btn.setEnabled(bool(on))
+        if tip:
+            self.split_btn.setToolTip(tip)
+        elif on:
+            self.split_btn.setToolTip("Split here — the layers from this one up (or below it) print with another ink: "
+                                      "a Z band, coloured in the views; the multi-material tool shows the same bands")
+
+    def split_offered(self) -> bool:
+        return self.split_btn.isVisible() and self.split_btn.isEnabled()
+
+    def _slider_menu(self, pos):
+        """Right-click on the slider: the Split here menu, at the layer on screen."""
+        if not self.split_offered():
+            return
+        self.split_menu.popup(self.slider.mapToGlobal(pos))
+
     def _picked(self, k: int):
         self.layerRequested.emit(int(k))
 
@@ -403,7 +470,7 @@ class Navigator(QtWidgets.QFrame):
 
     def _watch_icon(self):
         on = self.watch_btn.isChecked()
-        # v1.6 work-package (review G5): outlined, so the state's one filled button (Optimize / Export) leads
+        # v1.6: outlined, so the state's one filled button (Optimize / Export) leads
         self.watch_btn.setIcon(icon("x" if on else "play", "text" if on else "accent_text", theme=self.theme))
 
     # ----------------------------------------------------------------- play
@@ -478,20 +545,28 @@ class Navigator(QtWidgets.QFrame):
         if sev in ("warn", "fail", "info"):
             sp = T.status_parts(sev)
             col = pal[{"warn": "warn_text", "fail": "fail_text"}.get(sev, "info_text")][:7]
-            words = VD.code_words(pd.codes[k])                       # v1.6 work-package: words, not code names
-            # v1.6 work-package: one line — the first kind, "+N" for the others (all of them: the Why and the tooltip)
+            words = VD.code_words(pd.codes[k])                       # v1.6: words, not code names
+            # v1.6: one line — the first kind, "+N" for the others (all of them: the Why and the tooltip)
             codes = words[0] + (f" +{len(words) - 1}" if len(words) > 1 else "") if words else ""
             bits.append(f"<span style='color:{col}; font-weight:600'>{sp['glyph']} {sp['word']}</span>"
                         + (f" <span style='color:{col}'>· {codes}</span>" if codes else ""))
         else:
             sp = T.status_parts("ok")
             bits.append(f"<span style='color:{pal['ok_text'][:7]}; font-weight:600'>{sp['glyph']} {sp['word']}</span>")
+        ink = getattr(pd, "ink", None)
+        if ink is not None:                         # 1.9 (C2 / C3): the ink that prints this layer
+            r = ink.run_at(k)
+            if r is not None:
+                col = ink.color_at(k, VD.view_colors(self.theme)) or pal["text"][:7]
+                bits.append(f"<span style='color:{col}; font-weight:600'>■</span> "
+                            f"<span style='color:{pal['text'][:7]}'>ink {r.letter}</span>")
         if self.playing:
             s = pd.play_stride()
             bits.append(f"<span style='color:{pal['text_muted'][:7]}'>playing"
                         + (f" · every {s}th layer" if s > 1 else "") + "</span>")
         self.readout.setText(" &nbsp;·&nbsp; ".join(bits))
-        self.readout.setToolTip(f"z of layer {k:,} ({pd.z_source()})" + (f"\n{', '.join(words)}" if words else ""))
+        self.readout.setToolTip(f"z of layer {k:,} ({pd.z_source()})" + (f"\n{', '.join(words)}" if words else "")
+                                + (f"\n{ink.run_line(k)}\n{ink.order_line()}" if ink is not None else ""))
 
     def _counts(self):
         pd = self.pd
@@ -521,6 +596,8 @@ class Navigator(QtWidgets.QFrame):
     def _icons(self):
         for b in (self.prev_btn, self.next_btn):
             b.setIcon(icon(b._icon_name, "text_2", theme=self.theme))
+        if hasattr(self, "split_btn"):
+            self.split_btn.setIcon(icon("scissors", "text_2", theme=self.theme))
         self.play_btn.setIcon(icon("pause" if self.playing else "play", "text_2", theme=self.theme))
         if hasattr(self, "watch_btn"):
             self._watch_icon()

@@ -1,7 +1,8 @@
 """
-Tests of the desktop application shell, part 3 (builder Q1, v0.8 fix round): the blind QA findings of the shell
+Tests of the desktop application shell, part 3 (v0.8 fix round): the blind QA findings of the shell
 (docs/GUI_QA_REPORT.md #2 – #29, the shell's part).  Each test names its finding.  Offscreen; no OpenGL needed.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import json
@@ -21,7 +22,7 @@ from ajslice.ui import jobs as J  # noqa: E402
 from .test_gui_app import (FIX, TILT30, VERTICAL, StubDialogs, load, pump, qapp, settle, slice_and_wait,  # noqa
                            type_into, wait, win)  # noqa: F401  (fixtures)
 
-#: work-package (2026-11-14; brief work-package, T-d, maintainer "Keep the plan" recorded date): one window for this module, reset
+#: (2026-11-14): one window for this module, reset
 #: between tests, and the app's slices shared (test_gui_app.win, ajslice/tests/test_v17_t4.py)
 SHARED_WINDOW = True
 
@@ -44,7 +45,7 @@ def generate(win, kind: str = "pad") -> None:
 # #11 / #14 — the workspace wiring
 # --------------------------------------------------------------------------- #
 def test_a_temporary_prefs_builds_the_workspace_with_persist_false(qapp, tmp_path, monkeypatch):
-    """QA #11: --screenshot / a temporary Prefs → Workspace(persist=False); the user's Prefs → persist=True."""
+    """--screenshot / a temporary Prefs → Workspace(persist=False); the user's Prefs → persist=True."""
     from PySide6.QtCore import Signal
     from PySide6.QtWidgets import QWidget
     from ajslice.gui import window as W
@@ -110,7 +111,7 @@ def test_a_temporary_prefs_builds_the_workspace_with_persist_false(qapp, tmp_pat
 
 
 def test_view_saved_shows_the_save_toast(win, tmp_path):
-    """QA #14: the workspace's viewSaved(path) → the same toast + Show in folder as every save."""
+    """The workspace's viewSaved(path) → the same toast + Show in folder as every save."""
     p = tmp_path / "view.png"
     p.write_bytes(b"png")
     win.ws.viewSaved.emit(str(p))
@@ -166,7 +167,7 @@ def test_an_invalid_size_blocks_with_the_reason(win, field, text):
     name = {"height": "Target height", "scale": "Scale factor"}[field]
     assert name in g["gate"][1]
     bar = win.inspector.action
-    assert not bar.primary.isEnabled() and name in bar.primary.toolTip()          # QA #25: the reason as tooltip
+    assert not bar.primary.isEnabled() and name in bar.primary.toolTip()          # The reason as tooltip
 
 
 def test_every_disabled_primary_says_why(win):
@@ -299,9 +300,13 @@ def test_summary_json_is_the_cli_file_with_the_bands_on_screen(win):
     pump(0.05)
     d = json.loads(sh.summary_json())
     assert "bands" not in d and "estimate" in d
-    # v1.3 (item 3, 2026-11-07), pinned wording changed: the file row's caption is one line; the CLI comparison is
+    # v1.3 (2026-11-07), pinned wording changed: the file row's caption is one line; the CLI comparison is
     # its tooltip. Was: assert "geometry" in sh.r_plan.what.text() and "--plan-json" in sh.r_plan.what.text()
-    assert "geometry" in sh.r_plan.what.text() and "--plan-json" in sh.r_plan.what.toolTip()
+    # 2026-12-12 (1.9, K5): the app shows no command line outside Copy CLI, so the tooltip no longer names the
+    # `--plan-json` flag; it says in plain words that this is the full plan, not the shorter summary.
+    # Was: assert "geometry" in sh.r_plan.what.text() and "--plan-json" in sh.r_plan.what.toolTip()
+    tip = sh.r_plan.what.toolTip()
+    assert "geometry" in sh.r_plan.what.text() and "geometry" in tip and "summary" in tip and "--" not in tip
 
 
 # --------------------------------------------------------------------------- #
@@ -379,7 +384,7 @@ def test_settings_panel_follows_the_window_width_until_the_user_sets_it(win):
 
 def test_setting_pills_sit_under_the_label_on_every_row(win):
     rows = win.settings.rows()
-    for key in ("droplet_um", "layer_height_um", "shutter_cycle_s", "min_trace_um", "scan_speed_mm_s"):
+    for key in ("arc_diameter_um", "layer_height_um", "shutter_cycle_s", "min_trace_um", "scan_speed_mm_s"):
         r = rows[key]
         if r.tag.isHidden():
             continue
@@ -497,7 +502,8 @@ def test_round2_zero_height_verdict_says_the_model_has_no_height(win):
     load(win, FLAT)
     slice_and_wait(win)
     t = win.inspector.verdict.min_text.text()
-    assert "no height" in t and "droplet" not in t
+    # 2026-12-11 (1.9): the droplet is called the arc diameter wherever the user meets it (no advice under either name)
+    assert "no height" in t and "droplet" not in t and "arc diameter" not in t
 
 
 def test_round2_new_reset_clears_only_the_source_on_screen(win):
@@ -521,7 +527,7 @@ def test_round2_flag_messages_get_two_lines_in_a_narrow_inspector(win):
     load(win, TILT30)
     slice_and_wait(win)
     t = win.inspector.flags.table
-    # v1.4 (item 5 / R14, 2026-11-08), pinned wording changed: plain column titles. Was: == "severity"
+    # v1.4 (/ R14, 2026-11-08), pinned wording changed: plain column titles. Was: == "severity"
     assert t.model().headerData(0, Qt.Orientation.Horizontal) == "Severity"
     win.inspector.tabs.setCurrentIndex(1)
     pump(0.05)

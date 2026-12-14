@@ -15,9 +15,7 @@ worker, asks for ``with_mesh``, has no mesh or no layers, or is an inner call, n
 second, separate slice, and ``box["why"]`` says why.  The caller gets both results: the return value (the call as
 made) and ``box["plain"]``.
 
-This is the 1.7 home of the AJentic track's routine (branch ``ajentic``, ``ajslice/ajentic/fastslice.py``, AJ-P3): the
-same staged computation, without AJentic's slice cache (the plain result is handed back in ``box``, not stored) and
-without anything else of AJentic (`docs/v1.7/notes/speed_port.md`).
+This staged computation returns the plain result directly in ``box`` without external slice caching.
 
 **No print-time estimate in the notes (`without_print_time`).**  `pipeline._notes` builds `SliceResult.summary()` and
 so computes the print-time estimate (`print_time_block`, the travel tour) at every slice; no note reads it.  Inside

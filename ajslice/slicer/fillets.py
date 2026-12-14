@@ -1,9 +1,9 @@
 """
-ajslice.slicer.fillets — square off 3D edge fillets / chamfers (v0.4.2, process rule).
+ajslice.slicer.fillets — square off 3D edge fillets / chamfers (v0.4.2).
 
-maintainer (recorded date): "why did the hex scraper fail? it looks like there's just a fillet on the outer edge of the
-stl (and likely on other 3D parts) given our small scale, it might be worth calculating 3D (2D fillets like the cable
-holder are fine) back to their traditional sharp geometry for ease of printing."
+The hex scraper failed on a fillet along the outer edge of the STL (likely on other 3D parts too): at this small
+scale 3D fillets are turned back into the traditional sharp geometry, which prints more easily (2D fillets, like the
+cable holder's, are fine).
 
 A 3D edge fillet rounds a HORIZONTAL edge — where a side wall meets the bottom (or a flat top) face.  At our scale an
 FDM model's 0.5–1 mm fillet becomes a few µm to tens of µm, and a bottom one makes the first layers smaller than the
@@ -38,12 +38,12 @@ import numpy as np
 import shapely
 import trimesh
 
-#: [ASSUMED] (parent, 2026-10-25) — maintainer to confirm: the tallest edge round that is squared off, in droplets
+#: [ASSUMED] (2026-10-25) — for the maintainer to confirm: the tallest edge round that is squared off, in droplets
 FILLET_MAX_DROPLETS = 2.0
 #: faces within this angle of vertical are side walls (5°, ours)
 WALL_TOL_DEG = 5.0
-#: [ASSUMED] (parent, v0.5.1, 2026-10-26) — a region whose footprint is narrower than droplet / 30 (1 µm at 30 µm)
-#: is mesh noise, not an edge round. user/process articulated manta (an open mesh, 22 bodies) gave 373 "fillets", 372 of
+#: [ASSUMED] (v0.5.1, 2026-10-26) — a region whose footprint is narrower than droplet / 30 (1 µm at 30 µm)
+#: is mesh noise, not an edge round. The articulated manta test model (an open mesh, 22 bodies) gave 373 "fillets", 372 of
 #: them 0.0–0.3 µm wide — nothing a droplet could resolve. Height is NOT a criterion: a 2 µm tall, 100 µm wide bottom
 #: chamfer is a real shelf at the substrate (test_v042).
 FILLET_MIN_WIDTH_DROPLETS = 1.0 / 30.0

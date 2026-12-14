@@ -1,10 +1,11 @@
-"""v1.6 WP-C — spacing from the printed edge (review F6 / D6; Mike 2026-11-11: "the clearance checks should be using the
-calibration file … with a distinct gap measured").
+"""v1.6 — spacing from the printed edge (the clearance checks use the
+calibration file, with a distinct gap measured).
 
 The clearance is `clearance_um` (the calibration gap comb's smallest open gap, else the preset's); every pillar gap is
 measured edge to edge of what PRINTS — the drop's printed disc (M1: stroke / 2 + ArcR − droplet / 2) — at the three
 presets.  Synthetic geometry only (built here).  Numbers are ours.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import pytest
@@ -18,7 +19,7 @@ PRESETS = ("300", "300-LFP", "300-NMC")
 
 def _prof(name: str) -> ProcessProfile:
     if name == "300":
-        return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+        return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
     return ProcessProfile.from_nozzle(name)
 
 

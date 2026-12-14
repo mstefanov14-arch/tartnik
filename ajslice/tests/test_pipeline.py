@@ -2,6 +2,7 @@
 
 Profile throughout: 300 µm nozzle preset, droplet 30 µm, layer 2 µm [ASSUMED estimate], min trace 30 µm,
 critical 40° (the brief's settings)."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import hashlib
@@ -47,7 +48,7 @@ def test_vertical_cylinder(synth, prof_v02):
     assert s["strut_width"]["columns"][0]["modelled_um"] == pytest.approx(60.0, rel=0.01)
     assert s["strut_width"]["columns"][0]["printed_um"] == pytest.approx(60.0, rel=0.01)
     assert "STRUT_WIDTH" not in _codes(res, Severity.INFO)          # modelled == printed
-    # v1.6 D1 (2026-11-10): ArcR = d/2 + (D − line)/2 = 17.5 µm prints the Ø60 µm (was D/2 = 30 µm, process rule)
+    # v1.6 D1 (2026-11-10): ArcR = d/2 + (D − line)/2 = 17.5 µm prints the Ø60 µm (was D/2 = 30 µm)
     assert res.plan.columns[0].radius_mm == pytest.approx(0.0175, rel=0.01)
     assert s["name"] == "SYNTH_cyl_vertical_d60_h400" and s["source_stl"] == "SYNTH_cyl_vertical_d60_h400.stl"
 
@@ -122,7 +123,7 @@ def test_bowl_steeper_than_critical_passes_support(synth, prof_v02):
 
 
 def test_bowl_shallower_than_critical_fails_support(synth, prof_v02):
-    res = sliced_bowl30(synth, prof_v02)      # T-d (process rule, design rule; 2026-11-14): the shared cached bowl
+    res = sliced_bowl30(synth, prof_v02)      # (2026-11-14): the shared cached bowl
     sup = [f for f in res.plan.flags if f.code == "SUPPORT"]
     assert len(sup) == 49 and all(f.severity == Severity.FAIL for f in sup)
     assert sorted(f.k for f in sup) == list(range(1, 50))          # layer 0 (substrate) excluded
@@ -153,9 +154,9 @@ def _ring_geometry(res):
 @pytest.mark.parametrize("name, lean, support_fail", [("SYNTH_bowl60_w50_h100", 60.0, False),
                                                       ("SYNTH_bowl30_w50_h100", 30.0, True)])
 def test_thin_bowl_is_one_closed_concentric_ring_per_layer(synth, prof_v02, name, lean, support_fail):
-    """Mike 2026-10-23 20:43: a bowl wall is ONE continuous ring per layer; the next layer is a slightly larger
+    """A bowl wall is ONE continuous ring per layer; the next layer is a slightly larger
     concentric ring one per-layer step (dz·cot θ) away.  Never an open path, never inner + outer outlines."""
-    # T-d (process rule, design rule; 2026-11-14): the 30° bowl is the shared cached slice
+    # (2026-11-14): the 30° bowl is the shared cached slice
     res = sliced_bowl30(synth, prof_v02) if name == BOWL30 else pipeline.slice_stl(synth(name), prof_v02)
     rows = _ring_geometry(res)
     assert len(rows) == 50 and [r[0] for r in rows] == list(range(50))
@@ -173,8 +174,8 @@ def test_thin_bowl_is_one_closed_concentric_ring_per_layer(synth, prof_v02, name
 
 
 def test_support_skips_in_column_steps_but_checks_first_drops(prof_v02):
-    """A column's own steps are ANGLE's job; a strut that starts in mid-air is SUPPORT's.  (v1.6 WP-A, plan item 2
-    (2026-11-10): an in-column drop is exempt only where its ArcR and centre equal the layer below's; v1.6 WP-A4 fix 3
+    """A column's own steps are ANGLE's job; a strut that starts in mid-air is SUPPORT's.  (v1.6, plan
+    (2026-11-10): an in-column drop is exempt only where its ArcR and centre equal the layer below's; v1.6 fix 3
     (2026-11-11, one cause one verdict): a moving drop whose step already FAILs ANGLE is ANGLE's alone again — a 10°
     lean's steps; a moving drop whose step ANGLE passes stays SUPPORT's, test_v16_wpA4.)"""
     from ajslice.model import BuildPlan, Column, SliceLayer
@@ -184,17 +185,17 @@ def test_support_skips_in_column_steps_but_checks_first_drops(prof_v02):
     floating = Column("P001", [(2, 1.0, 0.0), (3, 1.0, 0.0)], radius_mm=0.015)
     plan = BuildPlan("t", prof_v02, layers=layers, columns=[lean10, floating])
     rep = check_support(plan)
-    # v1.6 work-package fix 3 (2026-11-11, one cause one verdict; reverts the SUPPORT part of 55799dc): P000's 10° steps FAIL
+    # v1.6 fix 3 (2026-11-11, one cause one verdict; reverts the SUPPORT part of 55799dc): P000's 10° steps FAIL
     # ANGLE, so SUPPORT does not repeat them (1.5's expectation); P001 still FAILs as floating
     assert [(f.feature_id, f.k) for f in rep.flags] == [("P001", 2)]
     from ajslice.rules.constraints import check_columns
     assert [(f.code, f.k) for f in check_columns(plan) if f.feature_id == "P000" and f.severity == Severity.FAIL] \
         == [("ANGLE", 1), ("ANGLE", 2), ("ANGLE", 3)]                          # P000's steps still FAIL, as ANGLE
-    # v1.3 (item 2, 2026-11-06): the verdict is unchanged (FAIL, floating); the reach is now measured from P000's
-    # PRINTED drop below (ArcR 15 + droplet / 2 = 30 µm — maintainer 01:50: support counts real drops), 15 µm less than ≈988
-    # v1.6 M1 (work-package, process rule: an R15 drop prints 55 µm): P000's printed drop is one line wide (radius
+    # v1.3 (2026-11-06): the verdict is unchanged (FAIL, floating); the reach is now measured from P000's
+    # PRINTED drop below (ArcR 15 + droplet / 2 = 30 µm — support counts real drops), 15 µm less than ≈988
+    # v1.6 M1 (an R15 drop prints 55 µm): P000's printed drop is one line wide (radius
     # 27.5 µm, was ArcR + d/2 = 30), so the reach is 2.5 µm longer (was ≈973.6)
-    # v1.6 work-package (plan item 1): P001's own drop counts with its printed disc too (radius 27.5 µm, was ArcR 15), so its
+    # v1.6 (plan): P001's own drop counts with its printed disc too (radius 27.5 µm, was ArcR 15), so its
     # far edge is 12.5 µm further out: ≈976.1 → ≈988.6 µm, over a 2,372 µm² region (was 706, the ArcR disc)
     assert rep.flags[0].severity == Severity.FAIL and "≈988.6" in rep.flags[0].message   # 1 mm from P000's drop
     plan.columns = [floating]                                     # now layer 1 is empty below P001
@@ -253,7 +254,7 @@ def test_zero_height_mesh(synth, prof_v02):
 
 
 def test_everything_subtrace(synth, prof_v02):
-    res = pipeline.slice_stl(synth("SYNTH_tiny_cyl_d6_h40"), prof_v02, thin="drop")  # v0.6: the v0.5 drop mode (default now widens, process rule)
+    res = pipeline.slice_stl(synth("SYNTH_tiny_cyl_d6_h40"), prof_v02, thin="drop")  # v0.6: the v0.5 drop mode (default now widens)
     s = res.summary()
     assert s["layers"] == 20 and s["predicted_features"] == 0 and s["dropped_subtrace"] == 20
     assert s["subtrace_area_fraction"] == pytest.approx(1.0)
@@ -311,9 +312,9 @@ def test_worst_flags_interleave_and_dedupe(synth, prof_v02):
 
 
 def test_compact_over_pillar_max_note(prof_v02):
-    """Ø128 µm pillars (Mike's as-printed size) exceed the 120 µm default → counted + --pillar-max hint.
+    """Ø128 µm pillars (the as-printed size) exceed the 120 µm default → counted + --pillar-max hint.
 
-    v1.6 D1, Mike 2026-11-10 11:49: one Arc prints a post to size up to one line + 2 droplets (115 µm), so the
+    v1.6 D1: one Arc prints a post to size up to one line + 2 droplets (115 µm), so the
     Ø128 µm post is no near miss — no hint; with --pillar-max 130 it prints traced (outline + fill, solid) rather
     than as one Arc.  The hint stands where a higher limit would make columns: Ø110 µm posts under a 100 µm limit."""
     from dataclasses import replace
@@ -366,16 +367,16 @@ def test_committed_fixtures_match_generator(make_synthetic, synth):
 
 
 # v1.6 D1 (2026-11-10): ArcR = d/2 + (D − line)/2, at least d/2 — a strut under one line prints one line wide and the
-# INFO says so (was "point drop" at Ø20 µm); one Arc up to one line + 2 droplets (115 µm; process rule) and a
+# INFO says so (was "point drop" at Ø20 µm); one Arc up to one line + 2 droplets (115 µm) and a
 # wider post up to the 120 µm limit prints traced, so no column is capped (was Ø120 µm → ArcR 45 µm "capped"): Ø45 µm
 # is the second narrow case
 @pytest.mark.parametrize("diam_um, r_um, why", [(20.0, 15.0, "narrower than one line"),
                                                 (45.0, 15.0, "narrower than one line")])
 def test_arc_radius_clamp(prof_v02, diam_um, r_um, why):
-    """ArcR = D/2 clamped to [droplet/2, 3 x droplet/2] (Mike 2026-10-23); both ends raise STRUT_WIDTH INFO."""
+    """ArcR = D/2 clamped to [droplet/2, 3 x droplet/2]; both ends raise STRUT_WIDTH INFO."""
     import dataclasses
     # a sub-droplet strut only survives the sub-trace filter if min trace < droplet (user setting)
-    prof = dataclasses.replace(prof_v02, min_trace_um=15.0) if diam_um < prof_v02.droplet_um else prof_v02
+    prof = dataclasses.replace(prof_v02, min_trace_um=15.0) if diam_um < prof_v02.arc_diameter_um else prof_v02
     cyl = trimesh.creation.cylinder(radius=diam_um / 2000.0, height=0.04, sections=64)
     res = pipeline.slice_mesh_obj(cyl, prof, name="Clamp")
     assert len(res.plan.columns) == 1
@@ -414,7 +415,7 @@ def _support_fail_ks(res):
     return sorted({f.k for f in res.plan.flags if f.code == "SUPPORT" and f.severity == Severity.FAIL})
 
 
-# T-a / T-d (process rule, design rule; changed 2026-11-14): the A1 cones are 20 layers tall (same angle, width and
+# (changed 2026-11-14): the A1 cones are 20 layers tall (same angle, width and
 # 2 µm layers) and sliced once through the test cache (`test_v17_t2.sliced_cone`, shared with test_support.py); the
 # 1.6.0 bodies at 50 layers, unchanged, are the `nightly` twins `..._50_layers` below.
 def _check_printable_cone(res, angle):
@@ -443,7 +444,7 @@ def test_a1_printable_cone_has_no_false_support_fail(prof_v02, angle, width, n_s
 @pytest.mark.nightly
 @pytest.mark.parametrize("angle, width, n_sec", [(45, 55, 128), (45, 55, 64), (50, 40, 128), (41, 50, 128)])
 def test_a1_printable_cone_has_no_false_support_fail_50_layers(prof_v02, angle, width, n_sec):
-    """The 1.6.0 test at 50 layers (T-a's nightly twin)."""
+    """The 1.6.0 test at 50 layers (the nightly twin)."""
     res = pipeline.slice_mesh_obj(_cone(angle, width, n_sec=n_sec), prof_v02, name="cone", center_xy=False)
     assert len(res.plan.layers) == FULL_LAYERS
     _check_printable_cone(res, angle)
@@ -458,7 +459,7 @@ def test_a1_every_wall_below_critical_still_fails(prof_v02, angle):
 @pytest.mark.nightly
 @pytest.mark.parametrize("angle", [39, 35, 30])
 def test_a1_every_wall_below_critical_still_fails_50_layers(prof_v02, angle):
-    """The 1.6.0 test at 50 layers (T-a's nightly twin)."""
+    """The 1.6.0 test at 50 layers (the nightly twin)."""
     res = pipeline.slice_mesh_obj(_cone(angle, 50), prof_v02, name="cone", center_xy=False)
     _check_wall_below_critical(res, angle, FULL_LAYERS)
 
@@ -472,7 +473,7 @@ def test_a1_support_uses_below_critical(prof_v02):
 
 @pytest.mark.nightly
 def test_a1_support_uses_below_critical_50_layers(prof_v02):
-    """The 1.6.0 test at 50 layers (T-a's nightly twin)."""
+    """The 1.6.0 test at 50 layers (the nightly twin)."""
     res = pipeline.slice_mesh_obj(_cone(40, 50), prof_v02, name="cone40", center_xy=False)
     assert not _support_fail_ks(res)
 
@@ -490,7 +491,7 @@ def test_a2_class_change_fill_to_thick_wall_fails(prof_v02, monkeypatch):
     kinds = {p.k: p.kind for p in res.plan.paths if p.kind != "fill"}
     assert kinds[3] == "outline" and kinds[4] == "wall"                    # the class changes at k = 4
     fails = _support_fail_ks(res)
-    # v0.4.2 (parent, process rule: angled builds by their 5-layer triangle): the lean starts from a vertical
+    # v0.4.2 (angled builds by their 5-layer triangle): the lean starts from a vertical
     # run, so the triangle drops below 40° at k = 7 (4 × 3.46 µm > 5 × 2.38 µm); the class change hides nothing
     assert fails[:3] == [7, 8, 9] and not set(fails) & {1, 2, 3, 4, 5, 6}
     msg = [f.message for f in res.plan.flags if f.code == "SUPPORT" and f.k == 7][0]
@@ -531,7 +532,7 @@ def test_a3_leaning_50um_wall_is_one_closed_ring(prof_v02, angle):
 
 def test_a3_vertical_and_plate_sections_are_not_rings(prof_v02):
     """No lean → no un-tilt: a vertical 90 µm tube stays a thick wall (chained rings); so does a flat plate.
-    v0.4.1 (parent): 80 → 90 µm — a one-hole wall ≤ 1.5 line widths (82.5 µm) is now ONE ring (test_v041.py)."""
+    v0.4.1: 80 → 90 µm — a one-hole wall ≤ 1.5 line widths (82.5 µm) is now ONE ring (test_v041.py)."""
     tube = trimesh.creation.annulus(r_min=0.3, r_max=0.39, height=0.02, sections=128)
     res = pipeline.slice_mesh_obj(tube, prof_v02, name="tube")
     assert res.classify_counts["leaning_ring_wall"] == 0 and res.classify_counts["thick_wall"] == 10
@@ -568,7 +569,7 @@ def test_bowl_tip_widening_strut_starts_a_new_column(prof_v02):
     15 µm ArcR difference).  A gently tapering strut stays one."""
     prof = [(1e-4, 0.0), (0.030, 0.0), (0.030, 0.002), (0.052, 0.002), (0.052, 0.004), (1e-4, 0.004)]
     res = pipeline.slice_mesh_obj(_revolve(prof, 64), prof_v02, name="tip", center_xy=False)
-    # v1.6 D1 (2026-11-10; process rule): ArcR = d/2 + (D − line)/2 so each drop prints its section — Ø60 µm
+    # v1.6 D1 (2026-11-10): ArcR = d/2 + (D − line)/2 so each drop prints its section — Ø60 µm
     # → ArcR 17.5 µm, Ø104 µm → 39.5 µm (was 30 / 45 µm); still a widening break and one SUPPORT FAIL on P001 at k = 1:
     # its first drop (printed Ø104 µm) reaches 52 − 30 = 22 µm past P000's printed Ø60 µm drop in one layer, past three
     # allowed steps (was ≈7.0 µm: 1.5's drops printed 15 µm wider than their section)

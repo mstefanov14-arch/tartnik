@@ -1,4 +1,4 @@
-"""WP-J7 (1.7): holes that take a pin as designed get their pin (blind QA of wave 3, L-4).
+"""(1.7): holes that take a pin as designed get their pin.
 
 Four cases of QA's (docs/qa/QA_v1.7_wave3.md §4–§5), each on QA's own model rebuilt by the fixture script
 (fixtures/synthetic_v170_qa/, `python fixtures/make_links_v170.py --qa`; mesh bytes as QA's):
@@ -10,7 +10,7 @@ Four cases of QA's (docs/qa/QA_v1.7_wave3.md §4–§5), each on QA's own model 
 (c) `ring_angle` at 300 / 354 µm: one failing layer, a sliver of support beside the even wall under the turned loop;
     a column fills the slit only when the part still fails;
 (d) a link with no pin says why in its own line and record.
-Plus: a design with a slotted link names it in its title (WP-J8's finding).
+Plus: a design with a slotted link names it in its title.
 Only SYNTHETIC geometry. Numbers in comments are ours.
 """
 from __future__ import annotations
@@ -190,7 +190,7 @@ def test_the_slit_column_is_kept_only_when_it_helps():
 def test_qa_held_and_hooked_keeps_its_pin():
     """(c) QA's `held_and_hooked` at 300 / 225 µm: before, "not offered — still fails on 1 layer after 4 repair
     rounds".  The pin chain sets the pin (the hold gate passes); its one failing layer (23, ours) is the support under
-    the separate ring laid apart, whole — not the pin's parts — and the optimizer's repair (WP-R) carries it: the CLI
+    the separate ring laid apart, whole — not the pin's parts — and the optimizer's repair carries it: the CLI
     run offers *Jointed · 1 pin, 1 separate* with no failing layer (ours: 202 s, scratch, not a test)."""
     out, rep, fails, gate = _pins("SYNTH_v170_qa_held_and_hooked", "300", 225.0)
     pa = rep.params
@@ -203,7 +203,7 @@ def test_qa_held_and_hooked_keeps_its_pin():
 
 @pytest.mark.nightly
 def test_qa_turned_ring_at_another_critical_angle():
-    """The same at a critical angle away from both presets' (Mike 2026-11-16: nothing tuned to one ink's angle)."""
+    """The same at a critical angle away from both presets' (nothing is tuned to one ink's angle)."""
     out, rep, fails, gate = _pins("SYNTH_v170_qa_ring_angle", "300", 354.0, crit=47)
     assert rep.params["links_pins"] == 1 and fails == [] and gate is None
 
@@ -229,7 +229,7 @@ def test_the_loose_parts_design_says_the_turned_ring_takes_a_pin():
                                   join_hooked=False)
     links = rep.params["links"]
     assert len(links) == 1 and links[0]["state"] == "loose"
-    # (2026-11-24, design rule: the need is the drop model's, 85 µm at preset 300; was 2 · (droplet + fit) = 90 µm)
+    # (2026-11-24: the need is the drop model's, 85 µm at preset 300; was 2 · (droplet + fit) = 90 µm)
     assert "takes a pin as designed (85 µm needed)" in links[0]["text"]
     assert "no joint is set in this design" not in links[0]["text"]
     assert "no pin:" in links[0]["pin_why"] or "takes a pin" in links[0]["pin_why"]

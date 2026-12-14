@@ -1,12 +1,12 @@
 """
-v1.0 (builder B1): the parametric additions in the Structure card (docs/PLAN_v1.0.md §3 C, D, G6).
+v1.0: the parametric additions in the Structure card (docs/PLAN_v1.0.md §3 C, D, G6).
 
 * pad: the spiral pitch "Auto (dense)" / "Group style · 100 µm" / a value, and the coverage chip;
 * wavy wall: Trim at the circle (on);
 * coupon: the v1.0 pad-pitch row (a field when calibration has it; the map is calibration's own PNG);
-* joint coupon: builder B4's `ajslice.joint_coupon` (fields, sheet, map, fit) — hidden behind a clear message when absent.
+* joint coupon: `ajslice.joint_coupon` (fields, sheet, map, fit) — hidden behind a clear message when absent.
 
-Builder B2's / B4's core keywords are not merged yet: the "this build has it" paths are tested with monkeypatched
+The core keywords are not merged yet: the "this build has it" paths are tested with monkeypatched
 generators that take the frozen keywords, the "not in this build" paths with the code as it is.
 """
 from __future__ import annotations
@@ -33,7 +33,7 @@ from ajslice.ui import _helpers as H  # noqa: E402
 
 from .test_gui_app import pump, qapp, settle, wait, win  # noqa: E402,F401
 
-#: work-package (2026-11-14; brief work-package, T-d, maintainer "Keep the plan" recorded date): one window for this module, reset
+#: (2026-11-14): one window for this module, reset
 #: between tests, and the app's slices shared (test_gui_app.win, ajslice/tests/test_v17_t4.py)
 SHARED_WINDOW = True
 #: a window of its own: the fixture replaces ajslice.joint_coupon before the window is made
@@ -111,7 +111,7 @@ def test_pad_auto_is_the_default_when_core_has_it(v10_pad, v10_cov, win):
 
 def test_pad_coverage_chip_says_when_there_is_no_coverage_model(monkeypatch, win):
     def nie(*a, **k):
-        raise NotImplementedError("builder B2 implements preview.coverage")
+        raise NotImplementedError("preview.coverage is not in this build")
     monkeypatch.setattr(COV, "layer_coverage", nie)
     win.set_source("param")
     win.struct_card.pitch_mode.set_current("group", emit=True)    # no auto-pitch prefix: the chip's own words
@@ -151,7 +151,7 @@ def test_wavy_trim_reaches_the_generator(monkeypatch, win):
 # the coupon's pitch row
 # --------------------------------------------------------------------------- #
 def test_coupon_pitch_row(win):
-    """Coupon v1.0 (builder B2): the pad PITCH row Q (`pitch_um`) — a field with calibration's defaults, passed to
+    """Coupon v1.0: the pad PITCH row Q (`pitch_um`) — a field with calibration's defaults, passed to
     `calibration.coupon`, its features and sheet rows in the coupon's files (the map is calibration's own PNG)."""
     key = PP.coupon_pitch_key()
     if key is None:
@@ -198,7 +198,7 @@ def test_real_pad_chip_names_the_auto_pitch(win):
 # --------------------------------------------------------------------------- #
 def test_joint_coupon_hidden_with_a_clear_message_when_absent(win):
     if PP.joint_module() is not None:
-        pytest.skip("builder B4's joint coupon is merged")
+        pytest.skip("the joint coupon is in this build")
     win.set_source("param")
     win.struct_card.kind.set_current("joint", emit=True)
     pump(0.05)
@@ -211,7 +211,7 @@ def test_joint_coupon_hidden_with_a_clear_message_when_absent(win):
 
 @pytest.fixture
 def fake_joint(monkeypatch):
-    """A stand-in for builder B4's `ajslice.joint_coupon` (the frozen API: joint_coupon, joint_sheet_csv,
+    """A stand-in for `ajslice.joint_coupon` (the frozen API: joint_coupon, joint_sheet_csv,
     joint_map_png, fit_joint) — a small real plan so the workspace and the checks run."""
     mod = types.ModuleType("ajslice.joint_coupon")
     calls = {}
@@ -289,14 +289,14 @@ def test_joint_coupon_generates_with_sheet_map_and_fit(fake_joint, win, tmp_path
 
 
 # --------------------------------------------------------------------------- #
-# v1.0 fix round (blind QA m2, p1)
+# v1.0 fix round (blind, p1)
 # --------------------------------------------------------------------------- #
 def test_joint_coupon_is_built_on_300_lfp_with_the_clis_layout_and_tongue(win, monkeypatch):
-    """QA m2: like `gen joint-coupon` — 300-LFP by default (said on the page), Layout sweep / grid and Tongue layers
+    """Like `gen joint-coupon` — 300-LFP by default (said on the page), Layout sweep / grid and Tongue layers
     reach the generator; each layout's print time is shown (ours)."""
     jc = PP.joint_module()
     if jc is None:
-        pytest.skip("builder B4's joint coupon is not in this build")
+        pytest.skip("the joint coupon is not in this build")
     seen = []
     real = jc.joint_coupon
 
@@ -314,7 +314,7 @@ def test_joint_coupon_is_built_on_300_lfp_with_the_clis_layout_and_tongue(win, m
     assert card.jc_layout.currentData() == "sweep" and int(card.jc_tongue.value()) == jc.TONGUE_LAYERS
     est = card.joint_estimate_now()
     assert est.get("sweep", "").endswith("min") and est.get("grid", "").endswith("h"), est
-    assert card.jc_time.isVisible() and est["sweep"] in card.jc_time.text() and "(est.)" in card.jc_time.text()  # v1.2 (item 8, 2026-11-05): was (ours)
+    assert card.jc_time.isVisible() and est["sweep"] in card.jc_time.text() and "(est.)" in card.jc_time.text()  # v1.2 (2026-11-05): was (ours)
     monkeypatch.setattr(jc, "joint_coupon", spy)
     card.jc_layout.setCurrentIndex(card.jc_layout.findData("grid"))
     card.jc_tongue.setValue(6)

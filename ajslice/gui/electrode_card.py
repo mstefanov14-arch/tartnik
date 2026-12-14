@@ -1,7 +1,7 @@
 """
-ajslice.gui.electrode_card — the *Electrode* metrics card (v1.1 Phase 2, module; lattice specification, desktop GUI design notes).
+ajslice.gui.electrode_card — the *Electrode* metrics card (v1.1 Phase 2; docs/LATTICE.md §4, docs/GUI.md).
 
-"This puts the battery numbers next to the geometry." Every number is `electrode.electrode_metrics(…)` (module) of
+"This puts the battery numbers next to the geometry." Every number is `electrode.electrode_metrics(…)` of
 the plan on screen — a parametric plan, a sliced model, an optimizer candidate — so lattices, pads and candidates can be
 compared. Each row is ajslice's own number (ours); its basis is the row's tooltip and the "How measured" dropdown.
 
@@ -22,8 +22,8 @@ from .widgets import Button, CollapsibleSection, KeyValueList, TagLabel, WhyDrop
 
 log = logging.getLogger("ajslice.gui")
 
-#: the row the card shows when the ink is not given (user/process ink library comes later, module)
-MISSING_TEXT = "Needs the ink's density"          # v1.3 (item 3): the row says what to add; the ink button adds it
+#: the row the card shows when the ink is not given (the ink library comes later)
+MISSING_TEXT = "Needs the ink's density"          # v1.3: the row says what to add; the ink button adds it
 #: card rows: (key, label) in order
 ROWS = (("solid_volume_mm3", "Solid volume"), ("footprint_area_mm2", "Footprint"),
         ("solid_fraction", "Solid fraction"), ("surface_area_per_footprint", "Surface / footprint"),
@@ -45,7 +45,7 @@ def ink_key(ink: Optional[dict]) -> tuple:
 
 
 def row_values(m: dict) -> list[tuple[str, str, str]]:
-    """[(label, value, basis)]; the loading row "[MISSING]: …" without the ink.  v1.3 (item 3): no "(est.)" on each
+    """[(label, value, basis)]; the loading row "[MISSING]: …" without the ink.  v1.3: no "(est.)" on each
     row — the card carries one "est." badge."""
     b = dict(m.get("basis") or {})
     out = []
@@ -98,8 +98,8 @@ class ElectrodeCard(QFrame):
 
     inkRequested = Signal()
 
-    #: the inspector's card starts folded (maintainer, v1.0: "critical language is fail or warning layers … with the full
-    #: rationale in a dropdown" — the inspector stays ≤ 60 words); the user's last choice is kept for the session
+    #: the inspector's card starts folded (v1.0: the critical words are the fail or warning layers, the full rationale
+    #: goes in a dropdown — the inspector stays ≤ 60 words); the user's last choice is kept for the session
     open_default = False
 
     def __init__(self, *, compact: bool = False, parent: Optional[QWidget] = None) -> None:
@@ -191,7 +191,7 @@ class ElectrodeCard(QFrame):
                                              (f"{spf:.2f}× surface" if spf is not None else "")) if x) + " · est.")
         for k, v, why in row_values(m):
             missing = v == MISSING_TEXT
-            from .adapters import ui_marks                     # v1.3 (item 3): the basis says "(est.)"
+            from .adapters import ui_marks                     # v1.3: the basis says "(est.)"
             self.rows.add(k, v, tooltip=ui_marks(why), mono=not missing, sev="warn" if missing else None)
             self._texts.append((k, v))
         self.ink_btn.setVisible(m.get("areal_loading_mg_cm2") is None and not self.compact)

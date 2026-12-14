@@ -1,4 +1,5 @@
 """Unit tests for the fabrication rules and the emitter core (no geometry libs needed)."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 import math
 
 import pytest
@@ -20,8 +21,8 @@ def test_angle_convention():
 
 
 def test_profile_presets_and_overrides():
-    p = ProcessProfile.from_nozzle(300, droplet_um=28.0, critical_angle_deg=45)
-    assert p.nozzle_um == 300 and p.droplet_um == 28.0 and p.critical_angle_deg == 45
+    p = ProcessProfile.from_nozzle(300, arc_diameter_um=28.0, critical_angle_deg=45)
+    assert p.nozzle_um == 300 and p.arc_diameter_um == 28.0 and p.critical_angle_deg == 45
     assert abs(p.arc_r_mm - 0.014) < 1e-12
     assert abs(p.angle_from_dx(p.max_dx_mm()) - 45) < 1e-9
 
@@ -114,14 +115,15 @@ from ajslice.rules.constraints import (check_band_overlap, check_clearance, chec
 
 def _prof(**kw) -> ProcessProfile:
     # The hand-computed clearance / CONVERGE cases below were built around a 150 µm clearance; pin it so they keep
-    # testing the mechanism. The 60 µm DEFAULT (process rule) is tested in test_default_clearance_is_60um.
+    # testing the mechanism. The 60 µm DEFAULT is tested in test_default_clearance_is_60um.
     kw.setdefault("clearance_um", 150.0)
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0, **kw)
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0, **kw)
 
 
 def test_default_clearance_is_60um():
-    p = ProcessProfile.from_nozzle(300, droplet_um=30.0)
-    assert p.clearance_um == 60.0 and p.preset_notes.get('clearance_um')
+    p = ProcessProfile.from_nozzle(300, arc_diameter_um=30.0)
+    # 2026-12-13 (1.9): the preset note names the maintainer as the source, not a person
+    assert p.clearance_um == 60.0 and 'clearance' in p.preset_notes['clearance_um'].lower()
 
 
 def _codes(flags, code, sev=None):
@@ -144,7 +146,7 @@ def test_clearance_keeps_feature_ids():
 def test_converge_warns_on_collision_course_hand_computed():
     # col0 leans 50° toward a vertical col1 200 µm away: dx = 2/tan50 = 1.6782 µm/layer.
     # edge gap = 200 − 30 − k·1.6782 µm < 150 first at k = 12 (k=11: 151.5, k=12: 149.9).
-    # v1.6 (process rule): the gap is measured edge to edge of what PRINTS — an ArcR 15 drop prints r 27.5 µm
+    # v1.6: the gap is measured edge to edge of what PRINTS — an ArcR 15 drop prints r 27.5 µm
     # (M1) — so the pair stands 225 µm apart for the same 170 µm base gap: 225 − 55 − k·1.6782 < 150 first at k = 12
     p = _prof()
     plan = pillar_grid(p, layers=200, cell_gap_mm=0.225, rows=1, col_angles_deg=[50, 90], name="Conv")
@@ -169,7 +171,7 @@ def test_converge_ascending_dx_diverges_never_warns():
     assert not _codes(fl, "CONVERGE", Severity.WARN)
     assert not _codes(fl, "CLEARANCE")                     # printed base gap 225 − 55 = 170 µm ≥ 150 µm
     info = _codes(fl, "CONVERGE", Severity.INFO)           # 225 µm < 300 µm leaning clearance
-    # v1.6 (process rule): at the old 200 µm spacing the printed base gap is 145 µm < 150 µm — a CLEARANCE WARN
+    # v1.6: at the old 200 µm spacing the printed base gap is 145 µm < 150 µm — a CLEARANCE WARN
     near = run_all_checks(pillar_grid(p, layers=200, cell_gap_mm=0.2, rows=1, col_angles_deg=[90, 50], name="Div2"))
     assert [f.k for f in _codes(near, "CLEARANCE")] == [0] and "edge gap 145 µm" in _codes(near, "CLEARANCE")[0].message
     assert len(info) == 1 and info[0].feature_ids == ("C0R0", "C1R0") and info[0].k == 0
@@ -225,7 +227,7 @@ def test_converge_info_is_capped_but_counted():
 
 def test_pairwise_rules_fast_on_400_columns(monkeypatch, record_property):
     # 20 × 20 grid of alternating-lean columns, 60 layers (24,000 centres): spatial hash + sort-and-sweep.
-    # T-c (process rule, design rule; changed 2026-11-14): "took < 5 s" became the work the sweep does — CONVERGE
+    # (changed 2026-11-14): "took < 5 s" became the work the sweep does — CONVERGE
     # measures exactly the column pairs whose reach boxes overlap (x, y and layers; counted here by brute force on
     # the same boxes), not all 79,800 pairs; the seconds are reported (record_property), not asserted.  The
     # CLEARANCE spatial hash counts nothing it returns, so its share is not counted here.
@@ -310,7 +312,7 @@ from ajslice.rules import constraints as C
 
 def test_column_at_exactly_critical_passes_parametric():
     # Blind check 3: the group's 90…50° sweep at crit 50 → the 50° column is AT the limit, not below.
-    p = ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=50.0)
+    p = ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=50.0)
     plan = pillar_grid(p, layers=200, cell_gap_mm=0.5, rows=1, col_angles_deg=[90, 80, 70, 60, 50], name="Eq")
     assert not _codes(run_all_checks(plan), "ANGLE")
     assert "ANGLE" not in plan.columns[-1].flags
@@ -355,7 +357,7 @@ def _sliced(p, paths, columns=(), n_layers=10):
 
 def test_path_path_clearance_one_warn_per_pair_with_ids():
     # Two wall centrelines 46 µm apart on 10 layers: bead edge gap 46 − 55 = −9 µm < 150 µm → ONE WARN (v0.4: the
-    # bead is the printed LINE width, 55 µm for the 30 µm droplet — process rule; v0.2–v0.3: 46 − 30 = 16 µm).
+    # bead is the printed LINE width, 55 µm for the 30 µm droplet; v0.2–v0.3: 46 − 30 = 16 µm).
     p = _prof()
     plan = _sliced(p, [w for k in range(10) for w in (_wall(k, 0, -0.023), _wall(k, 1, 0.023))])
     fl = _codes(check_clearance(plan), "CLEARANCE")
@@ -389,9 +391,9 @@ def test_path_path_clearance_one_warn_per_pair_with_ids():
 
 
 def test_pillar_path_clearance():
-    # Ø60 pillar (ArcR 30 µm, printed 2R — maintainer 23:44) centred 72.5 µm from a wall centreline: 72.5 − 30 − 27.5
+    # Ø60 pillar (ArcR 30 µm, printed 2R) centred 72.5 µm from a wall centreline: 72.5 − 30 − 27.5
     # (half the 55 µm line) = 15 µm (v0.2–v0.3: 70 − 30 − 15 = 25 µm with a droplet-wide bead).
-    # v1.6 (process rule): gaps are measured edge to edge of what PRINTS; under D1 / M1 a Ø60 pillar's Arc is
+    # v1.6: gaps are measured edge to edge of what PRINTS; under D1 / M1 a Ø60 pillar's Arc is
     # ArcR 17.5 µm and prints r 30 µm (`arc_radius_for_printed`) — the same 15 µm gap (an ArcR 30 Arc would print r 42.5)
     from ajslice.model import arc_radius_for_printed
     p = _prof()
@@ -443,7 +445,7 @@ def test_path_clearance_capped_and_fast():
     # 120 layers × 30 parallel walls 110 µm apart (55 µm line: neighbour gap 55 µm, next-but-one 165 µm ≥ 150 µm):
     # 29 pairs, each ONE run over all layers; then 150 separate one-layer conflicts → capped at
     # MAX_PATH_CLEARANCE_FLAGS + 1.  (v0.2–v0.3, droplet bead: 100 µm apart gave the same 29 pairs.)
-    # T-c (process rule, design rule; changed 2026-11-14): "took < 5 s" became the work done — the exact distance
+    # (changed 2026-11-14): "took < 5 s" became the work done — the exact distance
     # is measured only for the pairs within reach (clearance + one line width: the 29 neighbours 110 µm apart on each
     # of the 120 layers, not the next-but-one 220 µm apart), never all 435 pairs a layer; seconds are reported
     import shapely

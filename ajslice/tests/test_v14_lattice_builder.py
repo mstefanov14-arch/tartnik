@@ -1,18 +1,19 @@
 """
-1.4 (item 2, 2026-11-08) — the Lattice page's simple builder (`gui/lattice_builder.py`, docs/LATTICE.md §8).
+1.4 (2026-11-08) — the Lattice page's simple builder (`gui/lattice_builder.py`, docs/LATTICE.md §8).
 
-Mike: "I should be able to make a design from critical angle and pillar diameter, and scale the height. Then, the
-lattice is built from the unit cell, and maybe a few sliders to change the pitch of the lattice and watch it change …
-instead of throwing up an error when I do my math incorrectly on viable geometry."
+A design is made from the critical angle and the pillar diameter, with the height scaled; the lattice is built from
+the unit cell, and a few sliders change its pitch while it updates — instead of an error when the numbers do not give
+a viable geometry.
 
 * the builder's numbers are the generator's (layers, the shallowest strut as built, the strut endpoints the preview
   draws), for every strut cell on both presets;
 * every control snaps to the nearest buildable value and one line (≤ 100 characters) says what changed and why;
 * whatever the builder shows builds (`lattice()` never refuses it), and an untouched builder leaves the full card
   exactly as it was (Generate makes the plan it made before for the same parameters);
-* the page opens on the builder, the full card under Advanced (folded), a small 3 × 3 example (review R11).
+* the page opens on the builder, the full card under Advanced (folded), a small 3 × 3 example.
 Synthetic inputs only.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import math
@@ -33,7 +34,7 @@ STRUT_CELLS = [("pillar_strut", "node", "hex"), ("pillar_strut", "node", "square
 @pytest.fixture(scope="module", params=["300", "300-LFP"])
 def prof(request):
     if request.param == "300":
-        return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+        return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
     return ProcessProfile.from_nozzle("300-LFP")                        # 55° [ASSUMED] in the preset table
 
 
@@ -97,7 +98,7 @@ def test_node_cell_height_follows_the_critical_angle(prof):
 # the snaps: the moved control takes the nearest buildable value, one line says why
 # --------------------------------------------------------------------------- #
 def _p40():
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 def test_an_angle_below_the_critical_angle_is_raised_and_said():
@@ -204,7 +205,7 @@ def test_every_line_is_one_short_plain_sentence():
 
 
 # --------------------------------------------------------------------------- #
-# whatever is shown builds; an untouched developer changes nothing
+# whatever is shown builds; an untouched builder changes nothing
 # --------------------------------------------------------------------------- #
 def test_every_snapped_design_builds(prof):
     """A seeded sweep of unbuildable choices: each snaps to a design `lattice()` builds (it raises on a refusal or a
@@ -271,7 +272,7 @@ def test_the_page_opens_on_the_builder_with_a_small_example(app):
     assert page.builder.isVisibleTo(page) and not page.advanced.expanded()
     assert page.stack.parentWidget() is page.advanced.content                 # the full card: under Advanced
     v = page.values()
-    assert (v["nx"], v["ny"]) == (3, 3)                                      # review R11: a small example
+    assert (v["nx"], v["ny"]) == (3, 3)                                      # a small example
     assert page.builder.design.height_um is None and page.builder.note() == ""          # auto: one tier
     assert B.numbers(page.builder.design, page._prof)["height_um"] == 390.0
     assert page.invalid_reason() is None
@@ -287,10 +288,14 @@ def test_a_slider_snaps_writes_the_card_and_says_why(app):
     assert B.numbers(b.design, page._prof)["height_um"] > 390.0
     b.pitch.slider.setValue(400)
     b.height.slider.setValue(200)                                            # 400 µm, set: the height holds
+    # 2026-12-12 (1.9, row B8): the pitch slider ends at the widest pitch whose cell fits the held height, so no
+    # position past it can be reached: the slider stops there and nothing is snapped back (was: "Pitch held at")
+    top = b.pitch.slider.maximum()
+    assert B._fits(B.replace(b.design, pitch_um=float(top)), page._prof)
+    assert not B._fits(B.replace(b.design, pitch_um=float(top + 1)), page._prof)
     b.pitch.slider.setValue(700)
     app.processEvents()
-    assert b.note().startswith("Pitch held at") and b.line.isVisibleTo(page)
-    assert page.values()["cell_um"] == b.design.pitch_um < 700.0
+    assert b.note() == "" and page.values()["cell_um"] == b.design.pitch_um == float(top) < 700.0
     assert b.pitch.slider.value() == int(b.design.pitch_um)
     assert page.invalid_reason() is None                                     # Generate builds what is shown
     b.height.slider.setValue(500)                                            # 1000 µm
@@ -299,9 +304,11 @@ def test_a_slider_snaps_writes_the_card_and_says_why(app):
     v = page.values()
     assert v["cell_um"] == 200.0 and v["height_um"] == 1000.0 and v["nz"] == B.numbers(b.design, page._prof)["nz"] > 1
     assert b.note() == "" and not b.line.isVisibleTo(page)
+    # 2026-12-12 (1.9, row B8): the height slider starts at one cell, so 10 µm cannot be reached: the slider stops at
+    # one cell and nothing is snapped back (was: "Height raised to")
     b.height.slider.setValue(5)                                              # 10 µm: below one cell
     app.processEvents()
-    assert b.note().startswith("Height raised to") and b.design.height_um == 198.0
+    assert b.note() == "" and b.design.height_um == 198.0 and b.height.slider.minimum() * 2 == 198
     assert page.values()["height_um"] in (None, 198.0)                       # one tier: the card says "auto"
     assert LP_body(page) * 2.0 == 198.0 and page.invalid_reason() is None
     page.deleteLater()
@@ -368,7 +375,7 @@ def test_the_full_card_drives_the_builder_and_a_refused_value_is_in_sight(app):
     assert page.advanced.expanded()                                          # its field and message are in sight
     assert page.builder.note() == "" and page.builder.line.isVisibleTo(page)
     assert page.builder.line.text().startswith("Advanced holds a refused value")
-    page.builder.angle.setText("42")                                        # moving a developer control fixes it
+    page.builder.angle.setText("42")                                        # moving a builder control fixes it
     page.builder.angle.textEdited.emit("42")
     page.builder.angle.editingFinished.emit()
     assert page.invalid_reason() is None and page.values()["strut_angle_deg"] == 42.0

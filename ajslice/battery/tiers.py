@@ -1,5 +1,5 @@
 """
-ajslice.battery.tiers — from a design's z-tiers to what the battery model needs per tier (v1.2, item 9).
+ajslice.battery.tiers — from a design's z-tiers to what the battery model needs per tier (v1.2).
 
 A *tier* is a horizontal slab of the printed electrode.  Tier 1 is the bottom (the current collector), tier N the top
 (the separator).  The model needs, per tier, its thickness, its total porosity and the transport efficiency of the
@@ -20,7 +20,7 @@ Formulas (ours; the same text is shown in the battery panel)::
     B          = Dz(rho) + rho * eps_wall**1.5
 
 * ``rho`` is the lattice's solid fraction (printed lines or walls), ``eps_wall`` the porosity inside a printed line
-  (default 0.27, the FIB-SEM of the 120 um wavy wall, process rule).
+  (default 0.27, the FIB-SEM of the 120 um wavy wall).
 * ``Dz(rho)`` is the computed D_eff/D0 of the cell's channel space through the thickness from the table
   (``hsa.load_lookup``, ``config/hsa_lookup.json``)
   (voxelized unit cell, TauFactor; it already contains the channel fraction 1 - rho and the cell's tortuosity).
@@ -37,7 +37,7 @@ from typing import Any, Optional
 
 from .lookup import cell_key, pore_transport
 
-EPS_WALL_DEFAULT = 0.27  # FIB-SEM of the 120 um wavy wall, 0.27 +- 0.04, range 0.16-0.34 (process rule)
+EPS_WALL_DEFAULT = 0.27  # FIB-SEM of the 120 um wavy wall, 0.27 +- 0.04, range 0.16-0.34
 WALL_EXPONENT = 1.5      # Bruggeman exponent of the in-line pores [ASSUMED]
 
 

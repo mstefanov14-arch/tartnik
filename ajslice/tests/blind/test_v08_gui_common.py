@@ -38,8 +38,9 @@ _USER_CFG = Path(tempfile.mkdtemp(prefix="ajslice_qa_usercfg_"))
 
 
 def redirect_user_settings() -> Path:
-    """Every QSettings created from now on (the workspace's QSettings("PanatLab", "ajslice") too) lives in a temp
+    """Every QSettings created from now on (the workspace's QSettings("Tartnik", "ajslice") too) lives in a temp
     folder, never in the tester's ~/.config."""
+    # 2026-12-13 (1.9): the settings organisation is "Tartnik" (gui/settings_org.py); the redirect covers any name
     for fmt in (QSettings.Format.NativeFormat, QSettings.Format.IniFormat):
         QSettings.setPath(fmt, QSettings.Scope.UserScope, str(_USER_CFG))
     return _USER_CFG
@@ -144,7 +145,7 @@ def close_window(w) -> None:
 @pytest.fixture
 def win(tmp_path, request):
     """A new window per test; in a module with SHARED_WINDOW = True one window per module, reset between its tests
-    (WP-T4, 2026-11-14; brief WP-T4, T-d, Mike "Keep the plan" 2026-11-13 09:14; ajslice/tests/test_v17_t4.py)."""
+    (2026-11-14; ajslice/tests/test_v17_t4.py)."""
     from ajslice.tests import test_v17_t4 as K
     if not K.shared(request):
         w = make_window(tmp_path)

@@ -1,4 +1,4 @@
-"""v1.7.2 cleanup regression tests (Builder W1-B): docstrings, log strings, followup reconciliation, and no silent except-pass."""
+"""v1.7.2 cleanup regression tests: docstrings, log strings, followup reconciliation, and no silent except-pass."""
 from __future__ import annotations
 
 import ast
@@ -24,6 +24,21 @@ def test_multimat_docstring_matches_a8():
     assert "own piece of the model" not in doc
     assert "segment_of" in doc
     assert "WHOLE model" in doc
+
+
+def test_followups_v17a_reconciled_rows_and_markers():
+    doc = (REPO / "docs" / "v1.7" / "FOLLOWUPS_v1.7a.md").read_text(encoding="utf-8")
+    for row in ("- **U.", "- **Y.", "- **Z.", "- **AB.", "- **AF."):
+        assert row in doc
+    assert "Verified resolved in 1.7.1" in doc
+    assert "GridRetryFailed" in doc
+    assert "ThinWallGeometryError" in doc
+    assert "BuildPlan.predicted_features" in doc
+    assert "apart_support" in doc
+    assert "5,118,083" in doc
+    assert "Resolved in 1.7.2" in doc
+    assert "[VERIFY]" in doc
+    assert "[ASSUMED]" in doc
 
 
 def test_no_silent_except_pass_in_pipeline_and_slicer():

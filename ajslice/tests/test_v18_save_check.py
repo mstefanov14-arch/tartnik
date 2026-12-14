@@ -1,12 +1,13 @@
-"""The final save does not check the same mesh twice (1.8 wave 3, package E7; `docs/v1.8/SAVE_CHECK.md`).
+"""The final save does not check the same mesh twice (1.8 E7; `docs/v1.8/SAVE_CHECK.md`).
 
 With --write-as-scored the copy written as a design is scored keeps its STL check's verdict with a content key
 (`candidates.stl_check_key`: the STL body bytes, the mesh's arrays and metadata, the design and its profile, the FAIL
 layers it is allowed, the check's options, every assumption's value); the run's own design reuses it at the final save
 (or a stopped run's save) only when its own key is equal — anything that differs is checked again, and the verdict is
 then the new check's (rule B-12: no design is called written without a check of the very bytes written).  A run
-without the switch never computes a key.  Synthetic model only (`SYNTH_v160_tee` at 110 µm), presets 300 (Mike's
+without the switch never computes a key.  Synthetic model only (`SYNTH_v160_tee` at 110 µm), presets 300 (the
 values typed) and 300-LFP."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import json
@@ -31,7 +32,7 @@ def _flags(preset: str) -> list:
 def _profile(preset: str):
     from ajslice.model import ProcessProfile
     if preset == "300":
-        return ProcessProfile.from_nozzle(300, critical_angle_deg=40, layer_height_um=2, droplet_um=30)
+        return ProcessProfile.from_nozzle(300, critical_angle_deg=40, layer_height_um=2, arc_diameter_um=30)
     return ProcessProfile.from_nozzle(preset)
 
 

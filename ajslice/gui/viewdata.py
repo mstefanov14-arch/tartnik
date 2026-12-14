@@ -1,5 +1,5 @@
 """
-ajslice.gui.viewdata — the data layer of the workspace views (v0.8, module).  Qt-free: numpy, shapely and the
+ajslice.gui.viewdata — the data layer of the workspace views (v0.8).  Qt-free: numpy, shapely and the
 existing preview / order modules only, so every number the views show can be tested without a display.
 
 Nothing here computes a slicer result.  It re-arranges what the plan already holds into display geometry, using the
@@ -54,7 +54,7 @@ _RANK = {"ok": 0, "info": 0, "warn": 1, "fail": 2}
 
 
 def code_words(codes: Sequence[str]) -> list[str]:
-    """v1.6 work-package: a flag code in words ("SUPPORT" → "overhang"), as the Flags tab says it; unknown codes as they are."""
+    """v1.6: a flag code in words ("SUPPORT" → "overhang"), as the Flags tab says it; unknown codes as they are."""
     try:
         from ..services.helpers import code_short
     except Exception:                                    # pragma: no cover
@@ -71,7 +71,7 @@ def sev_str(v: Any) -> str:
 
 
 def ordinal(n: int) -> str:
-    """v1.6 work-package: "1st", "2nd", "3rd", "4th", "11th", "22nd" — the stride notes say "every 3rd layer", never "3th"."""
+    """v1.6: "1st", "2nd", "3rd", "4th", "11th", "22nd" — the stride notes say "every 3rd layer", never "3th"."""
     n = int(n)
     return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 
@@ -129,9 +129,11 @@ def view_colors(theme: str) -> dict[str, str]:
     c["warn_below"] = mix(p["warn"], bg, 0.30)
     c["fail_below"] = mix(p["fail"], bg, 0.30)
     c["cal_box"] = p["info"][:7]
+    # the reference pillar and wall beside the part: a colour of its own, apart from the status colours (ours)
+    c["ref_set"] = mix(p["ghost"], p["accent_text"], 0.5)
     c["section"] = mix(p["layer_below"], bg, 0.35)
     c["status_track"] = p["border_strong"][:7]
-    # v1.6 work-package: what prints outside the model — the optimizer heatmap's "added" warm, dim on the skin, full far out
+    # v1.6: what prints outside the model — the optimizer heatmap's "added" warm, dim on the skin, full far out
     c["outside_high"] = p["axis_x"][:7]
     c["outside_low"] = mix(p["axis_x"], p["deposit"], 0.55)
     return c
@@ -145,12 +147,18 @@ class LayerGeom:
     """What layer k deposits, in µm, grouped by how it is drawn."""
     k: int
     arcs: dict = field(default_factory=dict)        # 'ok' | 'warn' | 'fail' → [ring polylines (n, 2)]
-    discs: list = field(default_factory=list)       # (x, y, r, status) per printed pillar Arc (the disc Ø 2·ArcR)
+    discs: list = field(default_factory=list)       # (x, y, r, status) per printed pillar Arc: the disc it prints,
+                                                    # r = `model.printed_arc_radius_for` (1.9; was ArcR)
     left_out: list = field(default_factory=list)    # rings of drops growth matching leaves out (not printed)
     extra: list = field(default_factory=list)       # (x, y, n) pillars printed n > 1 times on this layer
     paths: dict = field(default_factory=dict)       # 'wall' | 'outline' | 'fill' | 'frame' | 'warn' | 'fail' → [polylines]
+    path_w: dict = field(default_factory=dict)      # the same keys → [bead width µm of each polyline in `paths`]: the
+                                                    # bead at the stack height under it (`coverage.bead_layers`)
     section: list = field(default_factory=list)     # slice polygon rings of layer k (design cross-section)
     dropped: list = field(default_factory=list)     # [[exterior, *holes]] of the contours the min-trace filter removed
+    ref: list = field(default_factory=list)         # the reference set on this layer: [pillar ring, wall line] (µm)
+    ref_discs: list = field(default_factory=list)   # (x, y, printed radius) of the reference pillar's drop (µm)
+    ref_wall_w: float = 0.0                         # the reference wall's bead width (µm)
     n_arcs: int = 0                                 # pillar centres on this layer
     n_drops: int = 0                                # Arcs printed (growth matching: extra drops count, left-out don't)
     n_paths: int = 0
@@ -201,6 +209,41 @@ def concat_nan(lines: Sequence[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
     return out[:, 0], out[:, 1]
 
 
+def reference_info(plan) -> Optional[dict]:
+    """The reference set a plan carries (`ajslice.refset`; the whole-plan file's, slot 1 on its layers) as the views
+    draw it, in µm: its layers (k0, k1 exclusive), the pillar's centre and commanded Arc radius, the wall's two ends
+    and its bead width at the set's layer count, the box around both at their printed size.  None without one."""
+    rs = getattr(plan, "reference_set", None)
+    if rs is None or not hasattr(rs, "file_range"):
+        return None
+    try:
+        s, k0, k1 = rs.file_range(plan)
+        x, y = rs.pillar_xy(s)
+        w0, w1 = rs.wall_ends(s)
+        r, rp, hw = rs.arc_r_mm(plan), rs.pillar_print_r_mm(plan), rs.wall_half_mm(plan)
+    except Exception:                                    # pragma: no cover — a set the views cannot read: not drawn
+        return None
+    box = (min(x - rp, w0[0] - hw, w1[0] - hw), max(x + rp, w0[0] + hw, w1[0] + hw),
+           min(y - rp, w0[1] - hw, w1[1] - hw), max(y + rp, w0[1] + hw, w1[1] + hw))
+    return {"k0": int(k0), "k1": int(k1), "xy_um": (x * 1000.0, y * 1000.0), "r_um": r * 1000.0,
+            "print_r_um": rp * 1000.0, "wall_um": [(w0[0] * 1000.0, w0[1] * 1000.0), (w1[0] * 1000.0, w1[1] * 1000.0)],
+            "wall_w_um": 2.0 * hw * 1000.0, "box_um": tuple(v * 1000.0 for v in box)}
+
+
+def square_union(bounds: tuple, box: tuple, margin_frac: float = 0.06) -> tuple:
+    """A square window (x0, x1, y0, y1) that holds `bounds` and `box`, with `margin_frac` of its span around them;
+    `bounds` itself when it already holds the box."""
+    x0, x1, y0, y1 = bounds
+    if box[0] >= x0 and box[1] <= x1 and box[2] >= y0 and box[3] <= y1:
+        return tuple(bounds)
+    ux0, ux1 = min(x0, box[0]), max(x1, box[1])
+    uy0, uy1 = min(y0, box[2]), max(y1, box[3])
+    span = max(ux1 - ux0, uy1 - uy0, 1e-3)
+    half = span / 2.0 + span * float(margin_frac)
+    cx, cy = (ux0 + ux1) / 2.0, (uy0 + uy1) / 2.0
+    return (cx - half, cx + half, cy - half, cy + half)
+
+
 # --------------------------------------------------------------------------- #
 # the plan, as the views see it
 # --------------------------------------------------------------------------- #
@@ -215,6 +258,8 @@ class PlanData:
         self.n = int(plan.n_layers)
         self.dz_um = float(plan.profile.layer_height_um)
         self.mesh = mesh
+        #: 1.9: the design's own mesh when `mesh` (the ghost) is another — the Echem tab's 3-D inset draws it
+        self.part_mesh: Any = None
         self._explain_fn = explain
         self.statuses = list(statuses or ())
         self.ranges = list(ranges or ())
@@ -229,6 +274,10 @@ class PlanData:
             self.codes[k] = tuple(c or ())
         x0, x1, y0, y1 = self.sweep.bounds
         self.bounds_um = (x0 * 1000.0, x1 * 1000.0, y0 * 1000.0, y1 * 1000.0)   # square window incl. 6 % margin
+        # the reference pillar and wall beside the part (None without one): the window takes them in too
+        self.ref = reference_info(plan)
+        if self.ref is not None:
+            self.bounds_um = square_union(self.bounds_um, self.ref["box_um"], 0.06)
         self.span_um = max(self.bounds_um[1] - self.bounds_um[0], 1e-3)
         self._geom: "OrderedDict[int, LayerGeom]" = OrderedDict()
         self._explain: dict[int, Optional[dict]] = {}
@@ -305,7 +354,7 @@ class PlanData:
                 worst, codes = s, []
             if s == worst:
                 codes += [c for c in self.codes[k] if c not in codes]
-        rng = f"Layer {k0:,}" if k0 == k1 else f"Layers {k0:,}–{k1:,}"      # v1.6 work-package: "layer", not "k"
+        rng = f"Layer {k0:,}" if k0 == k1 else f"Layers {k0:,}–{k1:,}"      # v1.6: "layer", not "k"
         sp = T.status_parts(worst)
         return f"{rng} · {sp['glyph']} {sp['word']}" + (f" · {', '.join(code_words(codes))}" if codes else "")
 
@@ -323,7 +372,9 @@ class PlanData:
         return g
 
     def _build_layer(self, k: int) -> LayerGeom:
+        from ..model import bead_width_at_mm, printed_arc_radius_for
         from ..preview.buildup import ring_points
+        from ..preview.coverage import bead_layers
         from ..preview.frames import column_status, path_status
         sw, p = self.sweep, self.profile
         g = LayerGeom(k=k)
@@ -333,7 +384,7 @@ class PlanData:
         sweep_deg = float(p.arc_sweep_deg)
         for (c, x, y) in sw._cols_by_k.get(k, []):
             st = column_status(c, k, sw._flags)
-            r_k = c.radius_at(k)                                   # v1.6 (work-package): the drop size on this layer
+            r_k = c.radius_at(k)                                   # v1.6: the drop size on this layer
             ring = ring_points(x, y, r_k, start, sweep_deg, RING_SEGMENTS_2D) * 1000.0
             drops = max(0, 1 + int(c.extra_drops.get(k, 0)))
             g.n_arcs += 1
@@ -342,9 +393,13 @@ class PlanData:
                 g.left_out.append(ring)
                 continue
             g.arcs.setdefault(st, []).append(ring)
-            g.discs.append((x * 1000.0, y * 1000.0, r_k * 1000.0, st))
+            # 1.9: the disc the drop prints (stroke / 2 + ArcR − droplet / 2), the radius the playback, the checks and
+            # the build-up solid use — the toolpath ring above stays at ArcR
+            g.discs.append((x * 1000.0, y * 1000.0, printed_arc_radius_for(p, r_k) * 1000.0, st))
             if drops > 1:
                 g.extra.append((x * 1000.0, y * 1000.0, drops))
+        tab = bool(p.width_table())
+        lw_um = float(p.line_width_mm) * 1000.0
         for pf in sw._paths_by_k.get(k, []):
             pts = sw._polyline(pf)
             if pts.shape[0] < 2:
@@ -355,7 +410,19 @@ class PlanData:
                 if st != "ok":
                     key = st
             g.paths.setdefault(key, []).append(np.asarray(pts, dtype=float) * 1000.0)
+            # the bead at the stack height under it; without a width table the one line width, as before
+            g.path_w.setdefault(key, []).append(
+                float(bead_width_at_mm(p, bead_layers(self.plan, pf, k))) * 1000.0 if tab else lw_um)
             g.n_paths += 1
+        ref = self.ref
+        if ref is not None and ref["k0"] <= k < ref["k1"]:     # the reference pillar's Arc and the reference wall
+            x, y = ref["xy_um"]
+            g.ref.append(ring_points(x / 1000.0, y / 1000.0, ref["r_um"] / 1000.0, start, sweep_deg,
+                                     RING_SEGMENTS_2D) * 1000.0)
+            g.ref.append(np.array(ref["wall_um"], dtype=float))
+            g.ref_discs.append((x, y, ref["r_um"]))
+            n_under = (k - ref["k0"] + 1) * max(1, int(getattr(self.plan, "passes", 1) or 1))
+            g.ref_wall_w = float(bead_width_at_mm(p, n_under)) * 1000.0 if tab else lw_um
         if k < len(self.plan.layers):
             for poly in getattr(self.plan.layers[k], "polygons", []) or []:
                 g.section += _rings_um(poly)
@@ -364,6 +431,37 @@ class PlanData:
                 if rings:
                     g.dropped.append(rings)
         return g
+
+    def ref_gl(self) -> Optional[tuple]:
+        """The reference set as GL_LINES (µm, z = k × layer height, as the build-up): (vertices (N, 3) float32,
+        offsets (n + 1): the vertices of the layers below k are [0, offsets[k])), or None without one."""
+        ref = self.ref
+        if ref is None or self.n == 0:
+            return None
+        hit = getattr(self, "_ref_gl", None)
+        if hit is not None:
+            return hit
+        from ..preview.buildup import RING_SEGMENTS, ring_points
+        p = self.profile
+        rot, sweep = float(p.arc_rotation_deg), float(p.arc_sweep_deg)
+        x, y = ref["xy_um"]
+        w = np.asarray(ref["wall_um"], dtype=float)
+        per = np.zeros(self.n, dtype=np.int64)
+        chunks = []
+        for k in range(max(0, ref["k0"]), min(self.n, ref["k1"])):
+            ring = ring_points(x, y, ref["r_um"], (k * rot) % 360.0, sweep, RING_SEGMENTS)
+            seg = np.empty((2 * (len(ring) - 1) + 2, 3), dtype=np.float32)
+            seg[0:-2:2, :2] = ring[:-1]
+            seg[1:-2:2, :2] = ring[1:]
+            seg[-2:, :2] = w
+            seg[:, 2] = k * float(p.layer_height_um)
+            chunks.append(seg)
+            per[k] = len(seg)
+        v = np.concatenate(chunks) if chunks else np.zeros((0, 3), dtype=np.float32)
+        offs = np.zeros(self.n + 1, dtype=np.int64)
+        offs[1:] = np.cumsum(per)
+        self._ref_gl = (np.ascontiguousarray(v, dtype=np.float32), offs)
+        return self._ref_gl
 
     def cal_box_um(self) -> Optional[float]:
         return float(self.plan.cal_box_mm) * 1000.0 if self.plan.cal_box_mm else None
@@ -480,7 +578,7 @@ class PlanData:
             self._buildup = BuildupBuffers(data)
         return self._buildup
 
-    # ---------------------------------------------------- v1.6 work-package: outside the model
+    # ---------------------------------------------------- v1.6: outside the model
     def outside_builder(self) -> "OutsideBuilder":
         """The (incremental) measure of what prints outside the model's skin, one per plan (`OutsideBuilder`)."""
         if getattr(self, "_outside", None) is None:
@@ -488,7 +586,7 @@ class PlanData:
         return self._outside
 
     def outside_map(self) -> "OutsideMap":
-        """The whole map at once (tests, scripts; the view steps the developer between frames)."""
+        """The whole map at once (tests, scripts; the view steps the builder between frames)."""
         b = self.outside_builder()
         while not b.step(1e9):
             pass
@@ -510,7 +608,7 @@ class PlanData:
 
 
 # --------------------------------------------------------------------------- #
-# v1.6 work-package (Q2): what prints outside the model's skin, for the build-up view
+# v1.6: what prints outside the model's skin, for the build-up view
 # --------------------------------------------------------------------------- #
 #: the map measures at most this many layers (every s-th above; display only, ours): each layer's deposit costs tens
 #: of ms, and the view measures between frames
@@ -549,6 +647,16 @@ class OutsideMap:
     @property
     def left_unprinted(self) -> Optional[float]:
         return self.area_unprinted_mm2 / self.area_model_mm2 if self.area_model_mm2 > 0 else None
+
+    @property
+    def outside_share(self) -> Optional[float]:
+        """1.9: the share (0 – 1) of what prints that lies outside the model: the area outside ÷ (the area outside +
+        the model's area printed), at most 1 (`printed_outside` is ÷ the model's area and passes 1 on a thickened
+        design)."""
+        if not self.area_model_mm2 > 0:
+            return None
+        printed = self.area_out_mm2 + max(0.0, self.area_model_mm2 - self.area_unprinted_mm2)
+        return self.area_out_mm2 / printed if printed > 0 else 0.0
 
     def count(self, k: int) -> int:
         """Vertices of the measured layers up to and including k."""
@@ -736,7 +844,7 @@ class OutsideBuilder:
 
 
 def model_skin(ps: Any) -> Any:
-    """v1.6 work-package (user/process Q2: "the skin of the original STL scaled"): the mesh the build-up view shows as its ghost and
+    """v1.6 ("the skin of the original STL scaled"): the mesh the build-up view shows as its ghost and
     measures what prints outside against, for a plan state — for an optimizer design (``ps.optimized`` names its
     candidate and the model it redesigned) the ORIGINAL model's skin at the design's size (`original_skin`), else
     ``ps.mesh``.  Only the ghost: the design's own mesh stays the plan state's (export, the model view)."""
@@ -840,6 +948,16 @@ def apply_face_colors(md: "ModelData", mesh: Any, face_rgba: Any, scale: float =
     if legend is not None:
         md.legend = list(legend)
     return md
+
+
+def layer_z_um(data: Any, k: int) -> float:
+    """The height the build-up draws layer k at (µm): k × the layer height, or (1.9, a plan of several inks whose runs
+    restart lower) the layer's own height when the data carries one per layer (`z_layer_um`)."""
+    z = getattr(data, "z_layer_um", None)
+    k = int(k)
+    if z is not None and 0 <= k < len(z):
+        return float(z[k])
+    return k * float(data.dz_um)
 
 
 class BuildupBuffers:

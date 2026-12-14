@@ -1,6 +1,6 @@
 """
-v1.5 builder E (Mike 2026-11-09 11:51: "make the printed file as close to the 3D body as possible, while maintaining
-printability via AJ … so yes, whatever would clear those ridges"):
+v1.5 (the printed file as close to the 3D body as possible while it still prints by AJ, clearing those
+ridges):
 
 * E1 — the outline bead runs inside the outline, decided PER BODY over its whole height (`slicer.classify._body_edges`),
   a wall thinner than one line keeps its outline on the design only there (`edge_outline`, "partial"), and an edge next
@@ -83,8 +83,8 @@ def test_a_solid_3d_body_is_inset_and_a_flat_pad_keeps_the_contour(p300):
     """The flat-pad exception is per body: the same solid isolated section on every layer (a pad) keeps the centred
     bead; a solid body whose section changes (a stepped cone) is inset like any other body.
 
-    v1.6 D2 (Mike 2026-11-10, "the outer boundary of any print should be the outer edge of any line or printed
-    droplet"): the flat-pad exception is gone — in "auto" the pad is inset like the cone (was: 6 sections on the
+    v1.6 D2 (the outer boundary of any print is the outer edge of a line or a printed
+    droplet): the flat-pad exception is gone — in "auto" the pad is inset like the cone (was: 6 sections on the
     contour, 1 pad body); the centred bead is *Full coverage*, ``edge="contour"``, the user's choice."""
     cone = [Point(0, 0).buffer(0.4 - 0.01 * k, quad_segs=32) for k in range(12)]
     rc = slice_sections(_stack(cone), p300).classify_counts
@@ -101,7 +101,7 @@ def test_a_flat_pad_keeps_full_coverage(prof, shape):
     """Flat 2D pads (extruded, solid, isolated): every layer covered in full, as before 1.5 (ours, 2026-11-09: the inset
     bead would leave a 1 mm disc at 99.89 %, a 1 mm square at 99.93 %, a triangle's acute corners 19 µm gaps).
 
-    v1.6 D2 (Mike 2026-11-10): full coverage is *Full coverage* (``edge="contour"``), the user's explicit choice — in
+    v1.6 D2 (2026-11-10): full coverage is *Full coverage* (``edge="contour"``), the user's explicit choice — in
     "auto" a pad prints inside its outline like every body (was: on the contour by the flat-pad rule); there it is
     covers all but its rim and corners (≥ 99 %; ours) and nothing prints outside the pad."""
     g = {"disc": Point(0, 0).buffer(0.5, quad_segs=32), "square": box(-0.5, -0.5, 0.5, 0.5),
@@ -238,7 +238,7 @@ def test_the_preview_arc_is_the_checks_arc(p300):
     d = p300.droplet_mm
     R = 0.0236
     rp = printed_arc_radius_mm(R, d)
-    # v1.6 (work-package, M1 — process rule, an R15 pillar prints 55 µm): an Arc's stroke is one line (55 µm at preset
+    # v1.6 (M1, an R15 pillar prints 55 µm): an Arc's stroke is one line (55 µm at preset
     # 300), so ArcR 23.6 µm prints 55 + 2·(23.6 − 15) = 72.2 µm, not 1.5's ArcR + droplet/2 = 77.2 µm
     assert rp == pytest.approx(R + p300.arc_stroke_mm / 2.0 - d / 2.0) and 2000 * rp == pytest.approx(72.2, abs=0.1)
     col = Column(id="P000", centers=[(k, 0.0, 0.0) for k in range(3)], radius_mm=R, base_xy=(0.0, 0.0),

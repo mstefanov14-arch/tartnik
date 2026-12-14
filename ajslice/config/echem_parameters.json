@@ -1,0 +1,86 @@
+{
+  "schema": "ajslice.echem_parameters/1",
+  "about": "Positive-electrode parameter sets of the battery check, one per chemistry. Every value carries a citation key that docs/reference/echem-parameters.md lists with its DOI, the table or page and the value as printed. A set runs only when 'checked' is true and every value the model needs is filled, or when it is the built-in set the check has run since 1.2 ('builtin'). Values are SI; null = not read (the source's full text is needed) or not given by the source.",
+  "required": ["c_max", "porosity_ref", "active_ref", "particle_radius", "particle_D", "solid_conductivity",
+               "bruggeman_solid", "sto_start", "v_lower", "v_upper"],
+  "sets": {
+    "LFP": {
+      "label": "LFP",
+      "material": "LiFePO4",
+      "builtin": true,
+      "checked": false,
+      "base_set": "Prada2013",
+      "source_line": "Prada 2013 set",
+      "match": ["\\bLFP\\b", "LiFePO4"],
+      "rows": [
+        {"key": "c_max", "value": 22806.0, "cite": "Prada2013", "via": "PyBaMM-Prada2013", "where": "PyBaMM module; paper table not read", "status": "in use"},
+        {"key": "porosity_ref", "value": 0.426, "cite": "Prada2013", "via": "PyBaMM-Prada2013", "where": "PyBaMM module; paper table not read", "status": "in use"},
+        {"key": "active_ref", "value": 0.374, "cite": "Prada2013", "via": "PyBaMM-Prada2013", "where": "PyBaMM module; paper table not read", "status": "in use"},
+        {"key": "particle_radius", "value": 5e-08, "cite": "Prada2013", "via": "PyBaMM-Prada2013", "where": "PyBaMM module; paper table not read", "status": "in use"},
+        {"key": "particle_D", "value": 5.9e-18, "cite": "Prada2013", "via": "PyBaMM-Prada2013", "where": "PyBaMM module; paper table not read", "status": "in use"},
+        {"key": "solid_conductivity", "value": 0.33795074, "cite": "Prada2013", "via": "PyBaMM-Prada2013", "where": "PyBaMM module; paper table not read", "status": "in use"},
+        {"key": "bruggeman_solid", "value": 1.5, "cite": "Prada2013", "via": "PyBaMM-Prada2013", "where": "PyBaMM module; paper table not read", "status": "in use"},
+        {"key": "sto_start", "value": 0.0038, "cite": "PyBaMM-Prada2013", "via": "PyBaMM-Prada2013", "where": "PyBaMM module: initial concentration 0.0038 x c_max, set by PyBaMM for a 2.3 Ah cell", "status": "in use"},
+        {"key": "sto_end", "value": null, "cite": "Prada2013", "via": "", "where": "not in the PyBaMM module", "status": "not used"},
+        {"key": "ocp", "value": null, "function": "LFP_ocp_Afshar2017", "cite": "Afshar2017", "via": "PyBaMM-Prada2013", "where": "PyBaMM module function (Prada 2013 gives no LFP OCP, says the module)", "status": "in use"},
+        {"key": "reaction_rate", "value": 6e-07, "function": "LFP_electrolyte_exchange_current_density_kashkooli2017", "cite": "Kashkooli2017", "via": "PyBaMM-Prada2013", "where": "PyBaMM module function constant m_ref", "status": "in use"},
+        {"key": "activation_energy", "value": 39570.0, "function": "LFP_electrolyte_exchange_current_density_kashkooli2017", "cite": "Kashkooli2017", "via": "PyBaMM-Prada2013", "where": "PyBaMM module function constant E_r", "status": "in use"},
+        {"key": "alpha_ct", "value": 0.5, "cite": "PyBaMM-Prada2013", "via": "PyBaMM-Prada2013", "where": "PyBaMM module", "status": "in use"},
+        {"key": "v_lower", "value": 2.5, "cite": "Ours", "via": "", "where": "battery/params.py cutoff_V (editable in the panel)", "status": "in use"},
+        {"key": "v_upper", "value": 4.3, "cite": "Ours", "via": "", "where": "battery/model.py", "status": "in use"}
+      ]
+    },
+    "NMC811": {
+      "label": "NMC811",
+      "material": "Ni-rich NMC (LiNi0.8Mn0.1Co0.1O2 class)",
+      "builtin": false,
+      "checked": false,
+      "base_set": "Chen2020",
+      "source_line": "Chen 2020 (LG M50)",
+      "match": ["\\bN(?:MC|CM)[ -]?811\\b", "LiNi0\\.8Mn0\\.1Co0\\.1O2", "LiNi0\\.8Co0\\.1Mn0\\.1O2"],
+      "rows": [
+        {"key": "c_max", "value": 51765.0, "cite": "Chen2020", "via": "", "where": "Table VII, Maximum concentration (positive)", "printed": "51765 mol m-3", "status": "found"},
+        {"key": "porosity_ref", "value": 0.335, "cite": "Chen2020", "via": "", "where": "Table VII, Electrolyte volume fraction (positive)", "printed": "33.5 %", "status": "found"},
+        {"key": "active_ref", "value": 0.665, "cite": "Chen2020", "via": "", "where": "Table VII, Active material volume fraction (positive)", "printed": "66.5 %", "status": "found"},
+        {"key": "particle_radius", "value": 5.22e-06, "cite": "Chen2020", "via": "", "where": "Table VII, Mean particle radius (positive)", "printed": "5.22·10−6 m", "status": "found"},
+        {"key": "particle_D", "value": 1.48e-15, "cite": "Chen2020", "via": "", "where": "Table VII, Solid phase Li diffusivity (positive); Table V: GITT, 1.48 ± 1.05 (×10−15), 3.66–4.25 V", "printed": "1.48·10−15 m2 s−1", "status": "found"},
+        {"key": "solid_conductivity", "value": 0.18, "cite": "Chen2020", "via": "", "where": "Table VII, Solid phase electronic conductivity (positive)", "printed": "0.18 S m−1", "status": "found"},
+        {"key": "bruggeman_solid", "value": 2.43, "cite": "Chen2020", "via": "", "where": "Table VII, Bruggeman exponent (positive); the text sets 1.5 for its simulations", "printed": "2.43", "status": "found"},
+        {"key": "sto_start", "value": 0.2661, "cite": "Chen2020", "via": "", "where": "Table VII, Stoichiometry at 100% SOC (positive)", "printed": "0.2661", "status": "found"},
+        {"key": "sto_end", "value": 0.9084, "cite": "Chen2020", "via": "", "where": "Table VII, Stoichiometry at 0% SOC (positive)", "printed": "0.9084", "status": "found"},
+        {"key": "ocp", "value": null, "function": "nmc_LGM50_ocp_Chen2020", "cite": "Chen2020", "via": "PyBaMM-Chen2020", "where": "Eq. 8 (coefficients not readable in the publisher's HTML)", "printed": "", "status": "needs PDF"},
+        {"key": "reaction_rate", "value": 3.42e-06, "function": "nmc_LGM50_electrolyte_exchange_current_density_Chen2020", "cite": "Chen2020", "via": "", "where": "Table VII, Reaction rate (positive)", "printed": "3.42·10−6 A m−2 (m3 mol−1)1.5", "status": "found"},
+        {"key": "activation_energy", "value": 17800.0, "function": "nmc_LGM50_electrolyte_exchange_current_density_Chen2020", "cite": "Chen2020", "via": "", "where": "Table VII, Activation energy (positive)", "printed": "17.8·10³ J mol−1", "status": "found"},
+        {"key": "alpha_ct", "value": null, "cite": "Chen2020", "via": "PyBaMM-Chen2020", "where": "not in Table VII; Eqs. 19-22 not readable in the HTML", "printed": "", "status": "needs PDF"},
+        {"key": "v_lower", "value": null, "cite": "Protocol", "via": "", "where": "the half cell's window is the test protocol's (Chen 2020's 2.5 V is a full cell's)", "printed": "", "status": "protocol"},
+        {"key": "v_upper", "value": null, "cite": "Protocol", "via": "", "where": "the half cell's window is the test protocol's (Chen 2020's 4.2 V is a full cell's)", "printed": "", "status": "protocol"}
+      ]
+    },
+    "LCO": {
+      "label": "LCO",
+      "material": "LiCoO2",
+      "builtin": false,
+      "checked": false,
+      "base_set": "Ramadass2004",
+      "source_line": "Ai 2020 and Ramadass 2004",
+      "match": ["\\bLCO\\b", "LiCoO2"],
+      "rows": [
+        {"key": "c_max", "value": 49943.0, "cite": "Ai2020", "via": "", "where": "Table III, Maximum concentration (positive); table-level sources [33], [56]", "printed": "49943 mol m−3", "status": "found"},
+        {"key": "porosity_ref", "value": 0.32, "cite": "Ai2020", "via": "", "where": "Table III, Porosity (positive)", "printed": "0.32", "status": "found"},
+        {"key": "active_ref", "value": 0.62, "cite": "Ai2020", "via": "", "where": "Table III, Active material fraction (positive)", "printed": "0.62", "status": "found"},
+        {"key": "particle_radius", "value": 3e-06, "cite": "Ai2020", "via": "", "where": "Table III, Particle radius (positive)", "printed": "3 μm", "status": "found"},
+        {"key": "particle_D", "value": 5.387e-15, "cite": "Ai2020", "via": "", "where": "Table III, Solid diffusivity (positive)", "printed": "5.387 × 10−15 m2 s−1", "status": "found"},
+        {"key": "solid_conductivity", "value": 10.0, "cite": "Ai2020", "via": "", "where": "Table III, Solid conductivity (positive)", "printed": "10 S m−1", "status": "found"},
+        {"key": "bruggeman_solid", "value": 1.83, "cite": "Ai2020", "via": "", "where": "Table III, Bruggeman's coefficient (positive)", "printed": "1.83", "status": "found"},
+        {"key": "sto_start", "value": 0.435, "cite": "Ai2020", "via": "", "where": "Table III, Stoichiometric coefficient, fully charged (positive)", "printed": "0.435", "status": "found"},
+        {"key": "sto_end", "value": 0.9651, "cite": "Ai2020", "via": "", "where": "Table III, Stoichiometric coefficient, fully discharged (positive)", "printed": "0.9651", "status": "found"},
+        {"key": "ocp", "value": null, "function": "lico2_ocp_Ramadass2004", "cite": "Ramadass2004", "via": "PyBaMM-Ramadass2004", "where": "the base set's OCP fit (Ai 2020 takes its OCV curve from its ref. [33], Rieger 2016, not printed in Ai 2020)", "printed": "", "status": "needs PDF"},
+        {"key": "reaction_rate", "value": null, "function": "lico2_electrolyte_exchange_current_density_Ramadass2004", "cite": "Ramadass2004", "via": "PyBaMM-Ramadass2004", "where": "the base set's exchange current (Ai 2020 Table I gives the form of i0 but no value of k)", "printed": "", "status": "needs PDF"},
+        {"key": "activation_energy", "value": null, "function": "lico2_electrolyte_exchange_current_density_Ramadass2004", "cite": "Ramadass2004", "via": "PyBaMM-Ramadass2004", "where": "the base set's exchange current; not visible in Ai 2020's text as read", "printed": "", "status": "needs PDF"},
+        {"key": "alpha_ct", "value": null, "cite": "Ramadass2004", "via": "PyBaMM-Ramadass2004", "where": "not in Ai 2020 Table III", "printed": "", "status": "needs PDF"},
+        {"key": "v_lower", "value": null, "cite": "Protocol", "via": "", "where": "the half cell's window is the test protocol's", "printed": "", "status": "protocol"},
+        {"key": "v_upper", "value": null, "cite": "Protocol", "via": "", "where": "the half cell's window is the test protocol's", "printed": "", "status": "protocol"}
+      ]
+    }
+  }
+}

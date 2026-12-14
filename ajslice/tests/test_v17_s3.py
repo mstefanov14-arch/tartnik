@@ -161,7 +161,7 @@ def test_the_memo_bound_holds(ov_work):
     assert ov_work["calls"] == n + 4 and H.preview_memo_sizes()["overhang"] == n
     from ajslice import assumptions as AS
     a = AS.find("PREVIEW_MEMO_MAX", "ajslice.services.helpers")
-    assert a is not None and a.value() == n and "process rule" in a.source   # confirmed; was [ASSUMED]
+    assert a is not None and a.value() == n and "maintainer, 2026-11-16" in a.source   # 2026-12-13 (1.9): confirmed by the maintainer; was [ASSUMED]
 
 
 # --------------------------------------------------------------------------- #
@@ -250,4 +250,4 @@ def test_no_worker_outlives_a_stopped_two_worker_slice(monkeypatch, tmp_path, ho
     assert seen, "the pool never started — this case does not test a stopped parallel slice"
     assert not alive, f"{len(alive)} worker process(es) of the slice still alive when slice_stl raised"
     a = __import__("ajslice.assumptions", fromlist=["find"]).find("CLOSE_WAIT_S", "ajslice.slicer.parallel")
-    assert a is not None and a.value() == parallel.CLOSE_WAIT_S and "process rule" in a.source   # confirmed; was [ASSUMED]
+    assert a is not None and a.value() == parallel.CLOSE_WAIT_S and "maintainer, 2026-11-16" in a.source   # 2026-12-13 (1.9): confirmed by; was [ASSUMED]

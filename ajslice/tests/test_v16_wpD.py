@@ -1,8 +1,8 @@
 """
-v1.6 WP-D — a written design always reopens (D4, D7; review F3, F10).
+v1.6 — a written design always reopens (D4, D7).
 
-Mike 2026-11-10 (D4): "If it cant be opened or evaluated then no, the whole point of the software is to give the print
-users a method of seeing how their prgs will build."  Read as written in docs/PLAN_v1.6.md (D4, [VERIFY]):
+D4: a design that cannot be opened or evaluated is no answer — the point of the software is to show the print users
+how their prgs will build.  Read as written in docs/PLAN_v1.6.md (D4, [VERIFY]):
 
 * the test of a design is its own plan — written (the "design" block of <name>_plan.json: its layer sections and drop
   columns, the meta its slice reads, the profile), read back, sliced and checked again: the same build (layers,
@@ -15,6 +15,7 @@ users a method of seeing how their prgs will build."  Read as written in docs/PL
 
 SYNTHETIC designs only: small stacks built here, at presets 300, 300-LFP and 300-NMC.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import json
@@ -38,7 +39,7 @@ from ajslice.ui import _helpers as H  # noqa: E402
 REPO = Path(__file__).resolve().parents[2]
 SYN = REPO / "fixtures" / "synthetic_v160"
 PRESETS = {"300": lambda: ProcessProfile.from_nozzle(300, critical_angle_deg=40.0, layer_height_um=2.0,
-                                                     droplet_um=30.0),
+                                                     arc_diameter_um=30.0),
            "300-LFP": lambda: ProcessProfile.from_nozzle("300-LFP"),
            "300-NMC": lambda: ProcessProfile.from_nozzle("300-NMC")}
 
@@ -415,7 +416,9 @@ def test_an_exact_mesh_not_closed_is_patched_at_its_pinch_before_any_hairline(mo
 def test_a_refused_stl_leaves_the_lsp_plan_and_summary_and_says_why(preset, monkeypatch, tmp_path):
     prof = PRESETS[preset]()
     c = candidate_of(post_and_pad(prof), prof)
-    monkeypatch.setattr(S, "reopen_fail_layers", lambda mesh, profile: {7})   # every mesh reopens with a FAIL
+    # 2026-12-13 (1.9): the reopen check now passes a third argument (the offer gate's own slice, reused only for the
+    # very same input); the fake takes it and, as before, makes every mesh reopen with a FAIL
+    monkeypatch.setattr(S, "reopen_fail_layers", lambda mesh, profile, known=None: {7})
     paths = C.save_candidate(c, tmp_path / "d")
     assert "stl" not in paths and set(paths) == {"plan_json", "lsp", "summary_json"}
     names = sorted(p.name for p in (tmp_path / "d").iterdir())
@@ -483,7 +486,9 @@ def test_the_offer_the_cli_save_and_the_app_export_share_one_stl_verdict(monkeyp
     import pickle
 
     import trimesh
-    monkeypatch.setattr(S, "reopen_fail_layers", lambda mesh, profile: {3})   # every mesh reopens with a FAIL
+    # 2026-12-13 (1.9): the reopen check now passes a third argument (the offer gate's own slice, reused only for the
+    # very same input); the fake takes it and, as before, makes every mesh reopen with a FAIL
+    monkeypatch.setattr(S, "reopen_fail_layers", lambda mesh, profile, known=None: {3})
     calls = []
     real = S.verified_mesh
 
@@ -518,7 +523,9 @@ def test_cli_writes_a_design_without_its_stl_and_says_so_in_one_line(monkeypatch
     cands = C.Candidates([candidate_of(post_and_pad(prof), prof, "Hollow support")],
                          original={"fail_layers": 3, "warn_layers": 0})
     monkeypatch.setattr(C, "optimize", lambda mesh, p, **kw: cands)
-    monkeypatch.setattr(S, "reopen_fail_layers", lambda mesh, profile: {7})
+    # 2026-12-13 (1.9): the reopen check now passes a third argument (the offer gate's own slice, reused only for the
+    # very same input); the fake takes it and, as before, makes every mesh reopen with a FAIL
+    monkeypatch.setattr(S, "reopen_fail_layers", lambda mesh, profile, known=None: {7})
     out = tmp_path / "opt"
     rc = main(["optimize", str(SYN / "SYNTH_v160_sphere.stl"), "--intent", "preserve", "--preset", "300",
                "--crit", "40", "--layer", "2", "--droplet", "30", "--height", "300", "--out", str(out)])
@@ -562,7 +569,9 @@ def test_the_app_opens_a_written_design_without_its_stl_and_greys_only_that_row(
     win.settings.confirm.setChecked(True)
     win.settings.set_nozzle(300)
     c = candidate_of(post_and_pad(prof), prof, "Hollow support")
-    monkeypatch.setattr(S, "reopen_fail_layers", lambda mesh, profile: {7})
+    # 2026-12-13 (1.9): the reopen check now passes a third argument (the offer gate's own slice, reused only for the
+    # very same input); the fake takes it and, as before, makes every mesh reopen with a FAIL
+    monkeypatch.setattr(S, "reopen_fail_layers", lambda mesh, profile, known=None: {7})
     paths = C.save_candidate(c, tmp_path / "d")
     assert "stl" not in paths
     c2 = D.candidate_from_plan(paths["plan_json"])                    # opened again from its plan

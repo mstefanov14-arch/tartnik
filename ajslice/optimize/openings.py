@@ -1,11 +1,10 @@
 """
-ajslice.optimize.openings — the design elements kept as maintainer decided on 2026-11-03 (v1.1 fix round 3, module;
-design specification, optimizer specification).
+ajslice.optimize.openings — the design elements kept, as decided on 2026-11-03 (v1.1 fix round 3;
+docs/PLAN_v1.1.md §4 items 16–18, docs/OPTIMIZE.md §3c).
 
-maintainer: "Items with overhangs like text can be filled in, if its an overhang like a bridge or strut, these should aim to
-be preserved with support, or redesigned to make them viable and preserve design elements." — and on Benchy's stern
-hole: "if it was open, it was an intentional design, if viable to print it should be preserved, if not, then it gets
-filled in."
+Items with overhangs like text may be filled in; an overhang like a bridge or a strut is preserved with support, or
+redesigned to make it viable and keep the design element — and, as for Benchy's stern hole, an opening was an
+intentional design: if it is viable to print it is preserved, if not it is filled in.
 
 `redesign(original, profile, elements, slice_fn=…)` runs once per design and profile, before every chain (as
 `elements.widen_bores` did alone in v1.1 F1), and decides each element's VIABILITY on the redesign's own slice:
@@ -16,10 +15,10 @@ filled in."
   hole is widened to BORE_WIDTH_MARGIN × the min trace (more where it is narrower, smoothed so its wall never steps more
   than the slope allows, and never under the layer above's material farther than the step) and a wall of BORE_WALL_LINES
   line widths is grown around it where the part is thinner — the part grows outward, never into another part or hole;
-* **spaces** (a room, a tunnel, the space under a bridge: `elements.classify_hollows`), in user/process order:
+* **spaces** (a room, a tunnel, the space under a bridge: `elements.classify_hollows`), in the order:
   1. *re-angle the ceiling* — until 1.8 a corbelled / pointed vault alone was judged never to close a closed hollow
      (its last gap, printed over, was called a flat ceiling: 15.3 µm at 300 / 40°, 16.1 µm at 300-LFP / 55°, ours).
-     1.8 (E6, design rule; the slicer's rule since F1): that last gap is a closing, so a ceiling that already closes within
+     1.8 (E6; the slicer's rule since F1): that last gap is a closing, so a ceiling that already closes within
      the angle prints as designed — the space is kept as it is (``ceiling_ok0``: no FAIL of the original's own slice
      over its room), no column built.  Re-pointing a ceiling that has a bridge is not built in this version;
   2. *support it* (`support_spaces`) — columns one trace wide stand on the room's floor, outside the line of sight of
@@ -100,7 +99,7 @@ def step_mm(profile, dz_mm: float) -> float:
 
 
 def vault_prints(profile, dz_mm: float) -> tuple[bool, dict]:
-    """Can a vault alone (the ceiling stepped in at ≥ θc) close a closed hollow?  1.8 (E6, design rule; the slicer's rule
+    """Can a vault alone (the ceiling stepped in at ≥ θc) close a closed hollow?  1.8 (E6; the slicer's rule
     since F1, `slicer.support._closings`): yes — its last gap, narrower than the min trace, is printed over and is the
     last gap of a closing, which the trace closes by itself; only a flatter stretch of the ceiling is a bridge.  (Until
     1.8 the printed-over gap was judged a flat ceiling: a jut of min trace / 2 in one layer, which never printed.)
@@ -980,7 +979,7 @@ def support_spaces(stack: SectionStack, profile, spaces: Sequence[EL.Element], *
     n = stack.n_layers
     v_ok, v_num = vault_prints(profile, dz)
     adds_all: list = [EMPTY] * n
-    adds_alt: list = [EMPTY] * n                       # the same with a column in every socket kept clear (item 30)
+    adds_alt: list = [EMPTY] * n                       # the same with a column in every socket kept clear
     any_alt = False
     infos: dict = {}
     lines = []
@@ -1001,13 +1000,13 @@ def support_spaces(stack: SectionStack, profile, spaces: Sequence[EL.Element], *
         x, y = (round(v * 1000.0) + 0 for v in e.where_mm)
         info = {"vault": v_num, "columns": 0, "in_sight": 0, "socket": bool(e.is_socket)}
         infos[id(e)] = info
-        if e.is_socket:                                # process rule (item 30): a socket is first tried clear — no
+        if e.is_socket:                                # A socket is first tried clear — no
             cadds = _clear_socket(e, F, d, s)          # column in it, its roof pointed at ≥ θc — in a slice of its own
             cf, cshare, _cx = _local_check(stack, profile, e, cadds, d, keep=None, repair_rounds=0)
             info["clear_try"] = {"fails": len(cf), "share": round(cshare, 3),
                                  "first": ((cf[0].k, cf[0].code, cf[0].kind, cf[0].reach_um and round(cf[0].reach_um, 1))
                                            if cf else None),
-                                 # v1.1 F9 (QA3 10): the layers the clear version fails, as runs, for its line
+                                 # v1.1 F9 (10): the layers the clear version fails, as runs, for its line
                                  "runs": _layer_runs(f.k for f in cf)}
             if not cf and cshare >= EL.VIABLE_SHARE:
                 add_to(adds_all, cadds)
@@ -1018,7 +1017,7 @@ def support_spaces(stack: SectionStack, profile, spaces: Sequence[EL.Element], *
                              f"{float(profile.critical_angle_deg):g}° (no column in it)")
                 if alt_out is None:
                     continue
-                # … and the column version too, offered beside it (maintainer: "offer the column print anyway")
+                # … and the column version too, offered beside it (the column print is offered anyway)
             else:
                 info["clear_why"] = _clear_why(cf, cshare, profile, d / (1 - SUPPORT_SLACK))
         clear_done = bool(info.get("clear"))
@@ -1049,7 +1048,7 @@ def support_spaces(stack: SectionStack, profile, spaces: Sequence[EL.Element], *
         keep_out_c = sight.buffer(r_col + COLUMN_MARGIN_L * L, quad_segs=8) if not sight.is_empty else EMPTY
         strip_geoms = [_strip_geom([(ax, lo, hi)], F.bounds, 1.0).buffer(r_col, quad_segs=4)
                        for ax, lo, hi in _merge_strips(allstrips)]
-        # user/process order: keep the first that prints with 0 FAIL over the room (a local slice of the room)
+        # The order: keep the first that prints with 0 FAIL over the room (a local slice of the room)
         tried = []
         best = None
         best_fail = None
@@ -1136,7 +1135,7 @@ def support_spaces(stack: SectionStack, profile, spaces: Sequence[EL.Element], *
     if nsock:                                          # … or held on a column, said plainly
         bits_.append(f"held the roof of {nsock} socket{'s' if nsock != 1 else ''} on a column (it no longer takes a "
                      f"pin)")
-    if nclear:                                         # process rule (item 30): a socket kept clear
+    if nclear:                                         # A socket kept clear
         bits_.append(f"kept {nclear} socket{'s' if nclear != 1 else ''} clear (no column in it, its roof pointed at ≥ "
                      f"{float(profile.critical_angle_deg):g}°)")
     if nroom:
@@ -1166,13 +1165,13 @@ class Redesign:
     reports: list = field(default_factory=list)
     keep_open: Optional[list] = None
     sliced: bool = False
-    #: process rule (item 30): when a socket is kept clear, the same redesign with a column in it (offered beside)
+    #: When a socket is kept clear, the same redesign with a column in it (offered beside)
     alt: Optional[SectionStack] = None
     alt_reports: list = field(default_factory=list)
 
 
 def _bridge_words(e: EL.Element) -> str:
-    """1.8 (E6, design rule): why the room needs its ceiling held, when the original's own slice says so."""
+    """1.8 (E6): why the room needs its ceiling held, when the original's own slice says so."""
     return " — its ceiling is a bridge in the original's own slice" if e.ceiling_ok0 is False else ""
 
 
@@ -1242,15 +1241,15 @@ def redesign(orig: SectionStack, profile, elements: Sequence[EL.Element], *, sli
     pattern = holes if len(holes) > HOLE_PATTERN_MIN else []
     if pattern:
         holes = []
-    # 1.8 (E6, design rule): a space whose ceiling the ORIGINAL's own slice holds (no FAIL over its room: by the slicer's
+    # 1.8 (E6): a space whose ceiling the ORIGINAL's own slice holds (no FAIL over its room: by the slicer's
     # rule its ceiling closes within the critical angle — no bridge) and that it prints open is kept as it is: no
     # column is built in it, and the repair keeps out of it like a room it holds open
     held = [e for e in elements if e.is_space and e.ceiling_ok0 and _p0(e) >= EL.VIABLE_SHARE]
-    # 1.8 (E6 stage B, design rule): a space whose ceiling has a bridge in the ORIGINAL's own slice is first given a pointed
-    # top (`pointed`: cut above it or a pointed ceiling added inside, the least change that prints) — the step user/process
+    # 1.8 (E6 stage B): a space whose ceiling has a bridge in the ORIGINAL's own slice is first given a pointed
+    # top (`pointed`: cut above it or a pointed ceiling added inside, the least change that prints) — the step the
     # order puts before the columns; only where neither prints is it held on columns (and, failing that, filled)
     from . import pointed as PT
-    # (a socket is not: its own pointed roof is tried first — kept clear — with a column beside it, item 30)
+    # (a socket is not: its own pointed roof is tried first — kept clear — with a column beside it)
     bridged = [e for e in elements if e.is_space and not e.is_socket and e.ceiling_ok0 is False]
     p_infos: dict = {}
     start = orig

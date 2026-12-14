@@ -19,7 +19,7 @@
 #ifndef AJ_MODULE
 #define AJ_MODULE L"ajslice.cli"
 #endif
-/* v1.2 (item 8, 2026-11-05): the name in message boxes is the display name, Tartnik */
+/* v1.2 (2026-11-05): the name in message boxes is the display name, Tartnik */
 #ifndef AJ_TITLE
 #define AJ_TITLE L"Tartnik"
 #endif

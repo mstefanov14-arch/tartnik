@@ -1,7 +1,5 @@
 """
-ajslice.gui.video — *Save as video…* of Watch it print (v1.1 Phase 1, module; design specification A4).
-
-process rule: "Video export is fine, sure".
+ajslice.gui.video — *Save as video…* of Watch it print (v1.1 Phase 1; docs/PLAN_v1.1.md A4).
 
 The playback over a chosen layer range becomes an MP4 (H.264, `imageio-ffmpeg`) or a GIF, at a chosen size, frame rate
 and speed.  The frames are drawn by the SAME views and the SAME clock as the live playback (`playback.frame_schedule`:

@@ -1,9 +1,8 @@
 {
-  "_doc": "Nozzle / system starter preset table. Starting points only: user-supplied droplet_um and layer_height_um ALWAYS win. Override the whole table with the AJSLICE_NOZZLES environment variable (path to a JSON file of the same shape).",
+  "_doc": "Nozzle / system starter preset table. Starting points only: user-supplied arc_diameter_um and layer_height_um ALWAYS win. Override the whole table with the AJSLICE_NOZZLES environment variable (path to a JSON file of the same shape).",
   "presets": {
     "300": {
       "label": "Optomec AJ300, 300 um nozzle",
-      "droplet_um": 30.0,
       "min_trace_um": 30.0,
       "layer_height_um": 2.0,
       "clearance_um": 60.0,
@@ -14,7 +13,6 @@
       "rapid_speed_mm_s": 12.0,
       "shutter_cycle_s": 0.2,
       "notes": {
-        "droplet_um": "[ASSUMED] 30 um nominal arc diameter (ArcR 15 um) for the 300 um nozzle; confirm for your ink",
         "layer_height_um": "[ASSUMED] 2.0 um/layer starter estimate; calibrate with a coupon for your ink",
         "clearance_um": "[ASSUMED] 60 um minimum edge-to-edge clearance between separate features",
         "leaning_clearance_um": "[ASSUMED] 300 um clearance guideline for angled pillar sweeps",
@@ -23,12 +21,13 @@
         "min_trace_um": "[ASSUMED] 30 um minimum trace width for the 300 um nozzle",
         "line_width_um": "[ASSUMED] 55 um nominal single-trace printed line width",
         "rapid_speed_mm_s": "[ASSUMED] 12 mm/s machine rapid travel speed",
-        "shutter_cycle_s": "[ASSUMED] 0.20 s starter per-feature shutter/move overhead estimate (ours)"
-      }
+        "shutter_cycle_s": "[ASSUMED] 0.20 s starter per-feature shutter/move overhead estimate (ours)",
+        "arc_diameter_um": "[ASSUMED] 30 um nominal arc diameter (ArcR 15 um) for the 300 um nozzle; confirm for your ink"
+      },
+      "arc_diameter_um": 30.0
     },
     "300-LFP": {
       "label": "Optomec AJ300, 300 um nozzle \u2014 LFP starter preset [ASSUMED]",
-      "droplet_um": 30.0,
       "min_trace_um": 30.0,
       "layer_height_um": 2.0,
       "line_width_um": 56.3,
@@ -47,7 +46,6 @@
       "rapid_speed_mm_s": 12.0,
       "shutter_cycle_s": 0.2,
       "notes": {
-        "droplet_um": "[ASSUMED] 30 um nominal arc diameter for the 300 um nozzle",
         "min_trace_um": "[ASSUMED] 30 um minimum trace width for the 300 um nozzle",
         "layer_height_um": "[ASSUMED] 2.0 um/layer starter estimate; calibrate with a coupon for your ink",
         "leaning_clearance_um": "[ASSUMED] 300 um clearance guideline for angled pillar sweeps",
@@ -59,12 +57,13 @@
         "line_width_um": "[ASSUMED] 56.3 um starter 1-layer line width; calibrate with a coupon",
         "line_width_by_layers": "[ASSUMED] starter optical width growth table by layer count; calibrate with a coupon",
         "clearance_um": "[ASSUMED] 75 um starter open-gap clearance at 10 layers; calibrate with a coupon",
-        "clearance_layers": "[ASSUMED] 10-layer reference height for starter clearance"
-      }
+        "clearance_layers": "[ASSUMED] 10-layer reference height for starter clearance",
+        "arc_diameter_um": "[ASSUMED] 30 um nominal arc diameter for the 300 um nozzle"
+      },
+      "arc_diameter_um": 30.0
     },
     "150": {
       "label": "Optomec AJ300, 150 um nozzle",
-      "droplet_um": 15.0,
       "min_trace_um": 15.0,
       "layer_height_um": 2.0,
       "clearance_um": 30.0,
@@ -75,7 +74,6 @@
       "rapid_speed_mm_s": 12.0,
       "shutter_cycle_s": 0.2,
       "notes": {
-        "droplet_um": "[VERIFY] 15 um scaled from the 300 um starter preset, not measured",
         "min_trace_um": "[VERIFY] 15 um scaled from the 300 um starter preset, not measured",
         "layer_height_um": "[ASSUMED] 2.0 um/layer starter estimate",
         "clearance_um": "[VERIFY] 30 um scaled from the 300 um starter preset, not measured",
@@ -84,8 +82,10 @@
         "focus_ratio": "[VERIFY] 2.5 starter focusing ratio",
         "line_width_um": "[VERIFY] 27.5 um scaled from the 300 um starter preset, not measured",
         "rapid_speed_mm_s": "[ASSUMED] 12 mm/s machine rapid travel speed",
-        "shutter_cycle_s": "[ASSUMED] 0.20 s starter per-feature shutter/move overhead estimate (ours)"
-      }
+        "shutter_cycle_s": "[ASSUMED] 0.20 s starter per-feature shutter/move overhead estimate (ours)",
+        "arc_diameter_um": "[VERIFY] 15 um scaled from the 300 um starter preset, not measured"
+      },
+      "arc_diameter_um": 15.0
     }
   }
 }

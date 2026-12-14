@@ -1,16 +1,17 @@
 """
-ajslice.electrode — electrode metrics for ANY plan or candidate (v1.1 Phase 2, module; design specification,
-lattice specification). "This puts the battery numbers next to the geometry."
+ajslice.electrode — electrode metrics for ANY plan or candidate (v1.1 Phase 2; docs/PLAN_v1.1.md §2 B,
+docs/LATTICE.md). "This puts the battery numbers next to the geometry."
 
-FROZEN API (module builds the electrode-metrics card on parametric shapes and optimizer candidates from it):
+FROZEN API (builds the electrode-metrics card on parametric shapes and optimizer candidates from it):
 
-    electrode_metrics(plan_or_stack, profile, *, ink=None) -> dict
+    electrode_metrics(plan_or_stack, profile, *, ink=None, cancel=None) -> dict
     metrics_lines(metrics) -> list[str]       # the card / CLI lines, every value labelled (ours) with its basis
-    INK_KEYS                                  # the ink fields the areal loading needs (maintainer defines his inks, D4)
+    INK_KEYS                                  # the ink fields the areal loading needs (the ink library defines them)
 
 Every number is ajslice's own (ours), computed from the layer sections — `plan.design[k]` (generators, lattices,
-optimizer stacks), else the slice polygons, else the deposit footprints (beads of the printed line width, drops of
-ArcR) — each extruded by its layer spacing (the layer-height estimate [ASSUMED] for plans built directly). Nothing
+optimizer stacks), else the slice polygons, else the deposit footprints (beads of the printed line width — with a width
+table the bead width at the stack height under each bead, `preview.coverage.bead_layers` — drops of ArcR) — each
+extruded by its layer spacing (the layer-height estimate [ASSUMED] for plans built directly). Nothing
 is measured.
 
 Areal loading needs the ink: loading (mg cm⁻²) = solid volume × the dried-solids density × the solids fraction of the
@@ -23,7 +24,7 @@ from typing import Any, Optional
 
 from .model import ProcessProfile
 
-#: the ink fields the areal loading needs, with their meaning (user/process ink library defines the values, D4)
+#: the ink fields the areal loading needs, with their meaning (the ink library defines the values)
 INK_KEYS = {
     "dried_density_g_cm3": "density of the dried solids (g/cm³) — e.g. from the solids' composition [VERIFY per ink]",
     "solids_fraction": "share of the printed, dried volume that is solid material (0–1; 1 − the deposit's own "
@@ -36,14 +37,20 @@ INK_OPTIONAL_KEYS = {
 }
 
 
-#: the dried density / solids fraction may also arrive under these names (user/process ink fields are his to define)
+#: the dried density / solids fraction may also arrive under these names (the ink library's own fields)
 _DENSITY_KEYS = ("dried_density_g_cm3", "dried_solids_density_g_cm3", "density_g_cm3")
 _FRACTION_KEYS = ("solids_fraction", "dried_solids_fraction")
 
 
-def _sections(obj: Any, profile: ProcessProfile) -> tuple[list, str, Any, int]:
+def _check(cancel) -> None:
+    """1.9: a cancel token (``.check()`` raises when the work was cancelled); None = never cancelled."""
+    if cancel is not None:
+        cancel.check()
+
+
+def _sections(obj: Any, profile: ProcessProfile, cancel=None) -> tuple[list, str, Any, int]:
     """[(k, dz mm, geometry)] of what each layer deposits by design, where they came from, an explicit footprint (or
-    None) and the copy-pass count."""
+    None) and the copy-pass count. `cancel` (1.9): checked per drop column and per layer."""
     import shapely
     from shapely.geometry import Point
     # a Candidate → its result's plan, else its stack; a SliceResult → its plan
@@ -56,6 +63,7 @@ def _sections(obj: Any, profile: ProcessProfile) -> tuple[list, str, Any, int]:
         z = [float(v) for v in obj.z_mm]
         out = []
         for k in range(obj.n_layers):
+            _check(cancel)
             g = layer_geometry(obj, k)
             dzk = (z[k] - z[k - 1]) if k > 0 else float(obj.layer_height_mm)
             out.append((k, dzk, g))
@@ -66,22 +74,29 @@ def _sections(obj: Any, profile: ProcessProfile) -> tuple[list, str, Any, int]:
     poly_of = {L.k: L.polygons for L in plan.layers} if plan.layers else {}
     design = getattr(plan, "design", None) or {}
     deposits: dict = {}
-    # v1.3 (module finding): a drop prints a disc of stroke / 2 + ArcR − droplet / 2 (`slicer.widen`'s footprint, the 2D view's
+    # v1.3: a drop prints a disc of stroke / 2 + ArcR − droplet / 2 (`slicer.widen`'s footprint, the 2D view's
     # printed width), not the ArcR disc of the design — a strut lattice's solid was a quarter of what prints
     from .model import printed_arc_radius_mm              # v1.5 E2: the one printed size of an Arc
     printed_drops: dict = {}
     for col in getattr(plan, "columns", None) or []:
+        _check(cancel)
         for (k, x, y) in col.centers:
             printed_drops.setdefault(k, []).append(
-                Point(x, y).buffer(printed_arc_radius_mm(col.radius_at(k), profile.droplet_mm,   # v1.6 work-package
+                Point(x, y).buffer(printed_arc_radius_mm(col.radius_at(k), profile.droplet_mm,   # v1.6
                                                          profile.arc_stroke_mm),
                                    quad_segs=8))
     if not design and not any(poly_of.values()):
         from .slicer.support import path_coords
         from shapely.geometry import LineString
+        from .model import bead_width_at_mm
+        from .preview.coverage import bead_layers
+        memo: dict = {}
         for pf in plan.paths:
+            _check(cancel)
+            # the bead at the stack height under it (`preview.coverage.bead_layers`); one value without a width table
+            w = bead_width_at_mm(profile, bead_layers(plan, pf, memo=memo)) if profile.width_table() else lw
             c = path_coords(pf)
-            g = LineString(c).buffer(lw / 2.0, quad_segs=8) if len(c) > 1 else Point(c[0]).buffer(lw / 2.0)
+            g = LineString(c).buffer(w / 2.0, quad_segs=8) if len(c) > 1 else Point(c[0]).buffer(w / 2.0)
             deposits.setdefault(pf.k, []).append(g)
         for k, discs in printed_drops.items():
             deposits.setdefault(k, []).extend(discs)
@@ -90,6 +105,7 @@ def _sections(obj: Any, profile: ProcessProfile) -> tuple[list, str, Any, int]:
     out = []
     src = set()
     for k in range(n):
+        _check(cancel)
         if k in design and design[k] is not None:
             g = design[k] if k not in printed_drops else shapely.union_all([design[k], *printed_drops[k]])
             src.add("plan.design" + (" + printed drops (radius stroke / 2 + ArcR − droplet / 2)" if printed_drops else ""))
@@ -98,7 +114,8 @@ def _sections(obj: Any, profile: ProcessProfile) -> tuple[list, str, Any, int]:
             src.add("slice sections")
         elif k in deposits:
             g = shapely.union_all(deposits[k])
-            src.add("deposit footprints (beads of the line width, drops of radius stroke / 2 + ArcR − droplet / 2)")
+            src.add("deposit footprints (beads of the line width" + (" at the stack height under each bead"
+                    if profile.width_table() else "") + ", drops of radius stroke / 2 + ArcR − droplet / 2)")
         else:
             g = None
         if k in z_of and (k - 1) in z_of:
@@ -137,7 +154,8 @@ def _ink_value(ink: dict, keys) -> Optional[float]:
     return None
 
 
-def electrode_metrics(plan_or_stack: Any, profile: ProcessProfile, *, ink: Optional[dict] = None) -> dict:
+def electrode_metrics(plan_or_stack: Any, profile: ProcessProfile, *, ink: Optional[dict] = None,
+                      cancel: Any = None) -> dict:
     """Electrode metrics of a BuildPlan, a pipeline.SliceResult or an optimize SectionStack / Candidate.
 
     Returns a dict (mm, mm², mm³ in the values; µm where named):
@@ -146,9 +164,12 @@ def electrode_metrics(plan_or_stack: Any, profile: ProcessProfile, *, ink: Optio
         surface_area_per_footprint, areal_loading_mg_cm2 (None when the ink is missing), active_loading_mg_cm2,
         loading_status ("ok" or "[MISSING] …"), ink (the values used), basis {metric: one line}, label "(ours)",
         lines (= metrics_lines(result)).
+
+    `cancel` (1.9, optional): a cancel token checked per drop column, per layer and per tread between layers — a
+    cancelled call raises (the token's own exception) instead of running on; None (the default) changes nothing.
     """
     import shapely
-    secs, src, fp, passes = _sections(plan_or_stack, profile)
+    secs, src, fp, passes = _sections(plan_or_stack, profile, cancel)
     filled = [(k, dzk, g) for k, dzk, g in secs if g is not None and not g.is_empty and g.area > 0]
     lh_um = float(profile.layer_height_um)
     res: dict = {"label": "(ours)", "layer_height_um": lh_um, "passes": passes, "sections": src}
@@ -172,6 +193,7 @@ def electrode_metrics(plan_or_stack: Any, profile: ProcessProfile, *, ink: Optio
     ledges = 0.0
     prev = None
     for k in range(k_first, k_last + 1):
+        _check(cancel)
         g = geo.get(k)
         if prev is not None:
             a_, b_ = prev, g

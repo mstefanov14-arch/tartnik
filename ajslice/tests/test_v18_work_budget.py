@@ -2,7 +2,7 @@
 as it is scored, a cancelled run that returns what it scored, and the failed routes listed.
 
 Every model here is synthetic (`fixtures/synthetic_v160/SYNTH_v160_tee.stl`, 110 µm: a run is a few CPU seconds).
-Every check runs at preset 300 (Mike's values typed) and at preset 300-LFP (rules: nothing tuned to one ink)."""
+Every check runs at preset 300 (the values typed) and at preset 300-LFP (rules: nothing tuned to one ink)."""
 from __future__ import annotations
 
 import hashlib
@@ -251,7 +251,7 @@ def test_a_route_that_raises_is_listed_and_counted(preset, monkeypatch, tmp_path
     assert [r["route"] for r in res.failed_routes] == ["finding the design elements (holes, bores, rooms)"]
     assert res.failed_routes[0]["why"] == "RuntimeError: SYNTH test: on purpose"
     assert C.failed_routes_text(res.failed_routes).startswith("1 design route failed: finding the design elements")
-    # 2026-12-02 (1.8 wave 3, E5 / E5b): D1 pinned "which designs are offered does not change" when finding the
+    # 2026-12-02 (1.8 E5 / E5b): D1 pinned "which designs are offered does not change" when finding the
     # elements raises — the run then went on with no element gate at all. E5 (be2278c) changed that on purpose: no
     # design is offered as keeping the model's holes, bores and rooms when the program could not find them (a defect
     # must not look like a pass). E5 listed each design as one more failed route and one more note, each repeating the

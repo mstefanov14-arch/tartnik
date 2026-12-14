@@ -14,6 +14,7 @@ the user's five v0.3 requirements (docs/SPEC.md "v0.3").
 Scratch output goes to /tmp/ajslice_T3 (env AJSLICE_T3_SCRATCH overrides).  The third-party test model is
 never referenced from a committed test.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import json
@@ -30,7 +31,7 @@ import pytest
 import trimesh
 
 REPO = Path(__file__).resolve().parents[3]
-# parent edit 2026-10-25 (v0.4): one scratch folder per checkout, so parallel worktrees / builders never share it
+# edit 2026-10-25 (v0.4): one scratch folder per checkout, so parallel checkouts never share it
 import hashlib as _hashlib
 SCRATCH = Path(os.environ.get("AJSLICE_T3_SCRATCH", "/tmp/ajslice_T3_" + _hashlib.sha1(str(Path(__file__).resolve().parents[3]).encode()).hexdigest()[:8]))
 SCRATCH.mkdir(parents=True, exist_ok=True)
@@ -247,7 +248,7 @@ def scale_case_mesh():
              extrude_star([(0, 500), (100, 500), (100, 600), (0, 600)], 300.0),
              extrude_star([(300, 700), (350, 700), (350, 750), (300, 750)], 300.0)]
     m = trimesh.util.concatenate(parts)
-    # parent edit 2026-10-25 (v0.4, process rule: minimum wall thickness is the main constraint): the suggestion
+    # edit 2026-10-25 (v0.4: minimum wall thickness is the main constraint): the suggestion
     # now asks what share of the AREA is at least min-trace thick (opening by the min trace). The L's 40 µm arms must reach
     # 30 µm -> s_L = 30 / 40 = 0.75; sorted: square 300 (0.100, 67.7 %), square 100 (0.300, 75.2 %), L (0.750, 98.1 %)
     # -> s* = 0.75 (was 15 / r_corner = 0.6402 under the old any-part-survives rule).
@@ -356,7 +357,7 @@ def summary(out_dir: Path, name: str) -> dict:
 
 def profile(**kw):
     from ajslice.model import ProcessProfile
-    base = dict(droplet_um=DROPLET_UM, layer_height_um=LAYER_UM, critical_angle_deg=CRIT_DEG)
+    base = dict(arc_diameter_um=DROPLET_UM, layer_height_um=LAYER_UM, critical_angle_deg=CRIT_DEG)
     base.update(kw)
     return ProcessProfile.from_nozzle(base.pop("nozzle", 300), **base)
 

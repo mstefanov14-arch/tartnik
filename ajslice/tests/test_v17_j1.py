@@ -1,6 +1,6 @@
 """
-Tartnik 1.7 WP-J1 — articulation housekeeping: how articulated models are named, counted, scored and laid out
-(`docs/v1.7/TARTNIK_v1.7_INSTRUCTIONS.md` §6 WP-J1, items 1–8; evidence `docs/v1.7/notes/joints.md` §5).
+Tartnik 1.7 — articulation housekeeping: how articulated models are named, counted, scored and laid out
+(`docs/v1.7/TARTNIK_v1.7_INSTRUCTIONS.md` §6, items 1–8; evidence `docs/v1.7/notes/joints.md` §5).
 
 1. a pin design is never called "Chevron joints", the bridged Solid body never "Low-poly body";
 2. the Jointed title counts parts where it says parts;
@@ -10,10 +10,11 @@ Tartnik 1.7 WP-J1 — articulation housekeeping: how articulated models are name
 5. the pin chain lays loose parts apart as the Loose parts design does (`joints.separate_in_place`);
 6. a loose link's reason is the real one;
 7. two links never set a pin in one hole;
-8. linked bodies the original holds none of are "separate parts, not articulated" (Mike 2026-11-12 19:30, D-121).
+8. linked bodies the original holds none of are "separate parts, not articulated".
 
 SYNTHETIC geometry only: built here, or the committed fixtures under fixtures/optimizer/synthetic.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 from pathlib import Path
@@ -32,7 +33,7 @@ N = 80
 
 @pytest.fixture(scope="module")
 def p300():
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 # ------------------------------------------------------------------------------------------------------------------ #
@@ -225,11 +226,10 @@ def test_the_originals_hold_decides_whether_parts_are_linked(p300):
     for intent in ("preserve", "solid"):
         ch = _chains(intent, diag, ops, 40.0, False, info)
         # G5 as 1.6 made these parts' design (every link separate), then every part laid apart — no Solid body.
-        # 2026-11-15 (work-package, maintainer 14:55 on a part that can leave one way: "separate parts"): G5 reads a link the
+        # 2026-11-15 (a part that can leave one way is separate parts): G5 reads a link the
         # original only hooks as separate parts too (``join_hooked`` False); the chains are otherwise the same.
-        # 2026-11-16 (work-package): process rule, answer 2 (lay a loose pair apart: "correct.") and 2026-11-16
-        # 10:14 ("for loose parts and designs, (such as the manta) yes, you can just split and spread a bit more"):
-        # one chain — every part whole, where it is or laid apart; the 1.6 cut only behind SEPARATE_CUT_LAST (off)
+        # 2026-11-16 (a loose pair is laid apart; loose parts and designs such as the manta may be split and
+        # spread a bit more): one chain — every part whole, where it is or laid apart; the 1.6 cut only behind SEPARATE_CUT_LAST (off)
         assert ch == [(SEPARATE_CHAIN, [("articulate_chevron", {"loose_only": True, "join_hooked": False,
                                                                 "separate_apart": True})])]
         import ajslice.optimize.candidates as C_
@@ -253,7 +253,7 @@ def apart_run(p300):
 
 
 def test_parts_the_original_holds_none_of_give_one_design_of_separate_parts(apart_run):
-    """D-121 (Mike 2026-11-12 19:30, "Separate, not articulated"): SYNTH_parts_apart (two blocks 50 µm apart, the
+    """(Separate, not articulated): SYNTH_parts_apart (two blocks 50 µm apart, the
     original holds neither) gives one design, nothing fused, no Jointed / Solid body pair (1.6.0: two panes)."""
     from ajslice.optimize.candidates import SEPARATE_CHAIN
     res = apart_run
@@ -291,9 +291,9 @@ def types_cand(ops):
 
 def test_a_pair_the_original_holds_hooked_is_separate_parts(p300):
     """A part the original holds only one way (hooked: test_v14's knob post through a floating ring, the knob part
-    free to drop out downward).  Wave 1 counted it held (articulated, "Jointed · 1 pin" + Solid body, plan change
-    14).  2026-11-15 (WP-J2c): Mike, asked whether a part that can leave in only one direction is held, answered
-    "separate parts" (14:55) — the model is separate parts: one design, no pin, no Solid body."""
+    free to drop out downward).  Earlier it counted as held (articulated, "Jointed · 1 pin" + Solid body, plan change
+    14).  Since 2026-11-15 a part that can leave in only one direction is separate parts —
+    the model is separate parts: one design, no pin, no Solid body."""
     from ajslice.optimize.candidates import SEPARATE_CHAIN, optimize, original_held
     from ajslice.optimize.hold import hold_check
     st = _pair_stack()
@@ -337,8 +337,8 @@ def _keyring_stack(w_h: float = 40.0):
 
 
 def test_when_the_laid_apart_pin_design_does_not_print_the_in_place_one_is_offered(p300, monkeypatch):
-    """B-14 (nothing 1.6.0 offered is lost; the orchestrator's scorecard, SYNTH_v170_kr_wire40): the pin chain lays a
-    loose part apart (item 5); when neither that design nor the Loose parts design is offered, the same chain with
+    """B-14 (nothing 1.6.0 offered is lost; the scorecard, SYNTH_v170_kr_wire40): the pin chain lays a
+    loose part apart; when neither that design nor the Loose parts design is offered, the same chain with
     its loose links cut apart in place, as 1.6.0 made it, is tried last.  The laid-apart design is refused here by the
     offer gate (forced, test): on the keyring pair it prints (ours), and the fixture whose laid-apart design fails is
     not on this branch."""
@@ -355,7 +355,7 @@ def test_when_the_laid_apart_pin_design_does_not_print_the_in_place_one_is_offer
     monkeypatch.setattr(C, "stl_gate", gate)
     res = C.optimize(_keyring_stack(), p300, intent="preserve", operators=("articulate_chevron",))
     assert res.articulated and not res.separate
-    # changed 2026-11-21 (1.7a A3, FOLLOWUPS_v1.7a row P; process rule): the Jointed output by its kind — a
+    # changed 2026-11-21 (1.7a A3): the Jointed output by its kind — a
     # design that sets no joint is named "Loose parts · N, no joint" (was found by its name "Jointed · …")
     j = [c for c in res if C._kind_of(c) == "jointed"]
     assert j, ([c.name for c in res], res.notes)

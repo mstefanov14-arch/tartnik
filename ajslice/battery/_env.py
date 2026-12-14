@@ -1,5 +1,5 @@
 """
-ajslice.battery._env — PyBaMM telemetry switch (process rule: telemetry must be off).
+ajslice.battery._env — PyBaMM telemetry switch (telemetry must be off).
 
 PyBaMM 26.x reads ``PYBAMM_DISABLE_TELEMETRY`` when it is imported: with it set (any value but "false") PyBaMM builds
 a mock in place of its posthog client, never asks the user to opt in and never writes a config file.  `disable_telemetry`

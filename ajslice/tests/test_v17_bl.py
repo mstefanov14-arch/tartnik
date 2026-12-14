@@ -149,7 +149,7 @@ def test_record_reproduces_the_committed_baseline(tmp_path, capsys, committed):
 
 
 def test_record_a_folder(tmp_path, capsys):
-    """A folder set (as Mike's models are given, here two synthetic boxes): its own <name>.json + <name>_layers.json,
+    """A folder set (as the models are given, here two synthetic boxes): its own <name>.json + <name>_layers.json,
     keys <name>/<model>_<height>; a model taller than 1 mm with no height given is skipped, not given one."""
     import trimesh
     folder = tmp_path / "models"

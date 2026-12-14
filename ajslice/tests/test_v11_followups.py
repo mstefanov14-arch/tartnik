@@ -1,4 +1,4 @@
-"""v1.1 follow-ups after the Phase 3-4 merges (parent): a batch run with a preset the app's library holds.
+"""v1.1 follow-ups after the Phase 3-4 merges: a batch run with a preset the app's library holds.
 
 SYNTHETIC fixtures only."""
 from __future__ import annotations
@@ -105,7 +105,7 @@ def test_save_candidate_writes_the_design_header_and_reopens_without_a_new_fail(
     from ajslice.tests.cachekit import cached_optimize
     opt = Path(__file__).resolve().parents[2] / "fixtures" / "optimizer" / "synthetic" / "SYNTH_mushroom.stl"
     prof = ProcessProfile.from_nozzle("300-LFP")
-    # 2026-11-14, T-d (process rule, design rule: a shared cached run): through the test cache, the same mesh, profile
+    # 2026-11-14, (a shared cached run): through the test cache, the same mesh, profile
     # and options as before (and as `test_v11_core3d.py`'s mushroom / solid / 300-LFP run); was `optimize(…)` here
     cands = cached_optimize(trimesh.load(str(opt)), prof, intent="solid", operators=("widen_below",))
     assert cands

@@ -1,6 +1,6 @@
 """
-v1.1 fix round, builder F2 (briefs/2026-11-02_v110/FIX2_export_mesh_gui.md): a clean exported STL and the GUI items of
-the blind QA (QA1, 2026-11-02).
+v1.1 fix round,: a clean exported STL and the GUI items of
+the blind QA (2026-11-02).
 
 * The STL — a design exports its real bodies only: no zero-volume / degenerate shells, closed, outward, welded on the
   float32 grid of a binary STL (reading it back is the identity), the header "ajslice <version> optimized design
@@ -9,7 +9,7 @@ the blind QA (QA1, 2026-11-02).
 * No "Optimize for AJ…" offer on an optimized design (this session's, or a reopened ajslice export); it still appears
   on a failing plain STL.  Tiny slivers are told honestly ("N tiny slivers, X µm² in total, are below one droplet and
   are skipped"), never as "parts left out", and make no offer.
-* The missing half of an articulated pair shows builder F1's `skipped` text; *Run it without the time limit* appears
+* The missing half of an articulated pair shows `skipped` text; *Run it without the time limit* appears
   for the "time" reason only (and only when optimize() takes `chain_budget_s`) and passes `chain_budget_s=None`
   through `optimize.worker`; the header counts what is shown and names the missing half.
 * One design name in the Export / Discard / Cancel question; the inspector's layer panel follows Watch it print; the
@@ -18,6 +18,7 @@ the blind QA (QA1, 2026-11-02).
 SYNTHETIC inputs only: stacks built here, the committed synthetic fixtures, the contract stub optimizer, and the blind
 QA's cached optimizer runs of SYNTH_link_pair (`blind.test_v11_notes._pair`, shared when both files run together).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import io
@@ -82,7 +83,7 @@ def noisy_stack(prof, n: int = 30, dx: float = 0.0123, dy: float = -0.0071) -> S
     sec = MultiPolygon([body, island])
     assert sec.is_valid
     return SectionStack(sections=[sec] * n, z_mm=[(k + 0.5) * h for k in range(n)], layer_height_mm=h,
-                        name="SYNTH_noisy", meta={"droplet_um": prof.droplet_um, "line_width_um": prof.line_width_um})
+                        name="SYNTH_noisy", meta={"arc_diameter_um": prof.arc_diameter_um, "line_width_um": prof.line_width_um})
 
 
 @pytest.mark.parametrize("prof_key", list(PROFILES))
@@ -140,8 +141,8 @@ def test_the_whole_design_shares_one_coordinate_budget(monkeypatch):
 
 
 def test_verified_mesh_steps_down_until_the_reopen_adds_no_fail(monkeypatch):
-    """A coarse mesh (builder C's memory budget) is exported only when it reopens without a FAIL the design does not
-    have; else the next finer tolerance, down to the exact 10 nm (Mike's manta at 300, ours: the jointed design FAILs
+    """A coarse mesh (the memory budget) is exported only when it reopens without a FAIL the design does not
+    have; else the next finer tolerance, down to the exact 10 nm (the manta at 300, ours: the jointed design FAILs
     9 layers at 1 µm and 0 at 0.25 µm; the solid body 1 at 0.25 µm and 0 at 10 nm)."""
     prof = PROFILES["300@40"]()
     st = noisy_stack(prof)
@@ -156,7 +157,9 @@ def test_verified_mesh_steps_down_until_the_reopen_adds_no_fail(monkeypatch):
     seen = []
 
     def at(fails_by_tol):
-        def fake(mesh, profile):
+        # 2026-12-13 (1.9): the reopen check now passes a third argument (the offer gate's own slice, reused only for
+        # the very same input); the fake takes it and, as before, fails the layers its tolerance says
+        def fake(mesh, profile, known=None):
             rep = mesh.metadata["mesh_report"]
             tol = rep["section_tol_mm"]
             seen.append(tol)
@@ -165,14 +168,14 @@ def test_verified_mesh_steps_down_until_the_reopen_adds_no_fail(monkeypatch):
         return fake
     monkeypatch.setattr(S, "reopen_fail_layers", at(lambda tol_of: {7} if tol_of(7) > 3e-4 else set()))
     m = S.verified_mesh(st, prof)
-    # v1.1 fix round 2 (F3, QA2 defect 3: the whole ladder down to 10 nm made the LFP jointed manta 146 MB): only the
+    # v1.1 fix round 2 (F3: the whole ladder down to 10 nm made the LFP jointed manta 146 MB): only the
     # failing layer and its neighbours are rebuilt exact, the rest stays at the coarse tolerance, the file re-checked
     assert seen == [1e-3, 1e-3] and m.metadata["mesh_report"]["section_tol_mm"] == 1e-3
     assert m.metadata["mesh_report"]["layer_tol_mm"] == {6: S.MESH_TOL_MM, 7: S.MESH_TOL_MM, 8: S.MESH_TOL_MM}
     assert "no FAIL layer the design does not have" in m.metadata["mesh_report"]["verified"]
     seen.clear()
     monkeypatch.setattr(S, "reopen_fail_layers", at(lambda tol_of: {3}))
-    # v1.1 fix round 2 (F3, QA2 defect 2): the exact 10 nm mesh is re-checked too, and one that still FAILs (its bad
+    # v1.1 fix round 2 (F3): the exact 10 nm mesh is re-checked too, and one that still FAILs (its bad
     # layers rebuilt, checked again) is never returned for writing — it used to be passed unchecked ("exact sections")
     with pytest.raises(S.ExportRefused):
         S.verified_mesh(st, prof)
@@ -339,7 +342,7 @@ def test_the_missing_half_shows_skipped_and_offers_the_unlimited_run_for_time_on
     assert mp.kind == "jointed" and "at this size" not in mp.why and "time budget" in mp.why
     assert mp.unlimited is None                                          # hidden until optimize() takes the keyword
     assert "1 candidate" in sh.summary.text() and "side by side" not in sh.summary.text()
-    # v1.3 (item 3, 2026-11-07), pinned wording changed: the line is ≤ 100 characters; the full sentence is its
+    # v1.3 (2026-11-07), pinned wording changed: the line is ≤ 100 characters; the full sentence is its
     # tooltip. Was: assert "the solid body only — the jointed version is missing" in sh.summary.text()
     assert "the jointed version is missing" in sh.summary.text()
     assert "the solid body only — the jointed version is missing" in sh.summary.toolTip()
@@ -355,7 +358,7 @@ def test_the_missing_half_shows_skipped_and_offers_the_unlimited_run_for_time_on
     assert "several minutes" in mp.unlimited_note.text()
     assert calls[-1] == 180.0                                            # a normal run: the default budget
     before = dict(sh._run_prm)
-    # 2026-11-15 (work-package, T-c): the stub's run ends at once, in the app (a replaced optimize() cannot go to a process);
+    # 2026-11-15: the stub's run ends at once, in the app (a replaced optimize() cannot go to a process);
     # the sheet's poll (POLL_MS) then puts the finished run's note in place of the running one. Reading the note
     # after a fixed pump raced that poll on a loaded machine (the middle tier). The run now stays open until the note
     # is read — the same assertions, while the run is going, whatever the machine's load.
@@ -484,6 +487,7 @@ def test_the_no_candidate_panel_says_each_sentence_once_and_names_no_cli_flag(wi
     blob = " ".join(texts)
     for needle in ("is finer than one printed line", "Keeping 8 scallops needs"):
         assert blob.count(needle) == 1, (needle, texts)
-    assert "--" not in blob and "Allow removing material" in blob
-    # v1.3 (item 8, 2026-11-06): the height is on the estimate line; the button says "Test it"
+    # 2026-12-12 (1.9): the box is named "Also offer a trimmed design" (was "Allow removing material")
+    assert "--" not in blob and "Also offer a trimmed design" in blob
+    # v1.3 (2026-11-06): the height is on the estimate line; the button says "Test it"
     assert sh.empty_try.isVisible() and "650" in sh.empty_est.text() and sh.empty_try.text() == "Test it"

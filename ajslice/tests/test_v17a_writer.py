@@ -1,11 +1,12 @@
 """The writer cuts a large command into parts; a file saved under another name carries that name as its command.
 
-FOLLOWUPS_v1.7a rows N and O (package A7).  AutoCAD refused one command function of 84,468 calls at load ("; error: bad
-argument value: does not fit in word: 65536", Mike 2026-11-14); the same drawing cut into functions of at most 6,000
+1.7a A7.  AutoCAD refused one command function of 84,468 calls at load ("; error: bad
+argument value: does not fit in word: 65536"); the same drawing cut into functions of at most 6,000
 calls loaded.  Every check here READS THE WRITTEN TEXT BACK with its own parser (strings and `;` comments respected),
 never the emitter's own lists: the drawing steps of a cut file, read in the order AutoCAD runs them, equal those of the
 same plan written as one function (the limit raised for the comparison).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import re
@@ -178,7 +179,7 @@ def _prof(nozzle: str) -> ProcessProfile:
 # N: the 1.6.0 critical-angle sweep (8 x 5 pillars, 250 layers = 10,000 arcs)
 # --------------------------------------------------------------------------- #
 def _sweep_plan(name="CriticalAngle_Sweep"):
-    prof = ProcessProfile.from_nozzle("300-LFP", droplet_um=30, layer_height_um=2.0, critical_angle_deg=55)
+    prof = ProcessProfile.from_nozzle("300-LFP", arc_diameter_um=30, layer_height_um=2.0, critical_angle_deg=55)
     return pillar_grid(prof, layers=250, cell_gap_mm=0.5, rows=5, col_angles_deg=[90, 80, 70, 60, 50, 40, 30, 20],
                        name=name)
 

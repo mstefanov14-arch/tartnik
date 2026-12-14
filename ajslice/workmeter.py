@@ -28,12 +28,12 @@ from typing import Callable, Optional
 BUDGETS = ("time", "work")
 DEFAULT_BUDGET = "time"
 
-#: work units per kind of step [ASSUMED] (docs/v1.8/WORK_BUDGET_CALIBRATION.md): one unit = one microsecond of CPU on
+#: work units per kind of step [ASSUMED] (docs/explanation/optimizer.md): one unit = one microsecond of CPU on
 #: the reference machine, each count weighted by its fitted cost.  Package E3 (2026-12-02) fitted the weights by
 #: non-negative least squares of relative error on 98 step groups (load, design-element redesign, chains, final
 #: checks) of 45 calibration runs (budget "time", the meter counting): the 40 linked runs, SYNTH_v170_chain3_tilt20 at
-#: 450 µm (300-LFP), the Eiffel fixture at 750 µm (300-LFP), user/process articulated manta at 350 µm (300, 300-LFP) and
-#: user/process Benchy at 500 µm (300).  History: package D1 (2026-11-30) used {section_vertices: 1, every other count: 0}
+#: 450 µm (300-LFP), the Eiffel fixture at 750 µm (300-LFP), the articulated manta at 350 µm (300, 300-LFP) and
+#: The Benchy at 500 µm (300).  History: package D1 (2026-11-30) used {section_vertices: 1, every other count: 0}
 #: with WORK_UNITS_PER_S = 7,920 (8 synthetic runs); on the E3 set that gave one work-second = 0.23-1.04 CPU s per run.
 WORK_WEIGHTS = {
     "contours_classified": 5570.0,  # a contour handed to classify, in a slice of a design

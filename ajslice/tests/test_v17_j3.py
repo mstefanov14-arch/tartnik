@@ -1,6 +1,7 @@
-"""v1.7 WP-J3 — the slotted loop (Mike's keyring joint, 2026-11-12 19:30; docs/v1.7/TARTNIK_v1.7_INSTRUCTIONS.md §2.3)
-and Mike's correction of 2026-11-15 21:51 (chain3: "3 separate rings, or 3 slotted rings, would be the options
-offered").  Every model here is a SYNTHETIC test fixture (fixtures/synthetic_v170, fixtures/synthetic_v160)."""
+"""v1.7 — the slotted loop (the keyring joint, 2026-11-12; docs/v1.7/TARTNIK_v1.7_INSTRUCTIONS.md §2.3)
+and the correction of 2026-11-15 (chain3: three separate rings, or three slotted rings, are the options
+offered).  Every model here is a SYNTHETIC test fixture (fixtures/synthetic_v170, fixtures/synthetic_v160)."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 from pathlib import Path
@@ -19,7 +20,7 @@ CHAIN3 = FIX / "synthetic_v160" / "SYNTH_v160_chain3.stl"
 
 @pytest.fixture(scope="module")
 def p300():
-    return ProcessProfile.from_nozzle(300, droplet_um=30, layer_height_um=2, critical_angle_deg=40)
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30, layer_height_um=2, critical_angle_deg=40)
 
 
 def _stl_stack(path: Path, prof, height_um: float):
@@ -36,9 +37,9 @@ def _run(path, prof, height_um, **kw):
 
 @pytest.fixture(scope="module")
 def slotted(p300):
-    # Changed 2026-11-16 (work-package): the standing slotted loop asked for alone — with both slotted forms the flat slotted
-    # ring adds less support here and is taken (process rule, "whichever is easiest to print"; 2026-11-16
-    # 10:03, "seperate links with geometry slots should be an option"); test_v17_j8 checks that choice
+    # Changed 2026-11-16: the standing slotted loop asked for alone — with both slotted forms the flat slotted
+    # ring adds less support here and is taken (the easier to print; separate links with slots
+    # in their geometry are an option); test_v17_j8 checks that choice
     return _run(NO_BODIES, p300, 300.0, slot_forms=("standing",))
 
 
@@ -139,7 +140,7 @@ def test_way_on_cut_is_the_cut_assemble_made(p300):
 # where it is not built, and the link says why
 # --------------------------------------------------------------------------------------------------------------------- #
 def _no_pin_at_88_um(monkeypatch):
-    """2026-11-24, D-160 (Mike 01:09, "sounds fine", read as yes to lowering [ASSUMED]): the keyring pair's 88 µm hole
+    """2026-11-24 (read as yes to lowering [ASSUMED]): the keyring pair's 88 µm hole
     now takes a pin of one drop (85 µm needed at 300, 86.3 µm at 300-NMC; was 90 µm), so its slotted loop is never
     tried.  These tests judge the slotted loop where no pin is taken: the one-drop column is set one droplet / 4 wider
     (a need of 100 / 101 µm, ours), so the link reaches the slotted loop as it did under the 90 µm floor.  The pin the
@@ -150,9 +151,9 @@ def _no_pin_at_88_um(monkeypatch):
 
 def test_a_loop_hanging_on_its_block_is_loose_parts(p300, monkeypatch):
     """Reading 4 of §2.3: the keyring pair's horizontal loop hangs on its block 120 µm above the plate in every way up
-    — it stays loose and says why.  Changed 2026-11-16 (WP-J5): Mike 2026-11-16, answer 4, "loose parts" — the line
-    says why in plain words, no longer "[open with Mike]" (renamed from ``…_waits_for_mike``)."""
-    _no_pin_at_88_um(monkeypatch)                      # (2026-11-24, design rule: see `_no_pin_at_88_um`)
+    — it stays loose and says why.  Changed 2026-11-16: loose parts — the line
+    says why in plain words, no longer an "open question" note (the test was renamed then too)."""
+    _no_pin_at_88_um(monkeypatch)                      # (2026-11-24: see `_no_pin_at_88_um`)
     st, out, rep = _run(KR_BASE, p300, 300.0)
     (e,) = rep.params["links"]
     assert e["state"] == "loose"
@@ -191,7 +192,7 @@ def test_the_scorecard_reads_a_loose_line_that_names_the_slotted_loop_as_loose()
 
 
 def test_the_loose_parts_are_offered_beside_a_slotted_design():
-    """Mike 2026-11-15 21:51: beside a slotted design the loose parts are their own design (the fallback chain is
+    """Beside a slotted design the loose parts are their own design (the fallback chain is
     not skipped for it); `slotted_links` reads the count."""
     from types import SimpleNamespace
     from ajslice.optimize.candidates import slotted_links
@@ -217,7 +218,7 @@ def test_the_joint_coupon_has_an_opt_in_slotted_loop_row(p300):
         if r["feature_id"].startswith("S"):
             r["measured"] = "yes" if float(r["gap_um"]) >= 15 else "no"
     res, notes = jc.fit_joint_report(rows)
-    # Changed 2026-11-23 (Tartnik 1.7a A5, FOLLOWUPS_v1.7a row T: a fit value nothing reads is removed from the
+    # Changed 2026-11-23 (Tartnik 1.7a A5, 1.7a: a fit value nothing reads is removed from the
     # report with the reason): the fit (was res["joint_slot_fit_um"] == 15) is in the notes, said to be for the record
     assert "joint_slot_fit_um" not in res
     assert any(n.startswith("slotted loops: the smallest fit that slid") and ": 15 µm — " in n and "joint_fit_um" in n for n in notes), notes
@@ -230,8 +231,8 @@ def test_chain3_gets_no_slotted_loop_and_says_the_measured_reason(p300):
     """SYNTH_v160_chain3 at 300 µm (77 s, ours): one channel through the upright ring for both flat-lying rings as
     they print (their support included) would cut 58 % of it; one ring's channel alone cuts through the ring's wire
     inside that ring's hole, so it would slide off sideways — no slotted loop is offered, and each link says why.
-    Changed 2026-11-16 (WP-J8): the standing form asked for alone — with both forms chain3 now gets the flat slotted
-    ring (Mike 2026-11-16 10:03, "seperate links with geometry slots should be an option"; test_v17_j8)."""
+    Changed 2026-11-16: the standing form asked for alone — with both forms chain3 now gets the flat slotted
+    ring (separate links with slots in their geometry are an option; test_v17_j8)."""
     st, out, rep = _run(CHAIN3, p300, 300.0, slot_forms=("standing",))
     assert not rep.params["slotted"]
     txt = " ".join(e["text"] for e in rep.params["links"])
@@ -250,7 +251,7 @@ def test_a_loop_flipped_onto_its_support_still_hangs(monkeypatch):
     """Reading 4 judges the loop's own material, not the support it prints on: at 300-NMC the keyring pair's
     horizontal part prints upside down, its loop 8 layers up on support that reaches the plate — still loose (the first
     scorecard after the build offered a slotted loop here; found and fixed 2026-11-15)."""
-    _no_pin_at_88_um(monkeypatch)                      # (2026-11-24, design rule: see `_no_pin_at_88_um`)
+    _no_pin_at_88_um(monkeypatch)                      # (2026-11-24: see `_no_pin_at_88_um`)
     nmc = ProcessProfile.from_nozzle("300-NMC")
     st, out, rep = _run(KR_BASE, nmc, 300.0)
     (e,) = rep.params["links"]

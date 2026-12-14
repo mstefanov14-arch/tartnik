@@ -1,8 +1,8 @@
 """
-v1.0 (builder B1): the plain-language table `ajslice/ui/plain.py` — framework-free, no Qt.
+v1.0: the plain-language table `ajslice/ui/plain.py` — framework-free, no Qt.
 
-Mike 2026-10-31: "Critical language is fail or warning layers, and a brief non-technical explanation of why. With the
-full rationale in a dropdown. Said dropdown should also be formatted for legibility instead of a wall of text."
+The critical words are the fail or warning layers, with a brief non-technical explanation of why, and the full
+rationale in a dropdown — formatted for reading, not a wall of text.
 """
 from __future__ import annotations
 
@@ -72,8 +72,9 @@ def test_word_count_excludes_numbers_and_units():
 
 
 def test_split_para_keeps_every_word_and_caps_the_length():
+    # 2026-12-13 (1.9): mirrors the pipeline's OVERHANG line, which no longer ends the mesh-check clause with a number
     long = ("Layer 0 sits on the substrate. It is WARN because of OVERHANG: 1.8% of this layer's mesh surface faces "
-            "down at less than 40° from the substrate (whole model 14.54%; the mesh check FAILs above 1%, D-076; per "
+            "down at less than 40° from the substrate (whole model 14.54%; the mesh check FAILs above 1%; per "
             "layer it marks amber at ≥ 1% of the layer's own surface — whether the layer fails is judged on its "
             "cross-section [ASSUMED]).")
     parts = P.split_para(long)
@@ -158,10 +159,10 @@ def test_coverage_sentence():
 
 
 # --------------------------------------------------------------------------- #
-# v1.0 fix round (blind QA m1, p5, M5)
+# v1.0 fix round (blind, p5, M5)
 # --------------------------------------------------------------------------- #
 def test_a_fail_sentence_names_fail_layers_only():
-    """QA m1: a FAIL range whose first layer is WARN (SliceResult.failure_ranges) → the FAIL sentence starts at the
+    """A FAIL range whose first layer is WARN (SliceResult.failure_ranges) → the FAIL sentence starts at the
     first FAIL layer; the WARN layer gets its own WARN sentence from its own codes."""
     fl = [Flag(Severity.WARN, "OVERHANG", "k=0 overhang", k=0)]
     fl += [Flag(Severity.FAIL, "ANGLE", f"P001 leans at k={k}", k=k, feature_id="P001") for k in range(1, 5)]

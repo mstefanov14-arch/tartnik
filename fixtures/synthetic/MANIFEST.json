@@ -291,7 +291,7 @@
     },
     "SYNTH_strut_drop_L140_h100.stl": {
       "construction": "v1.1 S2: L post (arms 140 \u00b5m, 40 \u00b5m thick, 100 \u00b5m tall; corner at (\u2212550, \u221270) \u00b5m) + vertical \u00d8110 \u00b5m cylinder at (0, 0) + \u00d860 \u00b5m cylinder tilted 60\u00b0 at (350, 0) \u00b5m (both 200 \u00b5m tall) + 400 \u00d7 40 \u00d7 60 \u00b5m wall at y = 350 \u00b5m",
-      "expected": "At 1.7.0 (measured 2026-11-23, ours; manual row U): 2 drop columns (the \u00d8110 \u00b5m vertical cylinder and the \u00d860 \u00b5m one tilted 60\u00b0, both all 100 layers) + the L post and the wall as traced paths (the L post is a wall / fill since v1.6 work-package, D1) = 280 features at preset 300 and 300-LFP; no STRUT_DROP flag at any preset (at 300-NMC the tilted cylinder FAILs ANGLE). Was (v1.1 S2): 4 features: 3 columns + 1 wall path; WARN STRUT_DROP on the L post's layers only (one drop, a \u00d8120 \u00b5m disc, covers 65.5 % of its section: the flag says 66 %); the two cylinders are covered in full by their drop: no STRUT_DROP",
+      "expected": "At 1.7.0 (measured 2026-11-23, ours; manual row U): 2 drop columns (the \u00d8110 \u00b5m vertical cylinder and the \u00d860 \u00b5m one tilted 60\u00b0, both all 100 layers) + the L post and the wall as traced paths (the L post is a wall / fill since v1.6 WP-B4, D1) = 280 features at preset 300 and 300-LFP; no STRUT_DROP flag at any preset (at 300-NMC the tilted cylinder FAILs ANGLE). Was (v1.1 S2): 4 features: 3 columns + 1 wall path; WARN STRUT_DROP on the L post's layers only (one drop, a \u00d8120 \u00b5m disc, covers 65.5 % of its section: the flag says 66 %); the two cylinders are covered in full by their drop: no STRUT_DROP",
       "faces": 548,
       "watertight": true,
       "bounds_mm": [
@@ -309,7 +309,7 @@
       "sha256": "cc137c0ad31d0e04370ebcaa6028da82bfae59a25af36d16596664c4d3a7e176"
     },
     "SYNTH_strut_drop_lean45_h100.stl": {
-      "construction": "v1.6 work-package: round \u00d890 \u00b5m strut leaning 45\u00b0 along +x, 100 \u00b5m tall, base centred at (\u2212500, 0) \u00b5m + vertical \u00d8110 \u00b5m cylinder at (0, 0) + \u00d860 \u00b5m cylinder tilted 75\u00b0 at (350, 0) \u00b5m (both 200 \u00b5m tall) + 400 \u00d7 40 \u00d7 60 \u00b5m wall at y = 350 \u00b5m",
+      "construction": "v1.6 WP-B4: round \u00d890 \u00b5m strut leaning 45\u00b0 along +x, 100 \u00b5m tall, base centred at (\u2212500, 0) \u00b5m + vertical \u00d8110 \u00b5m cylinder at (0, 0) + \u00d860 \u00b5m cylinder tilted 75\u00b0 at (350, 0) \u00b5m (both 200 \u00b5m tall) + 400 \u00d7 40 \u00d7 60 \u00b5m wall at y = 350 \u00b5m",
       "expected": "at preset 300: 4 features, 3 columns + 1 wall path; WARN STRUT_DROP on the leaning strut's layers only (k 0\u201349): its one drop (ArcR 32.5 \u00b5m, a \u00d890 \u00b5m disc: its width) covers its true section and 71 % of its sliced one; 0 FAIL, 0 drops off the material.  At 300-LFP (55\u00b0) and 300-NMC (69.1\u00b0) 45\u00b0 is under the critical angle: the strut FAILs ANGLE and SUPPORT on k 1\u201349 / 1\u201327 (and the mesh overhang once), its WARN on k 0\u201349 / 0\u201327; the cylinders and the wall print (ours, 2026-11-10)",
       "faces": 784,
       "watertight": true,
@@ -328,8 +328,8 @@
       "sha256": "6aee3fc89a02aab30abcf80c4cae753d6f7473868ed679c8aa6d6844195f802f"
     },
     "SYNTH_strut_cross_lean75_h100.stl": {
-      "construction": "v1.6 work-package: '+' strut (arms 150 \u00b5m tip to tip, 34 \u00b5m thick) leaning 75\u00b0 along +x (one arm), 100 \u00b5m tall, base centred at (0, 0)",
-      "expected": "at presets 300, 300-LFP and 300-NMC: no column and no STRUT_DROP \u2014 its drop would cover 67 % of its true section (work-package), so it prints as a wall, one bead wide on its 34 \u00b5m arms (2 paths a layer), every layer covered; 0 FAIL (ours, 2026-11-10)",
+      "construction": "v1.6 WP-B4: '+' strut (arms 150 \u00b5m tip to tip, 34 \u00b5m thick) leaning 75\u00b0 along +x (one arm), 100 \u00b5m tall, base centred at (0, 0)",
+      "expected": "at presets 300, 300-LFP and 300-NMC: no column and no STRUT_DROP \u2014 its drop would cover 67 % of its true section (WP-B4), so it prints as a wall, one bead wide on its 34 \u00b5m arms (2 paths a layer), every layer covered; 0 FAIL (ours, 2026-11-10)",
       "faces": 48,
       "watertight": true,
       "bounds_mm": [

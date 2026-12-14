@@ -190,10 +190,17 @@ def parse_lsp(path: Union[str, Path]) -> FeatureMap:
         bool(L) and abs(L[0][0][1]) < 1e-6)
     if not v052:
         L = L[::-1]                                    # v0.7+: L1 is the top line of the row
+    # the layers each line is drawn on (one; coupon revision 2: three)
+    line_ks: dict = {}
+    for k, kind, d in by_layer.get("CAL_L", []):
+        if kind == "poly":
+            line_ks.setdefault(_key(d), set()).add(k)
     for i, v in enumerate(L):
         pts = [(x, y) for x, y, _ in v]
-        feats.append(DesignFeature(f"L{i + 1}", "line", 1, ((pts[0][0] + pts[-1][0]) / 2, (pts[0][1] + pts[-1][1]) / 2),
-                                   [pts], design=f"single trace, 1 layer, {math.dist(pts[0], pts[-1]):g} mm"))
+        nk = len(line_ks.get(_key(v), ())) or 1
+        feats.append(DesignFeature(f"L{i + 1}", "line", nk, ((pts[0][0] + pts[-1][0]) / 2, (pts[0][1] + pts[-1][1]) / 2),
+                                   [pts], design=f"single trace, {nk} layer{'s' if nk > 1 else ''}, "
+                                                 f"{math.dist(pts[0], pts[-1]):g} mm"))
     # walls (grouped by geometry, layer count = number of layers drawn)
     walls: "OrderedDict" = OrderedDict()
     for k, kind, d in by_layer.get("CAL_W", []):
@@ -297,8 +304,10 @@ def parse_lsp(path: Union[str, Path]) -> FeatureMap:
         feats.append(DesignFeature(f"A{a:g}", "angle", n, (x0, y0), [[(x0, y0), (centers[-1][1], y0)]], radius_mm=r,
                                    lean_dx_mm=dx, design=f"lean {a:g}° at the {lh:g} µm layer estimate "
                                    f"({abs(dx) * 1000:.4g} µm/layer)", value=a))
-    # v1.6 (work-package): the coupon's new rows — the wall ladder by layers, the tall gap comb, the Arc row, the ledges
+    # v1.6: the coupon's new rows — the wall ladder by layers, the tall gap comb, the Arc row, the ledges
     feats += _v16_features(by_layer, lw)
+    # coupon revision 2: the short strokes and the lean steps
+    feats += _rev2_features(by_layer, lh)
     # the mark
     for k, kind, d in by_layer.get("CAL_M", []):
         if kind == "poly":
@@ -319,7 +328,7 @@ def parse_lsp(path: Union[str, Path]) -> FeatureMap:
 
 
 def _v16_features(by_layer: dict, lw: float) -> list:
-    """v1.6 (work-package): the features of the coupon's new rows from their layers (ids, groups and points as
+    """v1.6: the features of the coupon's new rows from their layers (ids, groups and points as
     `calibration.coupon` gives them): CAL_S one wall in steps (S<n> per step, n = the layers it is drawn), CAL_T line
     pairs (T<gap>, the point at the top end), CAL_R single pillars (R<ArcR um>), CAL_E walls shifted by one jut
     (E<jut>w) and pillars whose drop grows by one jut (E<jut>p)."""
@@ -394,6 +403,52 @@ def _v16_features(by_layer: dict, lw: float) -> list:
     return feats
 
 
+def _rev2_features(by_layer: dict, lh: float) -> list:
+    """Coupon revision 2's features from their layers (ids, groups and points as `calibration.coupon(revision=2)`
+    gives them): CAL_C one-trace walls (C<length um>, group "wall", n = the layers it is drawn), CAL_X leaning columns
+    chained layer by layer (X<row>s<step um per layer>, group "angle"; rows numbered from the lowest y, step 0 = the
+    row's vertical column; value = the angle at the header's layer height, as the generator writes it)."""
+    feats: list = []
+    walls: "OrderedDict" = OrderedDict()
+    for k, kind, d in by_layer.get("CAL_C", []):
+        if kind == "poly":
+            walls.setdefault(_key(d), [_canon(d), set()])[1].add(k)
+    for d, ks in sorted(walls.values(), key=lambda t: (t[0][0][0], t[0][0][1])):
+        pts = [(x, y) for x, y, _ in d]
+        L = round(math.dist(pts[0], pts[-1]) * 1000.0, 1)
+        feats.append(DesignFeature(f"C{L:g}", "wall", len(ks), ((pts[0][0] + pts[-1][0]) / 2, (pts[0][1] + pts[-1][1]) / 2),
+                                   [pts], design=f"short stroke: one-trace wall {L:g} um long, {len(ks)} layers",
+                                   value=L))
+    cols: list = []                                    # [[(k, x, y)], r], chained as the angle sweep's
+    for k, kind, d in by_layer.get("CAL_X", []):
+        if kind != "arc":
+            continue
+        x, y, r = d
+        best = None
+        for c in cols:
+            kk, xx, yy = c[0][-1]
+            if kk == k - 1 and abs(yy - y) < 1e-6 and abs(xx - x) < 0.02:
+                if best is None or abs(xx - x) < abs(best[0][-1][1] - x):
+                    best = c
+        if best is None:
+            cols.append([[(k, x, y)], r])
+        else:
+            best[0].append((k, x, y))
+    row_of = {y: i + 1 for i, y in enumerate(sorted({round(c[0][0][2], 5) for c in cols}))}
+    for centers, r in sorted(cols, key=lambda c: (c[0][0][2], c[0][0][1])):
+        k0, x0, y0 = centers[0]
+        dx = (centers[-1][1] - x0) / max(1, centers[-1][0] - k0)
+        step = round(abs(dx) * 1000.0, 2) + 0.0
+        ang = 90.0 if step == 0 else round(math.degrees(math.atan2(lh, step)), 2)
+        row = row_of[round(y0, 5)]
+        feats.append(DesignFeature(f"X{row}s{step:g}", "angle", len(centers), (x0, y0),
+                                   [[(x0, y0), (centers[-1][1], y0)]], radius_mm=r, lean_dx_mm=dx,
+                                   design=(f"row {row}: vertical column, {len(centers)} drops" if step == 0 else
+                                           f"row {row}: pillar stepping {step:g} um per layer ({ang:g} deg at the "
+                                           f"{lh:g} um layer height)"), value=ang))
+    return feats
+
+
 def _with_sheet(fm: FeatureMap) -> FeatureMap:
     """Attach the coupon's blank measurement-sheet rows (calibration.sheet_rows) to a coupon feature map."""
     from ..calibration import CouponFeature, sheet_rows
@@ -403,7 +458,9 @@ def _with_sheet(fm: FeatureMap) -> FeatureMap:
 
 
 def coupon_map(profile=None, **coupon_kw) -> FeatureMap:
-    """`design auto`: today's `calibration.coupon(profile, **coupon_kw)` layout as a feature map."""
+    """`design auto`: today's `calibration.coupon(profile, **coupon_kw)` layout as a feature map.  `revision=2` gives
+    coupon revision 2's: its short strokes (C…, walls) with their paths, and its lean-step columns (X<row>s<step>,
+    group "angle") with their lean per layer and the angle at the profile's layer height as their value."""
     from ..calibration import coupon
     from ..model import ProcessProfile
     from ..preview.frames import path_polyline
@@ -471,10 +528,13 @@ def joint_map(profile=None, **joint_kw) -> FeatureMap:
 
 
 def load_feature_map(source: Union[str, Path, None], profile=None) -> FeatureMap:
-    """A `.lsp` path → parse_lsp; "auto" / None → coupon_map(profile); "joint" → joint_map(profile); a .json written
-    by feature_map_to_dict → feature_map_from_dict."""
+    """A `.lsp` path → parse_lsp; "auto" / None → coupon_map(profile); "auto2" → coupon revision 2's
+    (coupon_map(profile, revision=2)); "joint" → joint_map(profile); a .json written by feature_map_to_dict →
+    feature_map_from_dict."""
     if source is None or str(source).strip().lower() == "auto":
         return coupon_map(profile)
+    if str(source).strip().lower() == "auto2":
+        return coupon_map(profile, revision=2)
     if str(source).strip().lower() == "joint":
         return joint_map(profile)
     p = Path(source)

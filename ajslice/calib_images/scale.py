@@ -1,5 +1,5 @@
 """
-ajslice.calib_images.scale — reading an image and its µm-per-pixel scale (v1.1 Phase 2, module).
+ajslice.calib_images.scale — reading an image and its µm-per-pixel scale (v1.1 Phase 2).
 
 Three sources, in the order the CLI prefers them when asked for `--scale auto`:
   meta   SEM TIFF metadata (TESCAN MIRA3 "PixelSizeX"); optical JPEGs carry none;

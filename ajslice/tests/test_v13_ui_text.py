@@ -1,8 +1,8 @@
 """
-v1.3 item 3 — the text rules, checked on the LIVE window (not a source scan).
+v1.3 — the text rules, checked on the LIVE window (not a source scan).
 
 The real window is opened offscreen at 1600 × 1000 and driven through `gui/demo.py`'s demo states (`DEMOS`), in both
-themes; every VISIBLE widget is walked and checked against the text rules (COMMON / PLAN_v1.3 §3 item 3):
+themes; every VISIBLE widget is walked and checked against the text rules (COMMON / PLAN_v1.3 §3):
 
 * buttons (QPushButton, QToolButton, segmented items) — ≤ 3 words;
 * labels and titles (field labels, check boxes, headings, section headers, tab texts, group titles, table headers,
@@ -338,6 +338,10 @@ def _user_text(it: Item) -> bool:
 ALLOW: list[Allow] = [
     Allow(_user_text, "typed or loaded by the user (a preset's or an ink's own label, a file name, notes) — the "
                       "widget marks it uiText=user"),
+    # 2026-12-13 (1.9): the optimizer option's name as agreed for 1.9 has 8 words, over the 6-word label rule — this
+    # one label, matched exactly (the sheet's box and the Settings navigator's row); any other long label still fails
+    Allow(lambda it: it.text.strip() == "Allow elements that cannot print to be lost",
+          "the optimizer option's agreed name (1.9), one exact label"),
 ]
 
 
@@ -700,8 +704,10 @@ def user_names(tmp: Optional[Path] = None, win=None) -> frozenset:
     except Exception:
         pass
     return frozenset(n for n in names if len(n) >= 3)
-#: work-package (2026-11-14; brief work-package: "one window per module with a reset between tests; demo states built once per#: module"; maintainer "Keep the plan" recorded date; T-d, design rule): each (demo, theme) state is built once per module and#: WP-T4 (2026-11-14; brief WP-T4: "one window per module with a reset between tests; demo states built once per
-#: module"; Mike "Keep the plan" 2026-11-13 09:14; T-d, D-121): each (demo, theme) state is built once per module and
+
+
+#: (2026-11-14; brief: "one window per module with a reset between tests; demo states built once per
+#: module"; the plan kept, 2026-11-13): each (demo, theme) state is built once per module and
 #: its findings are what every test that walks it asserts on (the eight main pages in the dark theme were built twice:
 #: by test_the_main_pages_follow_the_text_rules and by test_every_demo_state_in_both_themes), and the app's slices are
 #: shared within the module (ajslice/tests/test_v17_t4.py: SharedResults).  Each demo still gets a window of its own,
@@ -711,8 +717,8 @@ _KIT: dict = {}
 
 
 class LatticeMemo:
-    """WP-T6 (2026-11-16; brief WP-T6 item 4: "a slice served from the test cache"; the same sharing as WP-T4's
-    `SharedResults` for the app's slices — brief WP-T4, T-d, Mike "Keep the plan" 2026-11-13 09:14): a lattice that
+    """(2026-11-16; brief: "a slice served from the test cache"; the same sharing as
+    `SharedResults` for the app's slices — brief, 2026-11-13): a lattice that
     a demo generates AND WAITS FOR (`demo._lattice(…, generate=True)`, which settles before it returns) is generated
     once per module for the same inputs; a later Generate with the same inputs, inside such a call, gets a deep copy of
     that result through the app's own Generate path (the window's background job, its on_done). A Generate a demo
@@ -733,7 +739,11 @@ class LatticeMemo:
         from ajslice.gui import window as W
         real_generate, real_lattice = W.generate, D._lattice
 
-        def generate(kind, params, prof, passes, cal, _real=real_generate):
+        # 2026-12-12 (1.9): the stand-in takes the job's cancel token and hands it to the real Generate. Without it
+        # the background job found no `cancel_token` to pass, so a cancelled Generate (`d_lattice_busy`, cancelled
+        # by `_close`) ran on for minutes after its window had closed — into the interpreter's shutdown, where a
+        # thread still inside the geometry library crashed the process (rc 139) after every test had passed.
+        def generate(kind, params, prof, passes, cal, _real=real_generate, cancel_token=None):
             key = None
             if self.active and kind == "lattice":
                 try:
@@ -743,7 +753,7 @@ class LatticeMemo:
             if key is not None and key in self.kept:
                 self.hits += 1
                 return copy.deepcopy(self.kept[key])
-            out = _real(kind, params, prof, passes, cal)
+            out = _real(kind, params, prof, passes, cal, cancel_token=cancel_token)
             self.runs += 1
             if key is not None:
                 try:
@@ -1039,8 +1049,9 @@ def test_the_size_steps_fit_is_one_line():
                   separate_height=True)
     cap = fit_caption(fit)
     assert "\n" not in cap and len(cap) <= 100 and cap.startswith("4,000 × 4,000 × ") and " layers" in cap
-    # v1.3 (process rule, dated edit): no 50-layer minimum — only a fit thinner than one layer says so.    assert tip.startswith("Fit: ×") and "fit: fit" not in tip.lower() and "Mike" not in tip and "2026-" not in tip
-    # v1.3 (Mike 2026-11-07, dated edit): no 50-layer minimum — only a fit thinner than one layer says so.
+    tip = fit_tip(fit)
+    assert tip.startswith("Fit: ×") and "fit: fit" not in tip.lower() and "Mike" not in tip and "2026-" not in tip
+    # v1.3 (dated edit): no 50-layer minimum — only a fit thinner than one layer says so.
     # Was: (20, 20, 0.01) → "below the 50-layer minimum".
     flat = fit_box((20.0, 20.0, 0.002), FitBox(max_width_um=4000.0), 2.0)
     assert fit_caption(flat).endswith("thinner than one layer")

@@ -1,6 +1,7 @@
-"""1.8 wave 2 (package D4): `ajslice.rules.morph`, the calculus's operations on layer sets — its properties
-(docs/v1.8/PRINTABILITY_CALCULUS.md §11) at the values of preset 300 (Mike's: 30 µm droplet, 2 µm layer, 40°) and of
+"""1.8 D4: `ajslice.rules.morph`, the calculus's operations on layer sets — its properties
+(docs/v1.8/PRINTABILITY_CALCULUS.md §11) at the values of preset 300 (30 µm droplet, 2 µm layer, 40°) and of
 preset 300-LFP, and the island graph's events on SYNTHETIC stacks built here (nothing is read from a file)."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import ast
@@ -20,7 +21,7 @@ PRESETS = ("300", "300-LFP")
 
 def profile(preset: str) -> ProcessProfile:
     if preset == "300":
-        return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+        return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
     return ProcessProfile.from_nozzle(preset)
 
 
@@ -301,7 +302,7 @@ def test_close_pairs_and_the_gap_closing(preset):
 
 
 def test_the_registry_holds_the_rotation_tolerance_and_the_nine_older_constants():
-    """D4 item 5: the nine constants the calculus (§10 item 11) found outside the registry, and this module's own."""
+    """D4: the nine constants the calculus (§10) found outside the registry, and this module's own."""
     from ajslice import assumptions as AS
     for mod, name in (("ajslice.model", "ANGLE_EPS_DEG"), ("ajslice.slicer.widen", "GRID_MM"),
                       ("ajslice.rules.constraints", "CLEARANCE_TOL_MM"),

@@ -1,10 +1,10 @@
 """
-v1.7 WP-S2: the optimizer's scoring computes the ORIGINAL's side once per run, not once per candidate, and every score
+v1.7: the optimizer's scoring computes the ORIGINAL's side once per run, not once per candidate, and every score
 stays the same bit for bit.  `metrics.compare(original, candidate)` registers its original; its layer geometries and
 front / side intervals, its voxel grid, voxel surface, surface samples and their k-d tree, and its top raster are kept
 while that original lives (a weak reference) — one original at a time, at most `SIDE_MAX_FRAMES` grids of each kind.
 The surface distance no longer queries a point that is itself one of the other surface's samples (its distance is 0
-exactly).  SYNTHETIC stacks built here only (never Mike's models); counts of work are asserted, never seconds.
+exactly).  SYNTHETIC stacks built here only (never the models); counts of work are asserted, never seconds.
 """
 from __future__ import annotations
 

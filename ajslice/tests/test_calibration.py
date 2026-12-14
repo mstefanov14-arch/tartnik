@@ -1,8 +1,8 @@
 """
-v0.5.2 — the calibration coupon (Mike 2026-10-26: "a preloaded template 'Calibration File' for users to run with
-their ink on the machine, to help define line thickness, layer thickness, etc."; measured with "SEM or Keyence"; the
-print "no more than half an hour to an hour").
+v0.5.2 — the calibration coupon (a preloaded calibration file to print with a new ink, to measure line thickness,
+layer thickness and the rest; measured with SEM or Keyence; the print takes no more than half an hour to an hour).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import csv
@@ -24,7 +24,7 @@ REPO = Path(__file__).resolve().parents[2]
 
 @pytest.fixture
 def prof():
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 def test_default_coupon_has_every_ladder_and_fits_the_time_budget(prof):
@@ -33,26 +33,26 @@ def test_default_coupon_has_every_ladder_and_fits_the_time_budget(prof):
     for f in feats:
         groups.setdefault(f.group, []).append(f)
     assert [f.n for f in groups["wall"]] == [10, 25, 50, 100]
-    # v1.6 (work-package, 2026-11-11; user/process M1 / M2 of 2026-11-10): the Arc stroke row (R…) and the pillar ledges (E…p) are
+    # v1.6 (2026-11-11; the M1 / M2 of 2026-11-10): the Arc stroke row (R…) and the pillar ledges (E…p) are
     # single pillars too (group "pillar"); the pillar LADDER is the 1.5 ids.  Before: `groups["pillar"]` itself
     assert [f.n for f in groups["pillar"] if not C.v16_row(f.id, f.group)] == [25, 50, 100, 200]
     assert [f.n for f in groups["pad"]] == [4, 8, 16]
-    # v0.7 (user/process NMC coupon, 2026-10-28): finer comb and sweep; P100 is the sweep's 90° reference (no A90)
+    # v0.7 (the NMC coupon, 2026-10-28): finer comb and sweep; P100 is the sweep's 90° reference (no A90)
     assert [f.value for f in groups["gap"]] == [30, 45, 60, 70, 80, 90, 105, 120]
     assert [f.value for f in groups["angle"]] == [80, 70, 60, 55, 50, 40, 30]
     assert "90° reference" in next(f.design for f in groups["pillar"] if f.n == 100)
     assert len(groups["line"]) == 3 and len(groups["mark"]) == 1
     assert plan.n_layers == 200                                      # the tallest pillar
-    # v1.6 (work-package, 2026-11-11; user/process M2 / M5 / M6 of 2026-11-10 add the ledge, Arc stroke, wall-ladder-by-layers and
-    # tall-gap-comb rows): the whole coupon is held to user/process hour on the total estimate (deposition + travel + shutter
+    # v1.6 (2026-11-11; the M2 / M5 / M6 of 2026-11-10 add the ledge, Arc stroke, wall-ladder-by-layers and
+    # tall-gap-comb rows): the whole coupon is held to the hour on the total estimate (deposition + travel + shutter
     # cycles, ours); the two bounds below are the 1.5 coupon's, checked on it (`v16_rows=False`, the same coupon as
     # before).  Before: they ran on `C.coupon(prof)` itself.
     from ajslice.lisp.order import plan_travel
     assert print_time_block(plan, plan_travel(plan))["total_seconds"] < 60 * 60
     old = C.coupon(prof, v16_rows=False)[0]
     sec = print_time_block(old)["seconds"]
-    # v1.0: the auto (dense) pad pitch and the pad pitch row add ≈ 7 min → ≈ 32 min (ours); process rule: "no more
-    # than half an hour to an hour"
+    # v1.0: the auto (dense) pad pitch and the pad pitch row add ≈ 7 min → ≈ 32 min (ours); the print takes no more
+    # than half an hour to an hour
     assert 15 * 60 <= sec <= 40 * 60, sec                           # ≈ 25 min of deposition in v0.7 (ours)
     assert old.predicted_features() < 1500                           # shutter cycles stay bounded
 
@@ -149,8 +149,8 @@ def test_preset_table_round_trip_gives_a_measured_profile(prof, tmp_path, monkey
     p = tmp_path / "my_nozzles.json"
     p.write_text(json.dumps(table), encoding="utf-8")
     entry = load_presets(str(p))["300-TEST"]
-    # v0.7: the rate from the TALLEST measured feature (process rule: "assume heights off of the taller
-    # structures") = (1.5 + 2.4 × 100) / 100; the line width from the single lines (v0.5.2: the walls' 58)
+    # v0.7: the rate from the TALLEST measured feature (heights are taken from the taller
+    # structures) = (1.5 + 2.4 × 100) / 100; the line width from the single lines (v0.5.2: the walls' 58)
     assert entry["layer_height_um"] == pytest.approx(2.415) and entry["line_width_um"] == pytest.approx(52)
     assert entry["path_layer_um"] == pytest.approx(2.415) and entry["pillar_drop_um"] == pytest.approx(1.8)
     assert entry["fill_layer_um"] == pytest.approx(3.1) and entry["critical_angle_deg"] == 50
@@ -164,7 +164,7 @@ def test_preset_table_round_trip_gives_a_measured_profile(prof, tmp_path, monkey
 def test_a_measured_layer_height_is_not_called_assumed_in_the_header(prof):
     _, feats = C.coupon(prof)
     entry = C.preset_table(C.fit(_filled(feats)), 300, preset_id="m")["presets"]["m"]
-    measured = ProcessProfile(nozzle_um="m", droplet_um=30.0, layer_height_um=entry["layer_height_um"],
+    measured = ProcessProfile(nozzle_um="m", arc_diameter_um=30.0, layer_height_um=entry["layer_height_um"],
                               preset_notes=entry["notes"], preset_label=entry["label"])
     line = [x for x in measured.provenance_lines() if x.startswith("layer_height_um")][0]
     assert "[ASSUMED]" not in line and "measured" in line and "[VERIFY on your part]" in line
@@ -184,7 +184,7 @@ def test_cli_gen_coupon_and_calibrate_fit(tmp_path):
     rows = list(csv.DictReader(open(out / "Calibration_Coupon_measurements.csv", encoding="utf-8")))
     assert rows and set(rows[0]) == set(C.SHEET_COLUMNS)
     # fill it like a user would and fit
-    plan, feats = C.coupon(ProcessProfile.from_nozzle(300, droplet_um=30, layer_height_um=2, critical_angle_deg=40))
+    plan, feats = C.coupon(ProcessProfile.from_nozzle(300, arc_diameter_um=30, layer_height_um=2, critical_angle_deg=40))
     filled = tmp_path / "filled.csv"
     with open(filled, "w", encoding="utf-8", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=C.SHEET_COLUMNS)
@@ -204,5 +204,5 @@ def test_cli_gen_coupon_and_calibrate_fit(tmp_path):
 
 
 # 2026-11-30 (1.8.1): `test_app_generates_the_coupon_with_its_sheet_and_map` drove the retired
-# browser app (design rule item 2) and was removed; docs/v1.8/RETIRED_TESTS.md says what it checked and what covers it
+# browser app and was removed; docs/v1.8/RETIRED_TESTS.md says what it checked and what covers it
 # in the desktop app now.

@@ -1,12 +1,12 @@
 """
-v1.1 Phase 2, builder L — parametric lattices (ajslice.lattice) and electrode metrics (ajslice.electrode).
+v1.1 Phase 2, — parametric lattices (ajslice.lattice) and electrode metrics (ajslice.electrode).
 
-Mike 2026-11-02: "make sure the parameterized build section includes building lattice structures if not included
-already"; struts: "Strut angle should be based on critical angle of the given print (IE, if 40 degrees, than 40 degrees
-or MORE as an angle.)"  Every generated plan checks to 0 FAIL with the profile it was made for, at Mike's app values
+The parametric build section builds lattice structures; a strut's angle follows the critical angle of the print (at
+40°, 40° or MORE).  Every generated plan checks to 0 FAIL with the profile it was made for, at the app values
 (preset 300, droplet 30 µm, layer 2 µm, critical 40°) and at 300-LFP (55° [ASSUMED]); a combination that would FAIL
 raises ValueError naming the limit and the nearest valid value.  Only synthetic geometry.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import inspect
@@ -22,8 +22,8 @@ from ajslice.model import ProcessProfile, Severity
 
 @pytest.fixture(scope="module")
 def p40():
-    # user/process app values: preset 300, droplet 30 µm, layer 2 µm, critical 40°
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    # The app values: preset 300, droplet 30 µm, layer 2 µm, critical 40°
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 @pytest.fixture(scope="module")
@@ -384,7 +384,7 @@ def test_cli_gen_lattice_refuses_a_failing_combination(tmp_path, capsys):
 
 
 # --------------------------------------------------------------------------- #
-# v1.1 parent, after user/process answers (2026-11-02): designed junctions, log-pile not offered, print-time warning
+# v1.1 parent, after the answers (2026-11-02): designed junctions, log-pile not offered, print-time warning
 # --------------------------------------------------------------------------- #
 def _codes(plan, sev):
     return [f.code for f in plan.flags if f.severity == sev]
@@ -397,7 +397,7 @@ def _codes(plan, sev):
     ("truss", dict(cell_um=300, nx=3, ny=3, cell="octet", cell_shape="square")),
 ])
 def test_designed_junctions_are_not_warned_and_the_exemption_is_said(p40, kind, kw):
-    # process rule: "Exempt designed junctions" — struts meeting their pillars / nodes or crossing on purpose
+    # designed junctions are exempt — struts meeting their pillars / nodes or crossing on purpose
     plan = _plan(p40, kind, **kw)
     dj = plan.designed_junctions
     assert dj and all(a < b for a, b in dj)
@@ -456,7 +456,7 @@ def test_capped_lattice_has_no_clearance_warn_from_its_own_plate(p40):
 
 
 def test_logpile_is_not_offered(tmp_path, capsys):
-    # process rule: "Drop log-pile" (kept in the library, not offered by the app / CLI)
+    # no log-pile (kept in the library, not offered by the app / CLI)
     from ajslice import lattice as L
     from ajslice.cli import main
     assert L.OFFERED_KINDS == ("pillar_strut", "truss", "cellular")
@@ -468,7 +468,7 @@ def test_logpile_is_not_offered(tmp_path, capsys):
 
 
 def test_long_print_warns_with_the_time_and_never_caps(p40):
-    # process rule: "user should be able to specify cells, with a warning about the overall print time"
+    # the user specifies the cells, with a warning about the overall print time
     from ajslice.lattice import LONG_PRINT_WARN_S, print_time_estimate
     small = _plan(p40, "truss", cell_um=200, nx=2, ny=2, cell_shape="square")
     pt = print_time_estimate(small)

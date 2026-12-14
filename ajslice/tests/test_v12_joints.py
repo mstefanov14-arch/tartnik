@@ -1,14 +1,14 @@
 """
 v1.2 B1 — joints PRINTED APART and ASSEMBLED after (a new tier 4, before "fused").
 
-Mike 2026-11-05 02:40: "a hook from below, similar to a dovetail, where you might have a hollow cavity, with a block
-printing up through the gap … the bodies are printed on the same plate, but do need to be assembled onto each other
-using that hook geometry"; 02:54: "If printed separately, just space it further in clearance, such that the body of the
-part with the hook, is entirely separate from the body which it will hook into."
+A hook from below, like a dovetail: a hollow cavity with a block printing up through the gap; the bodies print on
+the same plate and are assembled onto each other by that hook.  Printed separately, the part with the hook is spaced
+further out, entirely separate from the body it will hook into.
 
 Function tests on SYNTHETIC geometry only (fixtures/optimizer/synthetic/SYNTH_pin_hinge: two parts that hold as designed,
 a pin through a loop — at 300-LFP 500 µm the print-in-place hooks need ≈ 810 µm, so 1.1.1 fused it).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import math
@@ -27,7 +27,7 @@ SYN = ROOT / "fixtures" / "optimizer" / "synthetic"
 
 @pytest.fixture(scope="module")
 def p40():
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 @pytest.fixture(scope="module")
@@ -172,7 +172,7 @@ def test_the_link_record_and_the_steps(g5_lfp):
     assert any(s.startswith("lower part 2 onto part 1") for s in steps)
     assert any(s.startswith("slide part 2 toward") and "until it stops" in s for s in steps)
     assert "printed apart and assembled after" in e["text"] and "locked once assembled" in e["text"]
-    # v1.3 (item 1, 2026-11-06): the candidate's title is ≤ 6 words ("Jointed · 1 to assemble"); 1.2's long name
+    # v1.3 (2026-11-06): the candidate's title is ≤ 6 words ("Jointed · 1 to assemble"); 1.2's long name
     # stays in params["jointed_long"] (the details)
     assert rep.params["jointed_long"] == "Jointed (1 of 1 link: 1 to assemble)"
     assert rep.params["jointed_label"] == "Jointed · 1 to assemble"
@@ -181,7 +181,7 @@ def test_the_link_record_and_the_steps(g5_lfp):
 def test_tier_order(p40, lfp, g5_lfp):
     """A link where the hook over a lip fits keeps it (tier 2, preset 300); where no print-in-place hook fits but an
     assembled joint does, tier 4 (300-LFP); too small for either: fused, with the size at which one would fit.
-    v1.3 (item 1, 2026-11-06): too small for either is never fused any more — a pin printed apart (tier 6) here."""
+    v1.3 (2026-11-06): too small for either is never fused any more — a pin printed apart (tier 6) here."""
     from ajslice.optimize.joints import articulate_chevron
     new, rep = articulate_chevron(_stack(p40), p40)
     e = rep.params["links"][0]
@@ -189,7 +189,7 @@ def test_tier_order(p40, lfp, g5_lfp):
     assert g5_lfp[2].params["links"][0]["tier"] == 4
     new, rep = articulate_chevron(_stack(lfp, 0.2), lfp)                 # 200 µm tall: room for neither
     e = rep.params["links"][0]
-    # v1.3 (item 1, 2026-11-06): was fused (tier 5, with the size at which a dovetail would fit); now a pin printed
+    # v1.3 (2026-11-06): was fused (tier 5, with the size at which a dovetail would fit); now a pin printed
     # apart (tier 6) — the bayonet's and the dovetail's reasons are in its Why
     assert e["state"] == "assemble" and e["shape"] == "pin" and e["tier"] == 6 and e["moves"]
     assert "printed apart: a bayonet" in e["text"] and "printed apart: a dovetail" in e["text"]

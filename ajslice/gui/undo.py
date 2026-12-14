@@ -1,5 +1,5 @@
 """
-ajslice.gui.undo — undo / redo for the desktop app (v1.1 Phase 3, module; design specification D1).
+ajslice.gui.undo — undo / redo for the desktop app (v1.1 Phase 3; docs/PLAN_v1.1.md D1).
 
 A command stack over what the user edits:
 
@@ -7,7 +7,13 @@ A command stack over what the user edits:
 * the size (the model card: height / scale / fit, the name, the surviving fraction);
 * the parametric card's values (every kind, the lattice family and its parameters);
 * "Use this design" and "Back to the original" (a design comes back from the candidate kept in memory — undo never
-  re-runs the optimizer).
+  re-runs the optimizer);
+* the optimizer sheet's *Same designs on any computer*, its intent and its two removal choices (1.9);
+* the material map's edits (1.9: a body's label, its group, a group's ink or colour, the default ink, the Z bands —
+  the layer slider's Split here and the multi-material sheet's changes included) — each one step (`push_material`),
+  its states the map's own dictionaries;
+* the Echem tab's edits (1.9: the C-rates, the wall porosity, the material's parameter set, the battery parameters) —
+  each one step (`push_echem`), its states the tab's own (`EchemPage.echem_state`).
 
 Not undoable: Export and library saves (files written) — the Edit menu says so.
 
@@ -36,7 +42,7 @@ COALESCE_S = 1.5
 INPUT_WINDOW_S = 1.0
 #: the stack keeps this many steps
 LIMIT = 200
-NOT_UNDOABLE = "Export and library saves: not undoable"     # v1.3 (item 3): a menu item ≤ 6 words
+NOT_UNDOABLE = "Export and library saves: not undoable"     # v1.3: a menu item ≤ 6 words
 NOT_UNDOABLE_TIP = "Export and library saves write files — they are not undone."
 
 _ids = itertools.count(1)
@@ -164,6 +170,57 @@ def settings_state(panel: Any) -> dict:
             "ink": dict(panel.ink())}
 
 
+#: 1.9: the optimizer sheet's choices that projects and undo keep, with the sheet's own defaults — *Same designs on any
+#: computer* (off), the intent (Preserve design), *Also offer a trimmed design* (off) and *Allow elements that cannot
+#: print to be lost* (on); the names are the run's parameters (`OptimizerSheet.params`)
+OPTIMIZER_DEFAULTS = {"work_budget": False, "intent": "preserve", "allow_removal": False, "allow_loss": True}
+
+
+def optimizer_state(win: Any, full: bool = False) -> dict:
+    """The optimizer sheet's saved choices as plain data (1.9) — read from the sheet when it is made, else the values
+    the window keeps for it until it is (`OPTIMIZER_DEFAULTS` at first).  *Same designs on any computer* always; the
+    intent and the two removal choices only when they differ from their defaults, so a project that keeps the defaults
+    reads as before; `full`: every choice (undo's snapshot)."""
+    sh = getattr(win, "_opt_sheet", None)
+    if sh is not None and getattr(sh, "work_budget", None) is not None:
+        cur = {"work_budget": bool(sh.work_budget.isChecked()), "intent": str(sh.intent.current()),
+               "allow_removal": bool(sh.allow.isChecked()), "allow_loss": bool(sh.lose.isChecked())}
+    else:
+        kept = dict(getattr(win, "_opt_choices", None) or {})
+        cur = {k: kept.get(k, v) for k, v in OPTIMIZER_DEFAULTS.items()}
+        cur["work_budget"] = bool(getattr(win, "_opt_work_budget", False))
+    if full:
+        return cur
+    return {"work_budget": cur["work_budget"],
+            **{k: v for k, v in cur.items() if k != "work_budget" and v != OPTIMIZER_DEFAULTS[k]}}
+
+
+def apply_optimizer_state(win: Any, d: Optional[dict]) -> None:
+    """Put `optimizer_state` back: the sheet's controls when it exists (no undo step; the intent's lines follow), and
+    the values the window keeps for a sheet made later.  None or {} = the defaults; a choice the state does not name
+    takes its default (a project saved before 1.9 named only the first)."""
+    d = dict(d or {})
+    from ..optimize.contracts import INTENTS
+    st = {k: d.get(k, v) for k, v in OPTIMIZER_DEFAULTS.items()}
+    st["work_budget"], st["allow_removal"], st["allow_loss"] = (bool(st["work_budget"]), bool(st["allow_removal"]),
+                                                                 bool(st["allow_loss"]))
+    if st["intent"] not in INTENTS:
+        st["intent"] = OPTIMIZER_DEFAULTS["intent"]
+    win._opt_work_budget = st["work_budget"]
+    win._opt_choices = dict(st)
+    sh = getattr(win, "_opt_sheet", None)
+    if sh is None or getattr(sh, "work_budget", None) is None:
+        return
+    for box, on in ((sh.work_budget, st["work_budget"]), (sh.allow, st["allow_removal"]), (sh.lose, st["allow_loss"])):
+        if box.isChecked() != on:
+            box.blockSignals(True)
+            box.setChecked(on)
+            box.blockSignals(False)
+    if sh.intent.current() != st["intent"]:
+        sh.intent.set_current(st["intent"])             # no signal: not an undo step
+        sh._intent_changed(st["intent"])                # its line, the trimmed design's line, the found list
+
+
 def apply_settings_state(panel: Any, d: dict) -> Optional[str]:
     """Put `settings_state` back: the preset first (its values restart from it, as a header pick does), then every
     field without its own signal, then ONE `changed`.  Returns the preset id the state names when this computer has
@@ -180,10 +237,13 @@ def apply_settings_state(panel: Any, d: dict) -> Optional[str]:
             panel._apply_preset(n, emit=False)
         else:
             missing = str(nz)
-    for f, v in (d.get("values") or {}).items():
+    from ..model import read_old_names
+    for f, v in read_old_names(d.get("values") or {}, "The saved Settings").items():   # an earlier name too
         row = panel._rows.get(f)
         if row is not None:
             row.field.setValue(v)
+    if d.get("values") is not None and "growth_margin" not in d["values"] and "growth_margin" in panel._rows:
+        panel._rows["growth_margin"].field.setValue(0.0)       # a state saved before the margin existed: none
     for w, v in ((panel.confirm, bool(d.get("confirmed"))),):
         w.blockSignals(True)
         w.setChecked(v)
@@ -445,9 +505,16 @@ def key_label(key: str, win: Any = None) -> str:
                 w = getattr(win.struct_card, parts[2], None)
                 row = w.parent() if w is not None else None
                 txt = getattr(getattr(row, "label", None), "text", lambda: "")()
+                from PySide6.QtWidgets import QCheckBox
+                if not txt and isinstance(w, QCheckBox):       # 1.9: a check box is named by its own text
+                    txt = w.text()
                 return txt or parts[2]
         if dom == "design_dirty":
             return "Design"
+        if dom == "optimizer":
+            from .optimizer import LOSS_LABEL, TRIM_LABEL, WORK_BUDGET_TEXT
+            return {"work_budget": WORK_BUDGET_TEXT, "intent": "Optimizer intent", "allow_removal": TRIM_LABEL,
+                    "allow_loss": LOSS_LABEL}.get(parts[1] if len(parts) > 1 else "", "Optimizer")
     except Exception:
         pass
     return key
@@ -509,6 +576,8 @@ def _make_recorder_class():
             self._timer.setInterval(0)
             self._timer.timeout.connect(self._record)
             self.design_apply: Optional[Callable[[Any], None]] = None
+            self.material_apply: Optional[Callable[[Any], None]] = None    # 1.9 (C4): puts a material map back
+            self.echem_apply: Optional[Callable[[Any], None]] = None       # 1.9 (E5): puts the Echem tab's edits back
             sigs = [win.settings.changed, win.settings.inkChanged, win.model_card.changed,
                     win.model_card.surviveChanged, win.struct_card.changed]
             lat = getattr(win.struct_card, "lattice", None)
@@ -526,7 +595,8 @@ def _make_recorder_class():
             opt = (ps.optimized or {}) if ps is not None else {}
             return {"settings": settings_state(w.settings), "size": size_state(w.model_card) if w.model is not None
                     else None, "card": card_state(w.struct_card),
-                    "design_dirty": bool(opt.get("dirty")) if opt else None}
+                    "design_dirty": bool(opt.get("dirty")) if opt else None,
+                    "optimizer": optimizer_state(w, full=True)}
 
         @contextlib.contextmanager
         def suspended(self):
@@ -624,6 +694,24 @@ def _make_recorder_class():
             self._base = self.snapshot()
             self.pushed.emit(text, False)
 
+        def push_material(self, text: str, before: Any, after: Any) -> None:
+            """1.9 (C4): one step of the material map (`before` / `after`: its `to_dict()`); nothing when equal."""
+            if before == after:
+                return
+            self._timer.stop()
+            self.stack.push(Command(text=text, kind="material", before=before, after=after), coalesce=False)
+            self._base = self.snapshot()
+            self.pushed.emit(text, False)
+
+        def push_echem(self, text: str, before: Any, after: Any) -> None:
+            """1.9 (E5): one step of the Echem tab (`before` / `after`: its `echem_state()`); nothing when equal."""
+            if before == after or self._suspend:
+                return
+            self._timer.stop()
+            self.stack.push(Command(text=text, kind="echem", before=before, after=after), coalesce=False)
+            self._base = self.snapshot()
+            self.pushed.emit(text, False)
+
         # ---------------------------------------------------------------- undo / redo
         def undo(self) -> Optional[str]:
             self._flush()
@@ -654,6 +742,14 @@ def _make_recorder_class():
                     if callable(self.design_apply):
                         self.design_apply(state)
                     return
+                if c.kind == "material":
+                    if callable(self.material_apply):
+                        self.material_apply(state)
+                    return
+                if c.kind == "echem":
+                    if callable(self.echem_apply):
+                        self.echem_apply(state)
+                    return
                 self.apply_snapshot(state)
 
         def apply_snapshot(self, snap: dict) -> None:
@@ -665,6 +761,8 @@ def _make_recorder_class():
                 apply_card_state(w.struct_card, snap.get("card") or {})
             if snap.get("size") and snap.get("size") != cur.get("size"):
                 apply_size_state(w.model_card, snap.get("size"))
+            if "optimizer" in snap and snap.get("optimizer") != cur.get("optimizer"):
+                apply_optimizer_state(w, snap.get("optimizer"))     # 1.9: the optimizer sheet's saved choices
             dd = snap.get("design_dirty")
             ps = w._plans.get("stl") if hasattr(w, "_plans") else None
             if dd is not None and ps is not None and ps.optimized is not None:
@@ -685,6 +783,7 @@ def UndoRecorder(win: Any):                           # noqa: N802 — a class f
     return _RECORDER_CLS(win)
 
 
-__all__ = ["UndoStack", "Command", "UndoRecorder", "settings_state", "apply_settings_state", "size_state",
+__all__ = ["UndoStack", "Command", "UndoRecorder", "settings_state", "apply_settings_state", "optimizer_state",
+           "apply_optimizer_state", "OPTIMIZER_DEFAULTS", "size_state",
            "apply_size_state", "card_state", "apply_card_state", "lattice_state", "apply_lattice_state", "diff_keys",
            "label_for", "COALESCE_S", "NOT_UNDOABLE", "NOT_UNDOABLE_TIP"]

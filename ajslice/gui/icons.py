@@ -1,5 +1,5 @@
 """
-ajslice.gui.icons — the application's icon set as tinted QIcons (v0.8; FROZEN CONTRACT — builders use, the parent adds).
+ajslice.gui.icons — the application's icon set as tinted QIcons (v0.8; FROZEN CONTRACT — the set changes only on purpose).
 
 The SVGs in icons/ are Lucide (lucide-static 0.460.0, ISC licence — icons/LICENSE_lucide.txt): one stroke style
 (24-px grid, 2-px stroke, round caps) so every icon belongs to the same family.  `icon(name, role)` recolours the
@@ -8,7 +8,7 @@ stroke (`currentColor`) with a token colour and renders crisp pixmaps for the no
 Use:    from ajslice.gui.icons import icon, available
         QToolButton.setIcon(icon("scan", "text_2"))          # role = a key of tokens.palette(theme)
         icon("circle-x", color="#EF3A47")                     # or an explicit colour
-Need an icon that is not in icons/?  Ask the parent (do not add files to icons/ yourself) — `available()` lists them.
+Need an icon that is not in icons/?  Add it to the set on purpose (Lucide, same style) — `available()` lists them.
 """
 from __future__ import annotations
 

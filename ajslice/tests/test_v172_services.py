@@ -4,6 +4,7 @@ Includes all non-Streamlit unit tests salvaged from the retired `test_app.py` an
 (testing `_helpers` -> `services.helpers`, `jobs` -> `services.jobs`, `plain` -> `services.plain`,
 and preview palette tokens).  Test meshes are built here (`SYNTH_*`, test fixtures, never data).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import io
@@ -113,25 +114,27 @@ def test_build_profile_records_only_changed_values():
     vals = {f: d[f] for f in H.PROFILE_WIDGET_FIELDS}
     p = H.build_profile(300, vals)
     assert p.user_supplied == () and p.pillar_max_diam_um is None
-    p = H.build_profile(300, {**vals, "droplet_um": 25.0, "pillar_max_diam_um": 140.0})
-    assert set(p.user_supplied) == {"droplet_um", "pillar_max_diam_um"}
-    assert p.droplet_um == 25.0 and p.pillar_max_diam_mm == pytest.approx(0.14)
+    p = H.build_profile(300, {**vals, "arc_diameter_um": 25.0, "pillar_max_diam_um": 140.0})
+    assert set(p.user_supplied) == {"arc_diameter_um", "pillar_max_diam_um"}
+    assert p.arc_diameter_um == 25.0 and p.pillar_max_diam_mm == pytest.approx(0.14)
     p2 = H.build_profile(300, vals, confirmed=H.CRITICAL_USER_FIELDS)
-    assert set(p2.user_supplied) == set(H.CRITICAL_USER_FIELDS) and p2.droplet_um == d["droplet_um"]
+    assert set(p2.user_supplied) == set(H.CRITICAL_USER_FIELDS) and p2.arc_diameter_um == d["arc_diameter_um"]
     assert H.profile_from_key(H.profile_key(p)) == p
 
 
 def test_field_provenance_markers():
-    p = H.build_profile(300, {"droplet_um": 30.0})
+    p = H.build_profile(300, {"arc_diameter_um": 30.0})
     assert H.field_provenance(p, "critical_angle_deg")[0] == "marker"
     assert "[ASSUMED]" in H.field_provenance(p, "critical_angle_deg")[1]
     kind, text = H.field_provenance(p, "scan_speed_mm_s")
     assert kind == "marker" and "[VERIFY" in text
-    assert "4 × droplet" in H.field_provenance(p, "pillar_max_diam_um")[1]
+    # 2026-12-11 (1.9): the droplet is called the arc diameter wherever the user meets it
+    assert "4 × arc diameter" in H.field_provenance(p, "pillar_max_diam_um")[1]
     p = H.build_profile(300, {"layer_height_um": 3.0})
     kind, text = H.field_provenance(p, "layer_height_um")
     assert kind == "user" and "[ASSUMED]" in text
-    assert H.unconfirmed_critical(p) == ["droplet 30 µm", "critical angle 40°"]
+    # 2026-12-11 (1.9): the droplet is called the arc diameter wherever the user meets it
+    assert H.unconfirmed_critical(p) == ["arc diameter 30 µm", "critical angle 40°"]
 
 
 def test_flags_table_renders_any_code_in_um():
@@ -523,14 +526,14 @@ def test_preview_palette_constants_are_the_tokens():
 
 def test_provenance_tags_follow_the_brief():
     p = ProcessProfile.from_nozzle(300)
-    assert H.prov_tags(*H.field_provenance(p, "droplet_um")) == [("preset", "")]
+    assert H.prov_tags(*H.field_provenance(p, "arc_diameter_um")) == [("preset", "")]
     assert H.prov_tags(*H.field_provenance(p, "layer_height_um")) == [("preset", ""), ("ASSUMED", "mark")]
     assert H.prov_tags(*H.field_provenance(p, "scan_speed_mm_s")) == [("preset", ""), ("VERIFY", "mark")]
     assert H.prov_tags(*H.field_provenance(p, "pillar_max_diam_um")) == [("ours", ""), ("ASSUMED", "mark")]
-    html = H.prov_tags_html(p, "droplet_um")
-    assert 'class="aj-tag "' in html and "validated: Panat Lab" in html and "src:" in html
-    mine = ProcessProfile.from_nozzle(300, user_supplied=("droplet_um", "layer_height_um"), droplet_um=25.0)
-    assert H.prov_tags_html(mine, "droplet_um") == ""
+    html = H.prov_tags_html(p, "arc_diameter_um")
+    assert 'class="aj-tag "' in html and "validated: colleague" in html and "src:" in html
+    mine = ProcessProfile.from_nozzle(300, user_supplied=("arc_diameter_um", "layer_height_um"), arc_diameter_um=25.0)
+    assert H.prov_tags_html(mine, "arc_diameter_um") == ""
     assert H.prov_tags(*H.field_provenance(mine, "layer_height_um")) == [("ASSUMED", "mark")]
 
 

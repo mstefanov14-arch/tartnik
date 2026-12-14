@@ -1,14 +1,14 @@
 """
 Blind v0.3 — requirement 4, progress while slicing (contract `ajslice/progress.py`).
 
-Long job: my thin bowl wall 650 µm tall (325 layers since the parent's v0.4 edit; was 300 µm / 150; ~20–30 s serial here — the classify stage dominates).
+Long job: my thin bowl wall 650 µm tall (325 layers since the v0.4 edit; was 300 µm / 150; ~20–30 s serial here — the classify stage dominates).
 * events for every stage in `progress.STAGES`, never more than ~2 s apart (heartbeat), a fraction that only
   grows from 0 to 1, an ETA that is the right order of magnitude, a preview (thumbnail polygons) about once a
   second while layers are sliced, per-layer events at every whole percent;
 * the same lines on the terminal: the `ajslice.progress` logger and the CLI's stderr;
 * Cancel: `progress.Cancelled` within a few seconds, serial and with a worker pool, nothing written, no
   worker process left; the CLI on Ctrl-C (SIGINT) writes nothing;
-* 2026-11-30 (1.8.1): the retired browser app's progress panel and Cancel (AppTest) were removed (D-166 item 2;
+* 2026-11-30 (1.8.1): the retired browser app's progress panel and Cancel (AppTest) were removed (
   docs/v1.8/RETIRED_TESTS.md).
 Every timing assertion allows for a shared 2-core machine; the load seen is printed.
 """
@@ -33,7 +33,7 @@ CANCEL_S = 3.0           # "Cancel stops within a few seconds"
 
 @pytest.fixture(scope="module")
 def long_stl():
-    # parent edit 2026-10-24 (v0.4): v0.4 slices this ~20 % faster, so the 300 µm bowl finished before the cancel;
+    # edit 2026-10-24 (v0.4): v0.4 slices this ~20 % faster, so the 300 µm bowl finished before the cancel;
     # a taller bowl keeps the job long enough to cancel (the test checks Cancel, not slicing speed)
     case = C.bowl_wall(h1_um=500.0, h2_um=150.0)
     return C.write_mesh(case.mesh, C.SCRATCH / "r4" / "BT3_SYNTH_bowl_h650.stl")
@@ -86,7 +86,7 @@ def test_fraction_grows_to_one_and_eta_is_sensible(recorded, capsys):
     med = ratios[len(ratios) // 2]
     with capsys.disabled():
         print(f"\n[r4] ETA / actual remaining: min {ratios[0]:.2f}, median {med:.2f}, max {ratios[-1]:.2f}")
-    # v1.6 (work-package, review F18, 2026-11-10): was 0.5–2.0; one machine under load read 0.46 — the ETA is an estimate,
+    # v1.6 (2026-11-10): was 0.5–2.0; one machine under load read 0.46 — the ETA is an estimate,
     # this checks it is the right order of magnitude
     assert 1 / 3 <= med <= 3.0, ratios
 
@@ -170,7 +170,7 @@ sys.exit(cli.main(sys.argv[1:]))
 
 
 def test_cli_prints_every_stage_on_stderr_without_long_silences(long_stl, tmp_path, capsys):
-    # T-c (process rule, design rule; changed 2026-11-15, work-package): "the longest silence between two progress lines
+    # (changed 2026-11-15): "the longest silence between two progress lines
     # is at most 3.0 s" failed on a loaded machine (3.05 s) with an unchanged program. The claim — no stage runs
     # without a line for longer than the throttle plus one unit of its work — is now checked on the work: every
     # stage line is printed; every per-layer event the printer dropped came less than CLI_THROTTLE_S after the last
@@ -263,7 +263,7 @@ def test_cancel_stops_quickly_and_writes_nothing(long_stl, tmp_path, monkeypatch
 
 
 def test_cli_ctrl_c_writes_nothing(long_stl, tmp_path, capsys):
-    # T-c (process rule, design rule; changed 2026-11-14): "the CLI exits within CANCEL_S of Ctrl-C" (it failed only
+    # (changed 2026-11-14): "the CLI exits within CANCEL_S of Ctrl-C" (it failed only
     # with a second job running at 1.6.0) became the work not done — after Ctrl-C the process ends with exit 2 and
     # "nothing was written", writes no file and reaches no later stage (no "[done]" line); the seconds it took are
     # printed, not asserted (the 60 s below only stops a hung process)
@@ -289,5 +289,5 @@ def test_cli_ctrl_c_writes_nothing(long_stl, tmp_path, capsys):
 
 
 # 2026-11-30 (1.8.1): `test_app_progress_panel_and_cancel_keep_the_previous_result` drove the retired
-# browser app (design rule item 2) and was removed; docs/v1.8/RETIRED_TESTS.md says what it checked and what covers it
+# browser app and was removed; docs/v1.8/RETIRED_TESTS.md says what it checked and what covers it
 # in the desktop app now.

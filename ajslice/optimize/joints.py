@@ -1,10 +1,10 @@
 """
-ajslice.optimize.joints — G5 `articulate_chevron`: print-in-place articulation with chevron joints (design specification; module).
+ajslice.optimize.joints — G5 `articulate_chevron`: print-in-place articulation with chevron joints (docs/PLAN_v1.0.md
+§3 G5).
 
-process rule (articulated manta, option b): "making an articulated manta, but doing so with our geometric
-constraints. (IE angled struts, maybe "chevron" style of linking bodies around eachother, so the supports have a hollow
-space below to link through, but are still printable?)"; on materials: LFP "may fracture even after drying or
-sintering", metal is "more forgiving"; the smallest gap between two parts comes from the calibration coupon (NMC data
+An articulated manta (option b) within the process's geometric constraints: angled struts, perhaps a "chevron"
+style of linking bodies around each other, so the supports have a hollow space below to link through and still print;
+on materials: LFP may fracture even after drying or sintering, metal is more forgiving; the smallest gap between two parts comes from the calibration coupon (NMC data
 may be borrowed).
 
 Method (ours):
@@ -25,7 +25,7 @@ Method (ours):
    FUSED rigidly instead: the two bodies become one (the gap between them filled inside the link zone), reported per
    link — nothing is deleted, the other bodies stay apart.  When the preset has a measured ``joint_max_span_um``
    (joint coupon, `gen joint-coupon --fit`), a joint whose arch would span more (its tongue across + g on both sides,
-   as the coupon's span) is fused too, with that reason (QA m4).  Repeated until every remaining link captures.
+   as the coupon's span) is fused too, with that reason.  Repeated until every remaining link captures.
 6. **chevron arch** — inside the link zone (the overlap grown by g + the strut thickness, within the arch body's own
    footprint) the arch body gets struts of at least t = MATERIALS[material] traces around O — kept within VIEW_TOL_L
    line of the design's front / side views (`view_envelope`), except up to the lowest layer that completes the
@@ -38,9 +38,8 @@ Method (ours):
    the fused links, and every layer stands on the one below (`count_fail_layers`; `pipeline.slice_sections` is the
    full check — the tests run it).
 
-v1.1 A7 (process rule note 7: "The chevron optimized mantas prints as a solid manta instead of making the
-brackets"; 2026-11-02: "a version where joints are POSSIBLE (using chevron style, or some other functional style of
-printed joining since spheres are difficult"):
+v1.1 A7 (the chevron-optimized mantas printed as a solid manta instead of making the brackets; a version where
+joints are POSSIBLE — chevron style, or another functional style of printed joining, since spheres are difficult):
 * **every link that a printed style can joint is jointed.**  Per link, least change first (`_decide`): the chevron as
   found (struts only inside the arch body's own material), the chevron the other way round, then a **strut bracket**
   (`_bracket`: a hood of the arch body over the part of the tongue it passes over, g open all round, on every layer
@@ -57,8 +56,8 @@ printed joining since spheres are difficult"):
 * the joint's own check uses the slicer's noise rule (`count_fail_layers(slicer_noise=True)`).
 The solid-bodied version is G4 (`lowpoly_rigid`), unchanged.
 
-v1.1.1 FIX11 (process rule: "the mantas articulation is not attached"; 16:44: "could we theoretically make a
-solid hook from below? like hooking up into a gap?") — the links must HOLD, not only be roofed:
+v1.1.1 FIX11 (the manta's articulation was not attached; a solid hook from below, hooking up into a gap) — the
+links must HOLD, not only be roofed:
 * step 0: the ORIGINAL's bodies are checked first (`hold.hold_check`: every straight way out of each part against the
   others): per link locked / hooked / loose.  A link the original leaves loose keeps its parts apart as above (its
   style, else the plain carve), is never fused and never called moving ("separate parts, as in the original");
@@ -70,9 +69,9 @@ solid hook from below? like hooking up into a gap?") — the links must HOLD, no
   parts now sit on one another — goes to the next tier and the design is made again (≤ HOLD_ROUNDS);
 * the name (`jointed_label`) counts only the links that hold and move: "Jointed (2 of 5 links locked, 3 hooked)".
 
-v1.3 (item 1; process rule: the manta at 250 µm printed "Jointed (0 of 5 links move: 5 fused)" — "What
-happened to spacing the bodies into distinct parts to make an eligible articulation?"; 02:15: "Try print in place,
-but … due to the implicit overhang it would require elsewhere on the bodies, you can print apart") — THE JOINTED DESIGN
+v1.3 (the manta at 250 µm printed "Jointed (0 of 5 links move: 5 fused)", with no spacing of the bodies into
+distinct parts; print in place where it works, and apart where printing in place would need an overhang elsewhere on
+the bodies) — THE JOINTED DESIGN
 NEVER FUSES A LINK.  After the 1.2 tiers (`_pin_or_loose`): 5. a PIN HINGE printed in place (`pin_hinge`: a round knob
 on a neck in a C-shaped socket, every wall vertical, `pin_gap_mm` open; valid only when the bodies separate in place
 with no new overhang — `separate_in_place` / `rests_on`); 6. a PIN printed apart (`_assemble` shape "pin": a drop
@@ -81,8 +80,8 @@ place or laid apart.  A link the original leaves loose that no style keeps apart
 apart where needed.  The text: `jointed_title` (≤ 6 words, the candidate's name), `link_lines` (one line ≤ 90
 characters per link, the reasoning behind *Why*); 1.2's long name in ``params["jointed_long"]``.
 
-Material (maintainer): "ceramic" (LFP — "may fracture even after drying or sintering"): wider margin, thicker struts;
-"metal" ("more forgiving"): "movable (metal)".  v1.1 F1: a jointed design is never called "rigid-fused" (its links
+Material: "ceramic" (LFP — may fracture even after drying or sintering): wider margin, thicker struts;
+"metal" (more forgiving): "movable (metal)".  v1.1 F1: a jointed design is never called "rigid-fused" (its links
 move: `material_text`), and LFP is named only on an LFP profile.
 Units: mm in geometry, µm in text.  Our numbers are module constants marked [ASSUMED] (ours).
 """
@@ -111,27 +110,52 @@ _log = logging.getLogger(__name__)
 #: shown to the user — [ASSUMED] (ours) until the joint coupon is printed with LFP / metal inks
 MATERIALS = {
     "ceramic": {"margin_L": 0.5, "strut_traces": 3, "label": "rigid-fused (LFP, may fracture)",
-                "note": "LFP may fracture even after drying or sintering (process rule): wider gap, thicker struts"},
+                "note": "LFP may fracture even after drying or sintering: wider gap, thicker struts"},
     "metal": {"margin_L": 0.25, "strut_traces": 2, "label": "movable (metal)",
-              "note": "metal is more forgiving (process rule)"},
+              "note": "metal is more forgiving"},
 }
 
 
+def ink_words(profile: Any) -> str:
+    """The ink as the preset names it (1.9): the material its label or its coupon record names — "LFP ink", "NMC ink"
+    (`inks.shipped_material`, the rule the built-in ink records follow) — else the preset itself: "the ink of preset
+    300".  The joint margins of the "ceramic" option (the brittle-ink margins) never give an ink a class its preset
+    does not name."""
+    from ..inks import shipped_material
+    from ..model import NOZZLE_PRESETS
+    pid = getattr(profile, "nozzle_um", None)
+    entry = NOZZLE_PRESETS.get(pid) if pid is not None else None
+    entry = dict(entry) if isinstance(entry, dict) else {}
+    entry["label"] = str(getattr(profile, "preset_label", "") or entry.get("label") or "")
+    mat = shipped_material(entry)
+    if mat:
+        return f"{mat} ink"
+    return f"the ink of preset {pid}" if pid not in (None, "") else "this preset's ink"
+
+
+def _margin_words(material: str, profile: Any) -> str:
+    """Whose margins a joint gap carries, in words: the ink as the preset names it for the brittle-ink margins
+    ("ceramic"), "metal" for the metal margins."""
+    return ink_words(profile) if material == "ceramic" else str(material)
+
+
 def material_text(material: str, profile: Any) -> str:
-    """What a JOINTED design says about its material (v1.1 F1, blind QA): never "rigid-fused" (its links move — the
-    fused wording, MATERIALS' label, is the Solid body's), and "LFP" only on an LFP profile."""
-    lfp = "LFP" in str(getattr(profile, "preset_label", "") or "").upper()
+    """What a JOINTED design says about its material (v1.1 F1): never "rigid-fused" (its links move — the
+    fused wording, MATERIALS' label, is the Solid body's), and "LFP" only on an LFP profile.  1.9: the ink is named as
+    the preset names it (`ink_words`), never called "ceramic" for its margins."""
     if material == "ceramic":
-        return "ceramic: wider gap, thicker struts" + (" (LFP)" if lfp else "")
+        return f"{ink_words(profile)}: wider gap, thicker struts"
     return MATERIALS[material]["label"]
 
 
 def material_note(material: str, profile: Any) -> str:
-    """The material line of a JOINTED design's details (v1.1 fix round 2, F4 — QA2 defect 6): "LFP" and user/process LFP
-    fracture note only on an LFP profile (there the warnings say it too); elsewhere the ceramic margins alone."""
+    """The material line of a JOINTED design's details (v1.1 fix round 2, F4): "LFP" and the LFP
+    fracture note only on an LFP profile (there the warnings say it too); elsewhere the brittle-ink margins alone,
+    the ink named as the preset names it (1.9, `ink_words`)."""
     lfp = "LFP" in str(getattr(profile, "preset_label", "") or "").upper()
     if material == "ceramic" and not lfp:
-        return "ceramic ink: a wider gap and thicker struts [ASSUMED until the joint coupon is printed]"
+        return (f"{ink_words(profile)}: a wider gap and thicker struts, the margins for a brittle ink [ASSUMED until "
+                "the joint coupon is printed]")
     return MATERIALS[material]["note"]
 
 
@@ -165,16 +189,18 @@ def joint_gap_mm(profile: Any, material: str = "ceramic", *, n_layers: int = 1, 
     if measured:
         g = float(measured) / 1000.0 + MEASURED_EXTRA_L[material] * L
         return g, (f"{float(measured):g} µm measured on the joint coupon (preset)"
-                   + (f" + {MEASURED_EXTRA_L[material] * L * 1000:.0f} µm ({material})" if MEASURED_EXTRA_L[material] else ""))
+                   + (f" + {MEASURED_EXTRA_L[material] * L * 1000:.0f} µm ({_margin_words(material, profile)})"
+                      if MEASURED_EXTRA_L[material] else ""))
     m = MATERIALS[material]["margin_L"] * L
     return nb["clr_n"] + m, (f"{nb['clr_n'] * 1000:.0f} µm clearance at {n_layers} layers + {m * 1000:.0f} µm overspray "
-                             f"margin ({material}) [ASSUMED: NMC coupon data borrowed until a joint coupon is measured]")
+                             f"margin ({_margin_words(material, profile)}) [ASSUMED: NMC coupon data borrowed until a "
+                             "joint coupon is measured]")
 
 
 # --------------------------------------------------------------------------- #
-# v1.3 (item 1): the PIN HINGE — a round knob on a neck in a C-shaped socket, every wall vertical (process rule
-# 01:50: "yes, if nothing else fits"; 02:15: "Try print in place, but … due to the implicit overhang it would require
-# elsewhere on the bodies, you can print apart").  Sizes in printed lines L [ASSUMED] (ours).
+# v1.3: the PIN HINGE — a round knob on a neck in a C-shaped socket, every wall vertical (when
+# nothing else fits; printed in place where it works, apart where printing in place would need an overhang elsewhere
+# on the bodies).  Sizes in printed lines L [ASSUMED] (ours).
 # --------------------------------------------------------------------------- #
 PIN_KNOB_MIN_L = 3.0          # the knob's diameter, at least
 PIN_NECK_L = 1.5              # the neck's width
@@ -228,7 +254,7 @@ _PROJ_CACHE_MAX = 256
 
 
 def _union_safe(gs: list):
-    """v1.6.0: the union of sections, robust to a GEOS TopologyException ("Ring edge missing", the NP developer's pin
+    """v1.6.0: the union of sections, robust to a GEOS TopologyException ("Ring edge missing", a run of the pin
     chain with Ø100 loops at exactly 190 µm, preset 300 — also in 1.5.0): on the exception the parts are made valid
     and snapped to a 1 nm grid first, then unioned again (the Jointed design is then still made)."""
     try:
@@ -280,7 +306,7 @@ def _mean_z_in(secs: list, z: list, region) -> Optional[float]:
 
 
 #: GEOS simplifies a ring by this share of the buffer distance before it offsets it (BufferInputLineSimplifier): a
-#: buffer can fall short of r by up to that much at a small bump (0.33 µm of 161 µm on user/process manta)
+#: buffer can fall short of r by up to that much at a small bump (0.33 µm of 161 µm on the manta)
 GEOS_BUFFER_SIMPLIFY = 0.01
 
 
@@ -389,7 +415,7 @@ def open_space(tongue: list, g: float, delta_a: float, n_extra: int = 0, *, simp
 
 
 def articulate_chevron(stack: SectionStack, profile: Any, **kw) -> tuple[SectionStack, OpReport]:
-    """G5 (contract `Operator`) — see the module doc and `_articulate`.  v1.3.1 (process rule): ``joints="pins"``
+    """G5 (contract `Operator`) — see the module doc and `_articulate`.  v1.3.1: ``joints="pins"``
     — the Jointed design's pin-and-hole joints on every link (`pins.articulate_pins`); the default ("tiers") is the
     1.0–1.3 ladder above."""
     joints = kw.pop("joints", "tiers")
@@ -403,7 +429,7 @@ def articulate_chevron(stack: SectionStack, profile: Any, **kw) -> tuple[Section
             return _pins.articulate_pins(stack, profile, **kw)
         return _articulate(stack, profile, **kw)
     except _STEP_ERRORS as exc:
-        # v1.7 work-package (blind QA wave 3, L-4a): a crash inside the joint chain is a defect to report — the optimizer's
+        # v1.7: a crash inside the joint chain is a defect to report — the optimizer's
         # note names the step it stopped in, in plain words, and what the geometry library said
         if isinstance(exc, JointStepError) or (isinstance(exc, (ValueError, TypeError)) and not _pins.STEP["now"]):
             raise                                      # (an option checked before any step: as before)
@@ -416,7 +442,7 @@ def articulate_chevron(stack: SectionStack, profile: Any, **kw) -> tuple[Section
 
 
 class JointStepError(RuntimeError):
-    """v1.7 work-package: the joint chain stopped on an exception; the message names its step in plain words."""
+    """v1.7: the joint chain stopped on an exception; the message names its step in plain words."""
 
 
 def _is_geos(exc: BaseException) -> bool:
@@ -430,7 +456,7 @@ _STEP_ERRORS = (shapely.errors.ShapelyError, ArithmeticError, AssertionError, At
 
 
 def _joins(hold0: Optional[dict], join_hooked: bool) -> bool:
-    """Whether a link the original holds as ``hold0`` is a link to join (v1.7 work-package): locked always; hooked only with
+    """Whether a link the original holds as ``hold0`` is a link to join (v1.7): locked always; hooked only with
     ``join_hooked`` (the operator's default, as 1.6); the optimizer passes False (`hold.original_holds`)."""
     from .hold import original_holds
     lvl = (hold0 or {}).get("level") or "loose"
@@ -448,12 +474,11 @@ def _articulate(stack: SectionStack, profile: Any, *, intent: str = "preserve", 
     per-layer geometries), ``keep_views`` (default True: the arch struts stay within VIEW_TOL_L lines of the design's
     front / side views, `view_envelope`).  v1.3: ``loose_only`` — every link loose parts (in place when that leaves no
     overhang, else laid apart): the articulated chain's fallback when the joints give no printable design.
-    ``join_hooked`` (v1.7 work-package): False — a link the original only hooks is separate parts, as the optimizer reads
-    the original since user/process answer of recorded date (`hold.original_holds`); True (default, as 1.6): loose.
+    ``join_hooked`` (v1.7): False — a link the original only hooks is separate parts, as the optimizer reads
+    the original since 2026-11-15 (`hold.original_holds`); True (default, as 1.6): loose.
     ``separate_apart`` (with ``loose_only``): a link the original does not hold is never cut — its parts stay where
     they are, whole, when they already print apart there, else one of them is laid apart on the plate, whole
-    (`_separate_decision`; process rule, answer 2: "correct."; recorded date: "for loose parts and
-    designs, (such as the manta) yes, you can just split and spread a bit more").  None (default): on when
+    (`_separate_decision`; loose parts and designs such as the manta may be split and spread a bit more).  None (default): on when
     ``join_hooked`` is False (the optimizer's reading of the original), off as 1.6 otherwise; False: the cut in place
     of `_loose_decision` (the optimizer's last fallback, behind `candidates.SEPARATE_CUT_LAST`)."""
     if separate_apart is None:
@@ -502,7 +527,7 @@ def _articulate(stack: SectionStack, profile: Any, *, intent: str = "preserve", 
     env = view_envelope(stack, profile) if keep_views else None
     if env is not None:                                # v1.1: the views shrink at most δa per layer (no jumps)
         env = taper_envelope(env, delta_a)
-    # 0. v1.1.1 (FIX11, process rule: "the mantas articulation is not attached"): how the ORIGINAL's bodies hold
+    # 0. v1.1.1 (FIX11: the manta's articulation was not attached): how the ORIGINAL's bodies hold
     #    together, before anything is changed — per pair that G5 links, locked / hooked / loose (`hold.hold_check`).
     #    A link the original holds must still hold in the jointed design; a link it leaves loose is left as designed.
     body_secs = list(body_secs)
@@ -518,7 +543,7 @@ def _articulate(stack: SectionStack, profile: Any, *, intent: str = "preserve", 
     # 1. every body first stands on its own (its overhangs carried by slopes): the joints are made around the bodies
     #    as they will print — an arch gives way around a tongue's supports too
     for b in range(nbod):
-        # (v1.6 work-package: the bodies as designed — the hole printed-over view changed which supports the hinge's socket got
+        # (v1.6: the bodies as designed — the hole printed-over view changed which supports the hinge's socket got
         #  here, and the joints cut afterwards left a 40 µm ledge at 300-LFP; the final stands and the slice judge it)
         body_secs[b], _ = support_below(body_secs[b], profile, cancel=cancel, printed_holes=False)
     T["supports"] = _time.perf_counter()
@@ -540,14 +565,14 @@ def _articulate(stack: SectionStack, profile: Any, *, intent: str = "preserve", 
     # one of its tiers fails as printed (H1: the rounds after the first re-decide only those)
     links0 = _find_links(base_secs, z, g, cancel)
     dec_cache: dict = {}
-    pose_cache: dict = {}                              # v1.7 work-package: part → its way up when it prints apart
+    pose_cache: dict = {}                              # v1.7: part → its way up when it prints apart
     turned: dict = {}
     for _attempt in range(HOLD_ROUNDS + 1):
         hold_rounds += 1
         body_secs = list(base_secs)
         nbod = len(body_secs)
-        # 2. links, 3. per link, the printed joint that holds as the original does (v1.1.1 tiers, process rule
-        #    16:44): the least-change style (chevron / strut bracket, v1.1 A7) when it holds as the original; else a
+        # 2. links, 3. per link, the printed joint that holds as the original does (v1.1.1
+        #    tiers): the least-change style (chevron / strut bracket, v1.1 A7) when it holds as the original; else a
         #    hook from below turned over a lip (locked); else a plain hook from below (a partial hold); 4. printed
         #    apart and assembled (v1.2 B1); v1.3: 5. a pin hinge in place, 6. a pin printed apart, 7. / 8. loose parts
         #    — never fused.  A link the original leaves loose keeps its parts apart, as designed.
@@ -573,9 +598,9 @@ def _articulate(stack: SectionStack, profile: Any, *, intent: str = "preserve", 
                 else:
                     d, tr = _loose_decision(body_secs, ln, ln["arch"], ln["tongue"], g, h, asm_ctx, nt, cancel)
                 d.update(need_um=None, loose_only=True)   # (no joint is tried here: no room or size is named)
-                if not _joins(ln["hold0"], join_hooked):   # (v1.7 work-package: with join_hooked False, hooked too)
+                if not _joins(ln["hold0"], join_hooked):   # (v1.7: with join_hooked False, hooked too)
                     d["state"] = "separate"
-                else:                                  # v1.7 work-package (L-4d): why this link has no pin, in its own words
+                else:                                  # v1.7: why this link has no pin, in its own words
                     d["pin_why"] = _pin_why(orig_secs, ln["arch"], ln["tongue"], profile, rec=d)
                 ln["decision"], ln["tried"] = d, tr
                 dec_cache[key] = (sk, (dict(d), list(tr)), {"hold0": ln["hold0"]})
@@ -591,7 +616,7 @@ def _articulate(stack: SectionStack, profile: Any, *, intent: str = "preserve", 
                 ln["decision"] = {"style": "chevron", "arch": ln["arch"], "tongue": ln["tongue"],
                                   "state": "unheld", "tier": None}
         T["links"] = _time.perf_counter()
-        # 4b. v1.7 work-package (process rule, each part in its own pose): in the Loose parts design, a part with a
+        # 4b. v1.7 (each part in its own pose): in the Loose parts design, a part with a
         #     loose link (one the original holds) is assembled by hand — it prints laid apart, in the way up that adds
         #     the least support and leaves its linked parts' room open (`part_pose`)
         turned = {}
@@ -683,7 +708,7 @@ def _articulate(stack: SectionStack, profile: Any, *, intent: str = "preserve", 
                          "pin_sizes": {k: round(v * 1000.0, 1) for k, v in szp.items() if k not in ("g", "L")}}
             elif dec["style"] == "loose":             # v1.3 tiers 7 / 8: loose parts, in place or laid apart
                 apart, why_l = bool(dec.get("apart")), dec.get("loose_why") or ""
-                if A in turned or B in turned:         # (v1.7 work-package: a turned part prints laid apart)
+                if A in turned or B in turned:         # (v1.7: a turned part prints laid apart)
                     apart = True
                 cut, cut_share = 0.0, None
                 if not apart:                          # (v1.7: on the 0.1 µm grid, as `_separation`)
@@ -730,7 +755,7 @@ def _articulate(stack: SectionStack, profile: Any, *, intent: str = "preserve", 
                                "state": dec.get("state"), "tried": ln.get("tried") or [],
                                "fuse_why": ln.get("fuse_why"), **extra})
         # 5b. v1.2 B1: PRINTED APART — the part each assembled joint lowers on (with whatever prints together with it)
-        #    moves to the nearest free spot on the plate, ≥ g from every other part on every layer (maintainer 02:54)
+        #    moves to the nearest free spot on the plate, ≥ g from every other part on every layer
         offsets: dict = {}                             # body → (dx, dy) of the printed layout
         units: list = [[b] for b in range(nbod)]
         # (v1.3: and every loose link laid apart — the smaller part moves)
@@ -747,7 +772,7 @@ def _articulate(stack: SectionStack, profile: Any, *, intent: str = "preserve", 
                     j["loose_ok"] = False
                     j["loose_why"] = "the two parts print together through another joint, so they cannot print apart"
             units, move = _unit_offsets(nbod, joint_info, vols)
-            for ui, u in enumerate(units):             # (v1.7 work-package: a turned part is laid out where it prints)
+            for ui, u in enumerate(units):             # (v1.7: a turned part is laid out where it prints)
                 if any(b in turned for b in u):
                     move[ui] = True
             lay = printed_layout(new_bodies, units, move, g, L, plate_mm, cancel=cancel)
@@ -863,7 +888,7 @@ def _articulate(stack: SectionStack, profile: Any, *, intent: str = "preserve", 
             if j["style"] == "loose":                  # v1.3 tiers 7 / 8: apart as printed, g open on every layer
                 gap_d, _k = _min_gap(new_bodies[j["arch"]], new_bodies[j["tongue"]])
                 ok = bool(j.get("loose_ok", True)) and touch is None and gap_d >= g * (1 - 1e-6)
-                j["state"] = "separate" if not _joins(o0, join_hooked) else "loose"     # (v1.7 work-package)
+                j["state"] = "separate" if not _joins(o0, join_hooked) else "loose"     # (v1.7)
                 j["captured"] = False
                 j["gap_seen_um"] = None if not math.isfinite(gap_d) else round(gap_d * 1000, 1)
                 mv = [b for b in (j["tongue"], j["arch"]) if b in offsets]
@@ -1048,7 +1073,7 @@ def _articulate(stack: SectionStack, profile: Any, *, intent: str = "preserve", 
         e = _fused_entry(fr, g, width_mm, fit)
         e["link"] = len(joint_info) + i + 1
         links_rep.append(e)
-    add_pose_words(links_rep, turned)                  # v1.7 work-package: a turned part says so in its links (B-13)
+    add_pose_words(links_rep, turned)                  # v1.7: a turned part says so in its links (B-13)
     rep.params["links"] = links_rep
     rep.params["poses"] = [pose_record(b, turned[b]) for b in sorted(turned)]
     title = jointed_title(links_rep, n_parts=nbod)     # v1.3 (items 1, 3): ≤ 6 words — the candidate's name
@@ -1074,13 +1099,13 @@ def _articulate(stack: SectionStack, profile: Any, *, intent: str = "preserve", 
                                       if n_pin_apart else ""),
                                      (f"{n_as_} printed apart and assembled after ({fit * 1000:.0f} µm fit)"
                                       if n_as_ else "")) if x)
-        # v1.1 fix round 2 (F4, QA2 defect 6): material_text, never MATERIALS' "rigid-fused (LFP, may fracture)"
+        # v1.1 fix round 2 (F4): material_text, never MATERIALS' "rigid-fused (LFP, may fracture)"
         rep.summary = (f"{title}: {sty} ({material_text(material, profile)}), {g * 1000:.0f} µm open all round, "
                        f"every new underside at {theta_a:g}°"
                        + (f"; {n_fused} link{'s' if n_fused != 1 else ''} fused rigidly" if n_fused else "")
                        + (f"; {n_loose} loose" if n_loose else "")
                        + (f"; {n_sep} separate, as in the original" if n_sep else "") + ".")
-    if turned:                                         # v1.7 work-package: stated, never silent (B-13)
+    if turned:                                         # v1.7: stated, never silent (B-13)
         rep.summary += (f" {len(turned)} part{'s' if len(turned) != 1 else ''} print"
                         f"{'' if len(turned) != 1 else 's'} turned, {turned_reason(turned)} (each link says how); the "
                         "model as a whole is not turned.")
@@ -1119,10 +1144,10 @@ def _articulate(stack: SectionStack, profile: Any, *, intent: str = "preserve", 
                    "is on the assembled design")
     rep.details = det
     warns = []
-    # v1.1 F1 (blind QA): a jointed design whose links move is never called "rigid-fused" (preset 300 said so on
+    # v1.1 F1: a jointed design whose links move is never called "rigid-fused" (preset 300 said so on
     # "5 of 5 links move"), and LFP is named only on an LFP profile
     if material == "ceramic" and "LFP" in str(getattr(profile, "preset_label", "") or "").upper():
-        warns.append("may fracture: LFP may fracture even after drying or sintering (process rule) — the joints "
+        warns.append("may fracture: LFP may fracture even after drying or sintering — the joints "
                      "are printed open; whether they still move after sintering is for the joint coupon to show "
                      "[VERIFY]")
     if n_after != nbod:
@@ -1194,7 +1219,7 @@ def _ids(ids: list) -> str:
 
 def jointed_label(n_lock: int, n_hook: int, n_fused: int, n_sep: int, n_asm: int = 0) -> str:
     """The Jointed candidate's name (v1.1.1 FIX11): it counts only the links that hold and move, says which are only
-    hooked (process rule: never a full lock that is not there), and names the links the original leaves loose
+    hooked (never a full lock that is not there), and names the links the original leaves loose
     as separate parts.  "Jointed (5 of 5 links locked)", "Jointed (2 of 5 links locked, 3 hooked)", "Jointed (0 of 5
     links move: 5 fused)", "Jointed (0 of 1 link move: separate parts, as in the original)" (FlyinProp's, which was
     "Jointed (1 of 1 link move)").  v1.2 B1: links printed apart and assembled after are counted as such — "Jointed (5
@@ -1388,10 +1413,10 @@ def _pin_entry(j: dict, g: float, h: float, state: str, hold: dict, hold0: dict)
 
 
 def _pin_why(raw: list, a: int, b: int, profile: Any, rec: Optional[dict] = None) -> str:
-    """v1.7 work-package (blind QA wave 3, L-4d): why a link the original locks has no pin in the Loose parts design, in plain
+    """v1.7: why a link the original locks has no pin in the Loose parts design, in plain
     words — the pin chain's own measure of the link's loop as modelled (`pins.loop_hole`, `pins.loop_pin_size`): no
     loop, a hole too narrow for a pin of one drop, or a hole that takes one as designed (the design with pins is then
-    the one to look at: offered beside this one, or its note says why it is not).  FOLLOWUPS_v1.7a row C: the words
+    the one to look at: offered beside this one, or its note says why it is not).  1.7a: the words
     say only what this measure knows; ``rec`` (the link's decision) gets ``pin_takes`` = {"hole_um", "need_um"} when
     the hole takes a pin as designed, and the optimizer adds what the design with pins did with the link
     (`candidates.quote_pin_design`)."""
@@ -1403,7 +1428,7 @@ def _pin_why(raw: list, a: int, b: int, profile: Any, rec: Optional[dict] = None
     if lp is None:
         return "neither part has a loop here to set a pin in"
     clear, _ = pin_clearance_mm(profile)
-    need = pin_need_mm(profile, clear)                 # (design rule: the drop model's need, as `loop_pin_size` decides)
+    need = pin_need_mm(profile, clear)                 # (the drop model's need, as `loop_pin_size` decides)
     hole = 2.0 * float(lp["r_in"])
     if loop_pin_size(profile, lp["r_in"], clear) is None:
         from .pins import hole_um_text
@@ -1439,7 +1464,7 @@ def _loose_entry(j: dict, g: float, h: float, state: str, hold: dict, hold0: dic
                  + (", whole" if j.get("separate_apart") else "")
                  + f", ≥ {g * 1000:.0f} µm + one line from every other part")
     elif cut > 0:
-        # (blind QA of wave 3, L-2: a cut says plainly what it removes)
+        # (a cut says plainly what it removes)
         where = (f"the parts print apart in place, {g * 1000:.0f} µm open on every layer (part {b} gives way: a "
                  f"vertical cut, {g * 1000:.0f} µm open, removes {cut * 1e9:,.0f} µm³"
                  + (f", {100.0 * float(share):.0f} % of part {b}" if share is not None else "") + ")")
@@ -1459,10 +1484,10 @@ def _loose_entry(j: dict, g: float, h: float, state: str, hold: dict, hold0: dic
     e["joint_at"] = ja or None
     need = j.get("need_um")
     lo = "loose — no joint is set in this design" if j.get("loose_only") else "loose — no joint fits at this size"
-    if j.get("pin_why") and not sep:                   # v1.7 work-package (L-4d): the pin chain's reason for this link
+    if j.get("pin_why") and not sep:                   # v1.7: the pin chain's reason for this link
         lo = f"loose — no pin in this design: {j['pin_why']}"
         e["pin_why"] = j["pin_why"]
-        if j.get("pin_takes"):                         # (FOLLOWUPS_v1.7a row C: the optimizer adds the pin design's)
+        if j.get("pin_takes"):                         # (1.7a: the optimizer adds the pin design's)
             e["pin_takes"] = dict(j["pin_takes"])
     e["text"] = (f"link {e['link']}: {'separate parts, as in the original' if sep else lo}"
                  + (f" (a pin hinge needs ≈ {float(need):,.0f} µm of room)" if need and not sep else "")
@@ -1552,7 +1577,7 @@ def _fused_entry(fr: dict, g: float, width_mm: Optional[float], fit: Optional[fl
         e["reason"] = ("the original's parts come apart here, but no chevron or strut bracket keeps them apart and "
                        "printable at this size" + (f" ({width_mm:.1f} mm wide)" if width_mm else ""))
         wide = [t for t in tried if t.get("too_wide")]
-        if wide and ln.get("max_span"):                # v1.1.1 (parent): the measured arch span is said when it decided
+        if wide and ln.get("max_span"):                # v1.1.1: the measured arch span is said when it decided
             e["reason"] += (f"; its arch would span {wide[0]['span_um']:.0f} µm, wider than the {ln['max_span']:g} µm "
                             "the joint coupon measured standing (the preset's joint_max_span_um)")
         e["text"] = (f"link (bodies {a} / {b} before fusing): fused — {e['reason']}; the two parts print as one rigid "
@@ -1753,7 +1778,7 @@ def _build_pair(body_secs: list, dec: dict, ln: dict, g: float, delta_a: float, 
 def _decide_link(body_secs: list, ln: dict, members: list, hold0, force_fuse: dict, g: float, delta_a: float,
                  t_s: float, L: float, h: float, env, max_span, cancel, d_step, styles, skip=None,
                  vent_mm: float = 0.0, asm: Optional[dict] = None) -> tuple[Optional[dict], list]:
-    """The joint for one link (v1.1.1 FIX11 + process rule), by how the ORIGINAL holds it:
+    """The joint for one link (v1.1.1 FIX11), by how the ORIGINAL holds it:
     * the original leaves it loose (its parts come apart, as FlyinProp's): separate parts, as designed — the gap is
       opened as before (`_decide`'s style, else the plain chevron carve), never fused, never called a moving joint;
     * else, in this order (`hold.hold_check` on the two bodies decides):
@@ -1765,7 +1790,7 @@ def _decide_link(body_secs: list, ln: dict, members: list, hold0, force_fuse: di
       4. v1.2 B1 (``asm`` = {"fit": mm}): PRINTED APART, ASSEMBLED AFTER (`_assemble`): the part that goes on top (the
          arch) gets the socket first, the other way round only when that does not fit; a bayonet (locked) first, else
          a dovetail from below (hooked: lifts off upward);
-      v1.3 (item 1, `_pin_or_loose`): 5. a PIN HINGE printed in place (`pin_hinge`, when the bodies separate in place
+      v1.3 (`_pin_or_loose`): 5. a PIN HINGE printed in place (`pin_hinge`, when the bodies separate in place
       with no new overhang: `separate_in_place`); 6. a PIN printed apart (`_assemble` shape "pin"); 7. / 8. LOOSE
       PARTS, in place or laid apart (`_loose_decision`) — never None (never fused), every try in `tried`.
     A link the original leaves loose that no style keeps apart and printable (1.2: fused) is separate parts, as
@@ -1792,7 +1817,7 @@ def _decide_link(body_secs: list, ln: dict, members: list, hold0, force_fuse: di
     tried = tried + tried0
     if o0["level"] == "loose":                         # (the gap as v1.1 opened it: never a hook)
         if dec is None:
-            # v1.3 (item 1): no printed style keeps these parts apart AND printable at this size (the plain carve
+            # v1.3: no printed style keeps these parts apart AND printable at this size (the plain carve
             # left a SUPPORT FAIL no repair cleared on the synthetic link pair at 100 µm) — 1.2 fused them; 1.3
             # keeps them separate parts, as designed: apart in place when that leaves no overhang, else laid apart
             ln["loose_fused"] = True
@@ -1875,7 +1900,7 @@ def _decide_link(body_secs: list, ln: dict, members: list, hold0, force_fuse: di
                         "tongue": post, "tier": 4, "state": r["level"], "captured": True}, tried
     if partial is not None:
         return partial, tried
-    # v1.3 (item 1): the Jointed design never fuses a link — a pin hinge in place, else one printed apart, else loose
+    # v1.3: the Jointed design never fuses a link — a pin hinge in place, else one printed apart, else loose
     d, tr = _pin_or_loose(body_secs, ln, A, B, g, delta_a, L, h, asm, no_tier, cancel)
     return d, tried + tr
 
@@ -1912,8 +1937,8 @@ def _separation(body_secs: list, ln: dict, A: int, B: int, g: float, h: float, a
     if hit is not None and hit[0] == key:
         return hit[1]
     orig = asm.get("orig") or body_secs
-    # v1.7 (work-package): on the 0.1 µm grid (`snapped_secs`), as the pin chain's same test (work-package round 5b) — unsnapped, the
-    # Loose parts design of assumptions coverage check's chain at 160 µm grew past 3.7 GB in 12 min (ours) in `close_parts`' union
+    # v1.7: on the 0.1 µm grid (`snapped_secs`), as the pin chain's same test (round 5b) — unsnapped, the
+    # Loose parts design of test_v16_wpNP's chain at 160 µm grew past 3.7 GB in 12 min (ours) in `close_parts`' union
     r = separate_in_place(snapped_secs(body_secs[A], asm), snapped_secs(body_secs[B], asm),
                           snapped_secs(orig[A], asm), snapped_secs(orig[B], asm), g, h, float(asm.get("step") or 0.0),
                           float(asm.get("noise") or 0.0), cancel=cancel)
@@ -1992,8 +2017,8 @@ def _loose_decision(body_secs: list, ln: dict, A: int, B: int, g: float, h: floa
 
 def _separate_decision(body_secs: list, ln: dict, A: int, B: int, g: float, h: float, asm: Optional[dict],
                        cancel=None) -> tuple[dict, list]:
-    """A link the original does not hold, kept apart WHOLE (process rule, answer 2, "correct."; blind QA of
-    wave 3, L-2): (i) where they are, when no part of either comes within the print gap of the other (`close_parts` finds
+    """A link the original does not hold, kept apart WHOLE:
+    (i) where they are, when no part of either comes within the print gap of the other (`close_parts` finds
     nothing: nothing is cut); (ii) else the smaller part laid apart on the plate, both keeping their full shape.  Never
     the vertical cut of `_loose_decision` — that stays only in the chains the optimizer tries after this one."""
     asm = asm or {}
@@ -2232,8 +2257,8 @@ def _carve(arch: list, tongue: list, overlap, g: float, delta_a: float, t_s: flo
 
 def _bracket(arch: list, tongue: list, overlap, g: float, delta_a: float, t_s: float, *, avoid: Optional[list] = None,
              lip_mm: float = 0.0, step_mm: Optional[float] = None, cancel=None, dry: bool = False) -> dict:
-    """The BRACKET joint (v1.1 A7, process rule: "a version where joints are POSSIBLE (using chevron style, or some
-    other functional style of printed joining since spheres are difficult"): a strut hood of the arch body over the
+    """The BRACKET joint (v1.1 A7: a version where joints are POSSIBLE — chevron style, or another functional style
+    of printed joining, since spheres are difficult): a strut hood of the arch body over the
     part of the tongue that reaches it, with the gap g all round — a staple over the tongue's bar.
 
     * footprint: the tongue's footprint where the arch passes over it (`overlap` ⊕ g) grown by g + t_s — not limited
@@ -2353,8 +2378,7 @@ def _bracket(arch: list, tongue: list, overlap, g: float, delta_a: float, t_s: f
     return res
 
 
-#: the HOOK FROM BELOW (v1.1.1, process rule: "could we theoretically make a solid hook from below? like
-#: hooking up into a gap?") — sizes in printed lines (L) [ASSUMED] (ours): the post's radius, the arm that ties the post
+#: the HOOK FROM BELOW (v1.1.1: a solid hook from below, hooking up into a gap) — sizes in printed lines (L) [ASSUMED] (ours): the post's radius, the arm that ties the post
 #: to its body along the substrate (width, height), the slot's wall, and the material over every closure
 HOOK_POST_R_L = 1.0
 HOOK_ARM_W_L = 1.0
@@ -2387,7 +2411,7 @@ def hook_layers(g: float, L: float, delta_a: float, h: float, *, lip: bool) -> d
 
 def _hook(post_body: list, slot_body: list, overlap, g: float, delta_a: float, h: float, L: float, *, lip: bool,
           avoid: Optional[list] = None, cancel=None, vent_mm: float = 0.0) -> dict:
-    """The HOOK FROM BELOW (v1.1.1; process rule).  At the link (the centre of the overlap of the two top
+    """The HOOK FROM BELOW (v1.1.1).  At the link (the centre of the overlap of the two top
     views — where the original's interlock is) the POST body sends a solid post up from the substrate, tied to its body
     by an arm along the substrate; the SLOT body gets a ring around the post with g open all round (its wall stands on
     the substrate and closes over the arm at θa — a tunnel), tied to its body by a neck.  Then either
@@ -2543,10 +2567,9 @@ def _hook(post_body: list, slot_body: list, overlap, g: float, delta_a: float, h
 # --------------------------------------------------------------------------- #
 # v1.2 B1 — PRINTED APART, ASSEMBLED AFTER (tier 4)
 # --------------------------------------------------------------------------- #
-#: process rule: "a hook from below, similar to a dovetail, where you might have a hollow cavity, with a block
-#: printing up through the gap … the bodies are printed on the same plate, but do need to be assembled onto each other
-#: using that hook geometry"; 02:54: "If printed separately, just space it further in clearance, such that the body of
-#: the part with the hook, is entirely separate from the body which it will hook into."
+#: A hook from below, like a dovetail: a hollow cavity with a block printing up through the gap; the bodies print on
+#: the same plate and are assembled onto each other by that hook.  Printed separately, the part with the hook is
+#: spaced further out, entirely separate from the body it will hook into.
 #: The shapes, tried in this order (`ASM_SHAPES`): a BAYONET (a post whose head flares out at θa ≥ θc, a corbel; the
 #: other part's cavity open at the bottom — an entry over the head, then a side slot under a lip; assembled: lower it
 #: over the head, slide it sideways until it stops: locked) and a DOVETAIL from below (a block with a wider head on a
@@ -2583,7 +2606,7 @@ def dir_words(vx: float, vy: float) -> str:
 
 def joint_fit_mm(profile: Any) -> tuple[float, str]:
     """(fit clearance mm, how it was chosen): the preset's `joint_fit_um` (the joint coupon's fit row) when it has one,
-    else one line width [ASSUMED] (process rule: the coupon's new fit row sets it)."""
+    else one line width [ASSUMED] (the coupon's new fit row sets it)."""
     v = getattr(profile, "joint_fit_um", None)
     if v:
         return float(v) / 1000.0, f"{float(v):g} µm (the preset's joint fit)"
@@ -2704,7 +2727,7 @@ def keel_cores(secs: list, mt: float, delta: float, noise_mm2: float = 0.0) -> t
 
 def way_on_cut(post_body: list, slot_body: list, f: float, h: float, *, v=None, s_len: float = 0.0,
                stp: Optional[float] = None, cancel=None) -> tuple[list, list]:
-    """"A gives way to B's way on" (v1.2 B1, lifted out of `_assemble` for the slotted loop of v1.7 work-package): B lowered
+    """"A gives way to B's way on" (v1.2 B1, lifted out of `_assemble` for the slotted loop of v1.7): B lowered
     from above — at −``s_len``·v, then slid to its place, when ``s_len`` > 0 — and A loses everything within the fit
     ``f`` of B at or below each height, anywhere along the slide (cumulative upward: what A keeps narrows upward, so no
     new underside), and ``f`` below B's undersides too (B's layers up to ⌈f / h⌉ above count).  Returns (A's layers
@@ -2864,7 +2887,7 @@ def _assemble(post_body: list, slot_body: list, overlap, f: float, delta_a: floa
     cx, cy = float(c.x), float(c.y)
     res["c"] = (cx, cy)
     if shape == "pin":
-        # v1.3: the pin stands as tall as the part that goes on top is there, + one layer (user/process brief: "as tall as
+        # v1.3: the pin stands as tall as the part that goes on top is there, + one layer (the brief: "as tall as
         # the other body's thickness at the joint + one layer")
         disc_r = shapely.Point(cx, cy).buffer(R, quad_segs=QUAD)
         k_top = max((k for k in range(n) if not E(slot_body[k]) and slot_body[k].intersects(disc_r)), default=K - 1)
@@ -3048,8 +3071,7 @@ def _unit_offsets(nbod: int, joint_info: list, vols: Optional[list] = None) -> t
 
 def printed_layout(bodies: list, units: list, move: dict, g: float, L: float, plate_mm: float = PLATE_MM,
                    cancel=None) -> dict:
-    """v1.2 B1 (maintainer 02:54: "space it further in clearance, such that the body of the part with the hook, is entirely
-    separate"): each unit that must move goes to the nearest free spot on the plate — its top view ≥ g from every other
+    """v1.2 B1 (printed separately, the part with the hook is spaced further out, entirely separate): each unit that must move goes to the nearest free spot on the plate — its top view ≥ g from every other
     part's (so ≥ g on every layer), inside the plate (a square of `plate_mm` centred on the design) — orientation kept,
     no rotation.  The biggest unit is placed first.  Returns {unit index: (dx, dy)} (a unit that finds no spot: None)."""
     projs = [_proj(b) for b in bodies]
@@ -3106,25 +3128,25 @@ def printed_layout(bodies: list, units: list, move: dict, g: float, L: float, pl
 
 
 # --------------------------------------------------------------------------------------------------------------------- #
-# v1.7 work-package (process rule: each part in its own pose): a part that prints apart from the parts it links to,
+# v1.7 (each part in its own pose): a part that prints apart from the parts it links to,
 # with no pin, is assembled by hand anyway — it may print in whichever of its stable ways up adds the least support,
 # as long as that support never fills the room a linked part takes as assembled (its joint stays usable).  The model as
 # a whole is never turned; a turned part says so in its link lines (B-13).  Every number here is ours.
 # --------------------------------------------------------------------------------------------------------------------- #
 #: a part is printed turned only when that adds at least this share less support than printing it as modelled — a
-#: turn the user must undo by hand is not worth a saving within the meshing's own noise (ours; process rule: these
-#: assumptions seem fine)
+#: turn the user must undo by hand is not worth a saving within the meshing's own noise (ours;
+#: confirmed by the maintainer)
 POSE_GAIN_MIN = 0.1
 #: of a part's ways up (`orient.candidate_poses`), the best this many by the cheap score are supported for real — a cost
-#: cap (each costs one `support_below` of the part, 1–4 s on a 150-layer ring), not a physical value (ours; maintainer
-#: 2026-11-16: these assumptions seem fine).
-#: v1.7 work-package: the poses in which the part lies flat are tried first, up to this many; the others, up to this many
+#: cap (each costs one `support_below` of the part, 1–4 s on a 150-layer ring), not a physical value (ours;
+#: confirmed by the maintainer, 2026-11-16).
+#: v1.7: the poses in which the part lies flat are tried first, up to this many; the others, up to this many
 #: again, only when none of those is usable
 POSE_CONFIRM_MAX = 3
-#: v1.7 work-package (process rule, a ring that can lie flat: "it should be flat"): a part LIES FLAT in a way up
+#: v1.7 (a ring that can lie flat prints flat): a part LIES FLAT in a way up
 #: when its height there is at most its least thickness (the smallest width of its convex hull, across any direction)
 #: × (1 + this) + one layer — a share for the faceting of the part's mesh and its hull; a ring tilted 20° off flat is
-#: ≈ 2.6× its least thickness (SYNTH_v160_chain3's end rings, ours) (ours; process rule: these assumptions seem fine)
+#: ≈ 2.6× its least thickness (SYNTH_v160_chain3's end rings, ours) (ours; confirmed by the maintainer)
 FLAT_TOL_SHARE = 0.1
 
 
@@ -3184,10 +3206,10 @@ def part_pose(b: int, raw: list, linked: list, stack: SectionStack, profile: Any
     modelled), "layers", "height_um", "flat" (it lies flat as it prints), "thin_um" (its least thickness), "tried":
     [plain words per way up tried]}; "pose" None keeps the part as it is.
 
-    v1.7 work-package (process rule, "it should be flat"): among the usable ways up, one in which the part lies flat
+    v1.7 (a part that can lie flat prints flat): among the usable ways up, one in which the part lies flat
     (`lies_flat`) is taken ahead of least support; least support decides among the flat ones (as modelled among them,
     when it lies flat as modelled: then a turn must save `POSE_GAIN_MIN`), and among the others only when no flat way up
-    is usable (as in work-package).  A way up is usable when it is no taller than the model and its support never takes a
+    is usable (as in).  A way up is usable when it is no taller than the model and its support never takes a
     linked part's place."""
     from ..orient import candidate_poses, score_poses
     n = len(raw[b])
@@ -3283,19 +3305,19 @@ def part_pose(b: int, raw: list, linked: list, stack: SectionStack, profile: Any
     if best is not None and (not flat0 or best[0] < kept * (1.0 - POSE_GAIN_MIN)):
         take = True                                    # a flat way up: ahead of least support (as modelled not flat)
     elif best is None and not flat0 and kept > 0.0:
-        best = confirm(other_sc, False)                # no flat way up is usable: least support, as in work-package
+        best = confirm(other_sc, False)                # no flat way up is usable: least support, as in
         take = best is not None and best[0] < kept * (1.0 - POSE_GAIN_MIN)
     else:
         take = False
     if take:
         add, pose, tr, sup, nl, lo, shift = best
         out.update(pose=pose, secs_raw=tr, secs=sup, added_mm3=add, layers=nl, height_um=round(nl * h * 1000.0, 1),
-                   flat=lies_flat(nl * h, thin, h), lo_mm=lo, shift_mm=shift)   # (v1.7 work-package: the frame it was cut in)
+                   flat=lies_flat(nl * h, thin, h), lo_mm=lo, shift_mm=shift)   # (v1.7: the frame it was cut in)
     return out
 
 
 def turned_back(secs: list, rec: dict, stack: SectionStack, profile: Any) -> list:
-    """v1.7 work-package: sections of a part as it prints in `part_pose`'s way up (``rec``; e.g. its ``secs``, supports
+    """v1.7: sections of a part as it prints in `part_pose`'s way up (``rec``; e.g. its ``secs``, supports
     included) turned back as modelled — where the part sits once assembled, with what it printed with.  A part that
     is not turned comes back as it is."""
     if rec.get("pose") is None or rec.get("lo_mm") is None:
@@ -3322,13 +3344,13 @@ def pose_record(b: int, rec: dict) -> dict:
     d.pop("matrix", None)
     return {"part": b + 1, "pose": d, "text": p.text(), "height_um": rec.get("height_um"),
             "added_mm3": round(float(rec["added_mm3"]), 9), "added_as_modelled_mm3": round(float(rec["kept_mm3"]), 9),
-            "flat": bool(rec.get("flat")), "thin_um": rec.get("thin_um"),      # v1.7 work-package
+            "flat": bool(rec.get("flat")), "thin_um": rec.get("thin_um"),      # v1.7
             "tried": list(rec.get("tried") or [])}
 
 
 def pose_words(b: int, rec: dict) -> str:
     """B-13, stated: "part 2 prints turned 90° about X (+Y side down), 54 µm tall; turn it back to put it on"."""
-    if rec.get("flat"):                                # v1.7 work-package (process rule: "it should be flat")
+    if rec.get("flat"):                                # v1.7: a part that can lie flat prints flat
         return (f"part {b + 1} prints {rec['pose'].text()}, lying flat, {float(rec.get('height_um') or 0.0):,.0f} µm "
                 f"tall; turn it back as modelled to put it on")
     return (f"part {b + 1} prints {rec['pose'].text()}, {float(rec.get('height_um') or 0.0):,.0f} µm tall, to need "
@@ -3336,8 +3358,8 @@ def pose_words(b: int, rec: dict) -> str:
 
 
 def turned_reason(turned: dict) -> str:
-    """Why the turned parts are turned, for the design's summary: "to lie flat" (v1.7 work-package, process rule),
-    "to need less support" (work-package), or both."""
+    """Why the turned parts are turned, for the design's summary: "to lie flat" (v1.7),
+    "to need less support", or both."""
     fl = [bool(r.get("flat")) for r in turned.values()]
     return "to lie flat" if all(fl) else "to need less support" if not any(fl) else "to lie flat or need less support"
 
@@ -3477,13 +3499,13 @@ def _fuse_links(body_secs: list, links: list, g: float, h: float, profile: Any, 
 
 
 # --------------------------------------------------------------------------- #
-# v1.3 (item 1) — the Jointed design never fuses a link: PIN HINGE in place (tier 5), PIN printed apart (tier 6, the
+# v1.3 — the Jointed design never fuses a link: PIN HINGE in place (tier 5), PIN printed apart (tier 6, the
 # `_assemble` shape "pin"), else LOOSE PARTS (tier 7 in place, 8 laid apart)
 # --------------------------------------------------------------------------- #
 TIER_PIN, TIER_PIN_APART, TIER_LOOSE, TIER_LOOSE_APART = 5, 6, 7, 8
 #: a body that lies over the other within this many gaps of height RESTS on it: the print would join them there, so
-#: separating them in place leaves that part over a gap — a new overhang (process rule: "the implicit
-#: overhang it would require elsewhere on the bodies") [ASSUMED] (ours)
+#: separating them in place leaves that part over a gap — a new overhang (the overhang
+#: printing in place would need elsewhere on the bodies) [ASSUMED] (ours)
 REST_CLEARANCE_G = 1.0
 #: separating in place may cut at most this share of the giving body's volume (more is not a gap, it is the part
 #: deleted) [ASSUMED] (ours)
@@ -3774,7 +3796,7 @@ def pin_hinge(knob_body: list, socket_body: list, g: float, L: float, h: float, 
 
 
 # --------------------------------------------------------------------------- #
-# v1.3 (item 1) — the short text: one line per link (≤ LINE_MAX characters), the reasoning behind *Why*; the title
+# v1.3 — the short text: one line per link (≤ LINE_MAX characters), the reasoning behind *Why*; the title
 # --------------------------------------------------------------------------- #
 LINE_MAX = 90
 TITLE_MAX_WORDS = 6
@@ -3794,9 +3816,9 @@ def link_kind(e: dict) -> str:
         return "pin hinge"
     if st == "assemble" and e.get("shape") == "pin_hole":     # v1.3.1: the pin-and-hole joint
         return "pin"
-    if st == "assemble" and e.get("shape") == "slot" and e.get("form") == "flat":     # v1.7 work-package
+    if st == "assemble" and e.get("shape") == "slot" and e.get("form") == "flat":     # v1.7
         return "flat slotted ring"
-    if st == "assemble" and e.get("shape") == "slot":         # v1.7 work-package: user/process keyring joint
+    if st == "assemble" and e.get("shape") == "slot":         # v1.7: the keyring joint
         return "slotted loop"
     if st == "assemble":
         return "pin hinge" if e.get("shape") == "pin" else "to assemble"
@@ -3813,18 +3835,18 @@ def link_kind(e: dict) -> str:
 
 #: the title's order and its words (singular, plural)
 _KIND_WORDS = (("pin", "pin", "pins"), ("slotted loop", "slotted loop", "slotted loops"),
-               ("flat slotted ring", "slotted ring", "slotted rings"),      # v1.7 work-package: the flat form (6 words)
+               ("flat slotted ring", "slotted ring", "slotted rings"),      # v1.7: the flat form (6 words)
                ("locked", "locked", "locked"), ("hooked", "hooked", "hooked"),
                ("pin hinge", "pin hinge", "pin hinges"), ("to assemble", "to assemble", "to assemble"),
                ("loose", "loose", "loose"), ("separate", "separate", "separate"), ("fused", "fused", "fused"))
 
 
-#: the link kinds of the slotted forms (v1.7 work-package: a title that counts links together still names them)
+#: the link kinds of the slotted forms (v1.7: a title that counts links together still names them)
 _SLOTTED_KINDS = ("slotted loop", "flat slotted ring")
 
 
 def jointed_title(links: list, n_parts: Optional[int] = None) -> str:
-    """The Jointed candidate's title, ≤ TITLE_MAX_WORDS words (v1.3 item 3): "Jointed · 3 pin hinges, 2 loose",
+    """The Jointed candidate's title, ≤ TITLE_MAX_WORDS words (v1.3): "Jointed · 3 pin hinges, 2 loose",
     "Jointed · 5 locked", "Jointed · 6 loose parts".  Counts every link by `link_kind`; when they do not fit in six
     words, the ones that move are counted together ("Jointed · 3 move, 2 loose").  When no link moves (every one
     loose or separate) the title counts PARTS: `n_parts` (the design's parts), else the parts the links name
@@ -3857,7 +3879,7 @@ def jointed_title(links: list, n_parts: Optional[int] = None) -> str:
     rest = ([f"{lo} loose"] if lo else []) + ([f"{fu} fused"] if fu else [])
     slotted = [x for x in counts if x in _SLOTTED_KINDS]
     if mv and slotted:
-        # v1.7 work-package (work-package's finding: chain3 at 160 µm, 300-LFP was titled "1 move, 2 loose"): a design with a
+        # v1.7 (chain3 at 160 µm, 300-LFP was titled "1 move, 2 loose"): a design with a
         # slotted link names it — the moving links by their one kind when there is one, else "slotted" (≤ six words
         # where it fits)
         movers = [x for x in counts if x not in ("loose", "separate", "fused")]
@@ -3881,7 +3903,7 @@ def _cut(text: str, n: int = LINE_MAX) -> str:
 
 
 def _split_line(text: str, n: int = LINE_MAX) -> tuple[str, str]:
-    """(the line, the rest): one rule for every link line (blind QA of wave 3, L-5) — a line never ends cut off with
+    """(the line, the rest): one rule for every link line — a line never ends cut off with
     "…": it keeps whole clauses (split at " — " or "; ") up to ``n`` characters and the rest follows on its own line;
     a single clause longer than ``n`` breaks at a word."""
     text = " ".join(str(text).split())
@@ -3906,7 +3928,7 @@ _GAVE_WAY_RE = None
 
 
 def link_parts_words(e: dict) -> str:
-    """v1.7 work-package (blind QA L-5): what a link's record says was done to its parts, in its own words — a part that gave
+    """v1.7: what a link's record says was done to its parts, in its own words — a part that gave
     way with a cut, a pin's strut and pad, the wall under a loop — cut from the record's ``text`` ('' when it says
     none of these).  Nothing is added that the record does not say."""
     import re
@@ -3929,7 +3951,7 @@ def link_parts_words(e: dict) -> str:
                 who = re.search(r"part (\d+) keeps its shape", text)
                 w = (f"part {who.group(1)}: " if who else "") + "one even wall under its loop" + w[w.rindex(" ("):]
             out.append(w)
-    # (L-5: material a design removes or adds for a link is said in that link's lines — every clause of the record
+    # (material a design removes or adds for a link is said in that link's lines — every clause of the record
     #  that names a volume, unless a clause above already says it)
     for cl in _top_split(re.sub(r"^link \d+: ", "", text), "; "):
         if "µm³" not in cl or any(w in cl for w in out):
@@ -3968,7 +3990,7 @@ def _top_split(text: str, sep: str) -> list[str]:
 
 def link_line(e: dict) -> dict:
     """One link's short line (≤ LINE_MAX characters) and its *Why* (the full reasoning): {"link", "line", "why",
-    "state", "kind"} (v1.3 item 1: "Link 1: pin hinge — turns, lifts off upward")."""
+    "state", "kind"} (v1.3: "Link 1: pin hinge — turns, lifts off upward")."""
     n = e.get("link")
     head = f"Link {n}" if n is not None else "Link"
     st, kind = e.get("state"), link_kind(e)
@@ -3976,7 +3998,7 @@ def link_line(e: dict) -> dict:
     if st == "pinned":
         body = "pin hinge — turns, lifts off upward"
     elif st == "assemble" and e.get("shape") == "pin_hole" and isinstance(e.get("fit_warning"), dict):
-        # v1.7 (process rule, "As designed, warn if tight"): the pin stays; its line says the preset calls it
+        # v1.7 (as designed, with a warning when tight): the pin stays; its line says the preset calls it
         # tight (the numbers are in its *Why*)
         pr = e["fit_warning"].get("preset")
         body = (f"pin — may print tight{f' with {pr}' if pr else ''} (est.); set part {e.get('moved_part')} onto "
@@ -3985,13 +4007,13 @@ def link_line(e: dict) -> dict:
         body = f"pin — set part {e.get('moved_part')} onto part {e.get('onto_part')}'s pin; turns, lifts off"
     elif st == "assemble" and e.get("shape") == "pin":
         body = f"pin hinge, printed apart — set part {e.get('moved_part')} on part {e.get('onto_part')}'s pin"
-    elif st == "assemble" and e.get("shape") == "slot" and e.get("form") == "flat":   # v1.7 work-package
+    elif st == "assemble" and e.get("shape") == "slot" and e.get("form") == "flat":   # v1.7
         gp = e.get("gap_um")
         body = (f"flat slotted ring — part {e.get('onto_part')}'s ring has a"
                 + (f" {float(gp):,.0f} µm" if gp is not None else "") + f" gap; part {e.get('moved_part')} passes "
                 "through it, comes apart only back through its gap"
                 + ("; may print tight (est.)" if isinstance(e.get("fit_warning"), dict) else ""))
-    elif st == "assemble" and e.get("shape") == "slot":   # v1.7 work-package: user/process keyring joint
+    elif st == "assemble" and e.get("shape") == "slot":   # v1.7: the keyring joint
         ch = e.get("channel_um")
         tight = isinstance(e.get("fit_warning"), dict)
         body = (f"slotted loop — part {e.get('onto_part')}'s loop opened"
@@ -4013,10 +4035,10 @@ def link_line(e: dict) -> dict:
         off = [float(x) for x in (e.get("offset_mm") or [0.0, 0.0])[:2]]
         cut = float(e.get("cut_mm3") or 0.0)
         if e.get("apart") and e.get("moved_part") and math.hypot(*off) > 0:
-            # (process rule, answer 2: laid apart, whole — the line says where it prints)
+            # (answer 2: laid apart, whole — the line says where it prints)
             body = (f"separate parts — part {e['moved_part']} printed apart, whole, {math.hypot(*off):.1f} mm toward "
                     f"{dir_words(*off)}")
-        elif cut > 0:                                  # (blind QA of wave 3, L-2: what a cut removes, said)
+        elif cut > 0:                                  # (what a cut removes, said)
             import re
             m = re.search(r"part (\d+) gives way", str(e.get("text") or ""))
             who = e.get("cut_part") or (m.group(1) if m else None)
@@ -4038,22 +4060,22 @@ def link_line(e: dict) -> dict:
         room = f" — needs ≈ {float(need):,.0f} µm of room" if need else ""
         what = "pin" if e.get("pins") else "joint"     # v1.3.1: the pin-and-hole design says "no pin fits"
         body = (f"loose, printed apart: no {what} fits" if e.get("apart") else f"loose: no {what} fits") + room
-        if e.get("pin_why"):                           # v1.7 work-package (L-4d): the reason, in the link's own line
+        if e.get("pin_why"):                           # v1.7: the reason, in the link's own line
             body = ("loose, printed apart" if e.get("apart") else "loose") + f" — no pin: {e['pin_why']}"
-        if e.get("no_assembly"):                       # FOLLOWUPS_v1.7a row P: a captive link with no joint says so
+        if e.get("no_assembly"):                       # 1.7a: a captive link with no joint says so
             body = ("no joint — printed apart, the parts cannot be put together after printing"
                     + (f"; no pin: {e['pin_why']}" if e.get("pin_why") else ""))
     tw = [t for t in (e.get("turned") or []) if isinstance(t, dict)]
-    if tw:                                             # v1.7 work-package (B-13): a part printed turned says so in its line
+    if tw:                                             # v1.7 (B-13): a part printed turned says so in its line
         body = (" and ".join(f"part {t.get('part')}" for t in tw) + f" print{'s' if len(tw) == 1 else ''} turned"
                 + f" — {body}")
     line, more = _split_line(f"{head}: {body}")
     why = str(e.get("text") or "").strip()
     out = {"link": n, "line": line, "why": why or line, "state": st, "kind": kind}
-    if more:                                           # (L-5: never cut off — the rest of the line, on its own)
+    if more:                                           # (never cut off — the rest of the line, on its own)
         out["more"] = more
     pw = link_parts_words(e)
-    if pw:                                             # v1.7 work-package (L-5): what the record says was done to its parts
+    if pw:                                             # v1.7: what the record says was done to its parts
         out["parts"] = pw
     if isinstance(e.get("fit_warning"), dict):         # v1.7: the pin's fit warning, as data
         out["warning"] = dict(e["fit_warning"])
@@ -4061,7 +4083,7 @@ def link_line(e: dict) -> dict:
 
 
 def link_lines(candidate) -> list[dict]:
-    """The pane's per-link lines (v1.3 item 1): [{"link", "line" (≤ LINE_MAX characters), "why" (the full reasoning,
+    """The pane's per-link lines (v1.3): [{"link", "line" (≤ LINE_MAX characters), "why" (the full reasoning,
     behind a collapsed *Why*), "state", "kind"}] — from a candidate (its G5 report), an OpReport, a list of reports,
     or G5's `params["links"]` itself."""
     links = None

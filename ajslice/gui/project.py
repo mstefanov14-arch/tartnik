@@ -1,12 +1,19 @@
 """
-ajslice.gui.project — `.ajslice` project files, recent projects, the recovery autosave (v1.1 Phase 3, module;
-design specification D1).
+ajslice.gui.project — `.ajslice` project files, recent projects, the recovery autosave (v1.1 Phase 3;
+docs/PLAN_v1.1.md D1).
 
 A project is a zip:
 
     project.json            format, format_version, the model (path + SHA-256, or embedded), the active profile
                             (preset + values + provenance), every setting, the size, the parametric card, the notes, a
-                            short history
+                            short history; 1.9: the optimizer's choices when one is not its default ("optimizer":
+                            *Same designs on any computer*, the intent, *Also offer a trimmed design*, *Allow
+                            elements that cannot print to be lost*) and the parametric result as what Generate was
+                            called with and the inputs it was made from ("param_result": made again, in the
+                            background, when the project opens — Generate is deterministic — unless the result on
+                            screen was made from exactly those); 1.9 (E5): the Echem tab's edits when the user made
+                            any ("echem": C-rates, wall porosity, material, battery parameters) and its map's view
+                            when not the default ("echem_view": mode, C-rate, cut axis and position)
     model/<file>            the model, only when "Embed the model" is ticked
     design/candidate.json   the chosen optimized design: name, intent, the operators' reports, the scores
     design/record.json      `candidates.candidate_record` (what changed, the scores, provenance) — for people
@@ -52,7 +59,7 @@ FORMAT = "ajslice-project"
 FORMAT_VERSION = 1
 SUFFIX = ".ajslice"
 FILTER = "ajslice project (*.ajslice);;All files (*)"
-#: the recovery autosave while there are unsaved changes [ASSUMED] (design specification D1: "every 2 min while dirty")
+#: the recovery autosave while there are unsaved changes [ASSUMED] (PLAN_v1.1 D1: "every 2 min while dirty")
 AUTOSAVE_MS = 120_000
 RECENT_N = 8
 HISTORY_N = 50
@@ -126,15 +133,25 @@ def _key(k: Any) -> Any:
 def profile_to_dict(p: Any) -> Optional[dict]:
     if p is None:
         return None
-    return to_jsonable(dataclasses.asdict(p))
+    from ..model import profile_asdict, saved_profile
+    return to_jsonable(saved_profile(profile_asdict(p)))      # 1.9: the arc diameter under both names (1.8.3 reads it)
+
+
+def saved_settings(state: Optional[dict]) -> Optional[dict]:
+    """A Settings state (`undo.settings_state`) as a project saves it: its values as `model.saved_profile` writes them
+    (1.9: the arc diameter under both names, so that 1.8.3 opens the project at the same values)."""
+    if not state or state.get("values") is None:
+        return state
+    from ..model import saved_profile
+    return dict(state, values=saved_profile(state["values"]))
 
 
 def profile_from_dict(d: Optional[dict]) -> Any:
     """A ProcessProfile exactly as saved (every field; the preset table is not consulted)."""
     if not d:
         return None
-    from ..model import ProcessProfile
-    d = from_jsonable(d)
+    from ..model import ProcessProfile, read_old_names
+    d = read_old_names(from_jsonable(d), "The project's profile")   # a project saved with an earlier name: its field
     names = {f.name for f in dataclasses.fields(ProcessProfile)}
     kw = {k: v for k, v in d.items() if k in names}
     if "user_supplied" in kw:
@@ -385,7 +402,7 @@ class BatchModel(type(Path())):
 
 
 def model_for_batch(path: Any, dest_dir: Any) -> BatchModel:
-    """For `ajslice batch` (module): the project's model as a file to run — its own path when it is there and its
+    """For `ajslice batch`: the project's model as a file to run — its own path when it is there and its
     SHA-256 matches, else the embedded copy written into `dest_dir` (the batch's scratch folder; never over a file).
     A missing or changed model without an embedded copy raises ProjectError (the batch reports it; it never runs
     another file than the one the project was saved with).  No question is asked (a batch is not interactive)."""
@@ -589,7 +606,7 @@ def _notes_sheet_class():
 
 
 class ProjectMixin:
-    """v1.1 Phase 3 (module): projects, recovery, undo / redo, the optimizer worker's state, diagnostics."""
+    """v1.1 Phase 3: projects, recovery, undo / redo, the optimizer worker's state, diagnostics."""
 
     # ------------------------------------------------------------------ set-up (window.__init__ calls _g3_init last)
     def _g3_init(self) -> None:
@@ -650,7 +667,8 @@ class ProjectMixin:
         self.a_not_undoable = QAction(NOT_UNDOABLE, self)
         self.a_not_undoable.setEnabled(False)
         self.a_not_undoable.setToolTip(NOT_UNDOABLE_TIP + " Undo covers the settings, the size, the card's values, "
-                                       "the lattice and the design choice (Use this design / Back to the original).")
+                                       "the lattice, the design choice (Use this design / Back to the original) "
+                                       "and the material map.")
         self.a_diagnostics = a("Save diagnostics…", self.open_diagnostics, icon="activity",
                                tip="A zip for a bug report: the log, versions, OpenGL, the settings, the last plan "
                                    "summary — no model geometry unless you tick it")
@@ -677,7 +695,7 @@ class ProjectMixin:
         m.insertSeparator(first)
         acts = m.actions()
         anchor = next((a for a in (getattr(self, "a_whats_new", None), self.a_about) if a is not None and a in acts),
-                      None)                                  # Help: About · What's new (module) · Save diagnostics…
+                      None)                                  # Help: About · What's new · Save diagnostics…
         i = acts.index(anchor) if anchor is not None else -1
         after = acts[i + 1] if 0 <= i < len(acts) - 1 else None
         if after is not None:
@@ -699,7 +717,7 @@ class ProjectMixin:
         from .widgets import set_box_text
         box = QMessageBox(self)
         box.setWindowTitle(title)
-        set_box_text(box, text)                        # v1.3 (item 3): the question in one line, the rest Details
+        set_box_text(box, text)                        # v1.3: the question in one line, the rest Details
         box.setIcon(QMessageBox.Icon.Question)
         for _k, t in choices:
             box.addButton(t, QMessageBox.ButtonRole.ActionRole)
@@ -746,7 +764,7 @@ class ProjectMixin:
         if getattr(self, "project_path", None) is None and not getattr(self, "_g3_recovered_untitled", False):
             return base
         dot = "*" if self.g3_dirty() else ""
-        app = "Tartnik"                                # v1.2 (item 8, 2026-11-05): the display name
+        app = "Tartnik"                                # v1.2 (2026-11-05): the display name
         rest = base[len(f"{app} — "):] if base.startswith(f"{app} — ") else ""
         name = self.project_path.name if self.project_path is not None else "Recovered project"
         return f"{name}{dot} — " + (f"{rest} — {app}" if rest else app)
@@ -1000,6 +1018,7 @@ class ProjectMixin:
         st = self.settings.state()
         prof = st.prof
         prov = {}
+        from ..model import saved_profile
         if prof is not None:
             from .settings import NUM
             for f in NUM:
@@ -1014,11 +1033,28 @@ class ProjectMixin:
                 "source": self._view if self._view in ("stl", "param") else "stl",
                 "model": model,
                 "profile": {"nozzle": st.nozzle, "label": H.nozzle_label(st.nozzle) if st.nozzle is not None else "",
-                            "values": rec["settings"].get("values"), "confirmed": rec["settings"].get("confirmed"),
-                            "provenance": prov, "preset_table": _preset_table_info()},
-                "settings": rec["settings"] or settings_state(self.settings),
+                            "values": (saved_settings(rec["settings"]) or {}).get("values"),
+                            "confirmed": rec["settings"].get("confirmed"),
+                            "provenance": saved_profile(prov), "preset_table": _preset_table_info()},
+                "settings": saved_settings(rec["settings"] or settings_state(self.settings)),
                 "size": size, "card": rec["card"], "design": None,
                 "notes": self._g3_notes, "history": list(self._g3_history[-HISTORY_N:]), "embed_model": embed}
+        mat = self.material_capture() if hasattr(self, "material_capture") else None
+        if mat is not None:                          # 1.9 (C4): the material map, only when the user set something
+            data["materials"] = mat
+        from .undo import optimizer_state
+        opt = optimizer_state(self)
+        if opt != {"work_budget": False}:            # 1.9: the optimizer's choices, when one is not its default
+            data["optimizer"] = opt
+        ech = self.echem_capture() if hasattr(self, "echem_capture") else None
+        if ech is not None:                          # 1.9 (E5): the Echem tab's edits, only when the user made any
+            data["echem"] = ech
+        ev = self.echem_view_capture() if hasattr(self, "echem_view_capture") else None
+        if ev is not None:                           # 1.9: the Echem map's view, when it is not the default
+            data["echem_view"] = ev
+        pr = self.param_result_state() if hasattr(self, "param_result_state") else None
+        if pr is not None:                           # 1.9: the parametric result (made again when the project opens)
+            data["param_result"] = to_jsonable(pr)
         if dps is not None:
             cand = dps.optimized["candidate"]
             meta, mem = encode_design(cand)
@@ -1193,17 +1229,30 @@ class ProjectMixin:
         self._g3_begin_load()
         try:
             from .undo import apply_card_state, apply_settings_state
-            # the session's own state goes: the plans, the model, the undo stack
+            # the session's own state goes: the plans, the model, the undo stack — 1.9: except a parametric result
+            # made from exactly the project's inputs, which stays (it is not made again)
             if self.job is not None and self.job.running:
                 self.job.cancel()
+            keep_param = self._g3_same_param_result(data.get("param_result"))
             self.model = None
             self._clear_plan("stl")
-            self._clear_plan("param")
+            if not keep_param:
+                self._clear_plan("param")
             self._g3_missing_preset = apply_settings_state(self.settings, data.get("settings") or {})
             apply_card_state(self.struct_card, data.get("card") or {})
             self._g3_notes = str(data.get("notes") or "")
             self._g3_history = list(data.get("history") or [])[-HISTORY_N:]
             self._g3_embed = bool(data.get("embed_model"))
+            if hasattr(self, "material_restore"):    # 1.9 (C4): the project's material map (none: an empty one)
+                self.material_restore(data.get("materials"))
+            from .undo import apply_optimizer_state
+            apply_optimizer_state(self, data.get("optimizer"))      # 1.9: none = off, as before
+            if hasattr(self, "echem_restore"):       # 1.9 (E5): the Echem tab's edits (none: its defaults)
+                self.echem_restore(data.get("echem"))
+            if hasattr(self, "echem_view_restore"):  # 1.9: the Echem map's view (none: its defaults)
+                self.echem_view_restore(data.get("echem_view"))
+            if data.get("param_result") and not keep_param and hasattr(self, "restore_param_result"):
+                self.restore_param_result(from_jsonable(data["param_result"]))    # 1.9: made again, in the background
             self.undo.stack.clear()
             self._g3_proj = proj
             self._g3_recovered = recovered
@@ -1226,6 +1275,20 @@ class ProjectMixin:
         self.set_source("stl")
         self.model_card.set_loading(f"Reading the project's model {Path(str(mb.get('name') or '')).name}…")
         self.inspector.setup_stack.setCurrentWidget(self.model_card)
+
+    def _g3_same_param_result(self, saved: Any) -> bool:
+        """1.9: True when the parametric result on screen was made from exactly what the project's result was made
+        from (`param_result_state`: Generate's arguments and the inputs, the profile among them) and no Generate runs —
+        Generate is deterministic, so opening the project keeps it instead of making it again."""
+        if not saved or not hasattr(self, "param_result_state") or self.bg.busy("generate"):
+            return False
+        cur = self.param_result_state()
+        if cur is None:
+            return False
+        try:
+            return json.loads(json.dumps(to_jsonable(cur))) == saved
+        except (TypeError, ValueError):
+            return False
 
     def _g3_resolve_model(self, proj: Project, mb: dict) -> tuple[str, Any]:
         """("path", Path) | ("embedded", (bytes, name, path)) | ("none", None) | ("cancel", None): the file when it is
@@ -1372,6 +1435,10 @@ class ProjectMixin:
             self._g3_missing_preset = None
             if missing:
                 self.toast("warn", missing_preset_text(missing, self.settings.nozzle()), timeout_ms=12000)
+            from ..model import take_name_notes              # a file that gave the arc diameter twice, once
+            names = take_name_notes()
+            if names:
+                self.toast("warn", "; ".join(names), timeout_ms=12000)
             self._g3_refresh()
         QTimer.singleShot(400, done)
 

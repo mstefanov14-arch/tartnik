@@ -1,16 +1,16 @@
 """
-ajslice.records — print records (v1.1 E, the core; module builds the *Log this print* form on it).
+ajslice.records — print records (v1.1 E, the core; builds the *Log this print* form on it).
 
-user/process print log is his workspace's `registry/prints.csv` (one row per print run on the AJ300; its rules are in the
-registry README and `_design spec).  ajslice only ever APPENDS to it:
+The print log is the lab registry's `registry/prints.csv` (one row per print run on the AJ300; its rules are in the
+registry's README).  ajslice only ever APPENDS to it:
 
   * At Export the app keeps a *pending record* next to the .lsp — `<name>.print_record.json` — with what the app knows:
     the date, the design name (`lab_name`), the nozzle, the layer count, the .lsp (path; name + SHA-256 in the notes),
     the active profile (id + values, in the notes) and `compensation` "none".  Everything the app does not know stays
     EMPTY (flows, standoff, stage speed actually used, temperatures, ink, operator, atomizer, …): never a "typical"
     value.  The focusing ratio is computed from the flows (sheath / carrier) and never written.
-  * After printing, maintainer logs the print (`ajslice records log --csv … --from <name>.print_record.json --set …`, later
-    the app's form): the row is shown, he confirms (y/N), and ONE row is appended with the next free `print_id`
+  * After printing, the user logs the print (`ajslice records log --csv … --from <name>.print_record.json --set …`, later
+    the app's form): the row is shown, the user confirms (y/N), and ONE row is appended with the next free `print_id`
     `P-YYYY-MM-DD-NN` for that date.  The per-feature outcome, image paths and photo-calibration results go into a
     sidecar `<print_id>.outcome.json` next to the export, referenced from the row's `notes`.
   * Existing rows are never edited: the new file is the old bytes + one line, checked byte for byte before it replaces
@@ -32,13 +32,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Optional, Sequence, Union
 
-#: user/process `registry/prints.csv` header, exactly (staged copy, 2026-11-02).  A file with any other header is refused.
+#: The `registry/prints.csv` header, exactly (staged copy, 2026-11-02).  A file with any other header is refused.
 PRINTS_HEADER: tuple[str, ...] = (
     "print_id", "lab_name", "date", "operator", "area", "purpose", "ink_id", "atomizer", "sheath_flow_sccm",
     "atomizer_flow_sccm", "exhaust_flow_sccm", "nozzle_diameter_um", "standoff_mm", "stage_speed_mm_s",
     "platen_temp_C", "ink_bath_temp_C", "ua_drive", "layers", "lisp_script", "printer_program", "compensation",
     "post_process", "sample_ids", "notes")
-#: the fields ajslice prefills at Export (everything else stays empty until maintainer types it)
+#: the fields ajslice prefills at Export (everything else stays empty until the user types it)
 PREFILLED = ("lab_name", "date", "nozzle_diameter_um", "layers", "lisp_script", "compensation", "notes")
 #: numbers (a typed value must parse as one; the unit is in the column name)
 NUMERIC_FIELDS = ("sheath_flow_sccm", "atomizer_flow_sccm", "exhaust_flow_sccm", "nozzle_diameter_um", "standoff_mm",
@@ -64,7 +64,7 @@ class RecordError(ValueError):
 
 
 class HeaderMismatch(RecordError):
-    """The CSV's header is not user/process prints.csv header."""
+    """The CSV's header is not the registry's prints.csv header."""
 
 
 # --------------------------------------------------------------------------- #
@@ -113,7 +113,7 @@ def nozzle_diameter_um(profile: Any) -> Optional[float]:
 
 
 #: profile values noted with every record: (field, label, unit)
-_PROFILE_NOTE_FIELDS = (("droplet_um", "droplet", "um"), ("layer_height_um", "layer", "um"),
+_PROFILE_NOTE_FIELDS = (("arc_diameter_um", "droplet", "um"), ("layer_height_um", "layer", "um"),
                         ("critical_angle_deg", "critical angle", "deg"), ("min_trace_um", "min trace", "um"),
                         ("clearance_um", "clearance", "um"), ("line_width_um", "line width", "um"),
                         ("scan_speed_mm_s", "scan speed (intended)", "mm/s"),
@@ -126,11 +126,12 @@ def profile_note(profile: Any) -> str:
     recorded flows, never taken from a preset."""
     if profile is None:
         return ""
-    supplied = set(_get(profile, "user_supplied", ()) or ())
+    from .model import field_name, read_record_value
+    supplied = {field_name(f) for f in (_get(profile, "user_supplied", ()) or ())}   # a record's names: earlier keys
     notes = _get(profile, "preset_notes", {}) or {}
     parts = []
     for f, lab, unit in _PROFILE_NOTE_FIELDS:
-        v = _get(profile, f)
+        v = read_record_value(profile, f) if isinstance(profile, Mapping) else _get(profile, f)
         if v is None:
             continue
         src = "yours" if f in supplied else "preset"
@@ -212,18 +213,23 @@ def pending_record(plan: Any, profile: Any, export_paths: Union[Mapping[str, Any
     if profile is not None:
         try:
             from dataclasses import asdict, is_dataclass
-            prof_d = asdict(profile) if is_dataclass(profile) else dict(profile)
+            from .model import profile_asdict, record_dict
+            prof_d = record_dict(profile_asdict(profile)) if is_dataclass(profile) else dict(profile)
         except Exception:
             prof_d = None
         if prof_d is not None:
             prof_d.pop("preset_notes", None)
             prof_d.pop("focus_ratio", None)                 # never carried into a record (computed from the flows)
-    return {"schema": PENDING_SCHEMA, "created": when.isoformat(timespec="seconds"),
-            "ajslice_version": ajslice_version, "row": row, "app_notes": app_notes,
-            "export": {"folder": str(lsp_path.parent), "lsp": str(lsp_path), "lsp_sha256": lsp_sha, "files": files},
-            "profile": prof_d, "outcome": None, "logged": [],
-            "about": ("ajslice pending print record: the values ajslice knows at Export. Empty fields stay empty until "
-                      "you type them when you log the print (ajslice records log). Nothing here is a typical value.")}
+    rec = {"schema": PENDING_SCHEMA, "created": when.isoformat(timespec="seconds"),
+           "ajslice_version": ajslice_version, "row": row, "app_notes": app_notes,
+           "export": {"folder": str(lsp_path.parent), "lsp": str(lsp_path), "lsp_sha256": lsp_sha, "files": files},
+           "profile": prof_d, "outcome": None, "logged": [],
+           "about": ("ajslice pending print record: the values ajslice knows at Export. Empty fields stay empty until "
+                     "you type them when you log the print (ajslice records log). Nothing here is a typical value.")}
+    if hasattr(_get(plan, "reference_set"), "file_range"):   # the reference set printed beside the part (ajslice.refset)
+        from .refset import record_block
+        rec["reference_set"] = record_block(plan)
+    return rec
 
 
 def pending_path_for(lsp: Union[str, Path]) -> Path:

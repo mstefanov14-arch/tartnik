@@ -1,4 +1,4 @@
-"""WP-J0 (1.7): the procedural link family (fixtures/synthetic_v170/) and the joint scorecard (kit/joint_scorecard.py).
+"""(1.7): the procedural link family (fixtures/synthetic_v170/) and the joint scorecard (kit/joint_scorecard.py).
 
 The generator is deterministic; the manifest matches the meshes (watertight, the stated number of bodies, the stated
 hole and wire sizes measured back from the mesh); the expected outcomes are formulas over the profile; the scorecard
@@ -45,7 +45,7 @@ def test_family_size_and_labels(man, gen):
     files = sorted(p.name for p in FIX.iterdir() if p.is_file() and p.name != "MANIFEST.json")
     assert sorted(man["files"]) == files and all(n.startswith("SYNTH_v170_") for n in files)
     assert man["is_synthetic"] is True and "SYNTHETIC" in man["note"]
-    assert len(files) == len(gen.FAMILY) == 24          # 23 + SYNTH_v170_tilted_bore (v1.7 work-package, 2026-11-16)
+    assert len(files) == len(gen.FAMILY) == 24          # 23 + SYNTH_v170_tilted_bore (v1.7, 2026-11-16)
     for n in files:
         assert (FIX / n).read_bytes()[:80].startswith(b"SYNTHETIC TEST FIXTURE")
         assert man["files"][n]["is_synthetic"] is True
@@ -127,10 +127,10 @@ def test_family_covers_the_brief(man):
 
 # ----------------------------------------------------------------------------------------------- expected outcomes
 def test_expected_is_a_formula_over_the_profile(sc, man):
-    """The pin threshold follows the profile: 2 · (one drop's printed radius + fit) — D-160 (Mike 2026-11-24), was
+    """The pin threshold follows the profile: 2 · (one drop's printed radius + fit), was
     2 · (droplet + fit); the fit is the preset's joint_fit_um when set, else half a droplet. Moving the fit moves the
     outcome — no number copied from a run."""
-    # changed 2026-11-24 (design rule; Tartnik 1.7a wave 3): one drop prints 27.5 µm in radius at preset 300 (the 1.6 drop
+    # changed 2026-11-24 (Tartnik 1.7a): one drop prints 27.5 µm in radius at preset 300 (the 1.6 drop
     # model), so the need is 2 · (27.5 + 15) = 85 µm (was 90).  The same five statements, at the new threshold: the
     # tight fit is 22.5 µm (need 100; was 20), the size under the need is 0.89 (84.55 µm; was 0.9 against 90), and the
     # pin fits from 0.90 × native (85.5 µm; was 0.95).
@@ -152,7 +152,7 @@ def test_expected_slotted_loop_sizes(sc, man):
     """§2.3 at preset 300: channel max(wire, L) + 2 f; vertical loop k + 2 L where cut (else it grows); the
     horizontal loop's hole max(arm, L) + 2 f."""
     p = sc.profile("300")
-    # changed 2026-11-24 (design rule): the keyring pairs' 88 µm hole now takes a pin (need 85 µm, was 90), so with a small
+    # changed 2026-11-24: the keyring pairs' 88 µm hole now takes a pin (need 85 µm, was 90), so with a small
     # knob the expected kind is "pin" and the slotted loop is not judged.  The slotted sizes below are the formula's
     # where no pin is taken: the knob's share is set over the cap (0.63, as for the loops-only pair), every asserted
     # size unchanged; the pin itself is asserted in the line added at the end.
@@ -160,22 +160,22 @@ def test_expected_slotted_loop_sizes(sc, man):
     f = man["files"]
     assert sc.expected_model(f["SYNTH_v170_kr_base.stl"], p, 1.0, share_fn=lambda *a, **k: 0.1)[0]["kind"] == "pin"
     base = sc.expected_model(f["SYNTH_v170_kr_base.stl"], p, 1.0, share_fn=share)[0]
-    # changed 2026-11-15 (work-package, reading 4 of §2.3 — TARTNIK_v1.7_INSTRUCTIONS.md §2.3 and the work-package brief: "a contour
+    # changed 2026-11-15 (reading 4 of §2.3 — TARTNIK_v1.7_INSTRUCTIONS.md §2.3 and the brief: "a contour
     # that does not reach the plate after its part is set down in its own pose … keeps its pin or stays loose until
-    # [maintainer] has seen the picture"): the keyring pairs' horizontal loop hangs on its block, so the expected kind is
+    # the picture has been checked"): the keyring pairs' horizontal loop hangs on its block, so the expected kind is
     # loose (was "slotted loop"); the sizes are still the formula's
-    # changed 2026-11-16 (work-package; process rule, answer 4, "loose parts"): the why says it in plain words (was
-    # "reading 4: with maintainer")
+    # changed 2026-11-16 (loose parts): the why says it in plain words (was
+    # a "reading 4" note)
     assert base["kind"] == "loose" and "nothing to rest on in the channel" in base["why"]
     assert base["channel_um"] == 90.0 and base["grow_um"] == 0.0
     w40 = sc.expected_model(f["SYNTH_v170_kr_wire40.stl"], p, 1.0, share_fn=share)[0]
     assert w40["channel_um"] == 85.0                                   # the wire prints one line: 55 + 2 · 15
     narrow = sc.expected_model(f["SYNTH_v170_kr_vwidth160.stl"], p, 1.0, share_fn=share)[0]
-    # changed 2026-11-15 (work-package, reading 4, as above): loose (was "slotted loop" with "[VERIFY: reading 3]" in its
+    # changed 2026-11-15 (reading 4, as above): loose (was "slotted loop" with "[VERIFY: reading 3]" in its
     # why); the growth the formula asks for is still asserted
     assert narrow["kind"] == "loose" and narrow["grow_um"] == pytest.approx(90 + 110 - 160)
-    assert "nothing to rest on in the channel" in narrow["why"]          # (changed 2026-11-16, work-package, as above)
-    # (added 2026-11-15, work-package) a loop that lies on the plate by itself — the loops-only pair, whose knob is over the
+    assert "nothing to rest on in the channel" in narrow["why"]          # (changed 2026-11-16, as above)
+    # (added 2026-11-15) a loop that lies on the plate by itself — the loops-only pair, whose knob is over the
     # cap — is still expected to get its slotted loop
     lone = sc.expected_model(f["SYNTH_v170_no_bodies.stl"], p, 1.0, share_fn=lambda *a, **k: 0.63)[0]
     assert lone["kind"] == "slotted loop" and lone["channel_um"] == 90.0
@@ -193,15 +193,15 @@ def test_expected_other_shapes(sc, man):
     assert [x["kind"] for x in sc.expected_model(f["SYNTH_v170_neighbours40.stl"], p, 1.0, share_fn=share)] == \
         ["separate"]
     two = sc.expected_model(f["SYNTH_v170_two_wires_one_loop.stl"], p, 1.0, share_fn=share)
-    # changed 2026-11-15 (work-package: no slotted loop is made beside a pin — the horizontal loop's part holds link 1's pin;
+    # changed 2026-11-15 (no slotted loop is made beside a pin — the horizontal loop's part holds link 1's pin;
     # and reading 4): the second link is expected loose (was "slotted loop")
     assert [x["kind"] for x in two] == ["pin", "loose"] and "already holds a pin" in two[1]["why"]
     ring = sc.expected_model(f["SYNTH_v170_keyring_two_rings.stl"], p, 1.0, share_fn=share)
     assert sorted(x["kind"] for x in ring) == ["pin", "pin", "separate"]          # the two H's are only neighbours
     assert sc.expected_model(f["SYNTH_v170_ball_socket.stl"], p, 1.0, share_fn=share)[0]["kind"] == "loose"
-    # changed 2026-11-15 (work-package, reading 4: the second loop hangs on its block): loose (was "slotted loop")
+    # changed 2026-11-15 (reading 4: the second loop hangs on its block): loose (was "slotted loop")
     corner = sc.expected_model(f["SYNTH_v170_corner.stl"], p, 1.0, share_fn=share)[0]
-    # (changed 2026-11-16, work-package; process rule, answer 4, "loose parts": plain words, was "reading 4")
+    # (changed 2026-11-16; loose parts: plain words, was "reading 4")
     assert corner["kind"] == "loose" and "nothing to rest on in the channel" in corner["why"]
 
 

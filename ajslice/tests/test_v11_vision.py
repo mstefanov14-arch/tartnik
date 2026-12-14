@@ -1,5 +1,5 @@
 """
-v1.1 Phase 2 (builder V): calibration from photos — ajslice.calib_images.
+v1.1 Phase 2: calibration from photos — ajslice.calib_images.
 
 SYNTHETIC images only (fixtures/synthetic/images/SYNTH_*.png + MANIFEST.json, rendered by
 ajslice/calib_images/synth.py, or rendered here on the fly): known lines / discs / gap pairs / columns / a height

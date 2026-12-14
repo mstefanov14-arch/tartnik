@@ -3,6 +3,7 @@ Blind QA (v0.8 desktop app) — integrity of what is shown (README *Markers and 
 *Fill edges and the shutter-time baseline*; brief: µm for user lengths, ° from the substrate, "(ours)" on ajslice's
 numbers, provenance tags on preset values, status always icon + word + colour).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import re
@@ -14,7 +15,7 @@ pytest.importorskip("PySide6")
 from ajslice.tests.blind.test_v08_gui_common import (TILT30, click_slice, load, pump, settle, visible_text,  # noqa
                                                      win)  # noqa: F401  (fixture)
 
-#: work-package (2026-11-14; brief work-package, T-d, maintainer "Keep the plan" recorded date): one window for this module, reset
+#: (2026-11-14): one window for this module, reset
 #: between tests, and the app's slices shared (test_v08_gui_common.win, ajslice/tests/test_v17_t4.py)
 SHARED_WINDOW = True
 
@@ -37,7 +38,7 @@ def test_preset_values_carry_their_provenance(win):
     assert any("VERIFY" in t.upper() for t in _tags(win, "scan_speed_mm_s"))
     win.settings.confirm.setChecked(True)
     pump(0.05)
-    assert any(t.lower() == "yours" for t in _tags(win, "droplet_um"))
+    assert any(t.lower() == "yours" for t in _tags(win, "arc_diameter_um"))
     nmc = next(n for n in H.nozzle_options() if str(n) == "300-NMC")
     win.settings.set_nozzle(nmc)
     pump(0.05)
@@ -61,9 +62,9 @@ def test_lengths_in_micrometres_and_our_numbers_marked(win):
     load(win, TILT30)
     click_slice(win)
     assert win.statusbar_w.extents.text().endswith("µm")
-    # v1.2 (item 8, 2026-11-05): the app marks its own estimates "(est.)" (written files keep "(ours)")
+    # v1.2 (2026-11-05): the app marks its own estimates "(est.)" (written files keep "(ours)")
     assert "(est.)" in win.statusbar_w.time.text()
-    # v1.2 (item 8, 2026-11-05): the counts say whose they are in words ("counted by Tartnik"; was "all ours")
+    # v1.2 (2026-11-05): the counts say whose they are in words ("counted by Tartnik"; was "all ours")
     assert "counted by Tartnik" in win.inspector.verdict.counts.text()
     assert "Est. " in win.inspector.verdict.time_line.text() and "[ASSUMED" in win.inspector.verdict.time_line.text()
     assert re.search(r"z = [\d.,]+ µm", win.ws.nav.readout.text())

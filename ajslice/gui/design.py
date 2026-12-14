@@ -1,9 +1,8 @@
 """
-ajslice.gui.design — an optimized design held in memory (v1.1 Phase 1, module; design specification A1, A7).
+ajslice.gui.design — an optimized design held in memory (v1.1 Phase 1; docs/PLAN_v1.1.md A1, A7).
 
-process rule: "Do I have to save a directory to preview the adjusted geometry? Ideally I shouldnt have to save a
-permanent file until I do the last export." · "The chevron optimized mantas prints as a solid manta instead of making
-the brackets."
+The adjusted geometry is previewed without saving anything: no permanent file until the last export.  (Before
+v1.1 the chevron-optimized mantas printed as a solid manta instead of making the brackets.)
 
 Qt-free helpers the window, the export sheet and the compare panes share:
 
@@ -12,11 +11,11 @@ Qt-free helpers the window, the export sheet and the compare panes share:
   any slice and nothing is read from or written to disk;
 * `slice_design(cand, profile, …)` — "Slice the optimized shape as is": the candidate's own layer sections re-checked
   with the current settings (`slice_sections(stack)`), or, at another size / layer height, its mesh re-cut in memory
-  (`stack_from_mesh` → `slice_sections`) — never the staircase STL through the 3D surface check (QA v1.0 m7);
-* `design_mesh(cand)` / `stl_bytes(mesh)` — the design's STL for Export: each body its own shell when module's
+  (`stack_from_mesh` → `slice_sections`) — never the staircase STL through the 3D surface check;
+* `design_mesh(cand)` / `stl_bytes(mesh)` — the design's STL for Export: each body its own shell when
   `stack_to_mesh(stack, per_body=True)` is in this build (feature-detected), else the candidate's mesh;
 * `bodies_of(mesh)` / `body_face_rgba(...)` — one colour per body; `links_of(cand)` — per link "joint" or
-  "fused — <reason>" (module's structured report when present, else the G5 report's own lines);
+  "fused — <reason>" (the structured report when present, else the G5 report's own lines);
   `design_label(cand)` — "Solid body (links fused)" / "Jointed (N of M links move)"; `joint_layers(cand)` — the
   layers where two bodies come closest (where the gaps show in Layer 2D).
 
@@ -39,8 +38,7 @@ from ..services import helpers as H
 
 log = logging.getLogger("ajslice.gui")
 
-#: the operators of the two articulated outputs (process rule: "a solid bodied version … and then a version where
-#: joints are POSSIBLE")
+#: the operators of the two articulated outputs (a solid-bodied version, and a version where joints are possible)
 JOINT_OPS = ("articulate_chevron", "articulate", "articulate_joints")
 SOLID_OPS = ("lowpoly_rigid",)
 
@@ -142,7 +140,7 @@ def slice_design(cand: Any, profile: Any, *, target_height_mm: Optional[float] =
 
 
 def candidate_from_plan(path: Any) -> Any:
-    """v1.6 work-package (D4): a written design opened again from its <name>_plan.json — with or without its STL — as a
+    """v1.6 (D4): a written design opened again from its <name>_plan.json — with or without its STL — as a
     `Candidate` for `install_candidate`: its stack and profile read back (the plan's "design" block), its slice the
     plan re-checked (`candidates.reopen_design_plan`), its mesh for the 3D view, its operators' lines, and the STL
     verdict the file records ("stl_refused": Export then greys only the STL row with that reason).  ValueError when the
@@ -184,7 +182,7 @@ def candidate_from_plan(path: Any) -> Any:
 # the design's STL (each body its own shell)
 # --------------------------------------------------------------------------- #
 def per_body_supported() -> bool:
-    """module `stack.stack_to_mesh(stack, per_body=True)` is in this build."""
+    """`stack.stack_to_mesh(stack, per_body=True)` is in this build."""
     try:
         from ..optimize.stack import stack_to_mesh
         return "per_body" in inspect.signature(stack_to_mesh).parameters
@@ -193,7 +191,7 @@ def per_body_supported() -> bool:
 
 
 def design_name(cand: Any) -> str:
-    """The design's one name (v1.1 fix round, F2 — QA note 1: the title said `SYNTH_mushroom_opt1`, the Export /
+    """The design's one name (v1.1 fix round, F2: the title said `SYNTH_mushroom_opt1`, the Export /
     Discard question "Solid support"): its plan's name, the stem of every file Export writes; else the candidate's."""
     plan = getattr(getattr(cand, "result", None), "plan", None)
     return str(getattr(plan, "name", "") or getattr(cand, "name", "") or "design")
@@ -220,7 +218,7 @@ def design_mesh(cand: Any) -> tuple[Any, str]:
     """(mesh, how) — the design for its STL: `stack_to_mesh(stack, per_body=True)` (each body its own closed shell,
     never a union across bodies) when available and the stack has sections, else the candidate's mesh.
 
-    v1.1 fix round (F2, QA memory defect 6: > 2.3 GB during the manta's Export): the candidate's own mesh is used as
+    v1.1 fix round (F2; > 2.3 GB of memory during the manta's Export): the candidate's own mesh is used as
     is when the optimizer already built it in the current form (`mesh_is_current`) — the export no longer meshes the
     design a second time.  The mesh's STL header names the design (`design_name`).  v1.1 fix round 2 (F3): raises
     `optimize.stack.ExportRefused` when no mesh of the design reopens like it (`_verified`)."""
@@ -269,9 +267,9 @@ def _verified(cand: Any, st: Any, m: Any) -> Any:
     """`optimize.stack.verified_mesh` for Export (v1.1 fix round, F2): a mesh cut at a coarse tolerance is used only
     when it reopens without a FAIL the design does not have, else a finer one — cached on the candidate.
 
-    v1.1 fix round 2 (F3, QA2 defect 2): every mesh is checked, the 10 nm one too; when none passes, or the check
+    v1.1 fix round 2 (F3): every mesh is checked, the 10 nm one too; when none passes, or the check
     itself cannot run, `stack.ExportRefused` is raised (and remembered on the candidate) — never the unchecked mesh.
-    v1.6 work-package: the one check the CLI's `save_candidate` runs too (`candidates.verified_candidate_mesh`), so the two
+    v1.6: the one check the CLI's `save_candidate` runs too (`candidates.verified_candidate_mesh`), so the two
     never disagree; a refusal leaves the design installed and greys only the STL row of Export."""
     from ..optimize import stack as S
     try:
@@ -287,7 +285,8 @@ def _verified(cand: Any, st: Any, m: Any) -> Any:
         return hit[1]
     try:
         out = S.verified_mesh(st, _profile_of(cand), m, design_fails=design_fail_layers(cand),
-                              log_cb=lambda t: log.info("design STL: %s", t))
+                              log_cb=lambda t: log.info("design STL: %s", t),
+                              known=getattr(st, "_gate_slice", None))     # 1.9 (W22): the gate's, same input only
     except S.ExportRefused as exc:
         out = exc
     except Exception as exc:                             # the check could not run: nothing is written on a guess
@@ -353,7 +352,7 @@ def bodies_text(mesh: Any, design_bodies: Optional[int] = None) -> str:
 # bodies and links (A7)
 # --------------------------------------------------------------------------- #
 def bodies_of(mesh: Any, min_share: Optional[float] = None) -> tuple[np.ndarray, list[int]]:
-    """(per-face body index, the body ids, largest first) — v1.1 fix round 2 (F3, QA2 defect 5: "3 bodies" for the
+    """(per-face body index, the body ids, largest first) — v1.1 fix round 2 (F3: "3 bodies" for the
     fused manta, 1 body + 16 voids; "1 body" for a two-body STL): `optimize.stack.mesh_shells` — a shell with volume
     > 0 is a body however few faces it has, a void shell (a closed cavity) takes the index of the body around it,
     and only noise shells (|volume| < 1e-9 mm³) are −1, drawn in the neutral mesh colour.  `min_share` is no longer
@@ -418,9 +417,9 @@ class LinkInfo:
     style: str = ""
     k: Optional[int] = None            # a layer where the joint shows (its gap), when known
     xy_mm: Optional[tuple] = None
-    size_mm: Optional[float] = None    # the part size at which a fused link would joint (module), when known
+    size_mm: Optional[float] = None    # the part size at which a fused link would joint, when known
     detail: dict = field(default_factory=dict)
-    # v1.7 (process rule, "As designed, warn if tight"): a pin that stays though the preset's estimate calls
+    # v1.7 (as designed, with a warning when tight): a pin that stays though the preset's estimate calls
     # its fit tight — the warning's words ("" = none); the numbers are in ``detail["fit_warning"]``
     warning: str = ""
 
@@ -431,14 +430,14 @@ def _joint_report(cand: Any):
 
 def is_separate(cand: Any) -> bool:
     """A design of separate parts: linked bodies the original holds none of (the engine's flag on its G5 report,
-    ``params["separate_parts"]``; process rule, "Separate, not articulated") — one design, not the Jointed
+    ``params["separate_parts"]``: separate, not articulated) — one design, not the Jointed
     half of a pair."""
     rep = _joint_report(cand)
     return rep is not None and bool((getattr(rep, "params", None) or {}).get("separate_parts"))
 
 
 def separate_part_rows(cand: Any) -> list[dict]:
-    """v1.7 (work-package; process rule, "sure"): the Separate parts card lists PARTS, not links — one row per part,
+    """v1.7: the Separate parts card lists PARTS, not links — one row per part,
     "Part 1: prints 88 µm from part 2" — {"part", "line", "why" (the link records that name it), "kind": "separate"};
     [] for any other design.  The link records themselves are unchanged."""
     if not is_separate(cand):
@@ -447,7 +446,7 @@ def separate_part_rows(cand: Any) -> list[dict]:
     recs = _structured_links(rep, cand) or []
     near: dict = {}
     why: dict = {}
-    laid: dict = {}                                    # v1.7 work-package: part → its record's offset where it is laid apart
+    laid: dict = {}                                    # v1.7: part → its record's offset where it is laid apart
     for d in recs:
         idx = [int(x) for x in (d.get("body_index") or [])]
         if len(idx) != 2:
@@ -465,7 +464,7 @@ def separate_part_rows(cand: Any) -> list[dict]:
         for b, gap in sorted(near[a].items()):
             by_gap.setdefault(None if gap is None else round(float(gap)), []).append(b + 1)
         bits = []
-        if a in laid:                                  # (process rule, "correct.": laid apart, and said)
+        if a in laid:                                  # (laid apart, and said so)
             from ..optimize.joints import dir_words
             ox, oy = laid[a]
             bits.append(f"laid apart, {math.hypot(ox, oy):.1f} mm toward {dir_words(ox, oy)} of its place")
@@ -498,7 +497,7 @@ def is_solid_body(cand: Any) -> bool:
 
 
 def _structured_links(rep: Any, cand: Any) -> Optional[list]:
-    """Structured per-link records when present: OpReport.params["links"] or stack.meta["links"] /
+    """The per-link records when this build has them: OpReport.params["links"] or stack.meta["links"] /
     ["joints"] — dicts with any of style / moves | captured | fused / reason / gap_um / slot_um / k / xy / size_mm."""
     for src in (getattr(rep, "params", None) or {}, (getattr(getattr(cand, "stack", None), "meta", None) or {})):
         for key in ("links", "joints"):
@@ -541,7 +540,7 @@ def links_of(cand: Any) -> list[LinkInfo]:
                 ja = d.get("joint_at") if isinstance(d.get("joint_at"), dict) else None
                 if d.get("size_mm"):
                     text += f" (it joints at ≈ {float(d['size_mm']):g} mm)"
-                elif ja and ja.get("width_mm"):        # module: the part size at which it would joint (ours)
+                elif ja and ja.get("width_mm"):        # The part size at which it would joint (ours)
                     text += (f" (it joints" + (f" as a {ja['style']}" if ja.get("style") else "")
                              + f" at ≈ {float(ja['width_mm']):.2g} mm wide)")
             xy = d.get("xy_mm") or d.get("xy")
@@ -591,7 +590,7 @@ def design_label(cand: Any) -> Optional[str]:
     if is_jointed(cand):
         rep = _joint_report(cand)
         own = (getattr(rep, "params", None) or {}).get("jointed_label")
-        if isinstance(own, str) and own.strip():     # G5's own label (module): the same text everywhere
+        if isinstance(own, str) and own.strip():     # G5's own label: the same text everywhere
             return own.strip()
         links = links_of(cand)
         n = sum(1 for ln in links if ln.moves)
@@ -608,8 +607,8 @@ def design_label(cand: Any) -> Optional[str]:
     return None
 
 
-#: the two outputs of an articulated STL, in the words the sheet uses (process rule: "both options should be
-#: offered, one with the larger joint gap, the other with a fused")
+#: the two outputs of an articulated STL, in the words the sheet uses (both are offered:
+#: one with the larger joint gap, the other fused)
 PAIR_TITLES = {"jointed": "Jointed (links move)", "solid": "Solid body (links fused)"}
 
 
@@ -621,7 +620,7 @@ def articulated_pair(cands: Sequence) -> tuple[Optional[Any], Optional[Any]]:
 
 
 def joint_styles_text(cand: Any) -> str:
-    """"1 chevron + 1 strut bracket" — the joint styles of a jointed candidate (module's `params["styles"]`, else
+    """"1 chevron + 1 strut bracket" — the joint styles of a jointed candidate (`params["styles"]`, else
     its per-link records); "" when none is known."""
     rep = _joint_report(cand)
     if rep is None:
@@ -688,7 +687,7 @@ def layer_bodies(cand: Any, k: int) -> tuple[list[tuple[int, Any]], Optional[tup
 
 def joint_layers(cand: Any, max_n: int = 6) -> list[tuple[int, float]]:
     """[(k, closest gap µm)] — the layers where two bodies of the design come closest (the joints' gaps), from its
-    stack: module's per-link layers when given, else the bodies' sections (`skeleton.section_bodies`) — one entry
+    stack: the per-link layers when given, else the bodies' sections (`skeleton.section_bodies`) — one entry
     per pair of bodies, closest first."""
     ks = [ln.k for ln in links_of(cand) if ln.moves and ln.k is not None]
     if ks:

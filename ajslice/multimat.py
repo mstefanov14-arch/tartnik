@@ -1,7 +1,7 @@
 """
 ajslice.multimat — one solid model printed as segments of different inks by height (multi-material, method 2).
 
-Multimaterial slicing by layer-count or Z-height segment (`ajslice.multimat`).
+Solid prints split by layer count (layers 1-20 silver, 21-32 LFP, and so on).
 
 A segment list from the plate up: each segment is a profile (a preset of the table, or a preset of a fitted table
 file) and either a number of layers, a height in µm, or "to the top".  Everything below is arithmetic on the profiles'
@@ -23,17 +23,17 @@ segment's layers.
 Inside a segment's plan the layer index k and the heights count from that segment's own start; its
 FILE is written with the layer numbers GLOBAL over the stack (`file_plan`: k = the segment's first
 global layer at its start, so the arc start angle k · rotation and the "; k=" lines go on from the file below, as one
-plan of one ink would draw them — see the multi-material guide); the run sheet and the
+plan of one ink would draw them — Tartnik 1.7a A8, plan `docs/howto/multi-material.md` R2-c); the run sheet and the
 summary give the absolute heights.  The calibration mark (`plan.cal_box_mm`) is drawn by the first file only; a later
-file says in its header that XY is found on the mark file 1 printed (process rule: printed once, on the first
+file says in its header that XY is found on the mark file 1 printed (printed once, on the first
 layer of the print; Tartnik 1.7a A10).  A single segment covering the whole model is sliced by
 `pipeline.slice_stl` with exactly the arguments `ajslice slice` uses, so its file is the file `slice` writes.
 
 The interface between two segments is judged with the existing layer-on-layer rule
 (`slicer.support._support_layer`): the first layer of the upper segment against the last layer of the segment below,
 with the UPPER profile's step limit (its layer height / tan its critical angle; the step across an interface uses the
-upper ink's layer height, confirmed by process rule) and each layer's own printed footprint
-(the lower layer's drops at the lower profile's printed width). The result is a list of ``model.Flag`` objects (code
+upper ink's layer height, confirmed by) and each layer's own printed footprint
+(the lower layer's drops at the lower profile's printed width).  The result is a list of ``model.Flag`` objects (code
 INTERFACE, FAIL / WARN with place and size) plus the area of the upper first layer that has nothing under it.
 
 The uncertainty of an interface height: a preset entry may carry `layer_height_interval_um: [lo, hi]` (no table in
@@ -53,7 +53,7 @@ from typing import Any, Optional, Sequence
 
 from .assumptions import Assumption, register
 from .model import (NOZZLE_PRESETS, PRESET_ERROR, BuildPlan, Flag, PresetTableError, ProcessProfile, Severity,
-                    load_presets, printed_arc_radius_for)
+                    load_presets, printed_arc_radius_for, read_old_names, record_dict)
 
 # --------------------------------------------------------------------------- #
 # thresholds (E-14)
@@ -68,22 +68,20 @@ register(Assumption(
     "rounding of the mesh height and of layers × layer height); farther = the segment is refused",
     "ours, AJ-MM1 2026-11-21 [ASSUMED]", "", "inner"))
 
-#: The caution every multi-material output carries between files (process rule: "The ink is changed just as
-#: we usually select"): the software does not check registration
+#: The caution every multi-material output carries between files (the ink is changed as usual): the software does not check registration
 INK_CHANGE_NOTE = ("as for any print and find the origin again; the software does not check registration between "
                    "files")
-#: The order inside a layer (coordinator 2026-11-22): every file is ordered from the whole model's corner
+#: The order inside a layer (2026-11-22): every file is ordered from the whole model's corner
 ORDER_RULE = ("Order inside a layer: every file orders each layer from the whole model's lower-left corner; a later "
               "file is a new print after the ink change, so its first layer starts from that corner, not from where "
               "the file below ended.")
 #: What the software does not decide (plan, "What both methods share")
 NOT_DECIDED = ("not decided by this software: whether the upper ink wets and holds on the lower one, whether the "
                "stack survives one sintering schedule, and how the AJ300 is re-registered after the ink change")
-#: The Z raise wording (same datum rule as the band files; process rule: "Z raise is absolute")
+#: The Z raise wording (same datum rule as the band files: the Z raise is absolute)
 Z_DATUM = "absolute from the plate (the first file's datum)"
-#: Tartnik 1.7a A10 (process rule: the calibration mark "should only be printed once on the first layer of the
-#: entire print body"): the run sheet's line when several files share one mark
-MARK_ONCE_SHEET = ("Calibration mark: printed once, by file 1 only (process rule); every later file has no mark, its "
+#: Tartnik 1.7a A10 (the calibration mark is printed once, on the first layer of the whole print): the run sheet's line when several files share one mark
+MARK_ONCE_SHEET = ("Calibration mark: printed once, by file 1 only; every later file has no mark, its "
                    "predicted feature count is the whole .prg, and XY is found on the mark printed by file 1")
 CALC_NOTE = ("(ours) = calculated by ajslice from the model, the segment list and each profile's own values, not "
              "measured: heights, layer counts, rounding, Z raise, interface findings and areas, estimated times")
@@ -148,7 +146,7 @@ class Segment:
                 "rounding_um": None if self.rounding_um is None else _r(self.rounding_um),
                 "layer_height_interval_um": None if self.interval_um is None else list(self.interval_um),
                 "critical_angle_deg": p.critical_angle_deg, "line_width_um": round(p.line_width_mm * 1000.0, 6),
-                "droplet_um": p.droplet_um, "scan_speed_mm_s": p.scan_speed_mm_s}
+                **record_dict({"arc_diameter_um": p.arc_diameter_um}), "scan_speed_mm_s": p.scan_speed_mm_s}
 
 
 def _r(v: float, nd: int = 6) -> float:
@@ -191,11 +189,54 @@ def parse_segments(text: str) -> list[SegmentSpec]:
     return out
 
 
-def _profile_from_entry(key, entry: dict) -> ProcessProfile:
-    """`ProcessProfile.from_nozzle` for an entry of a preset table that is not the loaded one (no user values)."""
-    from .model import _PRESET_FIELDS
+#: The three values the user gives (never assumed): critical angle, arc diameter, layer height — the fields of the
+#: profile, as `slice --crit / --arc-diameter / --layer` set them.  Given to a multi-material job, each one is every
+#: ink's value; a value not given is each ink's own preset value.
+USER_VALUE_FIELDS: tuple[str, ...] = ("critical_angle_deg", "arc_diameter_um", "layer_height_um")
+#: the order `slice` (and the app's Settings) record the user's values in (`ProcessProfile.user_supplied`)
+_RECORD_ORDER: tuple[str, ...] = ("arc_diameter_um", "layer_height_um", "critical_angle_deg")
+
+
+def user_values(values: Optional[dict] = None) -> dict:
+    """The user's values for every ink, checked: only the three fields of `USER_VALUE_FIELDS`, a value None left out,
+    each > 0 and the critical angle in (0, 90] (as `slice` checks them).  {} when none is given (each ink's preset)."""
+    out: dict = {}
+    try:
+        given = read_old_names(values or {}, "The values for every ink")   # an earlier name: read as its field
+    except ValueError as e:
+        raise SegmentError(str(e)) from None
+    for k, v in given.items():
+        if v is None:
+            continue
+        if k not in USER_VALUE_FIELDS:
+            raise SegmentError(f"{k!r} is not a value given to every ink ({', '.join(USER_VALUE_FIELDS)})")
+        try:
+            f = float(v)
+        except (TypeError, ValueError):
+            raise SegmentError(f"{k}: {v!r} is not a number") from None
+        if not math.isfinite(f) or f <= 0:
+            raise SegmentError(f"{'arc diameter (arc_diameter_um)' if k == 'arc_diameter_um' else k} must be > 0 "
+                               f"(got {f:g})")
+        if k == "critical_angle_deg" and f > 90:
+            raise SegmentError(f"the critical angle must be in (0, 90] degrees from the substrate (got {f:g})")
+        out[k] = f
+    return {k: out[k] for k in _RECORD_ORDER if k in out}
+
+
+def _profile_from_entry(key, entry: dict, values: Optional[dict] = None) -> ProcessProfile:
+    """`ProcessProfile.from_nozzle` for an entry of a preset table that is not the loaded one; `values` (the user's,
+    see `user_values`) go on top and are recorded as the user's, as `from_nozzle` records them."""
+    from .model import _PRESET_FIELDS, growth_low_from_entry, short_stroke_from_entry
     base = {k: entry[k] for k in _PRESET_FIELDS if k in entry}
-    return ProcessProfile(nozzle_um=key, user_supplied=(), preset_notes=dict(entry.get("notes", {})),
+    low = growth_low_from_entry(entry)                  # a fitted table's growth range: its low end per type
+    if low is not None:
+        base["growth_low_um"] = low
+    ss = short_stroke_from_entry(entry)                 # a fitted table's short-stroke threshold (bead widths)
+    if ss is not None:
+        base["short_stroke_bead_widths"] = ss
+    ov = dict(values or {})
+    base.update(ov)
+    return ProcessProfile(nozzle_um=key, user_supplied=tuple(ov), preset_notes=dict(entry.get("notes", {})),
                           preset_label=entry.get("label", str(key)), **base)
 
 
@@ -203,10 +244,14 @@ def _key(ref: str):
     return int(ref) if ref.isdigit() else ref
 
 
-def resolve_profile(ref: str) -> tuple[ProcessProfile, dict]:
+def resolve_profile(ref: str, values: Optional[dict] = None) -> tuple[ProcessProfile, dict]:
     """A profile reference → (profile, its preset-table entry).  `ref` = a preset id of the loaded table (the one
     `slice --nozzle` reads: config/nozzles.json or $AJSLICE_NOZZLES), or `<table.json>#<id>` (a fitted table written
-    by `calibrate-fit --out`), or `<table.json>` holding exactly one preset."""
+    by `calibrate-fit --out`), or `<table.json>` holding exactly one preset.  `values`: the user's critical angle,
+    arc diameter and layer height for every ink (`user_values`); each one given replaces the preset's and is recorded
+    as the user's (the profile `slice --nozzle <id> --crit …` builds).  None or {}: the preset's own values, as
+    before."""
+    ov = user_values(values)
     ref = str(ref).strip()
     path, _, pid = ref.partition("#")
     if path.lower().endswith(".json"):
@@ -228,7 +273,7 @@ def resolve_profile(ref: str) -> tuple[ProcessProfile, dict]:
             raise SegmentError(f"profile {ref!r}: {p.name} holds {len(table)} presets — name one with "
                                f"{p.name}#<id> ({sorted(map(str, table))})")
         entry = table[k]
-        return _profile_from_entry(k, entry), entry
+        return _profile_from_entry(k, entry, ov), entry
     if pid:
         raise SegmentError(f"profile {ref!r}: '#<id>' goes after a .json preset table file")
     if PRESET_ERROR:
@@ -237,7 +282,7 @@ def resolve_profile(ref: str) -> tuple[ProcessProfile, dict]:
     if k not in NOZZLE_PRESETS:
         raise SegmentError(f"profile {ref!r} is not in the preset table ({sorted(map(str, NOZZLE_PRESETS))}); give a "
                            "preset id or <fitted table.json>#<id>")
-    return ProcessProfile.from_nozzle(k), NOZZLE_PRESETS[k]
+    return ProcessProfile.from_nozzle(k, **ov), NOZZLE_PRESETS[k]
 
 
 def layer_height_interval(entry: dict) -> Optional[tuple]:
@@ -253,15 +298,17 @@ def layer_height_interval(entry: dict) -> Optional[tuple]:
 
 
 def plan_segments(specs: Sequence[SegmentSpec], model_height_um: float,
-                  profiles: Optional[Sequence[tuple[ProcessProfile, dict]]] = None) -> tuple[list[Segment], list[str]]:
+                  profiles: Optional[Sequence[tuple[ProcessProfile, dict]]] = None,
+                  values: Optional[dict] = None) -> tuple[list[Segment], list[str]]:
     """The segments' layer counts and heights, by arithmetic only.  Returns (segments, notes); raises SegmentError for
     what cannot be: a segment that starts at or above the model's top, ends past it, or a list that stops while another
-    whole layer of the last ink would still fit under the top (that part of the model would not print)."""
+    whole layer of the last ink would still fit under the top (that part of the model would not print).  `values`:
+    the user's values for every ink (`resolve_profile`), read only when `profiles` is not given."""
     H = float(model_height_um)
     if not H > 0:
         raise SegmentError(f"the model has no height ({H:g} µm)")
     if profiles is None:
-        profiles = [resolve_profile(s.profile_ref) for s in specs]
+        profiles = [resolve_profile(s.profile_ref, values) for s in specs]
     segs: list[Segment] = []
     notes: list[str] = []
     z = 0.0
@@ -608,10 +655,11 @@ def check_interface(lower: SegmentResult, upper: SegmentResult, segs: Sequence[S
             window.append((j, wp, wi))
     kg = upper.segment.k_start
     z = upper.segment.z_start_um
-    flags, _n, rec = _support_layer(kg, z / 1000.0 + dz / 2.0, polys, items, b_polys, b_items, dz, cfg, window)
+    dz_j = pu.lean_dz_mm(dz, None)       # judged as SUPPORT judges the upper ink (its growth range's low end, if any)
+    flags, _n, rec = _support_layer(kg, z / 1000.0 + dz / 2.0, polys, items, b_polys, b_items, dz_j, cfg, window)
     i_lo = lower.segment.index - 1
     itf = Interface(lower=lower.segment.label, upper=upper.segment.label, z_um=z, k_upper_global=kg,
-                    allowed_step_um=dz / tanc * 1000.0, window_layers=max([1] + [j for j, *_ in window]),
+                    allowed_step_um=dz_j / tanc * 1000.0, window_layers=max([1] + [j for j, *_ in window]),
                     interval_um=interface_interval(segs, i_lo))
     S = _support_region(polys, items, pu.droplet_mm, pu.arc_stroke_mm)
     B = _support_region(b_polys, b_items, pu.droplet_mm, pu.arc_stroke_mm)
@@ -672,13 +720,16 @@ def file_plan(r: SegmentResult, n_segments: int = 1, first_file: Optional[str] =
     The segment's own plan (k from 0, what every check judged) is not changed.  A segment starting at k = 0 is written
     from its own plan, unchanged (so one segment = the `slice` file byte for byte).  Two header lines name the segment,
     its ink, its global layers and its planned Z start.  A segment above the first is written without the calibration
-    mark, its header naming `first_file` (file 1) as where XY is found (process rule: the mark is printed once,
+    mark, its header naming `first_file` (file 1) as where XY is found (the mark is printed once,
     on the first layer of the print; `lisp.bands.later_file_plan`)."""
     s, plan = r.segment, r.plan
     k0 = int(s.k_start)
     if k0 == 0 and n_segments <= 1:
         return plan
     q = global_plan(plan, k0, s.z_start_um / 1000.0)
+    ref = getattr(plan, "reference_set", None)
+    if ref is not None:                          # the file's reference set on its global layers (ajslice.refset)
+        q.reference_set = ref.at(ref.slot, (k0, k0 + s.n_layers))
     q.extra_header = list(plan.extra_header) + [
         f"MULTI-MATERIAL segment {s.label} of {n_segments}: ink {s.spec.profile_ref} ({s.profile.preset_label}), "
         f"{s.n_layers} layers x {s.layer_height_um:g} um = global layers {k0}-{k0 + s.n_layers - 1} (k GLOBAL)",
@@ -764,7 +815,7 @@ def run_sheet(name: str, results: Sequence[SegmentResult], interfaces: Sequence[
     L.append("")
     for r in results:
         L.append(f"- {r.name} ({r.segment.spec.profile_ref}):")
-        L += [f"  - {ln}" for ln in r.segment.profile.provenance_lines()]
+        L += [f"  - {ln}" for ln in r.segment.profile.provenance_lines(named=True)]
     L.append("")
     L.append("## Step checklist")
     L.append("")
@@ -786,7 +837,7 @@ def run_sheet(name: str, results: Sequence[SegmentResult], interfaces: Sequence[
                      f"planned {s.z_start_um:g} µm (ours) = the interface this file starts on; a difference is the "
                      "real height of the ink(s) below against their layer-height values")
             L.append(f"4) change the ink to {s.spec.profile_ref} {INK_CHANGE_NOTE}")
-            if mark:                               # Tartnik 1.7a A10: the mark is file 1's only (process rule)
+            if mark:                               # Tartnik 1.7a A10: the mark is file 1's only
                 L.append(mark_find_step(n, Path(files[0]).name))
                 n += 1
         else:
@@ -843,6 +894,14 @@ def write_outputs(out: Path, name: str, source: str, results: Sequence[SegmentRe
     sheet.write_text(run_sheet(name, results, interfaces, files, summaries, notes, demo_note), encoding="utf-8")
     js = out / "multimat_summary.json"
     d = build_summary(name, source, results, interfaces, files, summaries, notes, model_height_um, demo_note)
-    d["files"] = [p.name for p in files] + [sheet.name, js.name]
+    extra = []
+    if getattr(results[0].plan, "reference_set", None) is not None:      # one reference set per file (ajslice.refset)
+        from . import refset
+        fp = [(file_plan(r, len(results), files[0].name), f.name, None) for r, f in zip(results, files)]
+        d["reference_set"] = refset.print_block(fp)
+        ref_csv = out / results[0].plan.reference_set.sheet
+        ref_csv.write_text(refset.sheet_csv(refset.sheet_rows(results[0].plan, name=name, files=fp)), encoding="utf-8")
+        extra = [ref_csv]
+    d["files"] = [p.name for p in files] + [sheet.name, js.name] + [p.name for p in extra]
     js.write_text(json.dumps(d, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
-    return files + [sheet, js]
+    return files + [sheet, js] + extra

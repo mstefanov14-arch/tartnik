@@ -1,4 +1,4 @@
-"""work-package (2026-11-16): where a GUI test file's time goes, by phase — a pytest plugin, kept out of the product.
+"""(2026-11-16): where a GUI test file's time goes, by phase — a pytest plugin, kept out of the product.
 
     cd TREE && PYTHONPATH=$PWD:$PWD/kit QT_QPA_PLATFORM=offscreen T6_PHASES_OUT=out.json \
         python -m pytest -p no:cacheprovider -p gui_phases ajslice/tests/<file>.py

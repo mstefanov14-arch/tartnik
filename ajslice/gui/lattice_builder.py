@@ -1,5 +1,5 @@
 """
-ajslice.gui.lattice_builder — the Lattice page's simple developer (1.4): a lattice made from its unit cell, the critical
+ajslice.gui.lattice_builder — the Lattice page's simple builder (1.4): a lattice made from its unit cell, the critical
 angle, the pillar diameter, the height and the footprint. Sliders move the pitch, the height and the cells with a live
 side / top preview; a value the generator would refuse snaps to the nearest buildable one and ONE line says what
 changed and why. *Generate* always builds what is shown (the full parameter card, under *Advanced*, gets the values).
@@ -14,21 +14,24 @@ Qt-free part:
 * `to_values` / `from_values` — the full card's values ↔ the design;
 * `preview(d, prof)` — the segments the preview draws, from the cell geometry (no slice, no drop columns).
 
-Nothing here changes what `lattice()` builds: the developer only chooses its parameters.
+Nothing here changes what `lattice()` builds: the builder only chooses its parameters.
 """
 from __future__ import annotations
 
+import logging
 import math
 from dataclasses import dataclass, replace
 from typing import Any, Optional
 
 from .. import lattice as L
 
+log = logging.getLogger("ajslice.gui")
+
 STRUT_KINDS = ("pillar_strut", "truss")
-#: the steepest strut angle the developer offers: a 90° strut cannot span (the generator refuses it); the field's top is
+#: the steepest strut angle the builder offers: a 90° strut cannot span (the generator refuses it); the field's top is
 #: the largest whole degree below it
 ANGLE_MAX_DEG = 89.0
-#: plain names of the cells the developer offers (the card's choices)
+#: plain names of the cells the builder offers (the card's choices)
 CELL_NAMES = {"node": "Node", "x": "X", "pyramid": "Pyramid", "diamond": "Diamond", "octet": "Octet", "hex": "Honeycomb",
               "square": "Square", "triangle": "Triangle"}
 #: the preview draws at most this many cells across and tiers up (the numbers are always the whole lattice's)
@@ -50,6 +53,29 @@ def height_max_um(kind: str) -> float:
 
 def cells_max(kind: str) -> int:
     return int(_param(kind, "nx")["max"])
+
+
+def pitch_card_min_um(kind: str) -> float:
+    return float(_param(kind, "cell_um")["min"])
+
+
+def tiers_max(kind: str) -> int:
+    """The most tiers the card takes (strut families): a height that holds more holds this many, the struts steeper."""
+    return int(_param(kind, "nz")["max"])
+
+
+def pad_layers_max(kind: str) -> int:
+    return int(_param(kind, "pad_layers")["max"])
+
+
+def top_height_um(kind: str, prof: Any) -> float:
+    """1.9: the tallest lattice body the card takes, in whole layers: its height's top, and for walls also its layer
+    count's top (walls are written as layers)."""
+    dz = _dz(prof)
+    h = math.floor(height_max_um(kind) / dz + 1e-9) * dz
+    if kind not in STRUT_KINDS:
+        h = min(h, int(_param(kind, "layers")["max"]) * dz)
+    return h
 
 
 def cell_choices(kind: str) -> list[tuple[str, str]]:
@@ -76,7 +102,8 @@ class Design:
     thickness is "= strut"). Cellular: `cell` = `shape` (hex / square / triangle), `wall_um` (None = one line). Both:
     `pitch_um`, `height_um` (the lattice body; None = auto: `nz` tiers at their own height, which follows the cell —
     it is fixed once the user sets it), `nz` (tiers; with a fixed height None = as many as fit), `size`,
-    `nx`, `ny`, `width_um` (the footprint's width in "width" mode; the depth is the same)."""
+    `nx`, `ny`, `width_um` (the footprint's width in "width" mode; the depth is the same). 1.9: `base_pad` (a pad
+    under the lattice, off until chosen) and `pad_layers` (its layers; the lattice starts on top of them)."""
     kind: str = "pillar_strut"
     cell: str = "node"
     shape: str = "hex"
@@ -92,6 +119,8 @@ class Design:
     nx: int = 10
     ny: int = 10
     width_um: Optional[float] = None
+    base_pad: bool = False
+    pad_layers: int = 4
 
 
 def _dz(prof: Any) -> float:
@@ -159,11 +188,11 @@ def _open_factor(shape: str) -> float:
 
 
 def pitch_min_um(d: Design, prof: Any) -> float:
-    """The smallest pitch the developer offers: strut families — the pillars' (or nodes') edges stay the preset's
+    """The smallest pitch the builder offers: strut families — the pillars' (or nodes') edges stay the preset's
     clearance apart (pitch ≥ diameter + clearance, the CLEARANCE rule's gap); walls — each opening stays the clearance
     across at the wall's height (the generator's own opening test)."""
     if d.kind in STRUT_KINDS:
-        return float(d.drops) * float(prof.droplet_um) + float(prof.clearance_um)
+        return float(d.drops) * float(prof.arc_diameter_um) + float(prof.clearance_um)
     layers = max(1, int(round(float(d.height_um or 0.0) / _dz(prof))))
     return (_wall_print(prof, d.wall_um) + float(prof.clearance_at_um(layers))) / _open_factor(d.cell)
 
@@ -172,21 +201,28 @@ def _split_min(T: int, parts: int) -> int:
     return int(T) // int(parts)
 
 
+def _fit_tiers(kind: str, hl: int, need: int) -> int:
+    """The tiers a height of `hl` + 1 layers holds at `need` layers each — never more than the card's tiers (1.9: a
+    taller height then holds that many, its struts steeper; the card would refuse more)."""
+    return min(int(hl) // int(need), tiers_max(kind)) if need else 0
+
+
 def numbers(d: Design, prof: Any) -> dict:
     """What follows from the design (the readout): strut families {"angle_min_deg", "angle_deg" (asked), "built_deg"
     (the shallowest strut as built), "tier_layers", "tier_um" (one cell at the asked angle), "height_min_um", "nz",
     "layers", "height_um", "cell_height_um", "span_um", "levels"}; walls {"layers", "height_um", "opening_um",
-    "wall_print_um"}; both {"pitch_min_um", "footprint_um", "nx", "ny"}."""
+    "wall_print_um"}; both {"pitch_min_um", "footprint_um", "nx", "ny", "pad_layers" (0 = no base pad), "pad_um"}."""
     dz = _dz(prof)
+    pad = int(d.pad_layers) if d.base_pad else 0
     out: dict = {"kind": d.kind, "pitch_min_um": pitch_min_um(d, prof), "nx": int(d.nx), "ny": int(d.ny),
                  "footprint_um": footprint_um(d.kind, d.shape if d.kind in STRUT_KINDS else d.cell, d.pitch_um, d.nx,
-                                              d.ny)}
+                                              d.ny), "pad_layers": pad, "pad_um": pad * dz}
     if d.kind in STRUT_KINDS:
         t = tier(d.kind, d.cell, d.shape, d.pitch_um, prof, d.angle)
         need = t["layers"]
         H = float(d.height_um) if d.height_um else (int(d.nz or 1) * need + 1) * dz
         hl = int(round(H / dz)) - 1
-        fit = hl // need if need else 0
+        fit = _fit_tiers(d.kind, hl, need)
         nz = min(int(d.nz), fit) if d.nz else fit
         nz = max(nz, 0)
         if nz:
@@ -211,7 +247,7 @@ def numbers(d: Design, prof: Any) -> dict:
 # --------------------------------------------------------------------------- #
 def drops_for(diameter_um: Optional[float], prof: Any) -> tuple[int, Optional[str]]:
     """A typed pillar diameter as whole drops (1 … `lattice.STRUT_DROPS_MAX`), and the line when it was moved."""
-    dd = float(prof.droplet_um)
+    dd = float(prof.arc_diameter_um)
     top = int(L.STRUT_DROPS_MAX)
     if diameter_um is None:
         return 1, None
@@ -231,6 +267,126 @@ def _fits(d: Design, prof: Any) -> bool:
     except ValueError:
         return False
     return float(d.height_um) >= (t["layers"] + 1) * _dz(prof) - 1e-6
+
+
+def pitch_lo_um(d: Design, prof: Any) -> int:
+    """1.9: the smallest whole-µm pitch the builder offers: the clearance limit (`pitch_min_um`) and the card's
+    smallest cell, whichever is larger."""
+    return int(max(math.ceil(pitch_card_min_um(d.kind) - 1e-9), math.ceil(pitch_min_um(d, prof) - 1e-9)))
+
+
+def _widest_pitch(d: Design, prof: Any, lo: int, hi: int, height_um: float) -> Optional[int]:
+    """The widest whole-µm pitch in [lo, hi] whose one cell fits in `height_um` (None: not even `lo`). Bisection: the
+    cell height never falls as the pitch grows (the span grows with the pitch, the layers per level with the span)."""
+    best = None
+    probe = replace(d, height_um=float(height_um))
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        if _fits(replace(probe, pitch_um=float(mid)), prof):
+            best, lo = mid, mid + 1
+        else:
+            hi = mid - 1
+    return best
+
+
+#: the angle slider's step (°): its positions are tenths of a degree; the lowest is the preset's own angle
+ANGLE_STEP_DEG = 0.1
+
+
+def angle_max_deg(d: Design, prof: Any) -> float:
+    """1.9: the steepest strut angle the builder can build with this design's height (a fixed height, else the
+    tallest lattice) — the angle slider's top. A steeper angle needs a taller cell; the angle slider lowers the pitch
+    to make room (`solve(…, "angle_slide")`), down to the smallest pitch, so the top is the steepest angle at which
+    one cell at the smallest pitch fits (bisection: the cell height never falls as the angle steepens), in whole
+    tenths, never above ANGLE_MAX_DEG."""
+    th_min = angle_min_deg(prof)
+    H = float(d.height_um) if d.height_um is not None else top_height_um(d.kind, prof)
+    probe = replace(d, pitch_um=float(pitch_lo_um(d, prof)), height_um=H)
+
+    def fits(th: float) -> bool:
+        return _fits(replace(probe, angle=th), prof)
+    if fits(ANGLE_MAX_DEG):
+        return ANGLE_MAX_DEG
+    lo, hi = th_min, ANGLE_MAX_DEG
+    if not fits(lo):
+        return th_min
+    for _ in range(40):
+        mid = (lo + hi) / 2.0
+        if fits(mid):
+            lo = mid
+        else:
+            hi = mid
+    return max(th_min, math.floor(lo / ANGLE_STEP_DEG + 1e-9) * ANGLE_STEP_DEG)
+
+
+def _walls_top_um(d: Design, prof: Any) -> float:
+    """Walls: the tallest height at which the pitch can still open its cells (the opening's clearance grows with the
+    layers; the pitch is raised to keep it, up to the card's largest cell) — bisection over whole layers."""
+    dz = _dz(prof)
+    top = int(round(top_height_um(d.kind, prof) / dz))
+    pmax = pitch_max_um(d.kind)
+    if pitch_min_um(replace(d, height_um=top * dz), prof) <= pmax + 1e-9:
+        return top * dz
+    lo, hi = 1, top
+    while lo < hi:                                       # the clearance never falls as the layers grow
+        mid = (lo + hi + 1) // 2
+        if pitch_min_um(replace(d, height_um=mid * dz), prof) <= pmax + 1e-9:
+            lo = mid
+        else:
+            hi = mid - 1
+    return lo * dz
+
+
+def _trim_cells(d: Design, prof: Any, trim_um: Optional[float]) -> int:
+    """Walls in a trim circle: the cells the grid needs to cover it (`lattice.lattice_limits`), else 1."""
+    if d.kind in STRUT_KINDS or not trim_um:
+        return 1
+    try:
+        need = L.lattice_limits("cellular", prof, cell_um=d.pitch_um, cell_shape=d.cell, nx=d.nx, ny=d.ny,
+                                trim_dia_um=float(trim_um)).get("trim_min_cells")
+    except ValueError:
+        need = None
+    return max(1, int(need or 1))
+
+
+def slider_ranges(d: Design, prof: Any, *, trim_um: Optional[float] = None) -> dict:
+    """1.9 (row B8): each slider's range for a solved design — from the smallest to the largest value the lattice can
+    build with the other controls held, so that no slider position is snapped back. {"pitch", "height", "cells",
+    "width": (lo, hi); strut families also "angle": (lo, hi)}. How each end is solved:
+
+    * pitch: from the clearance limit / the card's smallest cell (`pitch_lo_um`) to the widest pitch whose one cell
+      fits in the fixed height, or in the tallest lattice when the height follows the tiers (`_widest_pitch`);
+      walls: up to the card's largest cell;
+    * height: struts — from one cell at this pitch and angle (tier layers + 1) to the tallest lattice (a taller
+      height holds more tiers, never more than the card's, `_fit_tiers`); walls — from one layer to the tallest the
+      card and the opening's clearance allow (`_walls_top_um`);
+    * angle: from the preset's critical angle to `angle_max_deg`;
+    * cells: from one (walls in a trim circle: the cells that cover it) to the card's most cells;
+    * width: from one cell's width to the footprint of the most cells, in whole 10 µm."""
+    dz = _dz(prof)
+    strut = d.kind in STRUT_KINDS
+    shape = d.shape if strut else d.cell
+    plo = pitch_lo_um(d, prof)
+    pmax = int(math.floor(pitch_max_um(d.kind) + 1e-9))
+    out: dict = {}
+    if strut:
+        H = float(d.height_um) if d.height_um is not None else top_height_um(d.kind, prof)
+        phi = _widest_pitch(d, prof, plo, pmax, H)
+        out["pitch"] = (float(plo), float(max(phi or plo, min(pmax, int(round(d.pitch_um))))))
+        t = tier(d.kind, d.cell, d.shape, d.pitch_um, prof, d.angle)
+        out["height"] = ((t["layers"] + 1) * dz, top_height_um(d.kind, prof))
+        out["angle"] = (angle_min_deg(prof), angle_max_deg(d, prof))
+    else:
+        out["pitch"] = (float(plo), float(pmax))
+        out["height"] = (dz, _walls_top_um(d, prof))
+    nmax = cells_max(d.kind)
+    n_lo = min(nmax, _trim_cells(d, prof, trim_um))
+    out["cells"] = (float(n_lo), float(nmax))
+    one = max(footprint_um(d.kind, shape, d.pitch_um, n_lo, n_lo))
+    most = max(footprint_um(d.kind, shape, d.pitch_um, nmax, nmax))
+    lo_w = math.ceil(one / 10.0 - 1e-9) * 10.0
+    out["width"] = (lo_w, max(lo_w, math.floor(most / 10.0 + 1e-9) * 10.0))
+    return out
 
 
 def _cell_word(d: Design) -> str:
@@ -278,22 +434,27 @@ def solve(d: Design, prof: Any, touched: str = "", *, trim_um: Optional[float] =
             notes.append(f"Wall raised to {lw:g} µm: one printed line.")
         elif d.wall_um is not None and abs(d.wall_um - lw) < 1e-9:
             d.wall_um = None
-    # the height in whole layers, within the card's range
-    hmax = height_max_um(d.kind)
+    # 1.9: the base pad's layers within the card's range
+    d.pad_layers = min(pad_layers_max(d.kind), max(1, int(d.pad_layers or 4)))
+    # the height in whole layers, within the card's range (1.9: walls also within the card's layer count)
+    hmax = top_height_um(d.kind, prof)
     if d.height_um is not None:
         H = round(float(d.height_um) / dz) * dz
         if H < dz:
             H = dz
         if H > hmax + 1e-9:
-            H = math.floor(hmax / dz) * dz
+            H = hmax
             notes.append(f"Height lowered to {H:,.0f} µm, the tallest lattice.")
         elif abs(H - float(d.height_um)) > 1e-6 and touched == "height":
             notes.append(f"Height rounded to {H:,.0f} µm: whole {dz:g} µm layers.")
         d.height_um = H
-    # the pitch: never below the clearance limit, never above the card's largest cell
+    # the pitch: never below the clearance limit (1.9: nor the card's smallest cell), never above its largest cell
     pmax = pitch_max_um(d.kind)
-    a_min = math.ceil(pitch_min_um(d, prof) - 1e-9)
-    if d.pitch_um < a_min - 1e-9:
+    a_min = pitch_lo_um(d, prof)
+    if d.pitch_um < a_min - 1e-9 and a_min > math.ceil(pitch_min_um(d, prof) - 1e-9):
+        d.pitch_um = float(a_min)
+        notes.append(f"Pitch raised to {a_min:,.0f} µm, the smallest cell.")
+    elif d.pitch_um < a_min - 1e-9:
         d.pitch_um = float(a_min)
         if strut:
             what = "pillars" if d.kind == "pillar_strut" else "nodes"
@@ -309,23 +470,20 @@ def solve(d: Design, prof: Any, touched: str = "", *, trim_um: Optional[float] =
         if d.height_um is None:                          # auto: the tiers' own height, it follows the cell
             t = tier(d.kind, d.cell, d.shape, d.pitch_um, prof, d.angle)
             if (int(d.nz or 1) * t["layers"] + 1) * dz > hmax + 1e-9:
-                d.height_um, d.nz = math.floor(hmax / dz) * dz, None
+                d.height_um, d.nz = hmax, None
                 notes.append(f"Height held at {d.height_um:,.0f} µm, the tallest lattice.")
         if d.height_um is not None and not _fits(d, prof):
             t = tier(d.kind, d.cell, d.shape, d.pitch_um, prof, d.angle)
             H = float(d.height_um)
-            if touched == "pitch":
-                lo, hi = int(a_min), int(math.floor(d.pitch_um))
-                best = None
-                while lo <= hi:                          # the cell height never falls as the pitch grows
-                    mid = (lo + hi) // 2
-                    if _fits(replace(d, pitch_um=float(mid)), prof):
-                        best, lo = mid, mid + 1
-                    else:
-                        hi = mid - 1
-                if best is not None:
+            if touched in ("pitch", "angle_slide"):
+                best = _widest_pitch(d, prof, int(a_min), int(math.floor(d.pitch_um)), H)
+                if best is not None and touched == "pitch":
                     d.pitch_um = float(best)
                     notes.append(f"Pitch held at {best:,.0f} µm: a wider cell needs more than {H:,.0f} µm height.")
+                elif best is not None:                   # 1.9: the angle slider moved: the pitch makes room
+                    d.pitch_um = float(best)
+                    shown = float(d.angle) if d.angle is not None else angle_min_deg(prof)
+                    notes.append(f"Pitch lowered to {best:,.0f} µm so a cell fits in {H:,.0f} µm at {shown:g}°.")
             elif touched == "angle" and d.angle is not None:
                 lo, hi = angle_min_deg(prof), float(d.angle)
                 if _fits(replace(d, angle=None), prof):
@@ -347,7 +505,7 @@ def solve(d: Design, prof: Any, touched: str = "", *, trim_um: Optional[float] =
                              f"{t['angle_deg']:.4g}°.")
         if d.nz is not None and d.height_um is not None:
             t = tier(d.kind, d.cell, d.shape, d.pitch_um, prof, d.angle)
-            fit = (int(round(d.height_um / dz)) - 1) // t["layers"]
+            fit = _fit_tiers(d.kind, int(round(d.height_um / dz)) - 1, t["layers"])
             if d.nz > fit or d.nz < 1:
                 d.nz = None
         elif d.nz is not None and d.nz < 1:
@@ -412,7 +570,7 @@ def from_values(kind: str, values: dict, prof: Any, size: str = "cells", width_u
             if prof is not None:
                 try:
                     t = tier(kind, d.cell, d.shape, d.pitch_um, prof, d.angle)
-                    fit = (int(round(d.height_um / dz)) - 1) // t["layers"]
+                    fit = _fit_tiers(kind, int(round(d.height_um / dz)) - 1, t["layers"])
                     d.nz = None if nz == fit else nz
                 except ValueError:
                     d.nz = nz
@@ -422,14 +580,18 @@ def from_values(kind: str, values: dict, prof: Any, size: str = "cells", width_u
         d.cell = d.shape = v.get("cell_shape") or "hex"
         d.wall_um = float(v["wall_um"]) if v.get("wall_um") else None
         d.height_um = int(v.get("layers") or 20) * dz
+    d.base_pad = bool(v.get("base_pad"))                 # 1.9: the base pad (the card's switch and layers)
+    d.pad_layers = int(v.get("pad_layers") or 4)
     return d
 
 
 def to_values(d: Design, prof: Any) -> dict:
-    """The card's values for the design: the keys the developer owns (cell, grid, pitch, cells, tiers, height, angle,
-    thickness / wall, layers). The height goes as None when it is the tiers' own (the card then says "from tiers")."""
+    """The card's values for the design: the keys the builder owns (cell, grid, pitch, cells, tiers, height, angle,
+    thickness / wall, layers; 1.9: the base pad and its layers). The height goes as None when it is the tiers' own (the
+    card then says "from tiers")."""
     dz = _dz(prof)
-    out: dict = {"cell_um": float(d.pitch_um), "nx": int(d.nx), "ny": int(d.ny)}
+    out: dict = {"cell_um": float(d.pitch_um), "nx": int(d.nx), "ny": int(d.ny), "base_pad": bool(d.base_pad),
+                 "pad_layers": int(d.pad_layers)}
     if d.kind in STRUT_KINDS:
         n = numbers(d, prof)
         nz = max(1, int(n["nz"]))
@@ -481,17 +643,18 @@ def preview(d: Design, prof: Any, *, max_cells: int = PREVIEW_CELLS, max_tiers: 
     a = float(d.pitch_um)
     out: dict = {"kind": d.kind, "struts": [], "pillars": [], "nodes": [], "walls": [], "pitch_um": a,
                  "total": (int(d.nx), int(d.ny), int(n.get("nz") or 1)), "built_deg": n.get("built_deg"),
-                 "cell_height_um": n.get("cell_height_um"), "drop_um": float(prof.droplet_um)}
+                 "cell_height_um": n.get("cell_height_um"), "drop_um": float(prof.arc_diameter_um)}
     if d.kind not in STRUT_KINDS:
         segs, _f = L._wall_segments(d.cell, a / 1000.0, px, py)
         out["walls"] = [(x0 * 1000.0, y0 * 1000.0, x1 * 1000.0, y1 * 1000.0) for (x0, y0), (x1, y1) in segs]
         out.update(height_um=n["height_um"], shown=(px, py, 1), wall_um=n["wall_print_um"],
                    total=(int(d.nx), int(d.ny), 1))
+        _lift(out, float(n.get("pad_um") or 0.0))
         out["side"] = side_slab(out, d.cell)
         return out
     if not n.get("nz"):
-        out.update(height_um=0.0, shown=(px, py, 0), strut_um=d.strut_drops * prof.droplet_um,
-                   pillar_um=d.drops * prof.droplet_um)
+        out.update(height_um=0.0, shown=(px, py, 0), strut_um=d.strut_drops * prof.arc_diameter_um,
+                   pillar_um=d.drops * prof.arc_diameter_um)
         return out
     g = L._Grid(d.shape, a / 1000.0, px, py)
     P = [(float(x) * 1000.0, float(y) * 1000.0) for x, y in g.pts]
@@ -579,10 +742,23 @@ def preview(d: Design, prof: Any, *, max_cells: int = PREVIEW_CELLS, max_tiers: 
                         for c in edge_cells.get((i, j), []):
                             strut(c, z0, mid, zm)
                             strut(mid, zm, c, z1)
-    out.update(height_um=top, shown=(px, py, len(bounds)), strut_um=d.strut_drops * float(prof.droplet_um),
-               pillar_um=d.drops * float(prof.droplet_um))
+    out.update(height_um=top, shown=(px, py, len(bounds)), strut_um=d.strut_drops * float(prof.arc_diameter_um),
+               pillar_um=d.drops * float(prof.arc_diameter_um))
+    _lift(out, float(n.get("pad_um") or 0.0))
     out["side"] = side_slab(out, d.shape)
     return out
+
+
+def _lift(geo: dict, pad_um: float) -> None:
+    """1.9: the base pad under the preview: every strut, pillar and node lifted by the pad's height, the pad's top
+    (`pad_um`) recorded for the painter, the shown height the pad's plus the lattice's (walls stand on the pad)."""
+    geo["pad_um"] = float(pad_um)
+    if pad_um <= 0:
+        return
+    geo["struts"] = [(a, b, c + pad_um, e, f, g + pad_um) for a, b, c, e, f, g in geo.get("struts", [])]
+    geo["pillars"] = [(a, b, c + pad_um, e, f, g + pad_um) for a, b, c, e, f, g in geo.get("pillars", [])]
+    geo["nodes"] = [(x, y, z + pad_um) for x, y, z in geo.get("nodes", [])]
+    geo["height_um"] = float(geo.get("height_um") or 0.0) + pad_um
 
 
 #: the side view draws the front row of cells, at most this many cells across (the whole projection is a thicket)
@@ -612,9 +788,34 @@ def side_slab(geo: dict, shape: str) -> dict:
             "walls": [w for w in geo.get("walls", []) if inside((w[0], w[1]), (w[2], w[3]))]}
 
 
+def angle_step(d: Design, prof: Any, angle: Optional[float], trim_um: Optional[float] = None, *,
+               cancel_token: Any = None) -> dict:
+    """1.9 (row B8): one position of the angle slider, worked out off the GUI thread: the design `d` (as it was when
+    the drag began) at the strut angle `angle` (None = the preset's), re-solved — the height follows when it is the
+    tiers' own; a fixed height keeps its tiers that fit and the pitch makes room when one cell no longer fits
+    (`solve(…, "angle_slide")`) — with its numbers, its preview and the sliders' new ranges. `cancel_token` is
+    checked between the steps (a newer position cancels this one)."""
+    def chk() -> None:
+        if cancel_token is not None:
+            cancel_token.check()
+    d = replace(d, angle=None if angle is None else float(angle))
+    if d.height_um is not None:
+        d.nz = None
+    chk()
+    d2, notes = solve(d, prof, "angle_slide", trim_um=trim_um)
+    chk()
+    n = numbers(d2, prof)
+    chk()
+    geo = preview(d2, prof)
+    chk()
+    rng = slider_ranges(d2, prof, trim_um=trim_um)
+    return {"design": d2, "notes": notes, "numbers": n, "preview": geo, "ranges": rng, "angle": angle}
+
+
 __all__ = ["Design", "numbers", "solve", "from_values", "to_values", "preview", "drops_for", "set_drops", "tier",
            "angle_min_deg", "pitch_min_um", "footprint_um", "cells_in", "cell_choices", "shape_choices",
-           "STRUT_KINDS", "ANGLE_MAX_DEG", "CELL_NAMES"]
+           "STRUT_KINDS", "ANGLE_MAX_DEG", "CELL_NAMES", "slider_ranges", "angle_max_deg", "angle_step",
+           "pitch_lo_um", "top_height_um", "ANGLE_STEP_DEG"]
 
 
 # =========================================================================== #
@@ -629,7 +830,16 @@ from .widgets import ElideLabel, KeyValueList, NumberField, ParamRow, SegmentedC
 
 #: a typed value is applied this long after the last key press when it needs no snap (a snap waits for Enter / Tab)
 TYPE_MS = 450
-#: the full card holds a value the generator refuses (the developer shows the nearest buildable design meanwhile)
+#: 1.9 (row B8): the angle slider is worked out at most this often while it moves, and its worker polled this often
+#: (display pacing only: no result depends on them)
+ANGLE_DEBOUNCE_MS = 40
+ANGLE_POLL_MS = 20
+#: the angle row's help, and the base pad's (1.9)
+ANGLE_HELP = ("Struts lean at this angle from the plate or steeper. It starts at the active preset's critical angle. "
+              "Moving it redraws the lattice: the height follows, or a fixed height makes room with a smaller pitch.")
+PAD_HELP = ("A dense spiral pad printed under the lattice (the current-collector contact), each layer turned; the "
+            "lattice starts on top of it. Its size follows the lattice (or the trim circle).")
+#: the full card holds a value the generator refuses (the builder shows the nearest buildable design meanwhile)
 REFUSED_LINE = "Advanced holds a refused value: see its field, or move a control here."
 
 
@@ -642,12 +852,15 @@ def _qc(hex_: str, alpha: Optional[int] = None) -> QColor:
 
 class SliderRow(QWidget):
     """A label over a slider and its number field. `edited(value, final)`: the slider and Enter / Tab are final (a
-    value is snapped at once); typing is not (it is applied after a pause only when it needs no snap)."""
+    value is snapped at once); typing is not (it is applied after a pause only when it needs no snap).
+    1.9: `wire_field=False` leaves the field's typing to the owner (the angle row: its slider works live, its field
+    snaps when the typing ends); the slider's range is set inside the buildable range (`set_range`)."""
 
     edited = Signal(float, bool)
 
     def __init__(self, key: str, text: str, unit: str, *, res: float = 1.0, decimals: int = 0, integer: bool = False,
-                 help_text: str = "", field_w: int = 96, parent: Optional[QWidget] = None) -> None:
+                 help_text: str = "", field_w: int = 96, wire_field: bool = True,
+                 parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.key = key
         self.res = float(res)
@@ -673,9 +886,10 @@ class SliderRow(QWidget):
         self._timer.setSingleShot(True)
         self._timer.setInterval(TYPE_MS)
         self._timer.timeout.connect(lambda: self._emit(False))
-        self.slider.valueChanged.connect(self._slid)
-        self.field.valueEdited.connect(lambda _v: self._timer.start())
-        self.field.editingFinished.connect(lambda: (self._timer.stop(), self._emit(True)))
+        if wire_field:
+            self.slider.valueChanged.connect(self._slid)
+            self.field.valueEdited.connect(lambda _v: self._timer.start())
+            self.field.editingFinished.connect(lambda: (self._timer.stop(), self._emit(True)))
 
     def _slid(self, i: int) -> None:
         self.field.setValue(i * self.res)
@@ -687,8 +901,12 @@ class SliderRow(QWidget):
             self.edited.emit(float(v), bool(final))
 
     def set_range(self, lo: float, hi: float) -> None:
+        """The slider's ends inside [lo, hi] (1.9: the first position at or above `lo`, the last at or below `hi`,
+        so no position lies outside a buildable range)."""
+        i_lo = int(math.ceil(float(lo) / self.res - 1e-9))
+        i_hi = int(math.floor(float(hi) / self.res + 1e-9))
         self.slider.blockSignals(True)
-        self.slider.setRange(int(round(lo / self.res)), max(int(round(lo / self.res)), int(round(hi / self.res))))
+        self.slider.setRange(i_lo, max(i_lo, i_hi))
         self.slider.setPageStep(max(1, (self.slider.maximum() - self.slider.minimum()) // 20))
         self.slider.blockSignals(False)
 
@@ -812,13 +1030,19 @@ class LatticePreview(QWidget):
             return base - z * s
         p.setPen(QPen(_qc(pal["border_strong"]), 1.5))
         p.drawLine(QPointF(X(x0), base), QPointF(X(x1), base))
-        if walls:                                   # walls stand from the plate to the top
+        pad = float(g.get("pad_um") or 0.0)
+        if pad > 0:                                 # 1.9: the base pad, a band on the plate (at least 3 px)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(_qc(pal["text_muted"], 120))
+            hp = max(3.0, pad * s)
+            p.drawRect(QRectF(X(x0), base - hp, (x1 - x0) * s, hp))
+        if walls:                                   # walls stand from the plate (or the pad) to the top
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(_qc(pal["text_muted"], 150))
             w = float(g.get("wall_um") or 0.0)
             for a_, _b, c_, _d in walls:
                 lo, hi = min(a_, c_) - w / 2.0, max(a_, c_) + w / 2.0
-                p.drawRect(QRectF(X(lo), Z(H), max(1.0, (hi - lo) * s), H * s))
+                p.drawRect(QRectF(X(lo), Z(H), max(1.0, (hi - lo) * s), (H - pad) * s))
         pw = max(1.5, min(4.0, float(g.get("pillar_um") or 0.0) * s))
         p.setPen(QPen(_qc(pal["text_muted"], 220), pw, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
         for x, _y, za, _x, _y2, zb in pil:
@@ -843,10 +1067,10 @@ class LatticePreview(QWidget):
         ch = g.get("cell_height_um")
         if ch and g.get("kind") in STRUT_KINDS:
             xr = X(x1) + 5
-            p.drawLine(QPointF(xr, Z(0)), QPointF(xr, Z(ch)))
-            for z in (0.0, ch):
+            p.drawLine(QPointF(xr, Z(pad)), QPointF(xr, Z(pad + ch)))
+            for z in (pad, pad + ch):
                 p.drawLine(QPointF(xr - 3, Z(z)), QPointF(xr + 3, Z(z)))
-            p.drawText(QPointF(xr + 5, Z(ch / 2.0) + fm.ascent() / 2.0), f"h {ch:,.0f} µm")
+            p.drawText(QPointF(xr + 5, Z(pad + ch / 2.0) + fm.ascent() / 2.0), f"h {ch:,.0f} µm")
         a = float(g.get("pitch_um") or 0.0)
         if a > 0:
             xa = X(x0 + rad)
@@ -901,7 +1125,7 @@ class LatticePreview(QWidget):
 
 
 class SimpleBuilder(QWidget):
-    """The simple developer (see the module docstring): `changed(values, touched)` with the card's values for the
+    """The simple builder (see the module docstring): `changed(values, touched)` with the card's values for the
     design on screen whenever the user moves a control; `load(kind, values, prof)` takes the card's values back (no
     snap, no signal)."""
 
@@ -926,11 +1150,14 @@ class SimpleBuilder(QWidget):
         self.grid_row = ParamRow("lb_grid", "Grid", self.grid, field_w=150,
                                  help_text="Hex: the cells on a triangular grid. Square: a square grid.")
         lay.addWidget(self.grid_row)
-        self.angle = NumberField(minimum=0.0, maximum=1e9, step=1.0, decimals=2, unit="°", value=None)
+        # 1.9 (row B8): the angle is a slider too — it re-solves the height (or the pitch) and redraws the preview as
+        # it moves (worked out off the GUI thread); its field snaps a typed value when the typing ends
+        self.angle_row = SliderRow("lb_angle", "Critical angle", "°", res=ANGLE_STEP_DEG, decimals=2,
+                                   wire_field=False, help_text=ANGLE_HELP)
+        self.angle = self.angle_row.field
         self.angle.editingFinished.connect(lambda: self._typed("angle", self.angle.value()))
-        self.angle_row = ParamRow("lb_angle", "Critical angle", self.angle, field_w=120,
-                                  help_text="Struts lean at this angle from the plate or steeper. It starts at the "
-                                            "active preset's critical angle; a lower value is raised to it.")
+        self.angle_row.slider.valueChanged.connect(self._angle_slid)
+        self.angle_row.slider.sliderReleased.connect(self._angle_released)
         lay.addWidget(self.angle_row)
         self.diam = NumberField(minimum=0.0, maximum=1e9, step=30.0, decimals=1, unit="µm", value=None)
         self.diam.editingFinished.connect(lambda: self._typed("drops" if self.design.kind in STRUT_KINDS else "wall",
@@ -960,6 +1187,25 @@ class SimpleBuilder(QWidget):
                                help_text="The footprint's width and depth: as many cells as fit in it.")
         self.width.edited.connect(lambda v, fin: self._moved("width", v, fin))
         lay.addWidget(self.width)
+        # 1.9 (row B6): a base pad under the lattice, offered (off until chosen); the card's switch and layers
+        from PySide6.QtWidgets import QCheckBox
+        self.pad = QCheckBox("Base pad")
+        self.pad.setToolTip(PAD_HELP)
+        self.pad.setAccessibleName("Base pad")
+        self.pad.toggled.connect(lambda _on: self._pad("on"))
+        pad_wrap = QWidget()
+        pw = QHBoxLayout(pad_wrap)
+        pw.setContentsMargins(22, 0, 0, 0)                # lined up with the rows' labels
+        pw.addWidget(self.pad)
+        pw.addStretch(1)
+        lay.addWidget(pad_wrap)
+        self.pad_layers = NumberField(minimum=1, maximum=pad_layers_max("pillar_strut"), step=1, integer=True,
+                                      value=4)
+        self.pad_layers.editingFinished.connect(lambda: self._pad("layers"))
+        self.pad_row = ParamRow("lb_pad_layers", "Pad layers", self.pad_layers, field_w=120,
+                                help_text="Layers of the base pad; the lattice starts on top of them.")
+        self.pad_row.hide()
+        lay.addWidget(self.pad_row)
         self.preview = LatticePreview()
         lay.addWidget(self.preview)
         self.readout = KeyValueList(label_w=84)
@@ -968,6 +1214,19 @@ class SimpleBuilder(QWidget):
         self.line.hide()
         lay.addWidget(self.line)
         self._loading = False
+        # the angle slider's live work: a short timer between positions, one worker at a time (cancelled by a newer
+        # position and when the window closes), its result polled on the GUI thread
+        self._angle_base: Optional[Design] = None         # the design as it was when the drag began
+        self._angle_want: Optional[float] = None
+        self._angle_job: Any = None
+        self._angle_dirty = False                         # shown, not yet written to the card (the slider is held)
+        self._angle_timer = QTimer(self)
+        self._angle_timer.setSingleShot(True)
+        self._angle_timer.setInterval(ANGLE_DEBOUNCE_MS)
+        self._angle_timer.timeout.connect(self._angle_start)
+        self._angle_poll = QTimer(self)
+        self._angle_poll.setInterval(ANGLE_POLL_MS)
+        self._angle_poll.timeout.connect(self._angle_poll_tick)
         self.setEnabled(False)
 
     # ------------------------------------------------------------------ in
@@ -1088,12 +1347,111 @@ class SimpleBuilder(QWidget):
         self._show()
         self.changed.emit(to_values(d2, self._prof), touched)
 
+    # ------------------------------------------------------------------ 1.9 (row B6): the base pad
+    def _pad(self, what: str) -> None:
+        if self._loading or self._prof is None:
+            return
+        d = replace(self.design)
+        if what == "on":
+            if bool(self.pad.isChecked()) == bool(d.base_pad):
+                return
+            d.base_pad = bool(self.pad.isChecked())
+        else:
+            v = self.pad_layers.value()
+            if v is None or not self.pad_layers.isValid() or int(v) == int(d.pad_layers):
+                return
+            d.pad_layers = int(v)
+        self._apply(d, "pad", True)
+
+    # ------------------------------------------------------------------ 1.9 (row B8): the angle slider, live
+    def _angle_slid(self, i: int) -> None:
+        """A new angle position: shown in the field at once, worked out off the GUI thread (at most every
+        ANGLE_DEBOUNCE_MS while it moves); the lowest position is the preset's own angle."""
+        if self._loading or self._prof is None or self.design.kind not in STRUT_KINDS:
+            return
+        sl = self.angle_row.slider
+        ang = None if i <= sl.minimum() else round(i * ANGLE_STEP_DEG, 6)
+        if self._angle_base is None:
+            self._angle_base = replace(self.design)
+        self._angle_want = ang
+        self.angle.blockSignals(True)
+        self.angle.setValue(float(ang) if ang is not None else angle_min_deg(self._prof))
+        self.angle.blockSignals(False)
+        if not self._angle_timer.isActive():
+            self._angle_timer.start()
+
+    def _angle_start(self) -> None:
+        if self._angle_base is None or self._prof is None:
+            return
+        job = self._angle_job
+        if job is not None and job.running:
+            job.cancel()                                   # a newer position: the older one stops
+        from .tasks import ThreadJob
+        self._angle_job = ThreadJob(angle_step, replace(self._angle_base), self._prof, self._angle_want, self._trim,
+                                    name="ajslice-lattice-angle")
+        self._angle_poll.start()
+
+    def _angle_poll_tick(self) -> None:
+        job = self._angle_job
+        if job is None or job.running:
+            return
+        self._angle_poll.stop()
+        self._angle_job = None
+        if job.cancelled:
+            return
+        try:
+            res = job.future.result()
+        except BaseException:                              # noqa: BLE001 — display only: the slider stays usable
+            log.debug("lattice angle step", exc_info=True)
+            return
+        self.design = res["design"]
+        self.notes = list(res["notes"])
+        self._show(pre=res)
+        if self._angle_timer.isActive() or self.angle_row.slider.isSliderDown():
+            self._angle_dirty = True                       # still moving: the card takes it when the slider stops
+        else:
+            self._angle_commit()
+
+    def _angle_released(self) -> None:
+        if self._angle_timer.isActive() or self._angle_job is not None:
+            return                                         # the last position's result commits when it arrives
+        if self._angle_dirty:
+            self._angle_commit()
+        else:
+            self._angle_base = None
+
+    def _angle_commit(self) -> None:
+        """The angle the slider stopped at goes to the card (one change, one undo step)."""
+        self._angle_base = None
+        self._angle_dirty = False
+        self.changed.emit(to_values(self.design, self._prof), "angle")
+
+    def settle(self, timeout_s: float = 10.0) -> None:
+        """Tests / demos: the angle slider's pending position worked out now and its result shown."""
+        if self._angle_timer.isActive():
+            self._angle_timer.stop()
+            self._angle_start()
+        job = self._angle_job
+        if job is not None:
+            job.join(timeout_s)
+            self._angle_poll_tick()
+
+    def stop_preview(self, wait_s: float = 1.0) -> None:
+        """The window closes: the angle slider's worker is cancelled and waited for (briefly: it is light)."""
+        self._angle_timer.stop()
+        self._angle_poll.stop()
+        job = self._angle_job
+        if job is not None and job.running:
+            job.cancel()
+            job.join(wait_s)
+
     # ------------------------------------------------------------------ out
     def note(self) -> str:
         """The one line shown (the first snap), or ""."""
         return self.notes[0] if self.notes else ""
 
-    def _show(self) -> None:
+    def _show(self, pre: Optional[dict] = None) -> None:
+        """The design on screen; `pre` (the angle slider's worker): its numbers, preview and ranges, not recomputed."""
         d, prof = self.design, self._prof
         self._loading = True
         try:
@@ -1115,13 +1473,23 @@ class SimpleBuilder(QWidget):
             self.size.set_current(d.size)
             self.cells.setVisible(d.size == "cells")
             self.width.setVisible(d.size == "width")
+            self.pad.blockSignals(True)
+            self.pad.setChecked(bool(d.base_pad))
+            self.pad.blockSignals(False)
+            self.pad_row.setVisible(bool(d.base_pad))
+            if not self.pad_layers.hasFocus():
+                self.pad_layers.blockSignals(True)
+                self.pad_layers.setValue(int(d.pad_layers))
+                self.pad_layers.blockSignals(False)
             if prof is None:
                 self.preview.set_geometry(None)
                 return
-            dd = float(prof.droplet_um)
+            dd = float(prof.arc_diameter_um)
+            dragging = self.angle_row.slider.isSliderDown()
             if strut:
                 th_min = angle_min_deg(prof)
-                self.angle.setValue(float(d.angle) if d.angle is not None else th_min)
+                if not dragging:
+                    self.angle.setValue(float(d.angle) if d.angle is not None else th_min)
                 self.diam_row.label.setText("Pillar diameter" if d.kind == "pillar_strut" else "Strut diameter")
                 tip = (f"Whole drops of {dd:g} µm (1 to {int(L.STRUT_DROPS_MAX)}); the struts take the same. "
                        "A different strut thickness: Advanced.")
@@ -1137,30 +1505,40 @@ class SimpleBuilder(QWidget):
             for w in (self.diam_row.label, self.diam):
                 w.setToolTip(tip)
             refused = False
-            try:
-                n = numbers(d, prof)
-            except ValueError:                             # the full card holds a value the generator refuses:
-                refused = True                             # show the nearest buildable design, change nothing
-                d = solve(d, prof, "")[0]
-                n = numbers(d, prof)
-            pmin = float(_param(d.kind, "cell_um")["min"])
+            if pre is not None:
+                n, geo, rng = pre["numbers"], pre["preview"], pre["ranges"]
+            else:
+                try:
+                    n = numbers(d, prof)
+                except ValueError:                         # the full card holds a value the generator refuses:
+                    refused = True                         # show the nearest buildable design, change nothing
+                    d = solve(d, prof, "")[0]
+                    n = numbers(d, prof)
+                geo = preview(d, prof)
+                rng = slider_ranges(d, prof, trim_um=self._trim)
             self.pitch.set_text("Pitch", "Centre-to-centre distance of neighbouring cells. Smaller pitch: more "
                                          "cells and tiers in the same space." if strut else
                                 "Centre-to-centre distance of neighbouring cells.")
-            self.pitch.set_range(pmin, max(2000.0, d.pitch_um))
+            # 1.9 (row B8): every slider spans what the lattice can build (`slider_ranges` says how each end is solved)
+            self.pitch.set_range(*rng["pitch"])
             self.pitch.set_value(d.pitch_um)
             dz = _dz(prof)
             self.height.res = dz
             self.height.field._step = dz
-            self.height.set_range(2 * dz, max(2000.0, 2.0 * float(n.get("height_um") or 0.0)))
+            self.height.set_range(*rng["height"])
             self.height.set_value(float(n["height_um"]))
-            self.cells.set_range(1, max(40, d.nx, d.ny))
+            if strut and not dragging:
+                self.angle_row.set_range(*rng["angle"])
+                sl = self.angle_row.slider
+                sl.blockSignals(True)
+                sl.setValue(sl.minimum() if d.angle is None else int(round(float(d.angle) / ANGLE_STEP_DEG)))
+                sl.blockSignals(False)
+            self.cells.set_range(*rng["cells"])
             self.cells.set_value(d.nx)
-            one = max(footprint_um(d.kind, d.shape if strut else d.cell, d.pitch_um, 1, 1))
-            self.width.set_range(math.ceil(one / 10.0) * 10.0, max(10000.0, float(d.width_um or 0.0)))
+            self.width.set_range(*rng["width"])
             if d.width_um:
                 self.width.set_value(float(d.width_um))
-            self.preview.set_geometry(preview(d, prof))
+            self.preview.set_geometry(geo)
             self._readout(n, d)
             t = REFUSED_LINE if refused else self.note()
             self.line.set("warn" if refused else "info", _esc(t))
@@ -1194,6 +1572,11 @@ class SimpleBuilder(QWidget):
         self.readout.add("Footprint", f"{fp[0] / 1000:.2f} × {fp[1] / 1000:.2f} mm" + (" · over 8 mm" if wide else ""),
                          tooltip=("Rule of thumb: no more than 8 mm wide (a footprint warning)." if wide else
                                   "The nominal footprint, without a trim circle."), sev="warn" if wide else None)
+        if n.get("pad_layers"):                            # 1.9 (row B6)
+            k = int(n["pad_layers"])
+            self.readout.add("Base pad", f"{k} layer{'s' if k != 1 else ''} · {float(n['pad_um']):,.4g} µm",
+                             tooltip="Printed under the lattice; the lattice starts on top of it (est. at the layer "
+                                     "height).")
 
     def retheme(self, theme: str = "") -> None:
         self.preview.update()

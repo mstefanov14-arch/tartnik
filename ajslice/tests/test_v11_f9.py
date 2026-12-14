@@ -1,5 +1,5 @@
 """
-v1.1 fix round, builder F9 (briefs/2026-11-02_v110/FIX9_wording_gui_cli_docs.md): QA3's defects 3 and 6–10 and QA2's
+v1.1 fix round,: the defects 3 and 6–10 and
 defect 13 — the wording, the GUI, the command line.
 * the optimizer's own reading of the original says the share a strut printed as one drop covers, as the slicer does;
 * the command line names a size only with its number, and its why / suggestions name its own flags;
@@ -11,6 +11,7 @@ defect 13 — the wording, the GUI, the command line.
   ceiling; "volume kept" said as the match it is; the exported op summaries follow the pane's rule (no "a → a").
 SYNTHETIC inputs only: shapes built here and the committed synthetic fixtures.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import hashlib
@@ -42,13 +43,13 @@ REPO = Path(__file__).resolve().parents[2]
 OPT_SYN = REPO / "fixtures" / "optimizer" / "synthetic"
 
 
-def mike() -> ProcessProfile:
-    """Mike's app profile: preset 300, droplet 30 µm, layer 2 µm, critical 40°."""
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+def app_profile() -> ProcessProfile:
+    """The app profile: preset 300, droplet 30 µm, layer 2 µm, critical 40°."""
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 # --------------------------------------------------------------------------- #
-# 1 — the optimizer gives the share for strut-drop layers (QA3 defect 6)
+# 1 — the optimizer gives the share for strut-drop layers
 # --------------------------------------------------------------------------- #
 def _cross_strut(arm_um: float = 170.0, w_um: float = 34.0):
     """A SYNTHETIC '+' strut 40 µm tall: printed as one drop per layer that cannot reach the arms' ends."""
@@ -61,7 +62,7 @@ def _cross_strut(arm_um: float = 170.0, w_um: float = 34.0):
 
 
 def _leaning_round_strut(d_um: float = 90.0, lean_deg: float = 45.0, h_um: float = 40.0):
-    """v1.6 WP-B4 (2026-11-10): a SYNTHETIC round strut, `h_um` tall, leaning `lean_deg` from the substrate along +x — an
+    """v1.6 (2026-11-10): a SYNTHETIC round strut, `h_um` tall, leaning `lean_deg` from the substrate along +x — an
     upright cylinder sheared: horizontal sections are ellipses d / sin(lean) × d, shifted dz·cot(lean)."""
     import math
     import trimesh
@@ -75,13 +76,13 @@ def _leaning_round_strut(d_um: float = 90.0, lean_deg: float = 45.0, h_um: float
 
 @pytest.mark.parametrize("preset", ["300", "300-LFP", "300-NMC"])
 def test_the_optimizer_says_the_strut_drop_share_as_the_slicer_does(preset):
-    # v1.6 work-package / work-package (2026-11-10; D1, process rule, and "Check the true section"): the upright cross (Ø 115.1
+    # v1.6 (2026-11-10; D1, and the true section checked): the upright cross (Ø 115.1
     # µm by area, over the 115 µm one Arc prints to size) and a leaning 160 µm one (its drop would cover 65 % of its true
     # section; ours) print filled and have no STRUT_DROP; a round Ø 90 µm strut leaning 45° is a strut whose drop covers
     # 71 % of its sliced section (ours).  At three presets (300-LFP / NMC: 45° also FAILs ANGLE; the WARN and its
     # sentence stay)
     from ajslice.pipeline import slice_mesh_obj
-    prof = mike() if preset == "300" else ProcessProfile.from_nozzle(preset)
+    prof = app_profile() if preset == "300" else ProcessProfile.from_nozzle(preset)
     res = slice_mesh_obj(_leaning_round_strut(), prof, name="F9_strut", scale=1.0)
     plain = [r.detail.get("plain") for r in C.diagnose(res).reasons if r.code == "STRUT_DROP"]
     assert plain == P.strut_drop_lines(res.plan.flags), plain          # the slicer's own sentence, its share
@@ -92,15 +93,15 @@ def test_the_optimizer_says_the_strut_drop_share_as_the_slicer_does(preset):
 
 
 # --------------------------------------------------------------------------- #
-# 2 — the command line: a size with its number, its own flags (QA3 defect 7)
+# 2 — the command line: a size with its number, its own flags
 # --------------------------------------------------------------------------- #
 def test_a_size_is_named_only_with_its_number():
     dropped = [("Solid support", "it still fails on 3 layers after 4 repair rounds (thin pillars lean too far at "
                                  "layers 2–9)")]
-    why, sug = C.no_candidate_reason(None, {"fail_layers": 9}, dropped, [], "solid", False, profile=mike(),
+    why, sug = C.no_candidate_reason(None, {"fail_layers": 9}, dropped, [], "solid", False, profile=app_profile(),
                                      wording="app")
     assert "larger size" not in why and not any("larger size" in s for s in sug), (why, sug)
-    why, sug = C.no_candidate_reason(None, {"fail_layers": 9}, dropped, [], "solid", False, profile=mike(),
+    why, sug = C.no_candidate_reason(None, {"fail_layers": 9}, dropped, [], "solid", False, profile=app_profile(),
                                      wording="app", size_um=640.0)
     assert sug[0] == "a larger size (about 640 µm tall)" and C.named_height_um(why) == 640.0, (why, sug)
 
@@ -144,7 +145,7 @@ def test_cli_optimize_prints_and_writes_the_flags(tmp_path, monkeypatch, capsys)
 
 
 # --------------------------------------------------------------------------- #
-# 3 — the command line gives optimize() what the app's worker gives it (QA3 defect 3)
+# 3 — the command line gives optimize() what the app's worker gives it
 # --------------------------------------------------------------------------- #
 def _mesh_sha(m) -> str:
     v = np.ascontiguousarray(np.asarray(m.vertices, dtype=np.float64))
@@ -177,18 +178,18 @@ def test_the_cli_passes_optimize_what_the_app_passes(tmp_path, monkeypatch):
     model = load_model(str(stl))
     prm = dict(intent="preserve", target_height_mm=0.34, max_width_mm=8.0, allow_removal=False)
     fakeC = types.SimpleNamespace(optimize=capture("app"), diagnose=C.diagnose)
-    W.run_task(fakeC, model.mesh, mike(), prm, Path(model.disp).stem)
+    W.run_task(fakeC, model.mesh, app_profile(), prm, Path(model.disp).stem)
     (sha_c, prof_c, kw_c), (sha_a, prof_a, kw_a) = seen["cli"], seen["app"]
     assert sha_c == sha_a                                                   # the same mesh, as loaded
     assert kw_c["target_height_mm"] == pytest.approx(kw_a["target_height_mm"])
     kw_c.pop("target_height_mm"), kw_a.pop("target_height_mm")
     assert kw_c == kw_a and kw_c["name"] == "SYNTH_room_window_door", (kw_c, kw_a)    # (the stem, as the app)
-    for f in ("droplet_um", "layer_height_um", "critical_angle_deg", "min_trace_um", "line_width_mm"):
+    for f in ("arc_diameter_um", "layer_height_um", "critical_angle_deg", "min_trace_um", "line_width_mm"):
         assert getattr(prof_c, f) == pytest.approx(getattr(prof_a, f)), f
 
 
 # --------------------------------------------------------------------------- #
-# 4 — the socket: narrower with its numbers; the clear version's layers as a range (QA3 defects 8, 10)
+# 4 — the socket: narrower with its numbers; the clear version's layers as a range (defects 8, 10)
 # --------------------------------------------------------------------------- #
 def _socket(n: int = 20) -> EL.Element:
     hole = box(-0.14, -0.14, 0.14, 0.14)
@@ -220,7 +221,7 @@ def test_a_socket_its_walls_narrow_is_said_narrower_with_before_and_after():
 
 
 # --------------------------------------------------------------------------- #
-# 5 — the GUI: every key on the shortcuts sheet; Use this design (QA3 defect 9)
+# 5 — the GUI: every key on the shortcuts sheet; Use this design
 # --------------------------------------------------------------------------- #
 def test_the_shortcuts_sheet_lists_every_key_the_window_binds(win):
     from PySide6.QtGui import QAction
@@ -239,14 +240,14 @@ def test_the_shortcuts_sheet_lists_every_key_the_window_binds(win):
 
 def test_use_this_design_says_nothing_is_written_until_export(qapp):
     from ajslice.gui.optimizer import CandidatePane
-    pane = CandidatePane("A · test", candidate=link_pair_candidate(mike()), gl=False)
+    pane = CandidatePane("A · test", candidate=link_pair_candidate(app_profile()), gl=False)
     tip = pane.use.toolTip()
     pane.deleteLater()
     assert "nothing is written until Export" in tip and not re.search(r"folder you choose|Save it as a NEW", tip), tip
 
 
 # --------------------------------------------------------------------------- #
-# 6 — the wording (QA3 defect 10, QA2 defect 13)
+# 6 — the wording
 # --------------------------------------------------------------------------- #
 def test_the_room_has_one_name_and_no_coordinate_says_minus_zero():
     room = EL.Element(kind="hole", k0=5, k1=9, regions={}, width_mm=0.152, where_mm=(-1e-7, 2.6e-2), roofed=True,
@@ -259,7 +260,7 @@ def test_the_room_has_one_name_and_no_coordinate_says_minus_zero():
 
 
 def test_a_bore_wide_enough_says_so_and_has_no_minus_zero():
-    prof = mike()
+    prof = app_profile()
     h = float(prof.layer_height_mm)
     c = (-0.058, -4e-7)
     hole = Point(*c).buffer(0.020, quad_segs=32)
@@ -296,7 +297,7 @@ def test_volume_kept_is_said_as_the_match_it_is():
 
 
 def test_the_exported_op_summaries_follow_the_panes_rule():
-    c = link_pair_candidate(mike())
+    c = link_pair_candidate(app_profile())
     c.ops = [OpReport(op="lattice_coarsen", summary="Free-form pattern kept: gaps opened to 161 µm, thin strokes drawn "
                                                     "at one line (8 → 8 openings)",
                       details=["Bore near (-58, -0) µm, layers 224–289: 36 → 36 µm across, the column grown by 5 µm",

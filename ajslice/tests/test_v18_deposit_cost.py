@@ -2,8 +2,9 @@
 judged again, and the check's report is the same in every field as when every layer is built (``reuse=False``, the
 check as package D5 wrote it).
 
-Every stack here is SYNTHETIC (shapes built in the test, mm); every test runs at presets 300 (Mike's values) and
+Every stack here is SYNTHETIC (shapes built in the test, mm); every test runs at presets 300 (the values) and
 300-LFP."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import random
@@ -20,7 +21,7 @@ PRESETS = ("300", "300-LFP")
 
 def profile(preset: str) -> ProcessProfile:
     if preset == "300":
-        return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+        return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
     return ProcessProfile.from_nozzle(preset)
 
 

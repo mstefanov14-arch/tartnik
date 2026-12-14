@@ -1,9 +1,9 @@
 """
-v1.1 fix round, builder F1 — the optimizer keeps every design element; an articulated output is never dropped for
+v1.1 fix round, — the optimizer keeps every design element; an articulated output is never dropped for
 time (docs/PLAN_v1.1.md §1, §4 items 3 and 10; the blind QA's defects 1–3, 2026-11-02).
 
-Mike: "Never delete a design element. Redesign it: thicker, coarser, re-angled, supported. More material is fine";
-answer 10: "both options should be offered".
+A design element is never deleted: it is redesigned — thicker, coarser, re-angled, supported; more material is
+fine; both options are offered.
 
 * a cabin with a door and windows under a flat roof: every candidate keeps them see-through, in its design AND in the
   app's own slice of it (the .lsp's paths), and still prints (0 FAIL in an independent re-slice);
@@ -16,9 +16,10 @@ answer 10: "both options should be offered".
 * suggestions are never circular;
 * the joint / naming / wording items of the brief (§4).
 
-SYNTHETIC geometry only (built here, or fixtures/optimizer/synthetic) — never a third-party model.  Both profiles: Mike's
+SYNTHETIC geometry only (built here, or fixtures/optimizer/synthetic) — never a third-party model.  Both profiles: the
 app profile (preset 300, droplet 30 µm, layer 2 µm, critical 40°) and 300-LFP (55° [ASSUMED]).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import pickle
@@ -40,16 +41,16 @@ from ajslice.optimize.contracts import Candidate, Metrics, OpReport, SectionStac
 OPT = Path(__file__).resolve().parents[2] / "fixtures" / "optimizer" / "synthetic"
 
 
-def mike() -> ProcessProfile:
-    """Mike's app profile (v1.0.0 test, 2026-11-01): preset 300, droplet 30 µm, layer 2 µm, critical 40°."""
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+def app_profile() -> ProcessProfile:
+    """The app profile (v1.0.0 test, 2026-11-01): preset 300, droplet 30 µm, layer 2 µm, critical 40°."""
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 def lfp() -> ProcessProfile:
     return ProcessProfile.from_nozzle("300-LFP")
 
 
-PROFILES = {"300@40": mike, "300-LFP@55": lfp}
+PROFILES = {"300@40": app_profile, "300-LFP@55": lfp}
 _RUNS: dict = {}
 
 
@@ -95,7 +96,7 @@ def run(key: str, mesh, prof_key: str, intent: str, height_mm: float, **kw):
     k = (key, prof_key, intent, round(height_mm, 6), tuple(sorted(kw.items())))
     if k not in _RUNS:
         prof = PROFILES[prof_key]()
-    # 2026-11-14, T-d (process rule, design rule: a shared cached run; this file keeps its own mesh developer and
+    # 2026-11-14, (a shared cached run; this file keeps its own mesh builder and
     # its own assertions): the run goes through the test cache (`test_v17_t3.app_run`); the cabin and the pin hinge
     # carry one shared label so that the files that optimize them with the same mesh, profile and options share
     # one stored result (was `optimize(…, name=key, …)` here, once per module)
@@ -141,7 +142,7 @@ def see_through(orig, cand, pitch_mm: float = 0.005) -> dict:
 @pytest.mark.parametrize("intent", ["preserve", "solid"])
 @pytest.mark.parametrize("prof_key", list(PROFILES))
 def test_cabin_every_candidate_keeps_its_windows_and_door(prof_key, intent):
-    """Mike: "Never delete a design element … More material is fine." The flat roof over the cabin cannot print; a
+    """A design element is never deleted; more material is fine. The flat roof over the cabin cannot print; a
     support may fill the hollow, but the windows (front view) and the door (side view) stay see-through — narrower or
     as a pointed arch — in the candidate's design and in its own slice; 0 FAIL in an independent re-slice."""
     from ajslice.optimize import elements as EL
@@ -173,8 +174,8 @@ def test_cabin_support_says_where_it_kept_the_openings_and_fills_the_hollow_in_p
     """The roof over the hollow cannot print as it is, and the candidate says what became of the hollow (never
     silently); a support's "What changed" names the openings it stayed out of.
 
-    v1.1 fix round 3 (E1), pinned result changed — Mike 2026-11-03 item 16 ("if its an overhang like a bridge or
-    strut, these should aim to be preserved with support"): the cabin's inside, which the windows and the door look
+    v1.1 fix round 3 (E1), pinned result changed — 2026-11-03 (an overhang like a bridge or
+    a strut is preserved with support): the cabin's inside, which the windows and the door look
     into, is now KEPT OPEN (its ceiling on a column with corbelled capitals) instead of filled, and the redesign alone
     (no G1 support) is a candidate too.  Before: every candidate had a G1 support and said "fills the hollow … flat
     ceiling"."""
@@ -202,7 +203,7 @@ def test_metrics_elements_counts_openings_and_bores_on_known_fixtures():
     see-through opening; the hollow under the roof is a roofed hole, not an opening."""
     from ajslice.optimize.metrics import elements
     from ajslice.optimize.stack import stack_from_mesh
-    p = mike()
+    p = app_profile()
     mesh, h = synth_cabin()
     cab = stack_from_mesh(mesh, p, target_height_mm=h)
     e = elements(cab, profile=p)
@@ -217,7 +218,7 @@ def test_metrics_elements_counts_openings_and_bores_on_known_fixtures():
 
 @pytest.mark.parametrize("prof_key", list(PROFILES))
 def test_the_bore_is_open_in_the_apps_own_slice_of_every_candidate(prof_key):
-    """Mike: "the chimney … is it supported, and is the bore still open".  On the original the slicer prints the tube
+    """The chimney: is it supported, and is the bore still open?  On the original the slicer prints the tube
     as one Arc per layer (the bore exists only in the design); every candidate's own slice keeps it open — no pillar
     drop over the bore, the bore open in the printed paths — or the candidate states it with a size."""
     from ajslice.optimize import elements as EL
@@ -247,7 +248,7 @@ def test_the_bore_is_open_in_the_apps_own_slice_of_every_candidate(prof_key):
 def test_widen_bores_keeps_the_cap_wider_than_the_tube_and_never_removes_the_column():
     from ajslice.optimize import elements as EL
     from ajslice.optimize.stack import stack_from_mesh
-    p = mike()
+    p = app_profile()
     mesh, h, _xy, _z = synth_narrow_chimney()
     st = stack_from_mesh(mesh, p, target_height_mm=h)
     b = _bore_element(st, p)
@@ -299,12 +300,12 @@ def test_element_losses_reports_a_lost_opening_with_a_stating_op_in_the_chain():
     assert element_losses(_cand([OpReport(op="widen_below")], judged=roof)) == []
 
 
-def test_judge_statuses_and_the_size_line():
+def test_judge_statuses_and_the_size_line(monkeypatch):
     """A wide opening the original prints but the candidate fills is "lost"; a bore the original's own slice already
     prints closed is "too_small" with a height that would keep it open."""
     from ajslice.optimize import elements as EL
     from ajslice.optimize.stack import stack_from_mesh
-    p = mike()
+    p = app_profile()
     mesh, h, _xy, _z = synth_narrow_chimney()
     st = stack_from_mesh(mesh, p, target_height_mm=h)
     b = _bore_element(st, p)[0]
@@ -319,6 +320,15 @@ def test_judge_statuses_and_the_size_line():
     assert j["status"] == "too_small" and j["stays_open_at_um"] and j["stays_open_at_um"] > 210
     assert re.search(r"would stay open at about \d+ µm tall", j["text"]), j["text"]
     b.share_print0 = 1.0
+    # 2026-12-13 (1.9): an element under the element floor (narrower than one trace, or on at most two layers) that a
+    # candidate closes is "floor", reported and never the gate's case; this bore is 22 µm across at a 30 µm trace, so
+    # it is "floor" with the reason said. Above the floor (both limits set to 0 here) it is "lost", as before.
+    j = EL.judge([b], filled, None, p, height_um=210.0)[0]
+    assert j["status"] == "floor" and j["floor_why"] == EL.below_floor(b, p) != ""
+    assert "below the element floor" in j["text"], j["text"]
+    monkeypatch.setattr(EL, "FLOOR_TRACES", 0.0)
+    monkeypatch.setattr(EL, "FLOOR_LAYERS", 0)
+    assert EL.below_floor(b, p) == ""
     assert EL.judge([b], filled, None, p, height_um=210.0)[0]["status"] == "lost"
 
 
@@ -330,7 +340,7 @@ SKIP_KEYS = {"output", "chain", "reason", "seconds", "budget_s", "text"}
 
 def test_a_tiny_chain_budget_gives_skipped_entries_that_pickle():
     from ajslice.optimize.candidates import optimize
-    cands = optimize(trimesh.load(str(OPT / "SYNTH_mushroom.stl")), mike(), intent="solid",
+    cands = optimize(trimesh.load(str(OPT / "SYNTH_mushroom.stl")), app_profile(), intent="solid",
                      target_height_mm=0.12, chain_budget_s=1e-3, operators=("widen_below",))
     assert len(cands) == 0
     assert cands.skipped, cands.notes
@@ -358,27 +368,27 @@ def _spy_budgets(monkeypatch):
 
 def test_no_time_limit_and_the_articulated_budget(monkeypatch):
     """None removes the time limit of every chain (the memory budget still holds); by default the two articulated
-    chains (Jointed, Solid body) get ARTICULATED_CHAIN_BUDGET_S = 600 s [ASSUMED], every other chain 240 s (Mike 2026-11-04)."""
+    chains (Jointed, Solid body) get ARTICULATED_CHAIN_BUDGET_S = 600 s [ASSUMED], every other chain 240 s (2026-11-04)."""
     from ajslice.optimize import candidates as C
     assert C.ARTICULATED_CHAIN_BUDGET_S == 600.0 and C.CHAIN_BUDGET_S == 240.0
     seen = _spy_budgets(monkeypatch)
     monkeypatch.setattr(C, "_run_chain", lambda stack, *a, **k: (stack, [], ["stub: no operator here"]))
-    # 2026-11-13, design rule (process rule: 'Separate, not articulated'): the articulated chains are SYNTH_pin_hinge's (the original holds
+    # 2026-11-13 (separate, not articulated): the articulated chains are SYNTH_pin_hinge's (the original holds
     # 2 of 2); SYNTH_link_pair's original holds neither part, so it runs the separate-parts chains (was SYNTH_link_pair)
     pair = trimesh.load(str(OPT / "SYNTH_pin_hinge.stl"))
     C.optimize(pair, lfp(), intent="preserve", target_height_mm=0.5, operators=("widen_below",))
     # v1.1 fix round 3 (E1), pinned result changed: the element redesign runs first under the run's own budget (an
     # articulated chain's, 600 s) when it is not cached yet — before: only the chains made a budget
-    # (2026-11-13, design rule: SYNTH_pin_hinge has no element to redesign, so its first budget is a chain's — the
+    # (2026-11-13: SYNTH_pin_hinge has no element to redesign, so its first budget is a chain's — the
     # redesign's budget is only there when a fifth articulated budget is; was `seen[:3] == [600.0] * 3`)
     chains = seen[1:] if seen[:5] == [600.0] * 5 else seen
     # v1.2 (B2, 2026-11-05), pinned chain list changed: G5, the bridged Solid body and — as it gave nothing here — its
     # low-poly fallback, each an articulated chain at 600 s; no support-only fallback any more (exactly two outputs).
     # Was: G5 and G4 at 600 s, then the support-only fallback at 240 s.
-    # v1.3 (item 1, 2026-11-07), pinned chain list changed: the Jointed half's Loose-parts fallback (G5 loose_only) is a
+    # v1.3 (2026-11-07), pinned chain list changed: the Jointed half's Loose-parts fallback (G5 loose_only) is a
     # fourth articulated chain at 600 s.  Was: chains[:3] == [600] * 3 (G5, bridged, low-poly).
     assert chains[:4] == [600.0, 600.0, 600.0, 600.0], seen            # G5, Loose parts, bridged, low-poly, 600 s
-    # parent (process rule, PLAN §4 item 29), pinned result changed: any other chain 180 → 240 s
+    # parent (PLAN §4), pinned result changed: any other chain 180 → 240 s
     assert all(x == C.CHAIN_BUDGET_S == 240.0 for x in chains[4:]), seen
     seen.clear()
     C.optimize(pair, lfp(), intent="preserve", target_height_mm=0.5, operators=("widen_below",), chain_budget_s=None)
@@ -416,13 +426,15 @@ def test_suggestions_never_name_an_intent_that_fails_the_same_way():
     for it, c in runs.items():
         assert len(c) == 0
         assert not any("intent" in s_ for s_ in c.suggestions), (it, c.suggestions)
-        assert "--allow-removal" not in c.why and "Allow removing material" not in c.why   # no trim on a linked design
+        # 2026-12-12 (1.9): the box is named "Also offer a trimmed design" (was "Allow removing material")
+        assert "--allow-removal" not in c.why and "Also offer a trimmed design" not in c.why   # no trim on a linked design
     mush = trimesh.load(str(OPT / "SYNTH_mushroom.stl"))
-    a = optimize(mush, mike(), intent="solid", target_height_mm=0.12, operators=("trim_unsupported",))
-    b = optimize(mush, mike(), intent="preserve", target_height_mm=0.12, operators=("trim_unsupported",))
+    a = optimize(mush, app_profile(), intent="solid", target_height_mm=0.12, operators=("trim_unsupported",))
+    b = optimize(mush, app_profile(), intent="preserve", target_height_mm=0.12, operators=("trim_unsupported",))
     for c in (a, b):
         assert len(c) == 0 and not any("intent" in s_ for s_ in c.suggestions), c.suggestions
-        assert re.search(r"size|removal|Allow removing", c.why) and c.suggestions
+        # 2026-12-12 (1.9): the box's new name ("Also offer a trimmed design") in place of "Allow removing"
+        assert re.search(r"size|removal|trimmed design", c.why) and c.suggestions
 
 
 def test_no_candidate_reason_says_both_once_and_names_the_numbers():
@@ -435,7 +447,8 @@ def test_no_candidate_reason_says_both_once_and_names_the_numbers():
     assert "about 1240 µm tall" in why and "lower critical angle than 55°" in why
     assert not any("intent" in s_ for s_ in sug)
     why2, _ = no_candidate_reason(None, {"fail_layers": 4}, [("a", "x")], [], "solid", False, wording="app")
-    assert '"Allow removing material" box' in why2 and "--allow-removal" not in why2
+    # 2026-12-12 (1.9): the box is named for what it does (was '"Allow removing material" box')
+    assert '"Also offer a trimmed design" box' in why2 and "--allow-removal" not in why2
     assert "--allow-removal" in cli_text(why2)
 
 
@@ -454,10 +467,11 @@ def test_body_gap_size_is_a_number_for_two_bodies_too_close():
 def test_the_jointed_output_never_says_fused_and_lfp_only_on_lfp():
     """Blind QA: "rigid-fused (LFP, may fracture)" on a preset-300 candidate that says "5 of 5 links move"."""
     from ajslice.optimize.joints import material_text
-    t300, tlfp = material_text("ceramic", mike()).lower(), material_text("ceramic", lfp())
+    t300, tlfp = material_text("ceramic", app_profile()).lower(), material_text("ceramic", lfp())
     assert "fused" not in t300 and "fracture" not in t300 and "lfp" not in t300
-    assert "fused" not in tlfp.lower() and "(LFP)" in tlfp
-    assert material_text("metal", mike()) == "movable (metal)"
+    # 2026-12-13 (1.9): the ink is named as the preset names it ("LFP ink"), not "ceramic … (LFP)"
+    assert "fused" not in tlfp.lower() and "LFP ink" in tlfp and "ceramic" not in t300 + tlfp.lower()
+    assert material_text("metal", app_profile()) == "movable (metal)"
 
 
 def test_duplicate_names_say_what_differs_never_a_number_in_brackets():
@@ -484,10 +498,10 @@ def test_candidate_names_never_claim_openings_they_do_not_keep():
     from ajslice.optimize.candidates import candidate_name
     reps = [OpReport(op="lattice_coarsen", params={"kind": "art", "holes_after": 8}),
             OpReport(op="widen_below", params={"mode": "solid", "angle_deg": 40.0, "added_ratio": 0.2})]
-    assert candidate_name(reps, mike()) == "Wider gaps (8 openings) + solid support"
-    assert candidate_name(reps, mike(), kept_openings=3) == "Wider gaps (3 openings) + solid support"
-    assert candidate_name(reps, mike(), kept_openings=0) == "Solid support"
-    assert candidate_name([OpReport(op="widen_bores")] + reps[1:], mike()) == "Solid support"
+    assert candidate_name(reps, app_profile()) == "Wider gaps (8 openings) + solid support"
+    assert candidate_name(reps, app_profile(), kept_openings=3) == "Wider gaps (3 openings) + solid support"
+    assert candidate_name(reps, app_profile(), kept_openings=0) == "Solid support"
+    assert candidate_name([OpReport(op="widen_bores")] + reps[1:], app_profile()) == "Solid support"
 
 
 def test_an_intent_that_already_gave_nothing_is_never_named_back(monkeypatch):
@@ -505,14 +519,14 @@ def test_an_intent_that_already_gave_nothing_is_never_named_back(monkeypatch):
         return new, rep
     monkeypatch.setattr(C, "available_ops", lambda: ({"widen_below": op}, {"fake": "ok"}))
     C._OUTCOMES.clear()
-    first = C.optimize(st, mike(), intent="solid")
-    second = C.optimize(st, mike(), intent="preserve")
+    first = C.optimize(st, app_profile(), intent="solid")
+    second = C.optimize(st, app_profile(), intent="preserve")
     assert len(first) == len(second) == 0
     assert not any("Solid" in s_ for s_ in second.suggestions), second.suggestions
     assert "gave no candidate either" in second.why or second.why.startswith("Neither intent prints")
     # the same across processes: the first run's outcome passed in
     C._OUTCOMES.clear()
-    third = C.optimize(st, mike(), intent="preserve", other_outcome=dict(first.outcome))
+    third = C.optimize(st, app_profile(), intent="preserve", other_outcome=dict(first.outcome))
     assert not any("Solid" in s_ for s_ in third.suggestions), third.suggestions
     assert first.outcome["intent"] == "solid" and first.outcome["candidates"] == 0
     assert pickle.loads(pickle.dumps(first)).outcome == first.outcome
@@ -524,7 +538,7 @@ def test_a_leaning_drop_column_names_the_height_at_which_it_prints_as_a_wall():
     from shapely.geometry import Point
     from ajslice.optimize.candidates import PILLAR_SIZE_MARGIN, _pillar_size_um
     from ajslice.pipeline import slice_sections
-    p = mike()
+    p = app_profile()
     secs = [Point(0.005 * k, 0.0).buffer(0.020, quad_segs=16) for k in range(50)]     # Ø40 µm, 5 µm per 2 µm layer
     st = SectionStack(secs, [(k + 0.5) * 0.002 for k in range(50)], 0.002, "lean")
     res = slice_sections(st, p)

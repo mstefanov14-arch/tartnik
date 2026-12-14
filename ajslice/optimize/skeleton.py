@@ -1,11 +1,10 @@
 """
 ajslice.optimize.skeleton — G3 `abstract_members`: a truss (Eiffel legs, braces, a spire) redesigned so it prints
-(design specification; module).
+(docs/PLAN_v1.0.md §3 G3).
 
-process rule (Eiffel): "remove individual truss elements and make solid printed legs, that build at the critical
-angle. The tip would still have a failed angle, so it should make a pointed angled strut to make an equivalent look";
-and his rule for every operator: "Removing details should NOT be done, it should instead be redesigned to maintain the
-general appearance".  So no member is deleted: a truss REGION too fine to print becomes solid, a strut that leans too
+The Eiffel: individual truss elements become solid printed legs that build at the critical angle; the tip, still at
+a failing angle, becomes a pointed angled strut that looks the same.  The rule for every operator: a detail is never
+removed, it is redesigned to keep the general appearance.  So no member is deleted: a truss REGION too fine to print becomes solid, a strut that leans too
 far is re-angled, a spire becomes a pointed pillar column.
 
 Method (ours):
@@ -36,7 +35,7 @@ Method (ours):
    tan θc: an overhang reaching ≤ ARCH_REACH_L lines past the layer below is carried by a slope (0.97 δ per layer)
    TOWARD that material — an arch between legs, a vault over a hole, a buttress under a ledge; a farther one by a cone
    straight down whose tip keeps a core of the min printable width down to the next section or the substrate
-   (supports stay part of the print, design rule) — a slope never ends in mid-air.  Every new layer is cleaned the way the
+   (supports stay part of the print) — a slope never ends in mid-air.  Every new layer is cleaned the way the
    slicer will see it (`clean_section`: numerical crumbs dropped, parts narrower than the min trace drawn at one line).
    **Openings** (``keep_openings``, default on; not for intent "solid"): the arches of the front and side silhouettes
    (gaps between legs closed above, `silhouette_openings`) are cut down to pointed arches — from a point under each
@@ -45,7 +44,7 @@ Method (ours):
    fix round 2).
 
 Every number that is our choice is a module constant marked [ASSUMED] (ours).  Units: mm in geometry, µm in text.
-Shared helpers for G4 / G5 (module): `numbers`, `thicken_section`, `support_below`, `clean_section`,
+Shared helpers for G4 / G5: `numbers`, `thicken_section`, `support_below`, `clean_section`,
 `steady_compact`, `stand`, `make_printable`, `section_bodies`, `count_fail_layers`, `volume_iou`.
 """
 from __future__ import annotations
@@ -248,7 +247,7 @@ def min_drop_r(profile: Any) -> float:
     """The smallest pillar-drop radius G3 draws: droplet / 2, but never a drop whose polygon (PILLAR_SEGMENTS) is
     narrower than the min trace — a drop under the min trace is "thin" to the slicer's widen and to G1, which then
     print / support it as a whole bead of line width (an inverted support cone under the spire's last drops: the truss
-    tower's DROPPED + SUPPORT layers after G1, QA M2)."""
+    tower's DROPPED + SUPPORT layers after G1)."""
     from .stack import PILLAR_SEGMENTS
     base = max(float(profile.droplet_mm), float(profile.min_trace_mm)) / 2.0
     return base / math.cos(math.pi / PILLAR_SEGMENTS) * (1.0 + DROP_R_MARGIN)
@@ -344,7 +343,7 @@ def support_below(sections: list, profile: Any, *, exclude: Optional[list] = Non
       that lies within r_u − f·δ of S(k−1) (an arch between legs, a vault over a hole, a buttress under a ledge);
     * else (or with nothing below): a cone straight down, erode(c, f·δ) of u's component c; a cone narrower than `w_min`
       (default: the min printable core) keeps a core of that width, so it ends on a vertical support down to the next
-      section or the substrate (supports stay part of the print, design rule).
+      section or the substrate (supports stay part of the print).
     `exclude[k]` (optional): geometry no added material may enter on layer k (G5's open space); `limit_fraction` < 1
     makes every layer stand within that share of δ (steeper than θc — G4's rounds).  Returns (new sections, added area
     per layer mm²)."""
@@ -370,9 +369,9 @@ def support_below(sections: list, profile: Any, *, exclude: Optional[list] = Non
             o = as_section(shapely.union_all([o.difference(ex(k)), s0]))
         out.append(o)
     added = [float(o.area - (as_section(s).area if s is not None else 0.0)) for o, s in zip(out, sections)]
-    # v1.6 work-package (fix 2) held a hole narrower than the min trace on a POST (a vertical column of the min printable core
+    # v1.6 (fix 2) held a hole narrower than the min trace on a POST (a vertical column of the min printable core
     # under it), because the slicer printed it over and its check called the printed-over hole a flat ceiling.  1.8
-    # (E6, design rule; the slicer's rule since F1, `slicer.support._closings`): the gap the slicer prints over is the last gap
+    # (E6; the slicer's rule since F1, `slicer.support._closings`): the gap the slicer prints over is the last gap
     # of a closing, which the trace closes by itself — never a ceiling; what of the layer stands past the layer below
     # outside that gap is the layer's own material, held by the slopes below like any overhang.  So by default no post
     # stands under a printed-over hole, and the layer below holds the layer above over such a gap, as the SUPPORT check
@@ -381,13 +380,13 @@ def support_below(sections: list, profile: Any, *, exclude: Optional[list] = Non
     # ``hole_posts=True`` keeps the 1.6–1.8.2 behaviour exactly (the posts, the slopes on the design's layer below) for a
     # caller that asks for it.  Two do (each measured, ours):
     # * the Solid-body chain of `lowpoly` (`bridged_body`, `lowpoly_rigid`: their `support_below` and `make_printable`
-    #   calls), since 2026-12-03, the wave 3 gate: with the new rule there the 72 link runs came back with more warning
+    #   calls), since 2026-12-03 (a gate run): with the new rule there the 72 link runs came back with more warning
     #   flags on designs that were offered before — SYNTH_v170_tilt45 at 300-LFP "Solid body (1 link bridged)" 0 → 20
     #   (all GAP), tilt20 at 300 21 → 31 (GAP 9 → 19), tilt20 at 300-NMC 1 → 10 — and none gained;
     # * the pin loop of a Jointed design, below.
     # Everywhere else the new rule stands (the other Jointed chains of `joints` / `pins`, where the ball-and-socket's
     # "Jointed · 1 pin" went from 37 to 5 warning flags at preset 300 — the posts themselves made 29 GAP warnings —
-    # the `support` operator of the hollow-support chain, and the judgements of `openings` / `repair`).  FOLLOWUPS W27.
+    # the `support` operator of the hollow-support chain, and the judgements of `openings` / `repair`).
     # The pin loop is `pins._loop_pins`: without its post the loop region of
     # SYNTH_v170_tilt90 at 300-LFP slices into narrow struts — WARN layers 6 → 12, STRUT_DROP at k 85–89 with one drop
     # covering 23–27 % of its section; the post was a min-trace core of ≈600–850 µm² a layer at layers 63–86 (ours).
@@ -395,6 +394,10 @@ def support_below(sections: list, profile: Any, *, exclude: Optional[list] = Non
     from ..slicer.support import NOISE_AREA_DROPLETS2
     hole_min = NOISE_AREA_DROPLETS2 * float(profile.droplet_mm) ** 2   # SUPPORT's noise: a smaller hole is no ceiling
     posts: dict = {}
+    # 1.9 (W25): the layer below as the slicer prints it also has its rings of one body printed over (`ring_gaps`, the
+    # slicer's ring rule on these layers) — the SUPPORT check's layer below holds them, so the slopes stand on them too.
+    # The 1.6 – 1.8.2 path (``hole_posts``) is kept exactly as it was.
+    rg = ring_gaps(out, profile) if not hole_posts else [EMPTY] * n
     for k in range(n - 1, 0, -1):
         poll()  # a stop point per unit: the user's stop only
         if k % 8 == 0:
@@ -423,7 +426,7 @@ def support_below(sections: list, profile: Any, *, exclude: Optional[list] = Non
             for c in section_parts(cur):
                 adds.append(_cone(c, er, w))
         else:
-            held_b = below if hole_posts else printed_over(below, profile, ex(k - 1))
+            held_b = below if hole_posts else printed_over(below, profile, ex(k - 1), rings=rg[k - 1])
             U = cur.difference(held_b.buffer(delta, quad_segs=2))
             if U.is_empty or U.area <= 1e-12:
                 continue
@@ -472,20 +475,60 @@ def support_below(sections: list, profile: Any, *, exclude: Optional[list] = Non
             new = as_section(shapely.union(new.difference(ex(k - 1)), below))
         added[k - 1] += float(new.area - below.area)
         out[k - 1] = new
-    for k, p_ in posts.items():                        # v1.6 work-package: the posts join their layers (hole_posts only)
+    for k, p_ in posts.items():                        # v1.6: the posts join their layers (hole_posts only)
         new = as_section(shapely.union(out[k], p_))
         added[k] += float(new.area - out[k].area)
         out[k] = new
     return out, added
 
 
-def printed_over(g, profile: Any, keep=None, min_area: float = 0.0):
-    """v1.6 work-package (fix 2, the optimizer judges what prints): `g` with every hole narrower than the min trace printed
+def ring_gaps(sections: list, profile: Any) -> list:
+    """1.9 (W25): per layer, the rings the slicer prints over on this stack — its ring rule (`slicer.slice.
+    close_subtrace_rings`, 1.8 F1 / F1b): the gap between a hole and the islands in it, narrower than one trace, ONLY
+    when every island in it is the same body as the part round it (connected through the layers).  Worked out exactly
+    as the slicer does, on its own polygons: each layer's parts with the hole rule applied (`close_subtrace_holes`) and
+    the contours narrower than one trace left out (`_filter_subtrace`), the bodies over the whole stack.  A list as
+    long as `sections`, EMPTY where nothing is printed over (every layer of a stack without such a ring — then the
+    bodies are not even worked out)."""
+    from ..slicer.slice import _filter_subtrace, close_subtrace_holes, close_subtrace_rings
+    n = len(sections)
+    out = [EMPTY] * n
+    mt = float(profile.min_trace_mm)
+    if mt <= 0 or not n:
+        return out
+    raw = [section_parts(as_section(s)) if s is not None and not s.is_empty else [] for s in sections]
+    if not any(len(ps) > 1 and any(q.interiors for q in ps) for ps in raw):
+        return out                                     # no layer has a hole and another part: no ring anywhere
+    layers = []
+    for ps in raw:
+        if ps:
+            ps, _, _ = close_subtrace_holes(ps, mt)
+            ps, _, _ = _filter_subtrace(ps, mt)
+        layers.append(list(ps))
+    got = close_subtrace_rings(layers, mt)
+    if got is None:
+        return out
+    _polys, gaps, _n, _a = got
+    for k, g in enumerate(gaps):
+        if g:
+            out[k] = as_section(shapely.union_all(list(g)))
+    return out
+
+
+def printed_over(g, profile: Any, keep=None, min_area: float = 0.0, rings=None):
+    """v1.6 (fix 2, the optimizer judges what prints): `g` with every hole narrower than the min trace printed
     over, as the slicer prints it (`slicer.slice.close_subtrace_holes`, the same test) — except where it lies in `keep`
     (an open space kept: G5's) and, with `min_area`, a hole smaller than that (mm²: `support_below` passes SUPPORT's
-    noise area — a sliver hole printed over is no ceiling SUPPORT flags).  The section itself when no hole closes."""
+    noise area — a sliver hole printed over is no ceiling SUPPORT flags).  The section itself when no hole closes.
+    1.9 (W25): ``rings`` = this layer's rings the slicer prints over (`ring_gaps`: one body only), printed over too."""
     if g is None or g.is_empty:
         return g if g is not None else EMPTY
+    if rings is not None and not rings.is_empty:
+        g2 = as_section(shapely.union(g, rings))
+        if keep is not None and not keep.is_empty:
+            g2 = as_section(shapely.union(g2.difference(keep), g))
+        if not g2.equals(g):
+            return printed_over(g2, profile, keep, min_area)
     parts = section_parts(g)
     if not any(p.interiors for p in parts):
         return g
@@ -589,7 +632,13 @@ def clean_section(g, profile: Any, *, keep=None, fill_holes: bool = True):
 
 
 def clean_sections(sections: list, profile: Any) -> list:
-    return [clean_section(s, profile) if s is not None and not s.is_empty else EMPTY for s in sections]
+    """`clean_section` of every layer, and (1.9, W25) the rings the slicer prints over on the cleaned stack filled
+    (`ring_gaps`: one body only), so the stack is what the slicer sees."""
+    out = [clean_section(s, profile) if s is not None and not s.is_empty else EMPTY for s in sections]
+    for k, g in enumerate(ring_gaps(out, profile)):
+        if not g.is_empty:
+            out[k] = as_section(shapely.union(out[k], g))
+    return out
 
 
 def volume_iou(a: SectionStack, b: SectionStack) -> Optional[float]:
@@ -758,7 +807,7 @@ def make_printable(stack: SectionStack, profile: Any, *, intent: str = "preserve
                    use_registry: bool = False, cancel=None, limit_fraction: float = 1.0,
                    hole_posts: bool = False) -> tuple[SectionStack, list[str]]:
     """`support_below` (slopes that end on material, slicer-consistent cleanup); with ``use_registry`` G1
-    `widen_below` (module, solid mode) runs first when it is registered.  (On the truss tower G1's erosion slopes end
+    `widen_below` (solid mode) runs first when it is registered.  (On the truss tower G1's erosion slopes end
     in mid-air and need ~4.5× more support afterwards, so the B4 operators call it only on request.)  Returns
     (stack, notes).  ``hole_posts``: `support_below`'s (1.8 E6 follow-up: the Solid-body chain of `lowpoly` asks for
     the 1.8.2 supports)."""
@@ -1643,7 +1692,7 @@ def abstract_members(stack: SectionStack, profile: Any, *, intent: str = "preser
     out = derive(stack, sections=new_secs, pillars=list(stack.pillars or []) + pillars, op="abstract_members",
                  params=params)
     _seat_tips(out, profile)
-    n_seated = _seat_struts(out, profile)                     # v1.6 work-package: each strut's first drop stands as printed
+    n_seated = _seat_struts(out, profile)                     # v1.6: each strut's first drop stands as printed
     if n_seated:
         details.append(f"{n_seated} strut{'s' if n_seated != 1 else ''}: lower end moved onto the drop below so its "
                        "first drop stands within the critical step as printed")
@@ -1708,7 +1757,7 @@ def abstract_members(stack: SectionStack, profile: Any, *, intent: str = "preser
     rep.params["volume_iou"] = None if iou is None else round(iou, 4)
     if iou is not None:
         rep.details.insert(0, f"volume kept (IoU with the design): {iou:.1%} — thin members drawn at one printed line "
-                              "add material (more material is fine — maintainer)")
+                              "add material (more material is fine)")
     return out, rep
 
 
@@ -1741,7 +1790,7 @@ def _seat_tips(stack: SectionStack, profile: Any) -> None:
 
 
 def _printed_below(stack: SectionStack, profile: Any, k: int, skip=None):
-    """v1.6 work-package: what layer k prints as `slicer.support` counts it — its section ∪ the PRINTED disc (M1: stroke / 2 +
+    """v1.6: what layer k prints as `slicer.support` counts it — its section ∪ the PRINTED disc (M1: stroke / 2 +
     ArcR − droplet / 2) of every pillar drop there (`skip`: a PillarSpec left out).  EMPTY when nothing."""
     from ..model import printed_arc_radius_for
     sec = stack.sections[k] if 0 <= k < len(stack.sections) and stack.sections[k] is not None else EMPTY
@@ -1759,9 +1808,9 @@ def _printed_below(stack: SectionStack, profile: Any, k: int, skip=None):
 
 
 def _seat_struts(stack: SectionStack, profile: Any) -> int:
-    """v1.6 work-package (fix 2, the optimizer judges what prints): a re-angled strut's first drop prints a disc (M1) that must
+    """v1.6 (fix 2, the optimizer judges what prints): a re-angled strut's first drop prints a disc (M1) that must
     stand within the step limit of what prints on the layer below — the sections there ∪ the pillars' printed discs,
-    as SUPPORT counts it (work-package).  `reangle` puts the lower end on its parent's track (the part centroids), which can sit
+    as SUPPORT counts it.  `reangle` puts the lower end on its parent's track (the part centroids), which can sit
     off the leg's drop (a brace stub pulls the centroid; the truss tower's struts 5.9 µm off, their discs 6.2 µm past
     the leg at 300-LFP, ours).  Such a strut's lower end moves to the nearest place within WIDEN_FRACTION of the step
     limit, its drops re-spaced evenly up to its unchanged upper end — only when it still leans at ≥ θc.  In place on
@@ -1793,7 +1842,7 @@ def _seat_struts(stack: SectionStack, profile: Any) -> int:
         q = nearest_points(seat, pa)[0]
         n = len(p.centers) - 1
         bx, by = float(b[0]), float(b[1])
-        if math.hypot(bx - q.x, by - q.y) * tanc > n * h * (1.0 + 1e-9):
+        if math.hypot(bx - q.x, by - q.y) * tanc > n * profile.lean_dz_mm(h, "pillar") * (1.0 + 1e-9):
             continue                                   # it would lean under θc: left as it is (the slice says so)
         p.centers = [(float(q.x + (bx - q.x) * i / n), float(q.y + (by - q.y) * i / n)) for i in range(n + 1)]
         moved += 1
@@ -1974,6 +2023,6 @@ def _is_plate(sg: SliceGraph, c: Chain, h: float) -> bool:
 register("abstract_members", abstract_members)
 
 __all__ = ["abstract_members", "build_skeleton", "clean_section", "clean_sections", "closing", "count_fail_layers",
-           "make_printable", "numbers", "openings_exclude", "sanitize_section", "sanitize_sections", "sanitize_stack", "part_width", "reangle", "section_bodies",
+           "make_printable", "numbers", "openings_exclude", "ring_gaps", "sanitize_section", "sanitize_sections", "sanitize_stack", "part_width", "reangle", "section_bodies",
            "silhouette_openings", "slice_graph", "stand", "steady_compact", "support_below", "thicken_part",
            "thicken_section", "volume_iou", "widen_narrow"]

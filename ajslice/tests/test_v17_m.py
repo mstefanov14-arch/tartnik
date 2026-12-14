@@ -1,4 +1,4 @@
-"""WP-M (1.7): an articulated model gets both of its designs — why *Solid body* passed the memory budget at 300-LFP.
+"""(1.7): an articulated model gets both of its designs — why *Solid body* passed the memory budget at 300-LFP.
 
 The cause (measured, ours): the Solid body's two chains (`bridge.bridge_links`, `lowpoly.fuse`) took the union of up
 to m consecutive layers, m being the joint gap or the clearance in layers (82 at 300-LFP: 161 µm / 2 µm; 45 at preset
@@ -10,6 +10,7 @@ layers bridges within a small memory growth at 300-LFP's window (a generous marg
 union of its sections.  And the design plan's geometry keeps the precision model its slice used (xfail: the defect
 of held_and_hooked 300-NMC / 225, not in this package's files).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import math
@@ -163,7 +164,7 @@ def test_plan_keeps_the_precision_its_slice_used():
 
     from ajslice.optimize.candidates import design_plan_doc, design_plan_stack
     from ajslice.optimize.contracts import SectionStack
-    prof = ProcessProfile.from_nozzle(300, droplet_um=30, layer_height_um=2, critical_angle_deg=40)
+    prof = ProcessProfile.from_nozzle(300, arc_diameter_um=30, layer_height_um=2, critical_angle_deg=40)
     secs = [shapely.set_precision(Polygon(_round(0.3, 0.3, 0.1)), 1e-4) for _ in range(3)]
     st = SectionStack(sections=secs, z_mm=[0.001, 0.003, 0.005], layer_height_mm=0.002, name="wpm_grid")
     st2, _ = design_plan_stack(json.loads(json.dumps(design_plan_doc(st, prof), default=str)))

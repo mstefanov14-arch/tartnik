@@ -1,10 +1,10 @@
 """
-v1.7.2 GUI UX tests (Builder W1-C):
+v1.7.2 GUI UX tests:
 - Header Tools menu actions & compact collapsing
 - Ctrl+K Command Palette open, live filter, keyboard navigation, Enter execution, ShortcutsSheet entry
-- Zero-height verdict honest advice (QA #33)
-- Disabled Cancel slicing tooltip (QA #32)
-- Toast right-edge path clipping fix (QA #21)
+- Zero-height verdict honest advice
+- Disabled Cancel slicing tooltip
+- Toast right-edge path clipping fix
 - Safe cooperative CancelToken in gui/tasks.py (no PyThreadState_SetAsyncExc)
 - MainWindow mixin decomposition (V11PMixin, V11G4Mixin, ProjectMixin) intact
 """

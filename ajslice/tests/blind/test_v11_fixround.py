@@ -1,13 +1,13 @@
 """
-Blind QA v1.1 (QA2, 2026-11-03) — the fix round (master after the F1 / F2 merges), checked the way Mike uses the app,
+Blind QA v1.1 (2026-11-03) — the fix round (master after the F1 / F2 merges), checked the way the app is used,
 on SYNTHETIC designs only (built here in code, or the committed fixtures/optimizer/synthetic files). Nothing here reads
 or refers to a third-party model.
 
-What the fix round claims (docs/CHANGELOG.md §1.1.0, docs/OPTIMIZE.md §3c / §5) and Mike's rules (PLAN_v1.1 §1 / §4):
+What the fix round claims (docs/CHANGELOG.md §1.1.0, docs/OPTIMIZE.md §3c / §5) and the rules (PLAN_v1.1 §1 / §4):
 "Never delete a design element. Redesign it: thicker, coarser, re-angled, supported." Every optimized design prints
 (0 FAIL). Articulated models get exactly two outputs. A clean exported STL: only the real bodies, each closed.
 
-Profiles: Mike's header profile (preset 300: droplet 30 µm, layer 2 µm, critical 40°) and 300-LFP (55° [ASSUMED]).
+Profiles: the header profile (preset 300: droplet 30 µm, layer 2 µm, critical 40°) and 300-LFP (55° [ASSUMED]).
 
 The design elements are measured HERE, not with the app's own judge: the print of a layer is rebuilt from the plan the
 .lsp gets (every path a bead of the line width along its centreline, every pillar drop a disc of stroke / 2 + ArcR − droplet / 2 —
@@ -15,6 +15,7 @@ the footprint model OPTIMIZE.md §3c documents).
 
 A test that shows a real defect is xfail with the reason (so the suite stays green and the defect stays visible).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import io
@@ -73,7 +74,7 @@ def synth_chimney():
 
 
 def synth_cabin():
-    """QA1's cabin: a hollow box 600 × 400 × 340 µm (walls 60 µm, floor 40 µm) under a flat 40 µm roof, two windows
+    """The cabin: a hollow box 600 × 400 × 340 µm (walls 60 µm, floor 40 µm) under a flat 40 µm roof, two windows
     straight through both long walls (seen from the front, XZ) and a door through both short walls (seen from the
     side, YZ)."""
     import manifold3d as m3
@@ -93,7 +94,7 @@ def run(key: str, mesh, prof_key: str, intent: str, height_mm: float, **kw):
     k = (key, prof_key, intent, round(height_mm, 6), tuple(sorted((a, str(b)) for a, b in kw.items())))
     if k not in _RUNS:
         prof = PROFILES[prof_key]()
-    # 2026-11-14, T-d (process rule, design rule: a shared cached run; this file keeps its own mesh developer and
+    # 2026-11-14, (a shared cached run; this file keeps its own mesh builder and
     # its own assertions): the run goes through the test cache (`test_v17_t3.app_run`); the cabin and the pin hinge
     # carry one shared label so that the files that optimize them with the same mesh, profile and options share
     # one stored result (was `optimize(…, name=key, …)` here, once per module)
@@ -127,9 +128,9 @@ def printed_views(plan, profile) -> list:
         g = Point(c[0]) if len({(round(x, 9), round(y, 9)) for x, y in c}) == 1 else LineString(c)
         per.setdefault(int(f.k), []).append(g.buffer(half, quad_segs=4))
     for col in plan.columns:
-        # v1.6 work-package M1 (process rule: an R15 pillar prints 55 µm): a drop prints stroke / 2 + ArcR − droplet / 2
+        # v1.6 M1 (an R15 pillar prints 55 µm): a drop prints stroke / 2 + ArcR − droplet / 2
         # (`model.printed_arc_radius_mm`), was ArcR + droplet / 2
-        for (k, x, y) in col.centers:                  # v1.6 work-package: the drop the column prints on layer k
+        for (k, x, y) in col.centers:                  # v1.6: the drop the column prints on layer k
             r = printed_arc_radius_mm(float(col.radius_at(k)), d, float(profile.arc_stroke_mm))
             per.setdefault(int(k), []).append(Point(x, y).buffer(r, quad_segs=8))
     return [shapely.union_all(per[k]) if k in per else Polygon() for k in range(len(plan.layers))]
@@ -218,7 +219,7 @@ def test_chimney_bore_is_open_in_the_print_of_every_candidate(prof_key):
 
 @pytest.mark.parametrize("prof_key", list(PROFILES))
 def test_a_changed_design_is_never_named_no_change(prof_key):
-    """OPTIMIZE.md §3: "Each candidate is named after what changed." A redesigned bore is a change Mike will look
+    """OPTIMIZE.md §3: "Each candidate is named after what changed." A redesigned bore is a change the user will look
     for: the pane must not say "No change" when the design differs from the original."""
     mesh, h, (k0, k1) = synth_chimney()
     prof, orig, cands = run("QA2_chimney", mesh, prof_key, "solid", h)
@@ -234,7 +235,7 @@ def test_a_changed_design_is_never_named_no_change(prof_key):
 # --------------------------------------------------------------------------- #
 @pytest.mark.parametrize("prof_key", list(PROFILES))
 def test_cabin_windows_and_door_stay_open_in_the_print(prof_key):
-    """Mike: "Never delete a design element. Redesign it: thicker, coarser, re-angled, supported." CHANGELOG 1.1.0:
+    """A design element is never deleted: it is redesigned — thicker, coarser, re-angled, supported. CHANGELOG 1.1.0:
     "Doors, windows, see-through openings … stay open in the app's own slice of every candidate: narrower or pointed is
     fine, filled is not … a hollow under a flat roof, is said in a plain line"."""
     from ajslice.optimize.stack import layer_geometry
@@ -263,7 +264,7 @@ def test_cabin_windows_and_door_stay_open_in_the_print(prof_key):
                 share = float((m & ~ci).sum()) / m.sum()
                 assert share >= 0.25, (c.name, "front" if ax == 0 else "side", round(share, 3))
         lines = [w for r in c.ops for w in r.warnings]
-        # 2026-12-04 (1.8 E6, design rule; found by the wave 3 gate's full test run): the cabin's room is no longer filled —
+        # 2026-12-04 (1.8 E6; found by a full test run): the cabin's room is no longer filled —
         # the design keeps it open on a column and says so ("this candidate keeps the room under a roof … open: the
         # ceiling stands … (its ceiling is a bridge); open up to layer 144, its top (layers 145–149) closed in print,
         # 83 % open in print (100 % before)" at 300; 74 % at 300-LFP, ours).  Either sentence says what became of it.
@@ -272,7 +273,7 @@ def test_cabin_windows_and_door_stay_open_in_the_print(prof_key):
 
 
 # --------------------------------------------------------------------------- #
-# no candidate: the suggestion never sends maintainer back and forth between the intents
+# no candidate: the suggestion never sends the user back and forth between the intents
 # --------------------------------------------------------------------------- #
 def test_the_second_intent_never_names_the_first_back():
     """CHANGELOG 1.1.0: "It never sends you back and forth between the two intents." The app runs each intent in its
@@ -294,7 +295,7 @@ def test_the_second_intent_never_names_the_first_back():
 # the articulated pair: a half stopped by its time budget says why and offers to run without the limit
 # --------------------------------------------------------------------------- #
 def _pair(prof_key="300@40", **kw):
-    # 2026-11-13, design rule (process rule: 'Separate, not articulated'): the articulated pair is SYNTH_pin_hinge's (the original holds
+    # 2026-11-13 (separate, not articulated): the articulated pair is SYNTH_pin_hinge's (the original holds
     # 2 of 2); SYNTH_link_pair's original holds neither part, so it is one design of separate parts (was SYNTH_link_pair)
     from ajslice.io.stl import load_mesh
     return run("QA2_pin_hinge", load_mesh(OPT_SYN / "SYNTH_pin_hinge.stl"), prof_key, "preserve", 0.5, **kw)
@@ -321,8 +322,8 @@ def _sheet_with(win, cands, intent="preserve", height_um=500.0):
     from ajslice.optimize import worker as Wk
     win.settings.confirm.setChecked(True)
     win.settings.set_nozzle(300)
-    win.settings.set_values({"critical_angle_deg": 40.0, "droplet_um": 30.0, "layer_height_um": 2.0})
-    load(win, OPT_SYN / "SYNTH_pin_hinge.stl")                        # (design rule, 2026-11-13: was SYNTH_link_pair)
+    win.settings.set_values({"critical_angle_deg": 40.0, "arc_diameter_um": 30.0, "layer_height_um": 2.0})
+    load(win, OPT_SYN / "SYNTH_pin_hinge.stl")                        # (2026-11-13: was SYNTH_link_pair)
     win.model_card.height.setValue(height_um)
     win.model_card._typed("height")
     settle(win)
@@ -427,7 +428,7 @@ def test_the_no_candidate_reason_is_drawn_in_full(win):
 # --------------------------------------------------------------------------- #
 def test_whats_new_shows_the_section_of_this_release():
     """CHANGELOG: "*What's new* in the app shows the section of the running version (Help menu; it also opens once
-    after an update)." The newest section is 1.1.0.  (QA2 finding — the package still reported 1.0.0 — fixed by the
+    after an update)." The newest section is 1.1.0.  (finding — the package still reported 1.0.0 — fixed by the
     1.1.0 version bump; the xfail is removed.)"""
     from ajslice import appinfo as AI
     newest = next(v for v, _h, _b in AI.changelog_sections() if v)
@@ -454,7 +455,7 @@ def _exports():
 @pytest.mark.parametrize("i", range(5))
 def test_every_exported_design_stl_is_clean_and_reopens_without_a_fail(i, tmp_path):
     """CHANGELOG 1.1.0: "A clean exported STL. Only the real bodies, each closed and facing outward … Before writing,
-    Export checks that the file reopens without a FAIL the design does not have." Reopened here as Mike does: the STL
+    Export checks that the file reopens without a FAIL the design does not have." Reopened here as a user does: the STL
     file sliced at its own height (pipeline.slice_stl, the app's Slice)."""
     from ajslice.gui.export import design_stl
     from ajslice.optimize.stack import mesh_report, read_design_header
@@ -480,7 +481,7 @@ def test_every_exported_design_stl_is_clean_and_reopens_without_a_fail(i, tmp_pa
 # Export → reopen the STL in the app → Slice: the design at its own size, 0 FAIL, the joint gap open
 # --------------------------------------------------------------------------- #
 def test_a_reopened_design_stl_opens_at_its_own_size_and_slices_without_a_fail(win, tmp_path):
-    """Mike's flow after Export: open the exported STL, press Slice. CHANGELOG 1.1.0: "The header marks it as an ajslice
+    """The flow after Export: open the exported STL, press Slice. CHANGELOG 1.1.0: "The header marks it as an ajslice
     design, so a reopened file is not offered for optimizing again and does not shift." The design was made, checked
     and exported at its own size; reopened it must be sliced at that size (×1), or its gaps and lines change."""
     from ajslice.gui import design as D
@@ -493,7 +494,7 @@ def test_a_reopened_design_stl_opens_at_its_own_size_and_slices_without_a_fail(w
     h_um = float(trimesh.load(str(p), file_type="stl").extents[2]) * 1000.0
     win.settings.confirm.setChecked(True)
     win.settings.set_nozzle(300)
-    win.settings.set_values({"critical_angle_deg": 40.0, "droplet_um": 30.0, "layer_height_um": 2.0})
+    win.settings.set_values({"critical_angle_deg": 40.0, "arc_diameter_um": 30.0, "layer_height_um": 2.0})
     load(win, p)
     assert getattr(win.model, "design", None)                               # known as an ajslice design
     slice_and_wait(win)
@@ -518,7 +519,7 @@ def test_the_articulated_pair_is_listed_as_the_intent_says(intent):
     """OPTIMIZE.md §3: "solid lists the solid body first, preserve the jointed one"."""
     from ajslice.gui import design as D
     from ajslice.io.stl import load_mesh
-    # 2026-11-13, design rule (process rule: 'Separate, not articulated'): on SYNTH_pin_hinge (was SYNTH_link_pair, now separate parts)
+    # 2026-11-13 (separate, not articulated): on SYNTH_pin_hinge (was SYNTH_link_pair, now separate parts)
     _prof, _orig, cands = run("QA2_pin_hinge", load_mesh(OPT_SYN / "SYNTH_pin_hinge.stl"), "300@40", intent, 0.5)
     labels = [D.design_label(c) or c.name for c in cands]
     assert len(labels) == 2, labels

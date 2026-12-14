@@ -1,7 +1,7 @@
 """
-v1.0 core-3D (builder B3): section stacks, pipeline.slice_sections, G1 widen_below / G2 trim_unsupported, metrics,
+v1.0 core-3D: section stacks, pipeline.slice_sections, G1 widen_below / G2 trim_unsupported, metrics,
 candidates, the `optimize` CLI.  SYNTHETIC fixtures only (fixtures/optimizer/synthetic, fixtures/synthetic, the Eiffel
-fixture) — never Mike's models.
+fixture) — never the models.
 """
 from __future__ import annotations
 
@@ -281,7 +281,7 @@ def test_diagnose_eiffel_names_support_and_angle(eiffel_lfp):
     d = diagnose(eiffel_lfp)
     assert isinstance(d, Diagnosis) and not d.printable
     codes = {r.code for r in d.reasons if r.severity == "fail"}
-    # 2026-12-04 (1.8 F2, design rule triage item 4; found by the wave 3 gate's full test run): this slice had 4 ANGLE FAILs
+    # 2026-12-04 (1.8 F2; found by a full test run): this slice had 4 ANGLE FAILs
     # (drop-column steps past the allowed step) until 1.8.2; with the warning band read on the printed drop each of
     # them passes (0 ANGLE flags of any severity here, ours), so the diagnosis names SUPPORT (58 FAIL flags) and
     # DROPPED and no longer ANGLE.  `test_v18_one_band` and `test_eiffel` hold the ANGLE rule itself.
@@ -424,7 +424,7 @@ def test_element_guard_rejects_pattern_ops_that_delete(lfp):
 
 
 # --------------------------------------------------------------------------- #
-# fix round (parent 2026-10-31): bodies never fused, supports never end in mid-air, compare speed, ranking
+# fix round (2026-10-31): bodies never fused, supports never end in mid-air, compare speed, ranking
 # --------------------------------------------------------------------------- #
 def _bodies_per_layer(stack):
     from ajslice.optimize.envelope import label_bodies
@@ -512,7 +512,7 @@ def test_g1_supports_reach_material_or_the_substrate(g1, lfp):
 
 
 def test_compare_is_fast_on_all_distinct_layers(lfp, monkeypatch):
-    # 2026-11-14, T-c (process rule, design rule: seconds become counts of work; seconds are reported): was
+    # 2026-11-14, (seconds become counts of work; seconds are reported): was
     # `assert dt < 45.0`.  Asserted now: the work compare does on 250 all-distinct layers — the exact, layer-by-layer
     # route (not the voxel fallback of two grids), one layer pair per layer (250), and two voxelizations; dt is printed.
     import time
@@ -623,7 +623,7 @@ def _ops_of(chains):
 
 @pytest.fixture(scope="module")
 def two_discs(lfp):
-    """Two hex-lattice discs 2 mm apart: two separate designs (Mike's coasters: 9 of them), each with its pattern."""
+    """Two hex-lattice discs 2 mm apart: two separate designs (the coasters: 9 of them), each with its pattern."""
     from shapely import affinity
     st = stack_from_mesh(_load("SYNTH_hex_lattice_disc"), lfp, target_height_mm=0.5, max_width_mm=4.0)
     d = st.sections[st.n_layers // 2]
@@ -658,14 +658,14 @@ def test_linked_bodies_get_chevron_joints_or_one_low_poly_body(lfp):
     ops, _ = available_ops()
     solid = _chains("solid", _diag("GAP", "SUPPORT"), ops, 55.0, False, info)
     keep = _chains("preserve", _diag("GAP", "SUPPORT"), ops, 55.0, False, info)
-    # maintainer: two options — fused low-poly, or articulated; "solid" fuses first; no pattern operator on the joints
+    # two options — fused low-poly, or articulated; "solid" fuses first; no pattern operator on the joints
     # v1.2 (B2, 2026-11-05): the Solid body is the links bridged (lowpoly_rigid mode="bridge"), the low-poly remake
     # only its fallback; no support-only last resort ("exactly two outputs, Jointed and Solid body, every time" — a
     # half that cannot be made is a "not offered" entry).  Was: [G4, G5, LAST_RESORT] / [G5, G4, LAST_RESORT].
     from ajslice.optimize.candidates import JOINTED_FALLBACK_CHAIN, SOLID_BRIDGE_CHAIN, SOLID_FALLBACK_CHAIN
-    # v1.3 (item 1, 2026-11-07), pinned chain list changed: the Jointed half gets its own fallback, every link loose
+    # v1.3 (2026-11-07), pinned chain list changed: the Jointed half gets its own fallback, every link loose
     # parts (JOINTED_FALLBACK_CHAIN, G5 loose_only).  Was: [G4b, G4, G5] / [G5, G4b, G4], three chains each.
-    # 2026-11-13, B-14 (work-package, coordinator's merge review: nothing 1.6.0 offered is lost), pinned chain list changed:
+    # 2026-11-13, B-14 (the merge review: nothing 1.6.0 offered is lost), pinned chain list changed:
     # the pin chain's own fallback — its loose links cut apart in place as 1.6.0 did (JOINTED_INPLACE_CHAIN), run only
     # when laying them apart gives no printable design.  Was four chains each, G5 twice.
     assert [c[0] for c in _ops_of(solid)] == ["lowpoly_rigid", "lowpoly_rigid", "articulate_chevron",
@@ -674,12 +674,12 @@ def test_linked_bodies_get_chevron_joints_or_one_low_poly_body(lfp):
                                              "lowpoly_rigid", "lowpoly_rigid"]
     assert [n for n, _ in solid][:2] == [SOLID_BRIDGE_CHAIN, SOLID_FALLBACK_CHAIN]
     assert dict(solid)[SOLID_BRIDGE_CHAIN] == [("lowpoly_rigid", {"mode": "bridge"})]
-    # 2026-11-15 (work-package, maintainer 14:55 on a part that can leave one way: "separate parts"): G5 reads a link the
+    # 2026-11-15 (a part that can leave one way is separate parts): G5 reads a link the
     # original only hooks as separate parts (``join_hooked`` False).  Was {"loose_only": True}.
     assert dict(keep)[JOINTED_FALLBACK_CHAIN] == [("articulate_chevron", {"loose_only": True, "join_hooked": False})]
     # G4 / G5 run their own support pass; a G1 pass after them filled Benchy's door and left a ledge at a manta joint
     assert all(c == ["lowpoly_rigid"] or c == ["articulate_chevron"] for c in _ops_of(solid) + _ops_of(keep))
-    assert len(solid) == len(keep) == 5                      # user/process two options (each half's fallbacks inside)
+    assert len(solid) == len(keep) == 5                      # The two options (each half's fallbacks inside)
     assert not any(o in ("lattice_coarsen", "contour_harmonics", "thicken_strokes", "abstract_members")
                    for c in _ops_of(solid) + _ops_of(keep) for o in c)
 
@@ -738,7 +738,7 @@ def test_slivers_are_not_bodies(lfp):
 
 
 def test_g1_adds_no_skirt_under_a_straight_thin_wall(lfp):
-    """QA m9: the scalloped cup prints as it is (0 FAIL / 0 WARN); its straight thin wall stands bead on bead on the
+    """The scalloped cup prints as it is (0 FAIL / 0 WARN); its straight thin wall stands bead on bead on the
     floor and on itself — G1 must not grow a skirt (it added +37 % top area)."""
     st = stack_from_mesh(_load("SYNTH_scalloped_cup"), lfp, target_height_mm=0.5, max_width_mm=8.0)
     c, rep = widen_below(st, lfp, mode="shell")
@@ -773,7 +773,7 @@ def test_chain_budget_stops_an_operator_that_never_polls():
 
 
 def test_chain_memory_budget_is_the_chains_growth_and_a_dropped_budget_never_fires():
-    """Full suite 2026-10-31 (parent): an absolute 1,300 MB limit stopped every chain in a 2.7 GB test process (the
+    """Full suite 2026-10-31: an absolute 1,300 MB limit stopped every chain in a 2.7 GB test process (the
     desktop app can sit that high too), and a budget left unclosed fired Cancelled into an unrelated test 60 s later."""
     import gc
     import time

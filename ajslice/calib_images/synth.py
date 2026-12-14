@@ -229,7 +229,7 @@ def height_map_image(*, z_top_um=50.0, tilt_um=(0.0, 18.0), pad_um=10.0, pad_r_p
 
 
 # --------------------------------------------------------------------------- #
-# v1.2 item 7 (module): a WHOLE-coupon Keyence colour-map screenshot
+# v1.2: a WHOLE-coupon Keyence colour-map screenshot
 # --------------------------------------------------------------------------- #
 #: drawn (truth) printed widths in µm per feature id; groups not listed use the group default
 WHOLE_WIDTH_UM = {"L1": 56.0, "L2": 60.0, "L3": 64.0, "W10": 70.0, "W25": 76.0, "W50": 82.0, "W100": 90.0, "M": 80.0}
@@ -252,11 +252,13 @@ def _capsule_cov(X, Y, p0, p1, width_px):
 
 def whole_coupon_image(profile=None, *, um_per_px=5.0, rotation_deg=3.0, mirror=False, z_top_um=340.0,
                        blur_px=0.8, noise=0.012, alpha=0.6, tilt_um=(5.0, 17.0), margin_mm=0.9, with_bar=True,
-                       seed=7, fm=None):
+                       seed=7, fm=None, cones=()):
     """A Keyence colour-map screenshot of the WHOLE calibration coupon (SYNTHETIC; docs/CALIBRATION_IMAGES.md §8):
     `calibration.coupon(profile)`'s layout drawn as a height field with KNOWN printed widths and heights, coloured
     with the bar_colour bar over a grey optical layer (dark deposits), a black frame, the colour bar strip, noise,
-    blur, a small rotation (CCW, degrees) and an optional left-right mirror of the map content.
+    blur, a small rotation (CCW, degrees) and an optional left-right mirror of the map content.  `cones`: ids of
+    pillars drawn as CONES (the height falls linearly from the axis to the rim; the dark footprint is the same disc);
+    every other pillar is a flat-topped disc.
 
     Returns (pixels, feature_map, truth); truth holds the pixel scale, rotation, mirror, the bar and map boxes, the
     z range, per-feature drawn values (`widths_um`, `openings_um`, `heights_um`, `diameters_um`), and the height
@@ -294,14 +296,15 @@ def whole_coupon_image(profile=None, *, um_per_px=5.0, rotation_deg=3.0, mirror=
     cover = np.zeros((h, w), np.float32)
     widths, heights, openings, diameters = {}, {}, {}, {}
 
-    def stamp(cov_fn, win, hz):
+    def stamp(cov_fn, win, hz, z_fn=None):
         nonlocal height, cover
         r0, r1, c0, c1 = win
         r0, c0, r1, c1 = max(r0, 0), max(c0, 0), min(r1, h), min(c1, w)
         if r1 <= r0 or c1 <= c0:
             return
         cv = cov_fn(X[r0:r1, c0:c1], Y[r0:r1, c0:c1])
-        height[r0:r1, c0:c1] = np.maximum(height[r0:r1, c0:c1], cv * hz)
+        zz = cv if z_fn is None else z_fn(X[r0:r1, c0:c1], Y[r0:r1, c0:c1])
+        height[r0:r1, c0:c1] = np.maximum(height[r0:r1, c0:c1], zz * hz)
         cover[r0:r1, c0:c1] = np.maximum(cover[r0:r1, c0:c1], cv)
 
     def win_of(pts, r_px):
@@ -317,8 +320,10 @@ def whole_coupon_image(profile=None, *, um_per_px=5.0, rotation_deg=3.0, mirror=
             d_um = WHOLE_DISC_UM[f.group] + (10.0 * math.log2(max(f.n_layers, 1)) if f.group == "pad" else 0.0)
             ctr = to_px(f.xy_mm)
             rpx = d_um / um_per_px / 2
+            cone = (lambda Xs, Ys, ctr=ctr, rpx=rpx: np.clip(1.0 - np.hypot(Xs - ctr[0], Ys - ctr[1]) / rpx, 0, 1)) \
+                if f.id in cones else None
             stamp(lambda Xs, Ys, ctr=ctr, rpx=rpx: np.clip(rpx - np.hypot(Xs - ctr[0], Ys - ctr[1]) + 0.5, 0, 1),
-                  win_of([ctr], rpx), hz)
+                  win_of([ctr], rpx), hz, cone)
             diameters[f.id] = d_um
             heights[f.id] = hz
         elif f.group == "angle":
@@ -369,7 +374,7 @@ def whole_coupon_image(profile=None, *, um_per_px=5.0, rotation_deg=3.0, mirror=
              "colorbar_box": [bx0, by0, bx1 - 1, by1], "map_box": [frame_l, frame_t, frame_l + w - 1, frame_t + h - 1],
              "widths_um": widths, "openings_um": openings, "heights_um": heights, "diameters_um": diameters,
              "line_um": WHOLE_LINE_UM, "z_um": (z).astype(np.float32), "tilt_um": list(tilt_um), "seed": seed,
-             "shape": [H, W]}
+             "shape": [H, W], "cones": sorted(cones)}
     return out, fm, truth
 
 

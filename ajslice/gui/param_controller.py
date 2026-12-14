@@ -4,6 +4,7 @@ electrode card, optimizer, and unsaved design workflows for MainWindow.
 """
 from __future__ import annotations
 
+import json
 import logging
 from pathlib import Path
 from typing import Any, Callable, Optional
@@ -22,6 +23,14 @@ from .widgets import Banner, Button
 log = logging.getLogger("ajslice.gui")
 
 
+#: 1.9 (B7): the parametric action bar's words
+EXPORT_FRESH_TIP = ("Generated from the inputs on the page — the result is on screen. Export writes its .lsp, bands and "
+                    "summary (Ctrl+E). Change an input to generate again.")
+REGENERATE_TIP = "Builds the structure again from the inputs on the page and runs every check."
+INPUTS_CHANGED = "Inputs changed since this result — Regenerate updates it; Export waits."
+STALE_EXPORT_TOAST = "Inputs changed since this result — Regenerate first; Export writes only a fresh result."
+
+
 class ParamControllerMixin:
     """Active profile, parametric structures, plan install/clear, calibration, electrode card, and optimizer."""
 
@@ -37,6 +46,102 @@ class ParamControllerMixin:
         differ)."""
         self.settings.set_values(dict(values or {}), nozzle=nozzle)
 
+    # ------------------------------------------------------------------ 1.9 (B7): a result and its inputs
+    def param_inputs(self) -> Optional[tuple]:
+        """What a parametric Generate is made from, as one comparable value: the page's kind and every parameter
+        Generate gets (the name included), the active profile, the calibration square and — for the shapes that take
+        it — the reference set. None while no profile can be built or a field holds no value."""
+        st = self.settings.state()
+        if st.prof is None:
+            return None
+        from .param_panel import REFSET_KINDS
+        kind = self.struct_card.current_kind()
+        try:
+            prm = json.dumps(self.struct_card.params(), sort_keys=True, default=str)
+        except (TypeError, ValueError, KeyError):
+            return None
+        ref = bool(getattr(st, "reference_set", False)) and kind in REFSET_KINDS
+        return (kind, prm, H.profile_key(st.prof), st.cal, ref)
+
+    def param_result(self) -> Optional[PlanState]:
+        """The parametric source's result (its generated plan), or None."""
+        return (getattr(self, "_plans", None) or {}).get("param")
+
+    def param_fresh(self) -> bool:
+        """True when the parametric result was made from exactly the inputs on the page now (Export may write it)."""
+        ps = self.param_result()
+        inputs = getattr(ps, "inputs", None) if ps is not None else None
+        return inputs is not None and inputs == self.param_inputs()
+
+    def param_stale(self) -> bool:
+        """True when there is a parametric result but an input changed since it was made."""
+        return self.param_result() is not None and not self.param_fresh()
+
+    def param_primary(self) -> None:
+        """The action bar's button (Ctrl+Enter) on the parametric source: Export… for a fresh result, else
+        Generate (or Regenerate after a change)."""
+        if self.param_fresh() and not self.bg.busy("generate"):
+            self.open_export()
+        else:
+            self.generate()
+
+    def regenerate(self) -> None:
+        """Regenerate (beside Export…, or the button itself after a change): Generate again with the page's inputs."""
+        if self.source == "param":
+            self.generate()
+
+    def _drop_stale_export(self) -> None:
+        """An input changed: the parametric export sheet (holding the older result) closes — Export waits for
+        Regenerate."""
+        sh = (getattr(self, "_export_sheets", None) or {}).get("param")
+        if sh is not None and self.param_stale():
+            try:
+                if sh.isVisible():
+                    sh.close_sheet()
+            except RuntimeError:                       # a sheet already deleted with its window
+                pass
+
+    def _update_param_action(self, bar) -> None:
+        """The action bar on the parametric source (1.9, B7): Generate before a result; Export… with Regenerate
+        beside it while the result matches the inputs; Regenerate and an "inputs changed" line after a change (Export
+        then waits: it never writes a result made from other inputs)."""
+        from .slice_controller import plain as _plain
+        st = self.settings.state()
+        why = self.struct_card.invalid_reason()
+        gen_busy = self.bg.busy("generate")
+        gate = None
+        if st.prof is None:
+            gate = ("fail", A.esc(st.error or "the profile cannot be built"))
+        elif not st.valid:
+            gate = ("fail", "A setting holds an invalid value — fix the field outlined in red.")
+        elif why:
+            gate = ("fail", A.esc(why))
+        elif gen_busy:
+            job = self.bg.job("generate")
+            gate = ("info", "Generating and checking the structure…" if job is None else
+                    f"Generating and checking the lattice… {J.fmt_duration(job.elapsed_s())}")
+            if job is not None:
+                bar.set_idle("Generate", enabled=False, gate=gate, icon_name="play",
+                             tooltip="Generating — Cancel (Esc) stops it; nothing is made.",
+                             cancel="Cancel generating")
+                return
+        self._drop_stale_export()
+        has = self.param_result() is not None
+        fresh = has and not gen_busy and self.param_fresh()
+        if fresh:
+            bar.set_idle("Export…", enabled=True, icon_name="download", second="Regenerate",
+                         second_tip=REGENERATE_TIP, tooltip=EXPORT_FRESH_TIP)
+            return
+        est = ("", "")
+        if gate is None and self.struct_card.current_kind() == "lattice":
+            est = getattr(self.struct_card.lattice, "action_estimate", lambda: ("", ""))()
+        text = "Regenerate" if has else "Generate"
+        note = INPUTS_CHANGED if has and gate is None else None
+        bar.set_idle(text, enabled=gate is None, gate=gate, icon_name="refresh-cw" if has else "play",
+                     estimate=est[0], estimate_tip=est[1], note=note,
+                     tooltip=(REGENERATE_TIP if has else "Builds the structure and runs every check (Ctrl+Enter).")
+                     if gate is None else _plain(gate[1]))
+
     # ------------------------------------------------------------------ parametric
     def generate(self) -> None:
         st = self.settings.state()
@@ -44,20 +149,61 @@ class ParamControllerMixin:
             return
         kind = self.struct_card.current_kind()
         params = self.struct_card.params()
+        inputs = self.param_inputs()                  # 1.9 (B7): what this result is made from
         self.struct_card.show_error(None)
+        from .param_panel import REFSET_KINDS         # passed only when on (the pad, wavy wall and grid take it)
+        ref = bool(getattr(st, "reference_set", False)) and kind in REFSET_KINDS and kind != "lattice"
+        # 1.9: what Generate is called with, kept with its result — a project saves it and gives the result back
+        args = dict(kind=kind, params=params, passes=int(st.passes), cal=st.cal, reference_set=ref)
+        self._start_generate(args, st.prof, inputs)
+
+    def _start_generate(self, args: dict, prof: Any, inputs: Optional[tuple]) -> None:
+        """Generate in the background with `args` (`generate`'s arguments) and `prof`; its result carries `inputs`
+        and `args` (`_generated`)."""
         from . import window as _W
         gen_fn = getattr(_W, "generate", generate)
+        kind, params = args["kind"], args["params"]
+        done = (lambda g, inputs=inputs, args=args: self._generated(g, inputs, args))
         if kind == "lattice":
-            self.bg.submit_job("generate", gen_fn, kind, params, st.prof, int(st.passes), st.cal,
-                               on_done=self._generated, on_error=self._generate_failed)
+            self.bg.submit_job("generate", gen_fn, kind, params, prof, int(args["passes"]), args["cal"],
+                               on_done=done, on_error=self._generate_failed)
             self._gen_label = params.get("name") or self.struct_card.lattice.name.text() or "the lattice"
             self._ws("set_busy", f"Generating {self._gen_label}…")
             self._set_cancel(True)
             self._gen_timer.start()
         else:
-            self.bg.submit("generate", gen_fn, kind, params, st.prof, int(st.passes), st.cal,
-                           on_done=self._generated, on_error=self._generate_failed)
+            ref = {"reference_set": True} if args.get("reference_set") else {}
+            self.bg.submit("generate", gen_fn, kind, params, prof, int(args["passes"]), args["cal"],
+                           on_done=done, on_error=self._generate_failed, **ref)
         self._update_action()
+
+    def param_result_state(self) -> Optional[dict]:
+        """1.9: the parametric result as a project keeps it — what Generate was called with and the inputs it was made
+        from (the profile among them, exactly) — or None without a result.  Generate is deterministic, so the
+        project's result is made again from this when it opens (`restore_param_result`)."""
+        ps = self.param_result()
+        args = getattr(ps, "gen_args", None) if ps is not None else None
+        inputs = getattr(ps, "inputs", None) if ps is not None else None
+        if not args or not inputs:
+            return None
+        return {"args": dict(args), "inputs": list(inputs)}
+
+    def restore_param_result(self, d: Optional[dict]) -> bool:
+        """Make a project's parametric result again (`param_result_state`), in the background, with the profile it
+        was made with: fresh when the page holds the same inputs, else shown as made from other inputs (Regenerate,
+        Export waits) — as it was when the project was saved.  True when started."""
+        if not d or self.bg.busy("generate"):
+            return False
+        try:
+            args = dict(d["args"])
+            inputs = tuple(d["inputs"])
+            prof = H.profile_from_key(inputs[2])
+            args["params"] = dict(args["params"])
+        except (KeyError, TypeError, ValueError, IndexError):
+            log.warning("the project's parametric result could not be read", exc_info=True)
+            return False
+        self._start_generate(args, prof, inputs)
+        return True
 
     def cancel_generate(self) -> bool:
         """Stop a running lattice Generate — nothing is made; the previous result stays."""
@@ -92,7 +238,7 @@ class ParamControllerMixin:
             self.struct_card.show_error(str(exc))
         self._update_action()
 
-    def _generated(self, g: dict) -> None:
+    def _generated(self, g: dict, inputs: Optional[tuple] = None, args: Optional[dict] = None) -> None:
         self._generate_ended(ok=True)
         plan = g["plan"]
         status = g["status"]
@@ -102,6 +248,8 @@ class ParamControllerMixin:
                        statuses=list(status.get("statuses") or []), ranges=list(status.get("ranges") or []),
                        source=status.get("source") or "", status_note=status.get("note"), key=g["key"],
                        coupon=g.get("coupon"), struct_kind=g["kind"])
+        ps.inputs = inputs                                # 1.9 (B7): the inputs it was made from (None: never fresh)
+        ps.gen_args = args                                # 1.9: what Generate was called with (projects keep it)
         if g["kind"] in ("coupon", "joint"):
             self.struct_card.set_coupon(g.get("coupon"))
         if g["kind"] == "pad":
@@ -179,7 +327,9 @@ class ParamControllerMixin:
         ins.set_flag_count(len(A.group_flag_rows(H.flags_table(ps.plan.flags, {"fail", "warn"}))))
         basis = (ps.summary.get("lean") or {}).get("basis") or (
             f"per-layer lean from the user's layer-height estimate {ps.plan.profile.layer_height_um:g} µm [ASSUMED]")
-        ins.lean.set_lean(H.lean_table(ps.lean, ps.plan.profile.critical_angle_deg), basis)
+        from ..services.plain import growth_assumed
+        ins.lean.set_lean(H.lean_table(ps.lean, ps.plan.profile.critical_angle_deg), basis,
+                          growth_assumed(ps.plan.profile))
         note = H.compact_note(ps.summary, ps.plan.profile)
         ins.notes.set_notes(A.notes_lines(ps.summary, ps.notes, note),
                             ps.summary.get("provenance") or ps.plan.profile.provenance_lines(), ps.source,
@@ -190,7 +340,14 @@ class ParamControllerMixin:
         self.library.save_form.set_plan(ps.plan, self.library.root_path())
         self._refresh_all()
         from .viewdata import model_skin
-        ok = self._ws("show_plan", ps.plan, ps.statuses, ranges=ps.ranges, mesh=model_skin(ps), explain=self._explain)
+        skin = model_skin(ps)
+        kw = {}
+        own = getattr(ps, "mesh", None)
+        if own is not None and skin is not own:         # 1.9: an optimizer design — its own mesh for the Echem inset
+            from . import contracts as C
+            if C.takes_keywords(self.ws, "show_plan", ("part_mesh",)):
+                kw["part_mesh"] = own
+        ok = self._ws("show_plan", ps.plan, ps.statuses, ranges=ps.ranges, mesh=skin, explain=self._explain, **kw)
         if not ok:
             try:
                 self.ws.clear_plan()
@@ -206,6 +363,8 @@ class ParamControllerMixin:
         ins.fit_split()
         self._show_electrode(ps)
         self._diagnose(ps)
+        if ps.kind == "stl":                    # 1.9 (D2): "What Tartnik found" reads the slice's lines from it
+            self.model_card.found_slice(ps.result, ps.reasons)
 
     def _clear_plan(self, kind: str = "stl") -> None:
         """Forget `kind`'s plan (a new model, New / Reset); the display clears when that source is in view."""
@@ -386,20 +545,8 @@ class ParamControllerMixin:
         if not ok:
             self.toast("info", why)
             return
-        from .optimizer import OptimizerSheet
         ps = self.ps
-        if getattr(self, "_opt_sheet", None) is None:
-            self._opt_sheet = OptimizerSheet(self.centralWidget(), bg=self.bg, toast=self.toast,
-                                             pick_folder=self._pick_folder, theme=self.theme,
-                                             active_profile=self.active_profile,
-                                             apply_profile=self.apply_profile, ink=self.settings.ink,
-                                             ask=lambda *a: self._g3_ask(*a, "keep"),
-                                             slice_options=lambda: {k: getattr(self.settings.state(), k, None)
-                                                                    for k in ("edge", "order", "thin", "growth")})
-            self._opt_sheet.useRequested.connect(self.use_candidate)
-            self._opt_sheet.closed.connect(lambda: self.inspector.verdict.b_opt.set_role("primary"))
-            self._opt_sheet.runChanged.connect(self._g3_opt_run_changed)
-            self._opt_sheet.runFinished.connect(self._g3_opt_finished)
+        self._ensure_opt_sheet()
         v = A.verdict_for(ps.plan, ps.summary, ps.statuses, ps.ranges, ps.lean, stl_mode=True,
                           reasons=ps.reasons or ())
         first = next((ln.sentence for ln in v.lines if ln.severity == "fail"), None) or \
@@ -411,6 +558,33 @@ class ParamControllerMixin:
                                    reasons=ps.reasons or (), size=self.model_card.size_request())
         self.inspector.verdict.b_opt.set_role("secondary")
         self._opt_sheet.open_sheet()
+
+    def _ensure_opt_sheet(self) -> None:
+        """The optimizer sheet, made once (its signals connected; 1.9: the window's kept *Same designs on any computer*
+        put in, and its clicks recorded for undo)."""
+        from .optimizer import OptimizerSheet
+        if getattr(self, "_opt_sheet", None) is None:
+            from .undo import apply_optimizer_state, optimizer_state
+            kept = optimizer_state(self, full=True)          # 1.9: the choices kept for it (a project's, undo's)
+            self._opt_sheet = OptimizerSheet(self.centralWidget(), bg=self.bg, toast=self.toast,
+                                             pick_folder=self._pick_folder, theme=self.theme,
+                                             active_profile=self.active_profile,
+                                             apply_profile=self.apply_profile, ink=self.settings.ink,
+                                             ask=lambda *a: self._g3_ask(*a, "keep"),
+                                             slice_options=lambda: {k: getattr(self.settings.state(), k, None)
+                                                                    for k in ("edge", "order", "thin", "growth")})
+            self._opt_sheet.useRequested.connect(self.use_candidate)
+            self._opt_sheet.closed.connect(lambda: self.inspector.verdict.b_opt.set_role("primary"))
+            self._opt_sheet.runChanged.connect(self._g3_opt_run_changed)
+            self._opt_sheet.runFinished.connect(self._g3_opt_finished)
+            # 1.9: *Same designs on any computer*, the intent and the two removal choices are kept in projects and
+            # undo — the values the window kept for them (a project's, an undo step's) go into the new sheet, and a
+            # click on one is an undo step
+            apply_optimizer_state(self, kept)
+            if getattr(self, "undo", None) is not None:
+                sh = self._opt_sheet
+                for sig in (sh.work_budget.toggled, sh.allow.toggled, sh.lose.toggled, sh.intent.changed):
+                    sig.connect(self.undo._touched)
 
     def use_candidate(self, cand) -> None:
         """*Use this design* makes the candidate the current, UNSAVED design — entirely in memory: its `result` is the

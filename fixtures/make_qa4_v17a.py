@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Blind QA wave 4's 14 linked test models (SYNTH_qa4_*) as fixtures, with what user/process decisions predict for each run
-(1.7a A6, FOLLOWUPS_v1.7a §3: "QA's 14 models become fixtures ... so the 35 runs that missed are tests").
+"""14 linked test models (SYNTH_qa4_*) as fixtures, with what the decisions predict for each run
+(1.7a A6: the blind test's 14 models become fixtures, so the 35 runs that missed are tests).
 
-SYNTHETIC geometry, not data. Units: mm, drawn at µm scale. The construction below is QA's `make_qa4_models.py`
-(scratch/qa4, 2026-11-17) unchanged, so the STLs are byte-for-byte QA's; the manifest adds the predictions (`RUNS`,
-`predicted()`), from QA's `predictions.md` (written before any run) and the decisions in `docs/v1.7/FOLLOWUPS_v1.7a.md`
-(rows A, B, C, E; B-4, B-7, B-8 of the rules card). Read by `ajslice/tests/test_v17a_qa4.py`.
+SYNTHETIC geometry, not data. Units: mm, drawn at µm scale. The construction below is the blind test's own generator
+(2026-11-17) unchanged, so the STLs are byte-for-byte the test's; the manifest adds the predictions (`RUNS`,
+`predicted()`), from the test's predictions (written before any run) and the 1.7a decisions (B-4, B-7, B-8 of the
+rules card). Read by `ajslice/tests/test_v17a_qa4.py`.
 
 Usage: python fixtures/make_qa4_v17a.py [OUTDIR]   (default fixtures/synthetic_qa4: STLs + MANIFEST.json)
 """
@@ -210,7 +210,7 @@ MODELS = {
 
 
 # ---------------------------------------------------------------- what the decisions predict (1.7a A6)
-#: QA's three settings (QA_v1.7_wave4.md §2): the CLI flags of each
+#: the blind test's three settings (QA_v1.7_wave4.md §2): the CLI flags of each
 SETTINGS = {"S1": ["--preset", "300"], "S2": ["--preset", "300-LFP"],
             "S3": ["--preset", "300", "--layer", "2", "--droplet", "30", "--crit", "65"]}
 #: a round pin needs a hole of 2 × (droplet + fit) as designed = 2 × (30 + 15) = 90 µm at every setting here
@@ -218,7 +218,7 @@ SETTINGS = {"S1": ["--preset", "300"], "S2": ["--preset", "300-LFP"],
 PIN_NEED_UM = 90.0
 #: per model: what it is (predictions.md), the parts it is made of, its hole as designed at native size (the hole a
 #: round pin would go in; None: none), whether that hole is vertical (a round pin goes in a vertical hole only), and
-#: QA's two heights (µm: native, size 2 — QA's job list)
+#: the blind test's two heights (µm: native, size 2 — its job list)
 KINDS = {
     "eye_pin": ("articulated", 2, 180.0, True, (320.0, 144.0)),
     "eye_tight": ("articulated", 2, 86.0, True, (275.0, 316.2)),
@@ -235,7 +235,7 @@ KINDS = {
     "held_hooked": ("articulated", 3, 180.0, True, (370.0, 166.5)),
     "keyring_body": ("articulated", 2, 80.0, True, (273.0, 327.6)),
 }
-#: the 35 runs of QA's 86 that missed the prediction (QA_v1.7_wave4.md §2, "agree" = no), with what QA saw; the
+#: the 35 runs of the blind test's 86 that missed the prediction (QA_v1.7_wave4.md §2, "agree" = no), with what it saw; the
 #: repeat of rings_round S1 native has the same inputs as its first run (one test)
 MISSED = {
     ("eye_tight", "S1", "n"): "Solid body: 2 STL shells for 1 body",
@@ -277,7 +277,7 @@ MISSED_RUNS = 35            # the repeat of rings_round S1 native is the 35th
 
 
 def predicted(model: str, size: str) -> dict:
-    """What the decisions predict for one run (any setting: QA's predictions are the same at S1, S2, S3 here, since no
+    """What the decisions predict for one run (any setting: the test's predictions are the same at S1, S2, S3 here, since no
     size crosses the program's print gap). Checked by test_v17a_qa4.py on the optimizer's summary and STLs."""
     kind, parts, hole, vertical, heights = KINDS[model]
     f = 1.0 if size == "n" else heights[1] / heights[0]
@@ -293,9 +293,9 @@ def predicted(model: str, size: str) -> dict:
                  hole_um=h, pin=pin,
                  slotted_gap_at_least_wire_plus_fit=True)               # row B (lower bound: the wire as modelled)
         p["basis"] += ["rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-                       "row P (process rule): a Jointed design whose links are all loose is named for what "
+                       "1.7a: a Jointed design whose links are all loose is named for what "
                        "it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-                       "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+                       "1.7a (bodies counted wherever the planes fall: a design at native size)",
                        "row E (one STL shell per body)"]
         if pin:
             p["basis"].append(f"B-8 + row C: the hole takes a pin as designed ({h:g} ≥ {PIN_NEED_UM:g} µm): a pin, "
@@ -330,7 +330,7 @@ def main(out):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     man = {"is_synthetic": True, "note": "SYNTHETIC TEST FIXTURES for ajslice tests — not prints, not measurements",
-           "generator": "fixtures/make_qa4_v17a.py", "source": "blind QA wave 4 (docs/qa/QA_v1.7_wave4.md)",
+           "generator": "fixtures/make_qa4_v17a.py", "source": "the 1.7 blind test (docs/qa/QA_v1.7_wave4.md)",
            "units": "mm (drawn at µm scale)", "pin_need_um": PIN_NEED_UM, "missed_runs": MISSED_RUNS, "files": {}}
     for name, fn in MODELS.items():
         bodies = fn()

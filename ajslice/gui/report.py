@@ -1,5 +1,5 @@
 """
-ajslice.gui.report — the print report (PDF) (v1.1 D5, module): *Export → Also write a print report* and the ⋯
+ajslice.gui.report — the print report (PDF) (v1.1 D5): *Export → Also write a print report* and the ⋯
 menu's *Report…*.
 
 Qt only (`QTextDocument` → `QPdfWriter`), no new dependency; the pictures are drawn with matplotlib (already used by
@@ -100,7 +100,7 @@ def _lines(plan, max_layers: int = 160):
     for c in plan.columns:
         for (k, x, y) in c.centers:
             if k in keep:
-                drops.append((k, float(x), float(y), float(c.radius_at(k))))     # v1.6 (work-package): per layer
+                drops.append((k, float(x), float(y), float(c.radius_at(k))))     # v1.6: per layer
     return paths, drops
 
 
@@ -221,7 +221,7 @@ def view_pngs(inp: ReportInput, *, dpi: int = 110) -> dict:
                   extent=(0, len(ranks), 0, 1))
         ticks = sorted({int(round(t * (len(ranks) - 1) / 4)) for t in range(5)})
         ax.set_xticks([t + 0.5 for t in ticks])
-        ax.set_xticklabels([f"layer {t:,}" for t in ticks], fontsize=6, color=MUTED)   # v1.6 work-package: not "k"
+        ax.set_xticklabels([f"layer {t:,}" for t in ticks], fontsize=6, color=MUTED)   # v1.6: not "k"
     ax.set_yticks([])
     for s_ in ax.spines.values():
         s_.set_visible(False)

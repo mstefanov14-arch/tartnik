@@ -1,11 +1,10 @@
 """
-ajslice.optimize.find_size — *Find a size* (v1.3 item 8; design specification, §2).
+ajslice.optimize.find_size — *Find a size* (v1.3; docs/PLAN_v1.3.md §3, §2).
 
-process rule / 01:49 (the Eiffel in *Optimize for AJ*): "its just a yellow box of warning text suggesting a
-new height, so there was nothing to show"; trying the suggested height failed again — "there should be some method to
-sweep and pull a viable number if any".  02:15: "If find a size finds nothing, i think the closest attempt, and a
-large text warning. Something like 'Cause of failure is likely due to x reason, consider a redesign of the base model
-as this feature struggles at all scales'".
+Before v1.3 the Eiffel in *Optimize for AJ* got only a yellow box of warning text suggesting a new height, so there
+was nothing to show, and the suggested height failed again; the sizes are now swept for a viable one.  When none
+prints: the closest attempt, and a large warning — the likely cause, and a redesign of the base model to consider when
+the feature struggles at all scales.
 
 Why the loop happened: the "Try N µm tall" height was computed from ONE failing feature (the thinnest feature's trace
 count) and never tested; the other failures still failed there.  So *Find a size* offers only a height a real
@@ -21,13 +20,13 @@ Qt-free pieces (the sheet drives them with one worker run at a time; the tests w
   of the height, how wide);
 * `probe_row(height_um, result)` — one row of the table from a probe's `Candidates`;
 * `SizeSearch.cause()` / `warning_lines()` — when nothing passes: the feature that fails at the most heights, named
-  ("platforms 2–3 have nothing under them (1.4 mm wide)"), and user/process warning ("Cause of failure: likely platforms
+  ("platforms 2–3 have nothing under them (1.4 mm wide)"), and the warning ("Cause of failure: likely platforms
   2–3, with nothing under them (1.4 mm wide)."), "at all scales" only when it failed at
   every height tried, else "at the sizes tried".
 
 Heights in µm (what the user reads); the optimizer's keywords in mm.  Numbers are ours.
 
-v1.5 (S1, process rule item 4 — the Benchy asked at 470 µm "passed" at 2 and 12 µm as a single solid circle):
+v1.5 (S1 — the Benchy asked at 470 µm "passed" at 2 and 12 µm as a single solid circle):
 
 * **A pass keeps the shape.**  `probe_row` passes a height only when the design's outline matches the model's by at
   least `SHAPE_KEPT_MIN` (70 %, est.): the mean of the top / front / side silhouette IoU of the design's layers against
@@ -36,7 +35,7 @@ v1.5 (S1, process rule item 4 — the Benchy asked at 470 µm "passed" at 2 and 
   one plain line, "Shape kept: N %".
 * **"Already prints" is a pass** under the same check: a height where the model prints as it is (the optimizer
   returns no redesign — the trash bin at 2–62 µm) is measured on the model's own layers there.
-* **The heights** (`size_heights`): the asked height × 0.1 / 0.5 / 1 / 1.5 / 2 (user/process own 50 / 250 / 500 / 750 /
+* **The heights** (`size_heights`): the asked height × 0.1 / 0.5 / 1 / 1.5 / 2 (the 50 / 250 / 500 / 750 /
   1000 for 500 µm), or in a box evenly from 10 % of its Z up to Z — tried nearest the asked one first; the search
   stops once no untried height can beat the best pass; then at most `BISECT_MAX` (2) halving steps toward the asked
   height.
@@ -47,19 +46,18 @@ v1.5 (S1, process rule item 4 — the Benchy asked at 470 µm "passed" at 2 and 
   model's fine cut (`shape_reference`, scale-free) is made once per search and travels with the source
   (`ProbeSource`).
 
-v1.6 work-package (process rule, Q2: "i think deviation. Take the skin of the original STL scaled, and map what printed
-material just out from that ghost"; review F9: a filled cavity does not lower a silhouette):
+v1.6 (the deviation: the original STL's skin, scaled, and what printed outside that ghost mapped; a filled cavity does not lower a silhouette):
 
 * **What prints, measured.**  `shape_deviation`: the model's fine rows (every n-th, `DEVIATION_ROWS`) scaled to the
   size, each against what the design's slice PRINTS at that height (`review.deposit`, the one deposit model, M1) —
   the share of the model's area printed outside it, the share left unprinted, the largest and 95th-percentile jut
   (ours).  "Prints as it is" is measured on the model's own slice there (`_as_is_plan`).  A design whose parts print
   laid apart, or a design without its slice, has none.
-* **It never refuses a height 1.5 passes** (coordinator 2026-11-11, user/process rule of 14:08: "nothing in 1.6 may lose a
-  1.5 capability").  `shape_passes` is 1.5's rule (outline match ≥ `SHAPE_KEPT_MIN`, or "prints as it is" there).
+* **It never refuses a height 1.5 passes** (nothing in 1.6 may lose a
+  1.5 capability).  `shape_passes` is 1.5's rule (outline match ≥ `SHAPE_KEPT_MIN`, or "prints as it is" there).
   A pass whose print has more than `OUTSIDE_MAX` (100 %) of the model's area outside it, or leaves more than
   `UNPRINTED_MAX` (30 %) unprinted [ASSUMED warning limits], says so on its row (`deviation_warning`): "▲ prints
-  201 % outside your model (est.)", the reason in its tip.  `SizeSearch.pick` (*Use this size*) prefers, of the
+  N % outside your model (est.)", the reason in its tip.  `SizeSearch.pick` (*Use this size*) prefers, of the
   passes, the one that prints least outside the model, then 1.5's order; the heights tried are 1.5's.
 * The table says both: "Printable · Solid support · 12 % outside · 3 % unprinted · Shape kept: 98 %".
 """
@@ -72,11 +70,11 @@ from typing import Any, Callable, Optional, Sequence
 
 log = logging.getLogger(__name__)
 
-#: heights tried before the halving steps (design specification item 8; v1.5: the five around the asked one)
+#: heights tried before the halving steps (PLAN_v1.3 §3; v1.5: the five around the asked one)
 LADDER_N = 5
 #: v1.5 (S1): halving steps toward the asked height after the heights (was 3 bisection steps)
 BISECT_MAX = 2
-#: v1.5 (S1): the heights tried, as shares of the asked height (process rule: 50 / 250 / 500 / 750 / 1000 for 500 µm)
+#: v1.5 (S1): the heights tried, as shares of the asked height (50 / 250 / 500 / 750 / 1000 for 500 µm)
 HEIGHT_FACTORS = (0.1, 0.5, 1.0, 1.5, 2.0)
 #: v1.5 (S1): in a box, the heights run evenly from this share of its Z up to Z
 BOX_LOW_SHARE = 0.1
@@ -84,29 +82,29 @@ BOX_LOW_SHARE = 0.1
 NO_BOX_FACTOR = max(HEIGHT_FACTORS)
 #: v1.5 (S1): a height passes only when the design keeps at least this share of the model's outline (est.) [ASSUMED]
 SHAPE_KEPT_MIN = 0.70
-#: v1.6 work-package (Q2): a height whose print has more than this share of the model's area outside the model gets a WARNING
+#: v1.6: a height whose print has more than this share of the model's area outside the model gets a WARNING
 #: on its row (1.0: the print more than doubles the model's area) [ASSUMED] (ours; the thin-walled holder at 300 µm
-#: prints 201 % outside, a solid block at the three presets under 20 %).  coordinator 2026-11-11 (user/process rule of
-#: 14:08, "nothing in 1.6 may lose a 1.5 capability"): a warning limit, never a reason to refuse a height …
+#: prints 201 % outside, a solid block at the three presets under 20 %).  Since 2026-11-11 (nothing in 1.6
+#: may lose a 1.5 capability): a warning limit, never a reason to refuse a height …
 OUTSIDE_MAX = 1.0
 #: … and the same for the share of the model left unprinted (the silhouette bar's 70 % kept, read on the print)
 #: [ASSUMED] — a warning limit too
 UNPRINTED_MAX = 0.30
-#: v1.6 work-package: the model's fine rows the deviation is measured on (every n-th of `SHAPE_REF_ROWS`; ours)
+#: v1.6: the model's fine rows the deviation is measured on (every n-th of `SHAPE_REF_ROWS`; ours)
 DEVIATION_ROWS = 24
-try:                                                   # v1.6 work-package's registry (one entry per assumed value)
+try:                                                   # v1.6 the registry (one entry per assumed value)
     from ..assumptions import Assumption, register
     register(Assumption(
         name="OUTSIDE_MAX", module=__name__, value=lambda: OUTSIDE_MAX * 100.0, unit="%",
         decides="Find a size: a height whose print has more of the model's area outside the model than this is marked "
                 "with a warning (it is still offered when its outline matches)",
-        source="[ASSUMED] ours, v1.6 work-package (user/process Q2, 2026-11-10: closeness is the deviation from the skin)",
+        source="[ASSUMED] ours, v1.6 (2026-11-10: closeness is the deviation from the skin)",
         measured_by=""))
     register(Assumption(
         name="UNPRINTED_MAX", module=__name__, value=lambda: UNPRINTED_MAX * 100.0, unit="%",
         decides="Find a size: a height whose print leaves more of the model unprinted than this is marked with a "
                 "warning (it is still offered when its outline matches)",
-        source="[ASSUMED] ours, v1.6 work-package: the 70 % outline bar of 1.5, read on what prints", measured_by=""))
+        source="[ASSUMED] ours, v1.6: the 70 % outline bar of 1.5, read on what prints", measured_by=""))
 except ImportError:                                    # pragma: no cover - a build without the registry
     pass
 #: v1.5 (S1): the model is cut at this many heights for the outline match (the study's fine Z)
@@ -128,7 +126,7 @@ def min_layers() -> int:
 
 
 def min_height_um(layer_um: float) -> float:
-    """The ladder's bottom (µm): `sizing.MIN_LAYERS` layers — one since v1.3 (process rule; was 50)."""
+    """The ladder's bottom (µm): `sizing.MIN_LAYERS` layers — one since v1.3 (was 50)."""
     return float(min_layers()) * float(layer_um)
 
 
@@ -458,7 +456,7 @@ def outline_match(ref: ShapeRef, stack: Any, f_xy: float, f_z: float) -> dict:
 
 def shape_deviation(ref: ShapeRef, plan: Any, f_xy: float, f_z: float, *, rows: int = DEVIATION_ROWS
                     ) -> Optional[dict]:
-    """v1.6 work-package (Q2): how far what `plan` PRINTS lies from the model's skin at that size — the reference's fine rows
+    """v1.6: how far what `plan` PRINTS lies from the model's skin at that size — the reference's fine rows
     (about `rows` of them, every n-th) scaled to the size, each against the deposit (`review.deposit`, M1) of the
     plan's layer at its height (as `outline_match` pairs them): `metrics.deviation_from_pairs`' numbers (ours).  A
     row the model is empty at compares with the nearest row that is not, the height between them added.  None when
@@ -500,14 +498,14 @@ def shape_deviation(ref: ShapeRef, plan: Any, f_xy: float, f_z: float, *, rows: 
 
 
 def deviation_ok(dev: Optional[dict]) -> bool:
-    """v1.6 work-package: the deviation stays within the warning limits (`OUTSIDE_MAX`, `UNPRINTED_MAX`)."""
+    """v1.6: the deviation stays within the warning limits (`OUTSIDE_MAX`, `UNPRINTED_MAX`)."""
     return bool(dev) and float(dev["printed_outside"]) <= OUTSIDE_MAX + 1e-9 and \
         float(dev["left_unprinted"]) <= UNPRINTED_MAX + 1e-9
 
 
 def shape_passes(shape: Optional[dict]) -> bool:
     """A design keeps the model's shape — 1.5's rule (S1), unchanged: its outline matches by `SHAPE_KEPT_MIN` or more.
-    v1.6 work-package (coordinator 2026-11-11, user/process rule of 14:08: "nothing in 1.6 may lose a 1.5 capability"): the
+    v1.6 (nothing in 1.6 may lose a 1.5 capability): the
     deviation never refuses a height this rule passes; it warns (`deviation_warning`) and ranks the passes
     (`SizeSearch.pick`)."""
     if not shape or shape.get("kept") is None:
@@ -515,10 +513,19 @@ def shape_passes(shape: Optional[dict]) -> bool:
     return float(shape["kept"]) >= SHAPE_KEPT_MIN
 
 
+def _share_out(dev: dict) -> Optional[float]:
+    """1.9: the share of what prints that lies outside the model (`metrics.outside_share`, at most 100 %)."""
+    from .metrics import outside_share
+    return outside_share({"printed_outside": dev.get("printed_outside") or 0.0,
+                          "left_unprinted": dev.get("left_unprinted") or 0.0})
+
+
 def deviation_warning(dev: Optional[dict]) -> str:
-    """v1.6 work-package: the row's warning in plain words, with the numbers (est.) — "prints 201 % outside your model (est.) —
+    """v1.6: the row's warning in plain words, with the numbers (est.) — "prints N % outside your model (est.) —
     thin walls print one line wide" — when the print passes a warning limit, else "".  The reason: juts no deeper than
-    one line (the 95th percentile) are lines wider than the model's parts; deeper ones are material added outside."""
+    one line (the 95th percentile) are lines wider than the model's parts; deeper ones are material added outside.
+    1.9: the limit is the same (`OUTSIDE_MAX`, the area outside ÷ the model's area); the words give the share of what
+    prints that lies outside (at most 100 %; it was the area ratio, "201 %")."""
     if not dev:
         return ""
     bits = []
@@ -527,7 +534,7 @@ def deviation_warning(dev: Optional[dict]) -> str:
         line_um = float(dev.get("line_um") or 0.0)
         why = ("thin walls print one line wide" if line_um and float(dev.get("p95_jut_um") or 0.0) <= line_um + 1e-9
                else f"material is added outside it, up to {float(dev.get('largest_jut_um') or 0.0):,.0f} µm out")
-        bits.append(f"prints {pct_text(out)} outside your model (est.) — {why}")
+        bits.append(f"prints {pct_text(_share_out(dev))} outside your model (est.) — {why}")
     if unp > UNPRINTED_MAX + 1e-9:
         bits.append(f"leaves {pct_text(unp)} of your model unprinted (est.)")
     return "; ".join(bits)
@@ -557,8 +564,8 @@ def probe_shape(result: Any, ref: Optional[ShapeRef], source: Any, profile: Any,
     """The outline match of a probe (S1): the first printable design's (its parts in their assembled pose); when it
     keeps less than `SHAPE_KEPT_MIN` — or there is none — and the model prints as it is, the model's own layers at
     that size ("already prints").  {"top", "front", "side", "kept", "design" (its name; "" = as it is), "as_is",
-    "deviation" (v1.6 work-package: `shape_deviation` of its own slice, None when it has none)}; None when it cannot be
-    measured.  The choice is 1.5's (the outline match); v1.6 work-package only adds what the chosen one PRINTS against the
+    "deviation" (v1.6: `shape_deviation` of its own slice, None when it has none)}; None when it cannot be
+    measured.  The choice is 1.5's (the outline match); v1.6 only adds what the chosen one PRINTS against the
     model's skin."""
     if ref is None:
         return None
@@ -576,7 +583,7 @@ def probe_shape(result: Any, ref: Optional[ShapeRef], source: Any, profile: Any,
             except Exception:
                 log.debug("find a size: assembled pose", exc_info=True)
             best = dict(outline_match(ref, st, f_xy, f_z), design=str(getattr(c, "name", "") or ""), as_is=False)
-            # v1.6 work-package (Q2): what the design PRINTS against the model's skin — its own slice; a design whose parts
+            # v1.6: what the design PRINTS against the model's skin — its own slice; a design whose parts
             # print laid apart (scored as assembled) is not moved back here, so it has none
             plan = getattr(getattr(c, "result", None), "plan", None) if st is st0 else None
             _with_deviation(best, ref, plan, f_xy, f_z)
@@ -591,12 +598,12 @@ def probe_shape(result: Any, ref: Optional[ShapeRef], source: Any, profile: Any,
             orig = stack_from_mesh(mesh, profile, **sk)
             m = dict(outline_match(ref, orig, f_xy, f_z), design="", as_is=True)
             if best is None or m["kept"] > best["kept"]:
-                best = _with_deviation(m, ref, _as_is_plan(orig, profile, kw), f_xy, f_z)   # v1.6 work-package: its own print
+                best = _with_deviation(m, ref, _as_is_plan(orig, profile, kw), f_xy, f_z)   # v1.6: its own print
     return best
 
 
 def _as_is_plan(stack: Any, profile: Any, kw: dict) -> Any:
-    """v1.6 work-package: the model's own slice at that size (`pipeline.slice_sections`, with the run's slice options) — what
+    """v1.6: the model's own slice at that size (`pipeline.slice_sections`, with the run's slice options) — what
     "prints as it is" prints; None when it cannot be made (never fatal)."""
     try:
         from .candidates import slice_options_applied
@@ -615,10 +622,11 @@ def optimize(source, profile, *, intent: str, target_height_mm: Optional[float] 
              max_width_mm: Optional[float] = None, allow_removal: bool = False, progress: Optional[Callable] = None,
              cancel=None, name: Optional[str] = None, chain_budget_s: Any = _UNSET, other_outcome: Optional[dict] = None,
              infill: Any = None, box_mm: Optional[Sequence] = None, separate_z: bool = False,
-             slice_options: Optional[dict] = None, probe: bool = False):
+             slice_options: Optional[dict] = None, probe: bool = False, budget: str = "time"):
     """One height of *Find a size* in the worker (the sheet starts it with ``module=PROBE_MODULE``): `candidates.optimize`
     with the same keywords, then — for a probe — the outline match (`probe_shape`) as ``result.shape``, and the model's
-    fine cut as ``result.shape_ref`` when this probe had to make it.  ``source`` may be a `ProbeSource`."""
+    fine cut as ``result.shape_ref`` when this probe had to make it.  ``source`` may be a `ProbeSource`.  1.9 (B3):
+    ``budget`` is the optimizer's (passed on only when it is not the default "time")."""
     from . import candidates as C
     ref = source.shape_ref if isinstance(source, ProbeSource) else None
     src = source.source if isinstance(source, ProbeSource) else source
@@ -636,6 +644,8 @@ def optimize(source, profile, *, intent: str, target_height_mm: Optional[float] 
         kw["separate_z"] = True
     if probe:
         kw["probe"] = True
+    if budget != "time":
+        kw["budget"] = budget
     if kw.get("box_mm") is not None:
         kw.pop("target_height_mm", None)
         kw.pop("max_width_mm", None)
@@ -662,7 +672,7 @@ def optimize(source, profile, *, intent: str, target_height_mm: Optional[float] 
 
 
 # --------------------------------------------------------------------------- #
-# v1.5 (S3, process rule): sizes for any model — True to scale (the run's own envelope), Design-optimized
+# v1.5 (S3): sizes for any model — True to scale (the run's own envelope), Design-optimized
 # (the smallest footprint where the whole geometry prints as designed: `slicer.scale.min_designed_scale`, confirmed
 # by one real slice) and two sizes in between (an even geometric spread, or the user's)
 # --------------------------------------------------------------------------- #
@@ -781,7 +791,10 @@ def designed_check(source: Any, profile: Any, prm: dict, *, name: str = "") -> d
     fail = sorted({int(f.k) for f in res.plan.flags if f.severity == Severity.FAIL and f.k is not None})
     losses: dict = {}
     for f in res.plan.flags:
-        if f.code in DESIGN_LOSS_CODES and (f.severity != Severity.INFO or f.code == "WIDENED") and f.k is not None:
+        # 1.9: a layer of a run of the same closed gaps (one GAP warning for the run) still loses its gaps: its own
+        # warning is carried as a fact (`slicer.widen._gap_flags`), so the count stays one per layer
+        if f.code in DESIGN_LOSS_CODES and (f.severity != Severity.INFO or f.code == "WIDENED"
+                                            or getattr(f, "ajslice_layer_warning", None)) and f.k is not None:
             losses.setdefault(f.code, set()).add(int(f.k))
     # every layer against the search's own test (the slicer does not flag a hole narrower than the clearance)
     from ..slicer.scale import designed_layer_check
@@ -960,25 +973,27 @@ def shape_line(shape: Optional[dict]) -> str:
 
 
 def deviation_line(dev: Optional[dict]) -> str:
-    """v1.6 work-package: the table's words for the deviation — "12 % outside · 3 % unprinted" ("" when not measured)."""
+    """v1.6: the table's words for the deviation — "11 % outside · 3 % unprinted" ("" when not measured).  1.9: the
+    first is the share of what prints that lies outside the model (at most 100 %)."""
     if not dev:
         return ""
-    return f"{pct_text(dev.get('printed_outside'))} outside · {pct_text(dev.get('left_unprinted'))} unprinted"
+    return f"{pct_text(_share_out(dev))} outside · {pct_text(dev.get('left_unprinted'))} unprinted"
 
 
 def deviation_tip(dev: Optional[dict]) -> str:
-    """v1.6 work-package: the deviation in plain words, with the warning limits, for a tooltip ("" when not measured)."""
+    """v1.6: the deviation in plain words, with the warning limits, for a tooltip ("" when not measured)."""
     if not dev:
         return ""
-    return (f"what prints there: {pct_text(dev.get('printed_outside'))} of the model's area prints outside it (the "
-            f"farthest {float(dev.get('largest_jut_um') or 0.0):,.0f} µm out, 95 % within "
+    return (f"what prints there: {pct_text(_share_out(dev))} of it lies outside the model (an area "
+            f"{float(dev.get('printed_outside') or 0.0):.2g} × the model's own; the farthest "
+            f"{float(dev.get('largest_jut_um') or 0.0):,.0f} µm out, 95 % within "
             f"{float(dev.get('p95_jut_um') or 0.0):,.0f} µm) and {pct_text(dev.get('left_unprinted'))} of the model is "
-            f"left unprinted (est.) — a warning shows past {OUTSIDE_MAX:.0%} outside or {UNPRINTED_MAX:.0%} "
-            f"unprinted")
+            f"left unprinted (est.) — a warning shows once the area outside passes {OUTSIDE_MAX:g} × the model's own or "
+            f"{UNPRINTED_MAX:.0%} of the model is unprinted")
 
 
 def shape_tip(shape: Optional[dict]) -> str:
-    """The match's parts and the bar, for a tooltip (v1.6 work-package: what prints, when measured, then the outline)."""
+    """The match's parts and the bar, for a tooltip (v1.6: what prints, when measured, then the outline)."""
     if not shape or shape.get("kept") is None:
         return "the outline match could not be measured, so this height is not offered"
     dv = deviation_tip(shape.get("deviation"))
@@ -999,8 +1014,8 @@ def probe_row(height_um: float, result: Any, *, seconds: Optional[float] = None)
     "features", "text" (the cell), "tip" (its tooltip), "seconds", "timed_out", "shape", "as_is", "shape_lost"}.
     v1.5 (S1): ok is True only when a printable design — or the model as it is, where it prints so — keeps the shape
     (`result.shape["kept"]` ≥ `SHAPE_KEPT_MIN`, set by this module's `optimize`); a printable design that loses the
-    shape, or whose shape could not be measured, is not a pass.  v1.6 work-package: a pass whose print passes a warning limit
-    has "warn" (`deviation_warning`) and says it in its cell ("▲ prints 201 % outside your model (est.)") and tip."""
+    shape, or whose shape could not be measured, is not a pass.  v1.6: a pass whose print passes a warning limit
+    has "warn" (`deviation_warning`) and says it in its cell ("▲ prints N % outside your model (est.)") and tip."""
     row: dict = {"height_um": float(height_um), "ok": False, "name": "", "fail_layers": None, "what": "", "where": "",
                  "features": [], "seconds": seconds, "timed_out": False, "shape": None, "as_is": False,
                  "shape_lost": False}
@@ -1020,11 +1035,11 @@ def probe_row(height_um: float, result: Any, *, seconds: Optional[float] = None)
         h = f"{height_um:,.0f} µm"
         what = "the model prints as it is (no redesign needed)" if as_is else \
             f"a design with 0 failing layers ({row['name']})"
-        cell = _shape_cell(shape)                      # v1.6 work-package: what prints (when measured), then the outline
-        if shape_passes(shape):                        # 1.5's rule (v1.6 work-package: the deviation never refuses)
+        cell = _shape_cell(shape)                      # v1.6: what prints (when measured), then the outline
+        if shape_passes(shape):                        # 1.5's rule (v1.6: the deviation never refuses)
             row["ok"] = True
             warn = deviation_warning((shape or {}).get("deviation"))
-            row["warn"] = warn                         # v1.6 work-package: past a warning limit, in plain words (est.)
+            row["warn"] = warn                         # v1.6: past a warning limit, in plain words (est.)
             if warn:
                 short = "; ".join(b.split(" — ")[0] for b in warn.split("; "))
                 cell = f"{shape_line(shape)} · ▲ {short}"
@@ -1095,7 +1110,7 @@ def unsettled_row(height_um: float, seconds: float = TRY_CAP_S) -> dict:
 # the search
 # --------------------------------------------------------------------------- #
 def outside_of(row: dict) -> float:
-    """v1.6 work-package: a row's printed outside in whole percent (how `SizeSearch.pick` ranks the passes), inf when not
+    """v1.6: a row's printed outside in whole percent (how `SizeSearch.pick` ranks the passes), inf when not
     measured."""
     dev = ((row or {}).get("shape") or {}).get("deviation")
     if not dev or dev.get("printed_outside") is None:
@@ -1227,7 +1242,7 @@ class SizeSearch:
         return min(ps, key=lambda r: (abs(r["height_um"] - self.asked_um), r["height_um"]))
 
     def pick(self) -> Optional[dict]:
-        """The answer (*Use this size*): a tested printable height, else None.  v1.6 work-package (coordinator 2026-11-11):
+        """The answer (*Use this size*): a tested printable height, else None.  v1.6 (2026-11-11):
         of the heights that pass, the one whose print has the least outside the model (whole percent, `outside_of`;
         a height without the measure after every measured one), then 1.5's order: closest to the asked height, the
         lower on a tie."""
@@ -1304,9 +1319,9 @@ class SizeSearch:
                 "kind": best["cls"][1], "height_um": h_rep}
 
     def warning_lines(self) -> tuple[str, str]:
-        """user/process warning (02:15), as two lines of at most 100 characters: "Cause of failure: likely <the feature>,
+        """The warning, as two lines of at most 100 characters: "Cause of failure: likely <the feature>,
         with nothing under it." and "Consider a redesign of the base model — this feature struggles at all scales."
-        ("at the sizes tried" unless it failed at every height tried).  v1.3 fix round (2026-11-07): his words, the
+        ("at the sizes tried" unless it failed at every height tried).  v1.3 fix round (2026-11-07): the words kept, the
         grammar fixed (was "Cause of failure is likely <the feature> has nothing under it.")."""
         c = self.cause()
         if c is None:
@@ -1322,6 +1337,105 @@ class SizeSearch:
         where = "at all scales" if c["all"] else "at the sizes tried"
         return (f"Cause of failure: likely {c['clause']}.",
                 f"Consider a redesign of the base model — this feature struggles {where}.")
+
+
+# --------------------------------------------------------------------------- #
+# 1.9 (row B3): the search's time, said before it runs — a typical and a worst-case time
+# --------------------------------------------------------------------------- #
+#: seconds a try costs around its optimizer run: the worker process started, the model handed over, the row sent back
+#: [ASSUMED] (ours, measured: the median of FIND_TIME_MEASURED's 35 runs, 0.56–0.89 s)
+FIND_TRY_START_S = 0.73
+#: a try's optimizer seconds in units of ONE slice of the model at that height, that slice's cost read in reference
+#: seconds of work (`slice_work_s`: the work meter's weights for its layers and contours) [ASSUMED] (ours, measured:
+#: the median of FIND_TIME_MEASURED's 35 runs, 4.2–26.3)
+FIND_TRY_SLICES = 8.7
+#: a try's optimizer seconds per layer, when the slice on screen has no contour count [ASSUMED] (ours, measured: the
+#: median of FIND_TIME_MEASURED's 35 runs, 0.058–0.356 s)
+FIND_TRY_S_PER_LAYER = 0.16
+#: how the three values above were measured
+FIND_TIME_MEASURED = ("1.9, 2026-12-12: 12 searches (35 runs) driven as the app drives them — each run in the "
+                      "optimizer's own process, its 300 s cap, the window's default slice options, intent preserve "
+                      "— on the synthetic SYNTH_v170 hooked, tilt90 and corner models at presets 300 and 300-LFP, "
+                      "asked at the height as loaded and at a quarter of it, on a two-core build computer shared "
+                      "with other work; each constant is the median of its 35 runs.  The searches took 5.6–230.6 s "
+                      "of wall time (1–5 runs each), none near the worst case.  The contours per layer of these "
+                      "models are 1.8–3.2; a model with many more outlines or vertices per layer may take longer "
+                      "than the typical time.")
+
+
+def slice_work_s(layers: float, contours_per_layer: float) -> float:
+    """Reference seconds of work of one slice of ``layers`` layers with ``contours_per_layer`` contours each: the work
+    meter's weights for a layer prepared and a contour classified (`workmeter.WORK_WEIGHTS`), / `WORK_UNITS_PER_S`.
+    The same on every computer (counts, never a clock)."""
+    from ..workmeter import WORK_UNITS_PER_S, WORK_WEIGHTS
+    per = float(WORK_WEIGHTS.get("layers_sliced", 0.0)) + float(WORK_WEIGHTS.get("contours_classified", 0.0)) * \
+        max(0.0, float(contours_per_layer))
+    return max(0.0, float(layers)) * per / float(WORK_UNITS_PER_S)
+
+
+def try_typical_s(height_um: float, layer_um: float, contours_per_layer: Optional[float] = None) -> float:
+    """A try's typical seconds at ``height_um``: `FIND_TRY_START_S` + `FIND_TRY_SLICES` × one slice of the model there
+    (`slice_work_s`, its layers from the height, its contours per layer from the slice on screen) — or, without the
+    contours, `FIND_TRY_S_PER_LAYER` × its layers; never more than a try may take (`TRY_CAP_S`)."""
+    n = max(1, int(round(float(height_um) / float(layer_um))))
+    if contours_per_layer is not None and contours_per_layer > 0:
+        run = FIND_TRY_SLICES * slice_work_s(n, contours_per_layer)
+    else:
+        run = FIND_TRY_S_PER_LAYER * n
+    return min(float(TRY_CAP_S), FIND_TRY_START_S + run)
+
+
+def search_time(search: SizeSearch, *, contours_per_layer: Optional[float] = None) -> dict:
+    """The search's time before it runs (seconds, the computer's clock; ours):
+
+    * **worst case** — every run it may make (`SizeSearch.planned`: the heights + the halving steps) ends at its cap:
+      runs × (`TRY_CAP_S` + the worker's `CANCEL_GRACE_S`, the time a capped run takes to end);
+    * **typical** — every one of those runs at its typical time (`try_typical_s`; a halving step counted at the asked
+      height, as it lies between it and a pass).  A search stops early when the height asked prints, or once no
+      height left can beat the best pass, so it often takes less (one run when the height asked prints: ``one_s``).
+
+    {"runs", "lo_um", "hi_um", "asked_um", "typical_s", "worst_s", "one_s", "try_cap_s", "per_try": [(h, s)],
+    "contours_per_layer"}."""
+    from .worker import CANCEL_GRACE_S
+    lu = float(search.layer_um)
+    hs = list(search.heights) + [float(search.asked_um)] * int(search.bisect_max)
+    per = [(float(h), try_typical_s(h, lu, contours_per_layer)) for h in hs]
+    runs = int(search.planned())
+    return {"runs": runs, "lo_um": float(search.lo_um), "hi_um": float(search.hi_um),
+            "asked_um": float(search.asked_um), "typical_s": float(sum(s for _h, s in per)),
+            "worst_s": float(runs * (float(TRY_CAP_S) + float(CANCEL_GRACE_S))),
+            "one_s": try_typical_s(search.asked_um, lu, contours_per_layer), "try_cap_s": float(TRY_CAP_S),
+            "per_try": per, "contours_per_layer": contours_per_layer}
+
+
+def minutes_text(seconds: float) -> str:
+    """A duration in words for the confirm: "40 s", "4 min", "1 h 5 min" (minutes rounded up)."""
+    s = max(0.0, float(seconds))
+    if s < 60.0:
+        return f"{max(1, int(math.ceil(s / 10.0)) * 10):d} s" if s >= 10.0 else f"{max(1, int(math.ceil(s))):d} s"
+    m = int(math.ceil(s / 60.0))
+    return f"{m} min" if m < 60 else f"{m // 60} h {m % 60} min" if m % 60 else f"{m // 60} h"
+
+
+def time_question(t: dict) -> tuple[str, str]:
+    """The confirm before *Find a size* runs: (title, text) — its question line with both times, then how each is
+    reckoned (`search_time`)."""
+    runs, cap = int(t["runs"]), float(t["try_cap_s"])
+    head = (f"Find a size takes about {minutes_text(t['typical_s'])}, at most {minutes_text(t['worst_s'])}. "
+            "Run it now?")
+    how_typ = (f"Typical, about {minutes_text(t['typical_s'])}: each of the {runs} runs at its usual time — from the "
+               "height and from the layers and outlines of the slice on screen"
+               if t.get("contours_per_layer") else
+               f"Typical, about {minutes_text(t['typical_s'])}: each of the {runs} runs at its usual time for its "
+               "height")
+    how_typ += (f". It stops early when the height asked prints (one run, about {minutes_text(t['one_s'])}) or once "
+                "no height left can do better.")
+    how_worst = (f"Worst case, {minutes_text(t['worst_s'])}: every run goes on until its limit of "
+                 f"{minutes_text(cap)} and is then ended.")
+    text = (f"{head}\n\nUp to {runs} optimizer runs, one height at a time from {t['lo_um']:,.0f} to "
+            f"{t['hi_um']:,.0f} µm, nearest the {t['asked_um']:,.0f} µm asked first.\n\n{how_typ}\n{how_worst}\n\n"
+            "Stop ends it at any time; the heights tested by then are kept. Times are estimates for this computer.")
+    return "Find a size", text
 
 
 def run_find_size(probe: Callable[[float], dict], search: SizeSearch, *, stop: Optional[Callable[[], bool]] = None,
@@ -1352,4 +1466,6 @@ __all__ = ["SizeSearch", "run_find_size", "ladder", "snap_um", "min_height_um", 
            "NO_BOX_FACTOR", "HEIGHT_FACTORS", "BOX_LOW_SHARE", "SHAPE_KEPT_MIN", "SHAPE_REF_ROWS", "TRY_CAP_S",
            "PROBE_MODULE", "shape_deviation", "deviation_ok", "shape_passes", "deviation_line", "deviation_tip",
            "deviation_warning", "outside_of",
-           "OUTSIDE_MAX", "UNPRINTED_MAX", "DEVIATION_ROWS"]
+           "OUTSIDE_MAX", "UNPRINTED_MAX", "DEVIATION_ROWS",
+           "search_time", "try_typical_s", "slice_work_s", "time_question", "minutes_text", "FIND_TRY_START_S",
+           "FIND_TRY_SLICES", "FIND_TRY_S_PER_LAYER", "FIND_TIME_MEASURED"]

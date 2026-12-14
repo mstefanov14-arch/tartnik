@@ -96,7 +96,7 @@ ajslice/tests/blind/test_v11_qa3.py::test_the_use_this_design_tooltip_says_nothi
 ajslice/tests/test_progress.py::test_parallel_is_identical_to_serial_on_eiffel_750um
 ajslice/tests/test_v11_core3d.py::test_articulated_jointed_candidate_is_named_and_prints
 ajslice/tests/test_v11_core3d.py::test_fixtures_every_candidate_prints[SYNTH_hull-preserve-lfp]
-ajslice/tests/test_v11_core3d.py::test_link_pair_at_mikes_profile_offers_both_outputs_each_at_zero_fail
+ajslice/tests/test_v11_core3d.py::test_link_pair_at_the_app_profile_offers_both_outputs_each_at_zero_fail
 ajslice/tests/test_v11_e1.py::test_the_room_stays_open_and_its_window_and_door_too[300@40]
 ajslice/tests/test_v11_e1.py::test_the_room_stays_open_and_its_window_and_door_too[300-LFP@55]
 ajslice/tests/test_v11_e1.py::test_lettering_is_filled_and_said_with_the_count
@@ -135,11 +135,11 @@ ajslice/tests/blind/test_v10_cli.py::test_optimize_never_changes_the_source
 # --- full default optimizer run (25)
 ajslice/tests/blind/test_v11_fixround.py::test_the_second_intent_never_names_the_first_back
 ajslice/tests/test_v11_core3d.py::test_optimize_never_returns_a_candidate_with_fail_layers[mushroom_cap-lfp]
-ajslice/tests/test_v11_core3d.py::test_optimize_never_returns_a_candidate_with_fail_layers[mushroom_cap-mike]
+ajslice/tests/test_v11_core3d.py::test_optimize_never_returns_a_candidate_with_fail_layers[mushroom_cap-p300]
 ajslice/tests/test_v11_core3d.py::test_optimize_never_returns_a_candidate_with_fail_layers[tall_thin_pillar-lfp]
-ajslice/tests/test_v11_core3d.py::test_optimize_never_returns_a_candidate_with_fail_layers[tall_thin_pillar-mike]
+ajslice/tests/test_v11_core3d.py::test_optimize_never_returns_a_candidate_with_fail_layers[tall_thin_pillar-p300]
 ajslice/tests/test_v11_core3d.py::test_optimize_never_returns_a_candidate_with_fail_layers[cavity_ceiling-lfp]
-ajslice/tests/test_v11_core3d.py::test_optimize_never_returns_a_candidate_with_fail_layers[cavity_ceiling-mike]
+ajslice/tests/test_v11_core3d.py::test_optimize_never_returns_a_candidate_with_fail_layers[cavity_ceiling-p300]
 ajslice/tests/test_v11_core3d.py::test_optimize_drops_what_repair_cannot_fix_and_says_why
 ajslice/tests/test_v11_core3d.py::test_a_repair_that_cannot_run_drops_the_design_never_the_run
 ajslice/tests/test_v11_e1.py::test_a_socket_that_prints_clear_is_offered_clear_first_and_on_a_column_too
@@ -537,11 +537,11 @@ ajslice/tests/test_v070.py::test_step_rule_checks_the_drops_growth_matching_prin
 ajslice/tests/test_v070.py::test_step_rule_checks_the_drops_growth_matching_prints[2.74-0.55-False-1.1]
 ajslice/tests/test_v070.py::test_step_rule_checks_the_drops_growth_matching_prints[3.59-1.2-True-1.2]
 ajslice/tests/test_v070.py::test_path_clearance_grows_with_the_plans_height
-ajslice/tests/test_v070.py::test_rows_order_reproduces_mikes_prg_travel_and_nearest_beats_it
+ajslice/tests/test_v070.py::test_rows_order_reproduces_the_coupon_prg_travel_and_nearest_beats_it
 ajslice/tests/test_v070.py::test_nearest_on_a_grid_is_the_row_boustrophedon
 ajslice/tests/test_v070.py::test_reversed_and_rotated_paths_are_the_same_geometry
 ajslice/tests/test_v070.py::test_sweep_centres_on_a_known_step_limit
-ajslice/tests/test_v070.py::test_calibrate_fit_of_mikes_sheet_gives_the_shipped_preset
+ajslice/tests/test_v070.py::test_calibrate_fit_of_the_coupon_sheet_gives_the_shipped_preset
 ajslice/tests/test_v070.py::test_app_passes_order_and_growth_only_when_not_default
 ajslice/tests/test_v070.py::test_dxf_archive_matches_the_lsp_order_and_drops
 ajslice/tests/test_v070.py::test_tour_cache_tells_an_open_path_from_a_closed_ring
@@ -611,9 +611,9 @@ ajslice/tests/test_v10_gui_playback.py::test_without_the_coverage_model_the_lsp_
 ajslice/tests/test_v10_gui_playback.py::test_pillar_drops_are_discs_in_print_order
 ajslice/tests/test_v111_joints_hold.py::test_the_label_counts_only_links_that_hold_and_says_hooked
 ajslice/tests/test_v111_joints_hold.py::test_a_hook_needs_the_height_it_says
-ajslice/tests/test_v11_core3d.py::test_repair_reaches_zero_fail_and_never_removes[chimney_cap-mike]
-ajslice/tests/test_v11_core3d.py::test_repair_reaches_zero_fail_and_never_removes[tall_thin_pillar-mike]
-ajslice/tests/test_v11_core3d.py::test_repair_reaches_zero_fail_and_never_removes[thin_ledge-mike]
+ajslice/tests/test_v11_core3d.py::test_repair_reaches_zero_fail_and_never_removes[chimney_cap-p300]
+ajslice/tests/test_v11_core3d.py::test_repair_reaches_zero_fail_and_never_removes[tall_thin_pillar-p300]
+ajslice/tests/test_v11_core3d.py::test_repair_reaches_zero_fail_and_never_removes[thin_ledge-p300]
 ajslice/tests/test_v11_core3d.py::test_repair_keeps_out_of_the_joint_open_space
 ajslice/tests/test_v11_core3d.py::test_cli_optimize_prints_the_active_profile
 ajslice/tests/test_v11_core3d.py::test_stack_to_mesh_per_body_keeps_every_body_its_own_shell
@@ -692,7 +692,7 @@ ajslice/tests/test_v11_g.py::test_the_export_note_counts_the_bodies_the_design_c
 ajslice/tests/test_v11_g3.py::test_g3_demos_exist
 ajslice/tests/test_v11_g4.py::test_user_preset_round_trip_and_use_in_a_profile
 ajslice/tests/test_v11_g4.py::test_a_builtin_preset_is_never_written
-ajslice/tests/test_v11_g4.py::test_an_import_is_refused_naming_the_field[entry0-droplet_um]
+ajslice/tests/test_v11_g4.py::test_an_import_is_refused_naming_the_field[entry0-arc_diameter_um]
 ajslice/tests/test_v11_g4.py::test_an_import_is_refused_naming_the_field[entry1-dropplet_um]
 ajslice/tests/test_v11_g4.py::test_an_import_is_refused_naming_the_field[entry2-label]
 ajslice/tests/test_v11_g4.py::test_an_import_is_refused_naming_the_field[entry3-line_width_by_layers]
@@ -714,7 +714,7 @@ ajslice/tests/test_v11_joints2d.py::test_a6_one_function_decides_f1_and_the_diag
 ajslice/tests/test_v11_lattice.py::test_frozen_api_signature_and_params
 ajslice/tests/test_v11_lattice.py::test_cli_gen_lattice_refuses_a_failing_combination
 ajslice/tests/test_v11_lattice.py::test_logpile_is_not_offered
-ajslice/tests/test_v11_p.py::test_header_constant_is_mikes_header
+ajslice/tests/test_v11_p.py::test_header_constant_is_the_registry_header
 ajslice/tests/test_v11_p.py::test_pending_record_prefills_only_what_the_app_knows
 ajslice/tests/test_v11_p.py::test_nozzle_diameter_from_the_preset_label
 ajslice/tests/test_v11_p.py::test_append_and_print_id_numbering_on_one_date
@@ -780,7 +780,7 @@ ajslice/tests/test_v12_basepad.py::test_wavy_pad_is_below_and_covers
 ajslice/tests/test_v12_basepad.py::test_pad_circle_encloses_the_design_with_one_line_margin
 ajslice/tests/test_v12_basepad.py::test_layers_bounds
 ajslice/tests/test_v12_basepad.py::test_cli_with_flag_writes_the_pad
-ajslice/tests/test_v12_battery.py::test_default_params_carry_source_and_mike_values
+ajslice/tests/test_v12_battery.py::test_default_params_carry_source_and_your_values
 ajslice/tests/test_v12_battery.py::test_tier_porosity_formula
 ajslice/tests/test_v12_battery.py::test_tiers_from_design_three_tier_node_lattice
 ajslice/tests/test_v12_battery.py::test_tiers_from_design_hex_walls_have_tau_one

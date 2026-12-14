@@ -1,26 +1,27 @@
 """
 ajslice.cli — command line front end (argparse, stdlib only).
 
-    python3 -m ajslice.cli slice model.stl --nozzle 300 --droplet 30 --layer 2 --crit 40 --height 750 \\
+    python3 -m ajslice.cli slice model.stl --nozzle 300 --arc-diameter 30 --layer 2 --crit 40 --height 750 \\
         --bands 4 --summary-json --sheet --out out/model
-    python3 -m ajslice.cli estimate model.stl --nozzle 300 --droplet 30 --layer 2 [--height 750 | --scale S]
+    python3 -m ajslice.cli estimate model.stl --nozzle 300 --arc-diameter 30 --layer 2 [--height 750 | --scale S]
     python3 -m ajslice.cli slice model.stl … --auto-scale [--yes] [--workers N]
-    python3 -m ajslice.cli explain model.stl --nozzle 300 --droplet 30 --layer 2 --crit 40 --auto-scale \
+    python3 -m ajslice.cli explain model.stl --nozzle 300 --arc-diameter 30 --layer 2 --crit 40 --auto-scale \
         [--k 34 | --k 30-36] [--json [--geometry]]
-    python3 -m ajslice.cli min-scale model.stl --nozzle 300 --droplet 30 --layer 2 [--survive 0.95]
+    python3 -m ajslice.cli min-scale model.stl --nozzle 300 --arc-diameter 30 --layer 2 [--survive 0.95]
     python3 -m ajslice.cli prg-check file.prg --expect 2430 [--cal-box-kept]
     python3 -m ajslice.cli gen pad  --dia 4 --passes 8  --out out/pad
     python3 -m ajslice.cli gen wavy --dia 4 --passes 20 --out out/wavy
     python3 -m ajslice.cli gen grid --angles 90,80,70,60,50 --rows 4 --cell 500 --layers 200 \\
-        --layer 2 --bands 4 --speeds 0.15,0.2,0.25,0.3 --droplets 30,27,24,21 --out out/sweep
+        --layer 2 --bands 4 --speeds 0.15,0.2,0.25,0.3 --arc-diameters 30,27,24,21 --out out/sweep
     python3 -m ajslice.cli params --nozzle 300 --layer 2
 
 Lab route (the only route): AutoCAD -> APPLOAD -> type the command -> VMTools extension -> .prg.
 
 Units: µm for process parameters, cell, spacing, x-step and target height; mm for pad / wall
-diameter (the group names pads by mm: "Pad_2D_4mm_x8").  Critical angle, droplet and layer
-height are USER inputs: every one taken from the preset table / defaults is announced on
-stderr with its marker.  Writing commands refuse a non-empty --out unless --overwrite and write
+diameter (the group names pads by mm: "Pad_2D_4mm_x8").  Critical angle, arc diameter (--arc-diameter, the
+circle the toolpath draws; --droplet is its old name) and layer height are USER inputs: every one taken from the
+preset table / defaults is announced on stderr with its marker.  The bead width (what one trace prints, by layer
+count) comes from the preset.  Writing commands refuse a non-empty --out unless --overwrite and write
 <name>.provenance.json next to the outputs.  Every input is validated BEFORE anything is written
 (a refused or failed run leaves no partial .lsp in --out).  Exit codes: 0 ok · 1 FAIL flags in the
 plan, or a prg-check mismatch, or min-scale found no scale · 2 bad input / unreadable mesh or preset
@@ -30,7 +31,7 @@ table / missing module / refused output / a slice above the confirmation limits 
 v0.3: `slice` prints the estimate first (layers, height, scale, estimated time; stderr) and the stage
 progress while it runs (stderr; per-layer lines at most every PROGRESS_EVERY_S seconds).  Above
 progress.LAYER_CONFIRM layers or an estimated progress.SECONDS_CONFIRM seconds it stops BEFORE slicing —
-exit 2, nothing written — unless --yes (process rule: ask first).  --auto-scale uses
+exit 2, nothing written — unless --yes (ask first).  --auto-scale uses
 pipeline.suggest_scale (the minimum-printable-scale tool) when neither --height nor --scale is given.
 `estimate` prints the estimate and the suggestion without slicing.  --workers N: worker processes for the
 long per-layer stages (default min(4, CPUs − 1); 1 = serial; the result is identical).
@@ -58,7 +59,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional, Sequence
 
-from .model import NOZZLE_PRESETS, BuildPlan, PresetTableError, ProcessProfile
+from .model import (NOZZLE_PRESETS, BuildPlan, PresetTableError, ProcessProfile, profile_asdict, record_dict,
+                    record_names)
 from .progress import LAYER_CONFIRM, SECONDS_CONFIRM, Cancelled
 from .rules.constraints import check_band_overlap, run_all_checks, summarize, validate_name
 
@@ -66,7 +68,7 @@ log = logging.getLogger("ajslice.cli")
 
 #: The values the console/app must never silently assume (COMMON conventions).
 CRITICAL_INPUTS = (("critical_angle_deg", "critical angle", "°", "--crit"),
-                   ("droplet_um", "droplet", " µm", "--droplet"),
+                   ("arc_diameter_um", "arc diameter", " µm", "--arc-diameter"),
                    ("layer_height_um", "layer height", " µm", "--layer"))
 _PACKAGES = ("numpy", "scipy", "trimesh", "shapely", "ezdxf", "networkx", "matplotlib", "pillow", "plotly")
 
@@ -121,7 +123,20 @@ def _profile_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--nozzle", type=_nozzle_key, default=None, choices=list(NOZZLE_PRESETS) or None,
                    help=(f"preset row from config/nozzles.json (default {default_nozzle()}): {labels}"
                          if NOZZLE_PRESETS else "preset row (the preset table could not be read)"))
-    g.add_argument("--droplet", type=float, help="deposited droplet/line diameter µm (USER value)")
+    g.add_argument("--arc-diameter", "--droplet", dest="droplet", type=float, metavar="UM",
+                   help="arc diameter µm: the circle the toolpath draws for one drop, an Arc of half this radius "
+                        "(USER value; --droplet is its old name)")
+    g.add_argument("--deposit-from-bead-width", action="store_true", dest="deposit_from_bead_width",
+                   help="size the deposit uses (thin wall, pillar cutoff, fallback line width, Echem pillar "
+                        "thickness) from the bead width at the layer count instead of the arc diameter (off by "
+                        "default: the arc diameter, as before)")
+    g.add_argument("--width-by-layers-in-checks", action="store_true", dest="width_by_layers_in_checks",
+                   help="the clearance checks (CLEARANCE, CONVERGE, the gap check) grow the clearance by the bead "
+                        "width at each layer's stack height instead of the whole part's height (off by default; "
+                        "needs a preset with a bead width table)")
+    g.add_argument("--no-short-stroke-check", action="store_false", dest="short_stroke_check",
+                   help="no SHORT warning for a one-trace stroke shorter than a few bead widths printed on many "
+                        "layers in a row (on by default: such a stroke builds up as a cone, not a wall)")
     g.add_argument("--layer", "--dz", dest="layer", type=float,
                    help="layer height µm — USER ESTIMATE, always labelled [ASSUMED]; --dz is an alias")
     g.add_argument("--crit", type=float, help="critical angle from the substrate, deg (90 = vertical; USER value)")
@@ -130,11 +145,12 @@ def _profile_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--leaning-clearance", type=float, dest="leaning_clearance",
                    help="min start spacing (centres) for leaning columns µm")
     g.add_argument("--pillar-max", type=float, dest="pillar_max",
-                   help="largest compact contour diameter µm still made a pillar Arc (default 4 × droplet)")
+                   help="largest compact contour diameter µm still made a pillar Arc (default 4 × the arc "
+                        "diameter)")
     g.add_argument("--speed", type=float, help="scan speed mm/s")
     g.add_argument("--focus", type=float, help="focus ratio")
     g.add_argument("--sweep", type=float, help="arc sweep deg (group standard 350)")
-    # v0.7 (user/process NMC coupon, 2026-10-28): measured per-type growth, lean-step limit, machine speeds
+    # v0.7 (the NMC coupon, 2026-10-28): measured per-type growth, lean-step limit, machine speeds
     g.add_argument("--pillar-drop", type=float, dest="pillar_drop",
                    help="build height of one pillar drop µm (default: the layer height; 300-NMC: 3.59)")
     g.add_argument("--wall-layer", type=float, dest="wall_layer",
@@ -143,14 +159,44 @@ def _profile_args(p: argparse.ArgumentParser) -> None:
                    help="build height per layer of filled areas µm (300-NMC: 1.35)")
     g.add_argument("--lean-step", type=float, dest="lean_step",
                    help="largest lateral step per drop µm that still stands (300-NMC: 1.155); STEP FAIL above it")
-    g.add_argument("--rapid", type=float, help="rapid (travel) speed mm/s (AJ300: 12, process rule)")
+    g.add_argument("--growth-margin", type=float, dest="growth_margin", metavar="FRACTION",
+                   help=GROWTH_MARGIN_HELP)
+    g.add_argument("--rapid", type=float, help="rapid (travel) speed mm/s (AJ300: 12)")
     g.add_argument("--shutter-s", type=float, dest="shutter_s",
                    help="time per shutter cycle s (unknown by default — not counted in the print time)")
 
 
+#: options added after the provenance's record of the arguments was fixed: left out of it when not given (None), so a
+#: run that does not use them records its arguments exactly as before
+QUIET_ARGS = ("growth_margin",)
+#: the help of --growth-margin (slice, gen, optimize and the other commands with process flags)
+GROWTH_MARGIN_HELP = ("judge and design leans at a growth lower again by this fraction (e.g. 0.1): below the low end of "
+                      "a fitted preset's measured growth range, else below the layer height (default 0: none)")
+
+
+def _growth_margin(a: argparse.Namespace, ov: dict) -> None:
+    """--growth-margin into the profile's values: a fraction in [0, 1); 0 (or not given) leaves it out."""
+    m = getattr(a, "growth_margin", None)
+    if m is None:
+        return
+    if not 0.0 <= m < 1.0:
+        raise CliError(f"--growth-margin must be a fraction in [0, 1) (got {m:g})")
+    if m > 0.0:
+        ov["growth_margin"] = float(m)
+
+
+def _bead_text(p: ProcessProfile) -> str:
+    """The bead width as the console says it: '55 µm', or '56.3 µm (by layers 1: 56.3, 10: 104, …)' with a table."""
+    tab = p.width_table()
+    s = f"{float(p.line_width_mm) * 1000.0:g} µm"
+    if tab:
+        s += " (by layers " + ", ".join(f"{n}: {w:g}" for n, w in tab) + ")"
+    return s
+
+
 def profile_from_args(a: argparse.Namespace, *, announce: bool = True) -> ProcessProfile:
     """Only the flags the user typed go to `from_nozzle`, so `user_supplied` is exact."""
-    typed = dict(droplet_um=a.droplet, layer_height_um=a.layer, critical_angle_deg=a.crit,
+    typed = dict(arc_diameter_um=a.droplet, layer_height_um=a.layer, critical_angle_deg=a.crit,
                  min_trace_um=a.min_trace, clearance_um=a.clearance,
                  leaning_clearance_um=a.leaning_clearance, pillar_max_diam_um=a.pillar_max,
                  scan_speed_mm_s=a.speed, focus_ratio=a.focus, arc_sweep_deg=a.sweep,
@@ -158,10 +204,18 @@ def profile_from_args(a: argparse.Namespace, *, announce: bool = True) -> Proces
                  fill_layer_um=getattr(a, "fill_layer", None), max_lean_step_um=getattr(a, "lean_step", None),
                  rapid_speed_mm_s=getattr(a, "rapid", None), shutter_cycle_s=getattr(a, "shutter_s", None))
     ov = {k: v for k, v in typed.items() if v is not None}
-    for k in ("droplet_um", "layer_height_um", "min_trace_um", "pillar_max_diam_um", "scan_speed_mm_s",
+    for k in ("arc_diameter_um", "layer_height_um", "min_trace_um", "pillar_max_diam_um", "scan_speed_mm_s",
               "pillar_drop_um", "path_layer_um", "fill_layer_um", "max_lean_step_um", "rapid_speed_mm_s"):
         if k in ov and ov[k] <= 0:
-            raise CliError(f"{k} must be > 0 (got {ov[k]:g})")
+            raise CliError(f"{'arc diameter (arc_diameter_um)' if k == 'arc_diameter_um' else k} must be > 0 "
+                           f"(got {ov[k]:g})")
+    if getattr(a, "deposit_from_bead_width", False):
+        ov["deposit_from_bead_width"] = True
+    if getattr(a, "width_by_layers_in_checks", False):
+        ov["width_by_layers_in_checks"] = True
+    _growth_margin(a, ov)
+    if not getattr(a, "short_stroke_check", True):
+        ov["short_stroke_check"] = False
     if "critical_angle_deg" in ov and not 0 < ov["critical_angle_deg"] <= 90:
         raise CliError(f"--crit must be in (0, 90] degrees from the substrate (got {ov['critical_angle_deg']:g})")
     nozzle = a.nozzle if a.nozzle is not None else default_nozzle()
@@ -172,15 +226,15 @@ def profile_from_args(a: argparse.Namespace, *, announce: bool = True) -> Proces
     return prof
 
 
-#: `multi` takes no value of its own (FOLLOWUPS K2): what its user can do today instead of a flag
-MULTI_VALUE_HINT = ("multi takes no value of its own: give the ink as a preset table entry that holds it "
-                    "(<table.json>#<id>, e.g. from calibrate-fit)")
+#: `multi` takes --crit, --arc-diameter and --layer for every ink (1.9); what else its user can give per ink
+MULTI_VALUE_HINT = ("for every ink, or give the ink as a preset table entry that holds it (<table.json>#<id>, e.g. "
+                    "from calibrate-fit)")
 
 
 def preset_notices(prof: ProcessProfile, command: str = "slice") -> list[str]:
     """One line per critical value NOT typed by the user, e.g.
-    'critical angle 40° (default) — [ASSUMED]; pass --crit'.  For ``command="multi"`` (which has no such flag) the
-    line ends with what `multi` can be given instead (`MULTI_VALUE_HINT`)."""
+    'critical angle 40° (default) — [ASSUMED]; pass --crit'.  For ``command="multi"`` the flag is every ink's value,
+    so the line goes on with `MULTI_VALUE_HINT`."""
     row = NOZZLE_PRESETS.get(prof.nozzle_um, {})
     out = []
     for field, label, unit, flag in CRITICAL_INPUTS:
@@ -188,9 +242,10 @@ def preset_notices(prof: ProcessProfile, command: str = "slice") -> list[str]:
             continue
         src = f"preset '{prof.preset_label}'" if field in row else "default"
         note = prof.preset_notes.get(field) or "[ASSUMED]"
-        how = MULTI_VALUE_HINT if command == "multi" else f"pass {flag}"
+        how = f"pass {flag} {MULTI_VALUE_HINT}" if command == "multi" else f"pass {flag}"
         out.append(f"{label} {getattr(prof, field):g}{unit} ({src}) — {note}; {how}")
-    return out
+    from .model import take_name_notes                       # a file that gave the arc diameter twice, once
+    return out + take_name_notes()
 
 
 # --------------------------------------------------------------------------- #
@@ -212,7 +267,9 @@ def _band_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--layers-per-band", type=int, dest="layers_per_band")
     g.add_argument("--budget", type=int, help="split so each band ≤ N features (declog breaks)")
     g.add_argument("--speeds", help="per-band scan speeds mm/s, e.g. 0.15,0.2,0.25,0.3")
-    g.add_argument("--droplets", help="per-band droplet µm, e.g. 30,27,24,21 (dx stays constant)")
+    g.add_argument("--arc-diameters", "--droplets", dest="droplets", metavar="UM,UM,…",
+                   help="per-band arc diameter µm, e.g. 30,27,24,21: the Arc radius scales with it, dx stays constant "
+                        "(--droplets is its old name)")
     g.add_argument("--no-z-raise", action="store_true", help="do not raise Z between bands")
     g.add_argument("--passes", type=int, help="override repeat passes")
     g.add_argument("--summary-json", action="store_true", dest="summary_json",
@@ -267,12 +324,12 @@ def validate_run_args(a: argparse.Namespace) -> None:
     chosen = [x for x in ("bands", "layers_per_band", "budget") if getattr(a, x, None) is not None]
     if len(chosen) > 1:
         raise CliError("give only one of --bands, --layers-per-band, --budget")
-    for flag, attr in (("--speeds", "speeds"), ("--droplets", "droplets")):
+    for flag, attr in (("--speeds", "speeds"), ("--arc-diameters", "droplets")):
         vals = _floats(getattr(a, attr, None), flag)
         if vals is None:
             continue
         if not chosen:
-            raise CliError("--speeds/--droplets are per band: also give --bands, --layers-per-band or --budget")
+            raise CliError("--speeds/--arc-diameters are per band: also give --bands, --layers-per-band or --budget")
         if not vals:
             raise CliError(f"{flag}: no values given")
         bad = [v for v in vals if not v > 0]
@@ -373,7 +430,8 @@ def write_provenance(out: Path, name: str, a: argparse.Namespace, inputs: Sequen
     ajslice/Python/package versions, UTC time (python.md)."""
     from . import __version__
     argv = list(getattr(a, "_argv", []) or [])
-    args = {k: v for k, v in vars(a).items() if not k.startswith("_") and k != "func"}
+    args = {k: v for k, v in vars(a).items() if not k.startswith("_") and k != "func"
+            and not (k in QUIET_ARGS and v is None)}
     d: dict[str, Any] = {
         "tool": "ajslice", "ajslice_version": __version__,
         "subcommand": a.cmd + (f" {a.shape}" if getattr(a, "shape", None) else ""),
@@ -387,8 +445,8 @@ def write_provenance(out: Path, name: str, a: argparse.Namespace, inputs: Sequen
         "packages": _package_versions(),
     }
     if profile is not None:
-        d["profile"] = {k: v for k, v in asdict(profile).items() if k != "preset_notes"}
-        d["profile_user_supplied"] = list(profile.user_supplied)
+        d["profile"] = {k: v for k, v in record_dict(profile_asdict(profile)).items() if k != "preset_notes"}
+        d["profile_user_supplied"] = record_names(profile.user_supplied)
         d["profile_provenance"] = profile.provenance_lines()
     path = out / f"{name}.provenance.json"
     path.write_text(json.dumps(d, indent=2, default=str, ensure_ascii=False), encoding="utf-8")
@@ -400,7 +458,7 @@ def write_provenance(out: Path, name: str, a: argparse.Namespace, inputs: Sequen
 # --------------------------------------------------------------------------- #
 def plan_summary(plan: BuildPlan, bands=None, files: Sequence[Path] = ()) -> dict:
     """<name>_plan.json (v0.1 schema; file names instead of paths)."""
-    d = {"name": plan.name, "profile": asdict(plan.profile), "n_layers": plan.n_layers,
+    d = {"name": plan.name, "profile": record_dict(profile_asdict(plan.profile)), "n_layers": plan.n_layers,
          "n_columns": len(plan.columns), "n_paths": len(plan.paths), "passes": plan.passes,
          "cal_box_mm": plan.cal_box_mm, "predicted_features": plan.predicted_features(),
          "source_stl": plan.source_stl, "scale_note": plan.scale_note,
@@ -408,7 +466,10 @@ def plan_summary(plan: BuildPlan, bands=None, files: Sequence[Path] = ()) -> dic
          "fails": [f.message for f in plan.flags if f.severity.value == "fail"][:50],
          "files": [Path(f).name for f in files]}
     if bands:
-        d["bands"] = [asdict(b) for b in bands]
+        d["bands"] = [record_dict(asdict(b)) for b in bands]
+    if getattr(plan, "reference_set", None) is not None:
+        from .refset import summary_block
+        d["reference_set"] = summary_block(plan, bands)
     return d
 
 
@@ -416,12 +477,12 @@ def _lean_report(plan: BuildPlan) -> tuple[list[dict], list[str]]:
     try:
         from .slicer.overhang import column_lean_report
         p = plan.profile
-        return list(column_lean_report(plan.columns, p.critical_angle_deg, p.layer_height_mm)), []
+        return list(column_lean_report(plan.columns, p.critical_angle_deg, p.layer_height_mm, profile=p)), []
     except Exception as exc:                         # optional: summary still valid without it
         return [], [f"lean report unavailable: {exc.__class__.__name__}: {exc}"]
 
 
-#: Which summary values are our calculations (launch-prompt Rules: label them "(ours)").
+#: Which summary values are our calculations (label them "(ours)").
 OURS_NOTE = ("(ours) = calculated by ajslice from the mesh, the user's inputs and the [ASSUMED] layer-height "
              "estimate, not measured: predicted_features*, overhang, lean, support, flag_counts, worst_flags, "
              "dropped_subtrace* / subtrace_area_fraction, bands[].z_raise_um, bands[].arc_r_mm*")
@@ -448,13 +509,16 @@ def build_summary(plan: BuildPlan, result=None, bands=None, band_results=None,
     whole = drawn_arc_radii(plan)
     d["arc_r_mm_drawn"] = None if whole is None else [round(whole[0], 6), round(whole[1], 6)]
     d["arc_r_rule"] = ARC_R_RULE if plan.layers else "parametric: radius as generated (default droplet/2)"
+    if getattr(plan, "alternate_starts", False) or getattr(plan, "lead_in", False):     # off: no key, as before
+        d["starts"] = {"alternate": bool(getattr(plan, "alternate_starts", False)),
+                       "lead_in": bool(getattr(plan, "lead_in", False)), "verify": "[VERIFY by a print]"}
     if bands:
         out_b = []
         for b, r in zip(bands, band_results):
             rng = drawn_arc_radii(plan, b)
             out_b.append({
                 "index": b.index, "label": b.label, "file": r.path.name, "k_start": b.k_start,
-                "k_end": b.k_end, "layers": b.k_end - b.k_start, "droplet_um": b.droplet_um,
+                "k_end": b.k_end, "layers": b.k_end - b.k_start, **record_dict({"arc_diameter_um": b.arc_diameter_um}),
                 # the radius the band file DRAWS (min over its columns; None = no Arcs) + the full range
                 "arc_r_mm": None if rng is None else round(rng[0], 6),
                 "arc_r_mm_range": None if rng is None else [round(rng[0], 6), round(rng[1], 6)],
@@ -463,8 +527,12 @@ def build_summary(plan: BuildPlan, result=None, bands=None, band_results=None,
                 "predicted_features": r.predicted_features, "note": b.note})
         d["bands"] = out_b
         d["band_checklist"] = format_band_checklist(plan.name, len(bands))
-        d["band_new_drawing"] = new_drawing_line(plan.passes)
+        from .lisp.order import drawn_passes
+        d["band_new_drawing"] = new_drawing_line(1 if drawn_passes(plan) else plan.passes)
         d["run_sheet"] = f"{plan.name}_runsheet.md"
+    if getattr(plan, "reference_set", None) is not None:
+        from .refset import summary_block
+        d["reference_set"] = summary_block(plan, bands)
     return d
 
 
@@ -483,7 +551,7 @@ def plan_bands(plan: BuildPlan, a: argparse.Namespace):
         return None
     from .lisp.bands import make_bands, split_by_feature_budget
     zr = not a.no_z_raise
-    speeds, drops = _floats(a.speeds, "--speeds"), _floats(a.droplets, "--droplets")
+    speeds, drops = _floats(a.speeds, "--speeds"), _floats(a.droplets, "--arc-diameters")
     try:
         if a.budget is not None:
             return split_by_feature_budget(plan, a.budget, speeds=speeds, droplets_um=drops, z_raise=zr)
@@ -530,7 +598,7 @@ def _final_line(plan: BuildPlan, n_files: int, final_dir: Path, bands, report: O
             + f" | FAIL {fails} WARN {warns}{extra} | predicted features {plan.predicted_features()}")
 
 
-# =========================================================================== v1.1 G4 (module) — BEGIN
+# =========================================================================== v1.1 G4 — BEGIN
 # the pending print record at Export (docs/RECORDS.md §1): `<name>.print_record.json` next to the .lsp, written by
 # write_outputs below AND by the app's Export sheet (gui/export.py), with the same function
 def write_pending_record(plan: Any, profile: Any, files: Sequence[Path], lsp: Path, *, design_note: str = "",
@@ -557,7 +625,7 @@ def write_pending_record(plan: Any, profile: Any, files: Sequence[Path], lsp: Pa
             if prev:
                 rec["previous_exports"] = prev
     return R.write_pending(rec, path, overwrite=True)
-# =========================================================================== v1.1 G4 (module) — END
+# =========================================================================== v1.1 G4 — END
 
 
 def write_outputs(plan: BuildPlan, a: argparse.Namespace, out: Optional[Path], *,
@@ -573,9 +641,17 @@ def write_outputs(plan: BuildPlan, a: argparse.Namespace, out: Optional[Path], *
     from .lisp.bands import emit_bands
     from .lisp.emit import emit_lisp
     # ---------------- phase 1: plan + validate (nothing on disk yet) ----------------
+    ref_on = bool(getattr(a, "reference_set", False))
+    if ref_on:                                   # after the checks (they never judge it); before the bands (a feature
+        from . import refset                     # budget counts it)
+        refset.attach(plan)
     bands = plan_bands(plan, a)
     if bands:
         plan.flags = list(plan.flags) + check_band_overlap(plan, bands)
+    if ref_on:                                   # one set per file: a slot per band; its clearance checked
+        refset.attach(plan, bands=bands)
+        extras = dict(extras or {})
+        extras[f"{plan.name}_reference.csv"] = refset.sheet_csv(refset.sheet_rows(plan, bands))
     _output_names(plan, bands)
     if a.dxf:
         try:
@@ -665,6 +741,12 @@ def write_outputs(plan: BuildPlan, a: argparse.Namespace, out: Optional[Path], *
     if pending is not None:                      # v1.1 G4 (before the one summary line, which stays the last)
         print(f"pending print record: {pending} — after printing: ajslice records log --csv <registry>/prints.csv "
               f"--from {pending.name} --set …")
+    if ref_on:
+        n_files = 1 + len(bands or ())
+        print(f"reference set: {refset.REF_PILLAR_ID} (pillar) and {refset.REF_WALL_ID} (wall) on layer "
+              f"{refset.REF_LAYER} in each of the {n_files} .lsp file(s), counted in the features and the time; measure "
+              f"them in {plan.name}_reference.csv, then: {_prog()} runs store {plan.name}_reference.csv --runs <folder> "
+              "--date YYYY-MM-DD --ink <ink id> --speed <mm/s>")
     print(_final_line(plan, len(files), final_dir, bands, report))
     for f in files:
         log.info("wrote %s", f.name)
@@ -693,7 +775,7 @@ def _check_name(a: argparse.Namespace) -> None:
 # --------------------------------------------------------------------------- #
 def cmd_params(a: argparse.Namespace) -> int:
     p = profile_from_args(a)
-    d = asdict(p)
+    d = record_dict(profile_asdict(p))
     # v0.7: the drift limit for the drops that get printed — sliced parts (growth matched, the pipeline default) and
     # plans built directly (gen pad / wavy / grid / coupon: one drop per layer) differ when drops are left out
     dx_slice, dx_gen = p.max_dx_mm("auto") * 1000.0, p.max_dx_mm("off") * 1000.0
@@ -703,7 +785,8 @@ def cmd_params(a: argparse.Namespace) -> int:
     print(json.dumps(d, indent=2, ensure_ascii=False))
     drift = (f"{dx_slice:.3f} µm/layer" if abs(dx_slice - dx_gen) < 1e-9 else
              f"{dx_slice:.3f} µm/layer sliced (growth matched), {dx_gen:.3f} µm/layer one drop per layer (gen)")
-    print(f"profile: nozzle {p.nozzle_um}, droplet {p.droplet_um:g} µm, layer {p.layer_height_um:g} µm "
+    print(f"profile: nozzle {p.nozzle_um}, arc diameter {p.arc_diameter_um:g} µm, bead width {_bead_text(p)}, "
+          f"layer {p.layer_height_um:g} µm "
           f"[ASSUMED], crit {p.critical_angle_deg:g}° → max drift {drift} | predicted features n/a")
     return 0
 
@@ -727,12 +810,30 @@ def cmd_gen_coupon(a: argparse.Namespace) -> int:
               pad_layers=_int_list(a.pads, "--pads"), gap_um=_floats(a.gaps, "--gaps"),
               angles_deg=_floats(a.angles, "--angles"), angle_layers=a.angle_layers, gap_layers=a.gap_layers,
               pillar_reps=a.reps)
-    # v1.6 (work-package): the new rows (ledges, Arc stroke, wall ladder by layers, tall gap comb); --v15 = the 1.5 coupon
+    # v1.6: the new rows (ledges, Arc stroke, wall ladder by layers, tall gap comb); --v15 = the 1.5 coupon
     kw.update(v16_rows=not getattr(a, "v15", False), ledge_um=_floats(getattr(a, "ledges", None), "--ledges"),
               tall_gap_um=_floats(getattr(a, "tall_gaps", None), "--tall-gaps"))
     for flag, key in (("--ledges", "ledge_um"), ("--tall-gaps", "tall_gap_um")):
         if kw[key] is not None and any(g <= 0 for g in kw[key]):
             raise CliError(f"{flag}: positive µm values")
+    # coupon revision 2 (--revision 2): its own rows' options; revision 1 (the default) passes nothing new
+    rev2 = getattr(a, "revision", None) == 2
+    r2 = dict(stroke_um=_floats(getattr(a, "strokes", None), "--strokes"),
+              sweep_steps_um=_floats(getattr(a, "steps", None), "--steps"), sweep_rows=getattr(a, "sweep_rows", None))
+    if not rev2:
+        given = [f for f, k in (("--strokes", "stroke_um"), ("--steps", "sweep_steps_um"), ("--sweep-rows", "sweep_rows"))
+                 if r2[k] is not None]
+        if given:
+            raise CliError(f"{', '.join(given)}: options of coupon revision 2 (add --revision 2)")
+    else:
+        if kw["angles_deg"] is not None:
+            raise CliError("--angles: revision 2 sweeps lean steps per layer, not angles (use --steps, µm per layer)")
+        for flag, key in (("--strokes", "stroke_um"), ("--steps", "sweep_steps_um")):
+            if r2[key] is not None and any(g <= 0 for g in r2[key]):
+                raise CliError(f"{flag}: positive µm values")
+        if r2["sweep_rows"] is not None and r2["sweep_rows"] < 1:
+            raise CliError(f"--sweep-rows must be ≥ 1 (got {r2['sweep_rows']})")
+        kw.update(revision=2, **r2)
     if kw["gap_um"] is not None and any(g <= 0 for g in kw["gap_um"]):
         raise CliError("--gaps: positive µm values")
     if kw["angles_deg"] is not None and any(not 0 < x <= 90 for x in kw["angles_deg"]):
@@ -745,15 +846,17 @@ def cmd_gen_coupon(a: argparse.Namespace) -> int:
     plan, feats = coupon(prof, name=a.name or "Calibration_Coupon", **kw)
     if getattr(a, "order", None):
         plan.order = a.order
+    _start_options(plan, a)
     run_all_checks(plan)
     crit = prof.critical_angle_deg
-    expected = lambda f: f.code in ("ANGLE", "STEP") and f.severity == Severity.FAIL and str(f.message).startswith("A")
+    expected = lambda f: f.code in ("ANGLE", "STEP") and f.severity == Severity.FAIL and str(f.message).startswith(
+        ("A", "X") if rev2 else "A")                      # revision 2: its lean-step columns (X…) past the limit
     extras = {f"{plan.name}_measurements.csv": sheet_csv(feats), f"{plan.name}_map.png": map_png(plan, feats)}
     rc = write_outputs(plan, a, out, extras=extras, expected_fail=expected)
     print(f"coupon: {len(feats) - 1} features to measure — fill {plan.name}_measurements.csv (SEM / Keyence), then "
           f"`{_prog()} calibrate-fit {plan.name}_measurements.csv --base {prof.nozzle_um} --id <name> --out "
           f"my_nozzles.json`; angle columns below your {crit:g}° critical angle (or past the lean step) FAIL by design")
-    if kw["v16_rows"]:                                    # v1.6 (work-package)
+    if kw["v16_rows"]:                                    # v1.6
         from .calibration import v16_row
         row = lambda k: [f for f in feats if v16_row(f.id, f.group) == k]
         val = lambda k: "/".join(f"{f.value:g}" for f in row(k) if k != "E" or f.id.endswith("w"))
@@ -763,6 +866,18 @@ def cmd_gen_coupon(a: argparse.Namespace) -> int:
               f"ladder by layers {lad}; tall gap comb {val('T')} µm at {tg} layers — calibrate-fit writes the "
               "Arc stroke, the largest ledge that stood, the width table and the tall clearance, each marked measured "
               "(--v15: the coupon without these rows)")
+    if rev2:                                              # coupon revision 2
+        from .calibration import rev2_row, step_id_parts
+        cs = [f for f in feats if rev2_row(f.id, f.group) == "C"]
+        xs = [f for f in feats if rev2_row(f.id, f.group) == "X"]
+        rows = sorted({step_id_parts(f.id)[0] for f in xs})
+        st = "; ".join(f"row {r}: " + "/".join(f"{step_id_parts(f.id)[1]:g}" for f in xs
+                                               if step_id_parts(f.id)[0] == r and step_id_parts(f.id)[1] > 0)
+                       for r in rows)
+        print(f"revision 2: short strokes {'/'.join(f'{f.value:g}' for f in cs)} µm at {cs[0].n if cs else 0} layers; "
+              f"lean steps (µm per layer) {st}, each row with its vertical column X<row>s0; lines "
+              f"{next((f.n for f in feats if f.group == 'line'), 0)} layers — calibrate-fit gives the shortest stroke "
+              "whose ends stayed level, each row's growth and the angle of every step at it")
     return rc
 
 
@@ -774,7 +889,7 @@ def cmd_calibrate_fit(a: argparse.Namespace) -> int:
         raise CliError(f"{src}: no such file")
     try:
         res = fit(src)
-    except JointSheetError:                             # v1.0 QA m3 (B2): the joint coupon has its own fit —
+    except JointSheetError:                             # v1.0: the joint coupon has its own fit —
         # v1.3 (H2): calibrate-fit runs it (never as a calibration coupon), the pin-hinge row's fit included
         print(f"{src}: this is a joint-coupon sheet — fitting it as `{_prog()} gen joint-coupon --fit` does")
         a.fit = str(src)
@@ -795,16 +910,18 @@ def cmd_calibrate_fit(a: argparse.Namespace) -> int:
         outp = Path(a.out)
         if outp.exists() and not a.overwrite:
             raise CliError(f"{outp} exists (add --overwrite)")
-        outp.write_bytes(json.dumps(table, indent=1, ensure_ascii=False).encode("utf-8"))
+        from .model import saved_preset_table                 # 1.9: readable by 1.8.3 too
+        outp.write_bytes(json.dumps(saved_preset_table(table), indent=1, ensure_ascii=False).encode("utf-8"))
         e = table["presets"][a.id]
         print(f"wrote {outp}: preset {a.id!r} — layer height {e.get('layer_height_um')} µm (from {a.layer_from}), "
-              f"walls {e.get('path_layer_um', '—')}, fills {e.get('fill_layer_um', '—')} µm per layer; line width "
+              f"walls {e.get('path_layer_um', '—')}, fills {e.get('fill_layer_um', '—')} µm per layer; bead width "
               f"{e.get('line_width_um')} µm; clearance {e.get('clearance_um')} µm; critical angle "
               f"{e.get('critical_angle_deg', '—')}°, lean step {e.get('max_lean_step_um', '—')} µm per drop")
-        if res.has_v16():                                 # v1.6 (work-package): the new rows' fields, when the sheet has them
+        if res.has_v16():                                 # v1.6: the new rows' fields, when the sheet has them
             print(f"v1.6 rows: Arc stroke {e.get('arc_stroke_um', '—')} µm; largest ledge that stood "
                   f"{e.get('flat_ledge_um', '—')} µm; clearance {e.get('clearance_um')} µm at "
-                  f"{e.get('clearance_layers', '—')} layers; width by layers {e.get('line_width_by_layers', '—')}")
+                  f"{e.get('clearance_layers', '—')} layers; bead width by layers "
+                  f"{e.get('line_width_by_layers', '—')}")
         print(f"use it: set AJSLICE_NOZZLES={outp.resolve()} (the whole table, with your entry), then --nozzle {a.id}; "
               "the critical angle in it is a starting value — confirm it (--crit)")
     return 0
@@ -859,7 +976,8 @@ def cmd_gen(a: argparse.Namespace) -> int:
         if a.passes:
             plan.passes = a.passes                 # pad / wavy: the generator turns --passes / --layers into layers
     plan.order = getattr(a, "order", None) or "rows"
-    if getattr(a, "base_pad", None):                  # v1.2 (process rule): a circular 2D pad under the study
+    _start_options(plan, a)
+    if getattr(a, "base_pad", None):                  # v1.2: a circular 2D pad under the study
         from .generators import add_base_pad
         try:
             info = add_base_pad(plan, prof, layers=a.base_pad)
@@ -909,7 +1027,7 @@ def estimate_lines(est, label: str = "estimate") -> list[str]:
 
 
 def print_time_lines(pt0, pts, label: str = "as loaded") -> list[str]:
-    """v0.4 (S5, process rule): the deposition time as given / loaded and at the suggestion."""
+    """v0.4 (S5): the deposition time as given / loaded and at the suggestion."""
     from .pipeline import _fmt_h
 
     def one(pt) -> str:
@@ -958,13 +1076,14 @@ def _derived_name(stl_path: Path) -> str:
 
 def _slice_settings(a: argparse.Namespace) -> dict:
     """The `slice_stl` settings of a run other than its size, progress and workers — shared by the as-loaded slice
-    and the turned ones (v1.6 work-package), so both slice the same way."""
+    and the turned ones (v1.6), so both slice the same way."""
     return dict(name=a.name, z0_mm=None if a.z0 is None else a.z0 / 1000.0, center_xy=not a.no_center, fill=a.fill,
                 passes=(getattr(a, "passes", None) or 1), cal_box_mm=10.0 if getattr(a, "cal_box", False) else None,
                 square_fillets=not getattr(a, "keep_fillets", False), thin=getattr(a, "thin", "widen"),
                 growth=getattr(a, "growth", "auto"), order=getattr(a, "order", "nearest"),
                 edge=getattr(a, "edge", "auto"),
-                **({"deposit_support": True} if getattr(a, "deposit_support", False) else {}))   # off: as before
+                **({"deposit_support": True} if getattr(a, "deposit_support", False) else {}),   # off: as before
+                **({"deposit_support_fast": True} if getattr(a, "deposit_support_fast", False) else {}))
 
 
 def _sliced(a: argparse.Namespace, stl_path: Path, prof: ProcessProfile, workers: Optional[int]):
@@ -1027,6 +1146,7 @@ def _sliced(a: argparse.Namespace, stl_path: Path, prof: ProcessProfile, workers
     try:
         res = slice_stl(stl_path, prof, target_height_mm=target, scale=scale, progress=progress, workers=workers,
                         z_scale=z_scale, **_slice_settings(a))
+        _start_options(res.plan, a)
     except ImportError as e:
         raise CliError(f"slice: slicer module not available ({e})") from e
     actual = res.timings.get("total")
@@ -1049,7 +1169,7 @@ def print_time_line(res) -> Optional[str]:
     return line + " — shutter cycles, travel and Z moves ignored"
 
 
-# =========================================================================== v1.6 work-package (D8) — BEGIN
+# =========================================================================== v1.6 (D8) — BEGIN
 # suggest turning the model (`ajslice.orient`): `estimate` prints one line, `slice --orient best` slices the turned model
 ORIENT_HELP = ("as-loaded (default): the model the way up it is in the file; best: turned first when another way up "
                "prints better — fewer FAIL layers, then fewer WARN layers, checked by a real slice at the same size "
@@ -1126,7 +1246,7 @@ def _estimate_orient(a: argparse.Namespace, mesh, prof: ProcessProfile, est, wor
                                    thin=getattr(a, "thin", "widen"))
             print(estimate_lines(est_t, f"estimate {sug.pose.text()}")[0])         # its notes are the ones above
     return sug
-# =========================================================================== v1.6 work-package (D8) — END
+# =========================================================================== v1.6 (D8) — END
 
 
 def cmd_slice(a: argparse.Namespace) -> int:
@@ -1142,6 +1262,7 @@ def cmd_slice(a: argparse.Namespace) -> int:
     _check_mesh_file(stl_path)
     validate_scale_args(a)
     validate_run_args(a)
+    _check_deposit_flags(a)
     workers = _workers_arg(a)
     if not a.name:
         _derived_name(stl_path)
@@ -1152,8 +1273,9 @@ def cmd_slice(a: argparse.Namespace) -> int:
         raise CliError("--orient best turns the model at one uniform scale; it does not combine with "
                        "--separate-height")
     res, est_extra = _sliced(a, stl_path, prof, workers)
-    if best:                                     # v1.6 work-package (D8): only on the flag, never by itself
+    if best:                                     # v1.6 (D8): only on the flag, never by itself
         res = _orient_best(a, stl_path, prof, workers, res, est_extra)
+        _start_options(res.plan, a)
     if a.name:
         res.plan.name = a.name
     else:
@@ -1276,13 +1398,65 @@ def _check_multi_stems(name: str, stems: list) -> None:
                            f"AutoCAD; try --name {legal}")
 
 
+def _multi_value_args(p: argparse.ArgumentParser) -> None:
+    """`multi --crit / --arc-diameter / --layer`: the names and meaning of `slice`'s, each one every ink's value; a
+    value not given is each ink's own preset value (as before).  SUPPRESS: not given, the recorded arguments are as
+    before."""
+    g = p.add_argument_group("process values (every ink; omitted values come from each ink's preset)")
+    g.add_argument("--arc-diameter", "--droplet", dest="droplet", type=float, metavar="UM", default=argparse.SUPPRESS,
+                   help="arc diameter µm of every ink: the circle the toolpath draws for one drop, an Arc of half this "
+                        "radius (USER value; --droplet is its old name)")
+    g.add_argument("--layer", "--dz", dest="layer", type=float, default=argparse.SUPPRESS,
+                   help="layer height µm of every ink — USER ESTIMATE, always labelled [ASSUMED]; --dz is an alias")
+    g.add_argument("--crit", type=float, default=argparse.SUPPRESS,
+                   help="critical angle of every ink from the substrate, deg (90 = vertical; USER value)")
+
+
+def _multi_slice_args(p: argparse.ArgumentParser) -> None:
+    """`multi --passes / --order / --growth / --edge / --alternate-starts / --lead-in`, as `slice` takes them, for
+    every file: the app's multi-material sheet slices with the window's settings, and its command line names them.
+    SUPPRESS: not given, the defaults and the recorded arguments are as before."""
+    p.add_argument("--passes", type=int, default=argparse.SUPPRESS, help="override repeat passes (as `slice`)")
+    p.add_argument("--order", choices=("nearest", "chain", "rows"), default=argparse.SUPPRESS,
+                   help="print order within a layer, as `slice --order` (default nearest)")
+    _start_args(p)
+    p.add_argument("--growth", choices=("auto", "match", "off"), default=argparse.SUPPRESS,
+                   help="extra or fewer passes for features that build less or more per pass, as `slice --growth` "
+                        "(default auto)")
+    p.add_argument("--edge", choices=("auto", "inset", "contour"), default=argparse.SUPPRESS,
+                   help="where a fill section's outline bead sits, as `slice --edge` (default auto)")
+
+
+def _multi_values(a: argparse.Namespace) -> dict:
+    """The values `multi` was given for every ink ({} when none): checked as `slice` checks them."""
+    from . import multimat as MM
+    typed = dict(critical_angle_deg=getattr(a, "crit", None), arc_diameter_um=getattr(a, "droplet", None),
+                 layer_height_um=getattr(a, "layer", None))
+    for k, v in typed.items():
+        if v is not None and k != "critical_angle_deg" and v <= 0:
+            raise CliError(f"{'arc diameter (arc_diameter_um)' if k == 'arc_diameter_um' else k} must be > 0 "
+                           f"(got {v:g})")
+    crit = typed["critical_angle_deg"]
+    if crit is not None and not 0 < crit <= 90:
+        raise CliError(f"--crit must be in (0, 90] degrees from the substrate (got {crit:g})")
+    try:
+        return MM.user_values(typed)
+    except MM.SegmentError as e:
+        raise CliError(str(e)) from e
+
+
 def cmd_multi(a: argparse.Namespace) -> int:
-    """AJ-MM1 (process rule, method 2): one solid model printed as segments of different inks by height
+    """AJ-MM1 (method 2): one solid model printed as segments of different inks by height
     (`ajslice.multimat`).  AJ-MM2 (method 1): by body — `--list-bodies`, or `--bodies` / `--default` / `--move`
-    (`ajslice.multimat_bodies`).  Every input is checked first; nothing is written unless every part sliced."""
+    (`ajslice.multimat_bodies`).  Every input is checked first; nothing is written unless every part sliced.
+    `--crit` / `--arc-diameter` / `--layer` (1.9): every ink's value, as `slice` takes them; not given, each ink's
+    preset value (the files as before)."""
     from . import multimat as MM
     from .io.stl import load_mesh
     _check_name(a)
+    values = _multi_values(a)
+    if getattr(a, "passes", None) is not None and a.passes < 1:
+        raise CliError(f"--passes must be ≥ 1 (got {a.passes})")
     stl_path = Path(a.stl)
     _check_mesh_file(stl_path)
     _positive("--height", a.height)
@@ -1327,12 +1501,18 @@ def cmd_multi(a: argparse.Namespace) -> int:
             return 0
         try:
             o = MB.plan_by_body(stl_path, a.bodies, a.default, a.move or (), name=name, settings=_slice_settings(a),
-                                workers=workers, progress=_StderrProgress(), loaded=loaded)
+                                workers=workers, progress=_StderrProgress(), loaded=loaded, values=values or None)
         except (MB.BodyError, MM.SegmentError) as e:
             raise CliError(str(e)) from e
         _check_multi_stems(name, [r.name for r in o.runs_res])
         for n in o.notes:
             print(n)
+        if getattr(a, "reference_set", False):   # one reference set per run file, after the checks
+            from . import refset
+            refset.attach_print([rr.plan for rr in o.runs_res], [f"{rr.name}.lsp" for rr in o.runs_res],
+                                f"{name}_reference.csv")
+        for rr in o.runs_res:                       # the print order's start switches (off: as before)
+            _start_options(rr.plan, a)
         files = o.write(out, demo_note=a.demo_note or "")
         files.append(write_provenance(out, f"{name}_multimat", a, [stl_path], files))
         for rr in o.runs_res:
@@ -1348,7 +1528,7 @@ def cmd_multi(a: argparse.Namespace) -> int:
         return 1 if o.fails else 0
     try:
         specs = MM.parse_segments(a.segments)
-        profiles = [MM.resolve_profile(s.profile_ref) for s in specs]
+        profiles = [MM.resolve_profile(s.profile_ref, values) for s in specs]
     except MM.SegmentError as e:
         raise CliError(f"--segments: {e}") from e
     for s, (prof, _e) in zip(specs, profiles):
@@ -1377,6 +1557,11 @@ def cmd_multi(a: argparse.Namespace) -> int:
                                 center_xy=not a.no_center, settings=_slice_settings(a), workers=workers,
                                 progress=_StderrProgress(), prepared=prepared)
     itfs = MM.check_interfaces(results)
+    if getattr(a, "reference_set", False):       # one reference set per segment file, after the checks
+        from . import refset
+        refset.attach_print([r.plan for r in results], [f"{r.name}.lsp" for r in results], f"{name}_reference.csv")
+    for r in results:                                # the print order's start switches (off: as before)
+        _start_options(r.plan, a)
     files = MM.write_outputs(out, name, stl_path.name, results, itfs, notes, height_um,
                              demo_note=a.demo_note or "")
     files.append(write_provenance(out, f"{name}_multimat", a, [stl_path], files))
@@ -1435,7 +1620,7 @@ def cmd_explain(a: argparse.Namespace) -> int:
 
 
 def cmd_review(a: argparse.Namespace) -> int:
-    """v1.6 (work-package): slice (the one pipeline, same flags and confirmation as `slice`; nothing written) and print the
+    """v1.6: slice (the one pipeline, same flags and confirmation as `slice`; nothing written) and print the
     review counters as one line: layers F / W / ok, drops off the material, columns that start wider than the one
     below, deposit ÷ design area (`ajslice.review`). --juts adds the one-layer juts of 1–3 steps; --json the
     numbers."""
@@ -1479,8 +1664,9 @@ def cmd_estimate(a: argparse.Namespace) -> int:
     ext = [float(v) for v in mesh.extents]
     print(f"estimate: {stl_path.name} | {len(mesh.faces):,} faces, extents {ext[0]:.4g} x {ext[1]:.4g} x "
           f"{ext[2]:.4g} (file units = mm), watertight {bool(mesh.is_watertight)} | nozzle {prof.nozzle_um}, "
-          f"droplet {prof.droplet_um:g} µm, min trace {prof.min_trace_um:g} µm, layer {prof.layer_height_um:g} µm "
-          "[ASSUMED]")
+          f"arc diameter {prof.arc_diameter_um:g} µm, bead width {_bead_text(prof)}, "
+          f"min trace {prof.min_trace_um:g} µm, "
+          f"layer {prof.layer_height_um:g} µm [ASSUMED]")
     scale, z_scale, fit_d = _fit(a, mesh, prof, out=sys.stdout)
     scale = a.scale if fit_d is None else scale
     thin = getattr(a, "thin", "widen")
@@ -1502,7 +1688,7 @@ def cmd_estimate(a: argparse.Namespace) -> int:
     pts = None if sug.scale is None else estimate_print_time(mesh, prof, scale=sug.scale)
     for line in print_time_lines(pt0, pts, label):
         print(line)
-    osug = _estimate_orient(a, mesh, prof, est, workers, z_scale)          # v1.6 work-package (D8): the one line
+    osug = _estimate_orient(a, mesh, prof, est, workers, z_scale)          # v1.6 (D8): the one line
     if a.json:
         same = sug.scale is not None and est_s is None          # the suggestion IS the size estimated above
         d = {"estimate": asdict(est), "suggestion": {k: v for k, v in asdict(sug).items() if k != "report"},
@@ -1540,7 +1726,7 @@ def cmd_min_scale(a: argparse.Namespace) -> int:
     for r in repairs:
         print(f"mesh repair: {r}", file=sys.stderr)
     rep = min_printable_scale(mesh, prof, survive_fraction=a.survive)
-    print(f"min-scale: {stl_path.name} | nozzle {prof.nozzle_um}, droplet {prof.droplet_um:g} µm, "
+    print(f"min-scale: {stl_path.name} | nozzle {prof.nozzle_um}, arc diameter {prof.arc_diameter_um:g} µm, "
           f"min trace {prof.min_trace_um:g} µm, layer {prof.layer_height_um:g} µm [ASSUMED] | "
           f"target ≥ {rep.survive_fraction:.0%} of contour area survives "
           "(scale is relative to the mesh as loaded — same meaning as slice --scale)")
@@ -1605,7 +1791,7 @@ def cmd_prg_check(a: argparse.Namespace) -> int:
 
 
 # --------------------------------------------------------------------------- #
-# v1.0 (module, core 2D): gen pad --pitch, gen wavy --trim, coverage
+# v1.0 (core 2D): gen pad --pitch, gen wavy --trim, coverage
 # --------------------------------------------------------------------------- #
 def _pad_pitch_arg(a: argparse.Namespace):
     """--pitch: auto (dense, default) | group (100 µm) | a positive number of µm per turn → pad_2d's `pitch`."""
@@ -1736,7 +1922,7 @@ def _coverage_parser(sub) -> None:
 # parser
 # --------------------------------------------------------------------------- #
 def _fit_args(p: argparse.ArgumentParser) -> None:
-    """v0.6 size-to-fit + thin features (process rule)."""
+    """v0.6 size-to-fit + thin features."""
     g = p.add_argument_group("size-to-fit (v0.6) — the largest scale at which the model fits every limit given; "
                              "replaces --height / --scale")
     g.add_argument("--max-height", type=float, dest="max_height", metavar="UM", help="no taller than this (µm)")
@@ -1752,17 +1938,41 @@ def _fit_args(p: argparse.ArgumentParser) -> None:
     _v07_args(p)
 
 
+def _start_args(p) -> None:
+    """--alternate-starts / --lead-in, next to --order (`lisp.order`; both off by default)."""
+    # default=SUPPRESS: off, the namespace (and the provenance file's "args") holds neither key, as before
+    p.add_argument("--alternate-starts", action="store_true", dest="alternate_starts", default=argparse.SUPPRESS,
+                   help="alternate starts (off by default) [VERIFY by a print]: on every second layer each open path "
+                        "is printed from its other end and each closed path from the vertex half its length round, so "
+                        "the start and stop of a stroke do not build up at the same ends; the same paths and "
+                        "features; copy passes are then drawn out one after another")
+    from .lisp.order import LEAD_IN_DEPOSITS
+    p.add_argument("--lead-in", action="store_true", dest="lead_in", default=argparse.SUPPRESS,
+                   help=f"lead-in on closed paths (off by default) [VERIFY by a print]: each closed path starts "
+                        f"{LEAD_IN_DEPOSITS:g} deposit sizes before its seam, on its own path, so the shutter opens "
+                        "away from where it closes; that stretch prints twice; open paths have none")
+
+
+def _start_options(plan: BuildPlan, a: argparse.Namespace) -> None:
+    """--alternate-starts / --lead-in onto the plan; off, the plan keeps its defaults and nothing changes."""
+    if getattr(a, "alternate_starts", False):
+        plan.alternate_starts = True
+    if getattr(a, "lead_in", False):
+        plan.lead_in = True
+
+
 def _v07_args(p: argparse.ArgumentParser) -> None:
-    """v0.7 (user/process NMC coupon, 2026-10-28; 'builds should be optimized for build speeds')."""
+    """v0.7 (the NMC coupon, 2026-10-28; builds ordered for build speed)."""
     p.add_argument("--order", choices=("nearest", "chain", "rows"), default="nearest",
                    help="print order within a layer: nearest = nearest feature next from the same corner every layer "
                         "(default); chain = each layer starts where the last ended (least travel; the last feature of "
                         "a layer is printed again first); rows = v0.1–v0.6 (pillars boustrophedon, then paths)")
+    _start_args(p)
     p.add_argument("--growth", choices=("auto", "match", "off"), default="auto",
                    help="walls / fills / pillars that build less (or more) per pass than the layer height get extra "
                         "(or fewer) passes: auto = when the preset has measured rates (300-NMC; default), match = "
                         "always, off = one pass per layer (v0.6)")
-    # v0.8 (process rule: "Fill outlines should be fit as you determine is best, or depending on the design")
+    # v0.8: fill outlines follow the design
     p.add_argument("--edge", choices=("auto", "inset", "contour"), default="auto",
                    help="where a fill section's outline bead sits: auto = inset, the bead's outer edge on the design "
                         "contour (default; since 1.6, D2, every body); inset = the same; contour = the bead centred on "
@@ -1775,11 +1985,11 @@ def _v03_args(p: argparse.ArgumentParser) -> None:
                         "same result either way)")
     p.add_argument("--keep-fillets", action="store_true", dest="keep_fillets",
                    help="print 3D edge fillets / chamfers as designed (default since v0.4.2: square them off to a "
-                        "sharp edge, process rule; 2D fillets of vertical edges are never changed)")
+                        "sharp edge; 2D fillets of vertical edges are never changed)")
 
 
 # --------------------------------------------------------------------------- #
-# v1.0 (module, abstraction): gen joint-coupon
+# v1.0 (abstraction): gen joint-coupon
 # --------------------------------------------------------------------------- #
 def cmd_gen_joint_coupon(a: argparse.Namespace) -> int:
     """v1.0: the joint coupon (.lsp) + its measurement sheet (CSV) + its feature map (PNG); preset 300-LFP unless
@@ -1800,7 +2010,7 @@ def cmd_gen_joint_coupon(a: argparse.Namespace) -> int:
     if a.tongue_layers is not None and a.tongue_layers < 1:
         raise CliError(f"--tongue-layers must be ≥ 1 (got {a.tongue_layers})")
     if a.nozzle is None and "300-LFP" in NOZZLE_PRESETS:
-        a.nozzle = "300-LFP"                     # the joint coupon's default preset (design specification)
+        a.nozzle = "300-LFP"                     # the joint coupon's default preset (docs/PLAN_v1.0.md §2)
     prof = profile_from_args(a)
     out = _out_target(a)
     pin_kw = {}                                        # v1.3 (H2): the pin-hinge row
@@ -1821,6 +2031,7 @@ def cmd_gen_joint_coupon(a: argparse.Namespace) -> int:
                                order=getattr(a, "order", None), **pin_kw)          # the time counted in the print order
     if getattr(a, "order", None):
         plan.order = a.order
+    _start_options(plan, a)
     run_all_checks(plan)
     extras = {f"{plan.name}_joint_measurements.csv": joint_sheet_csv(feats),
               f"{plan.name}_joint_map.png": joint_map_png(plan, feats)}
@@ -1836,7 +2047,7 @@ def cmd_gen_joint_coupon(a: argparse.Namespace) -> int:
 
 
 def _joint_fit(a: argparse.Namespace) -> int:
-    """v1.0 (QA m3): `gen joint-coupon --fit SHEET` — the filled joint measurement sheet → the fitted joint gap and
+    """v1.0: `gen joint-coupon --fit SHEET` — the filled joint measurement sheet → the fitted joint gap and
     arch span (+ --out preset table JSON), as `calibrate-fit` does for the calibration coupon."""
     from .joint_coupon import fit_joint_report, joint_preset_table
     src = Path(a.fit)
@@ -1863,7 +2074,8 @@ def _joint_fit(a: argparse.Namespace) -> int:
             table = joint_preset_table(vals, base, preset_id=a.id, ink=a.ink or "")
         except KeyError as e:
             raise CliError(str(e)) from e
-        outp.write_bytes(json.dumps(table, indent=1, ensure_ascii=False).encode("utf-8"))
+        from .model import saved_preset_table                 # 1.9: readable by 1.8.3 too
+        outp.write_bytes(json.dumps(saved_preset_table(table), indent=1, ensure_ascii=False).encode("utf-8"))
         e = table["presets"][a.id]
         print(f"wrote {outp}: preset {a.id!r} (from {base}) — joint gap {e.get('joint_min_gap_um', '—')} µm, arch span "
               f"{e.get('joint_max_span_um', '—')} µm, pin fit {e.get('joint_fit_um', '—')} µm")
@@ -1886,6 +2098,7 @@ def _joint_coupon_parser(gs) -> None:
     jc.add_argument("--pin-layers", type=int, dest="pin_layers", help="pin row: layers of each pin and ring (10)")
     jc.add_argument("--order", choices=("nearest", "chain", "rows"), default="nearest",
                     help="print order within a layer (nearest, default)")
+    _start_args(jc)
     fg = jc.add_argument_group("fit (instead of making the coupon)")
     fg.add_argument("--fit", metavar="SHEET", help="the filled <name>_joint_measurements.csv → the fitted joint gap and "
                                                    "arch span (+ --out preset table JSON)")
@@ -1898,7 +2111,7 @@ def _joint_coupon_parser(gs) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# v1.1 Phase 2 (module): gen lattice — parametric lattices + electrode metrics (ajslice.lattice, lattice specification)
+# v1.1 Phase 2: gen lattice — parametric lattices + electrode metrics (ajslice.lattice, docs/LATTICE.md)
 # --------------------------------------------------------------------------- #
 def _lattice_summary(plan: BuildPlan, metrics: dict) -> dict:
     """<name>_lattice.json: the lattice as built (no geometry), its electrode metrics and its flags (µm / mm² / mm³)."""
@@ -1943,6 +2156,7 @@ def cmd_gen_lattice(a: argparse.Namespace) -> int:
     except ValueError as exc:
         raise CliError(str(exc)) from None
     plan.order = a.order
+    _start_options(plan, a)
     for line in plan.extra_header:
         print(line)
     for line in metrics_lines(m):
@@ -1981,7 +2195,7 @@ def _lattice_parser(gs) -> None:
                          + " | ".join(CELL_TYPES["truss"]) + " (default: node; bcc = node; diamond needs --grid square)")
     lp.add_argument("--grid", choices=sorted({c for v in CELL_SHAPES.values() for c in v}),
                     help="cell_shape: hex | square (struts), hex | square | triangle (cellular)")
-    # log-pile is not offered in v1.1 (process rule: "Drop log-pile"); its two options stay hidden for the library
+    # log-pile is not offered since v1.1; its two options stay hidden for the library
     lp.add_argument("--rods-layers", type=int, dest="rods_layers", help=argparse.SUPPRESS)
     lp.add_argument("--offset", choices=LOGPILE_OFFSETS, help=argparse.SUPPRESS)
     lp.add_argument("--wall", type=float, metavar="UM", help="wall thickness µm (cellular; default one printed line)")
@@ -2004,11 +2218,12 @@ def _lattice_parser(gs) -> None:
     ig.add_argument("--ink-name", dest="ink_name", help="ink name for the summary")
     lp.add_argument("--order", choices=("rows", "nearest", "chain"), default="rows",
                     help="print order within a layer (rows, default)")
+    _start_args(lp)
     _profile_args(lp); _output_args(lp); _band_args(lp)
     lp.set_defaults(func=cmd_gen_lattice)
 
 # --------------------------------------------------------------------------- #
-# v1.0 (module): `optimize` — redesign an unprintable STL into printable candidates (ajslice.optimize)
+# v1.0: `optimize` — redesign an unprintable STL into printable candidates (ajslice.optimize)
 # --------------------------------------------------------------------------- #
 class _OptimizeProgress:
     """stderr lines for the optimizer: every stage change, the rest at most every OPT_PROGRESS_EVERY_S."""
@@ -2184,7 +2399,7 @@ def _pct(v) -> str:
 
 
 def _deviation_text(m) -> str:
-    """v1.6.0 (blind QA Q2-13): the deviation work-package ranks by, in one line — "largest jut 12 µm · printed outside 3 % ·
+    """v1.6.0: the deviation the ranking uses, in one line — "largest jut 12 µm · printed outside 3 % ·
     unprinted 1 % (ours)"; "" when the design was not measured."""
     from .optimize.metrics import deviation_of
     dv = deviation_of(m) if m is not None else None
@@ -2238,19 +2453,27 @@ def cmd_optimize(a: argparse.Namespace) -> int:
         _positive(flag, v)
     if not 1 <= int(a.candidates) <= 3:
         raise CliError(f"--candidates must be 1, 2 or 3 (got {a.candidates})")
+    _check_deposit_flags(a)
     if a.name:
         _check_name(a)
     out = Path(a.out)
     check_out_dir(out, a.overwrite)
     preset = a.preset if a.preset is not None else DEFAULT_PRESET
     ov = {k: v for k, v in (("critical_angle_deg", a.crit), ("layer_height_um", a.layer),
-                            ("droplet_um", getattr(a, "droplet", None))) if v is not None}
+                            ("arc_diameter_um", getattr(a, "droplet", None))) if v is not None}
+    if getattr(a, "deposit_from_bead_width", False):
+        ov["deposit_from_bead_width"] = True
+    if getattr(a, "width_by_layers_in_checks", False):
+        ov["width_by_layers_in_checks"] = True
+    _growth_margin(a, ov)
+    if not getattr(a, "short_stroke_check", True):
+        ov["short_stroke_check"] = False
     if "critical_angle_deg" in ov and not 0 < ov["critical_angle_deg"] <= 90:
         raise CliError(f"--crit must be in (0, 90] degrees from the substrate (got {ov['critical_angle_deg']:g})")
     if "layer_height_um" in ov and ov["layer_height_um"] <= 0:
         raise CliError(f"--layer must be > 0 (got {ov['layer_height_um']:g})")
-    if "droplet_um" in ov and ov["droplet_um"] <= 0:
-        raise CliError(f"--droplet must be > 0 (got {ov['droplet_um']:g})")
+    if "arc_diameter_um" in ov and ov["arc_diameter_um"] <= 0:
+        raise CliError(f"--arc-diameter must be > 0 (got {ov['arc_diameter_um']:g})")
     try:
         prof = ProcessProfile.from_nozzle(preset, **ov)
     except KeyError as e:
@@ -2258,23 +2481,24 @@ def cmd_optimize(a: argparse.Namespace) -> int:
     for line in preset_notices(prof):
         print(line, file=sys.stderr)
     # v1.1 A2 (one active profile): the profile the diagnosis, the optimizer, the repair and the export all use
-    print(f"profile: preset {preset} ({prof.preset_label or preset}) — droplet {prof.droplet_um:g} µm, layer "
-          f"{prof.layer_height_um:g} µm [ASSUMED], critical {prof.critical_angle_deg:g}°"
+    print(f"profile: preset {preset} ({prof.preset_label or preset}) — arc diameter {prof.arc_diameter_um:g} µm, "
+          f"layer {prof.layer_height_um:g} µm [ASSUMED], critical {prof.critical_angle_deg:g}°"
           + (f" (your values: {', '.join(sorted(ov))})" if ov else ""), file=sys.stderr)
     h = DEFAULT_TARGET_HEIGHT_MM if a.height is None else a.height / 1000.0
     wmax = DEFAULT_MAX_WIDTH_MM if a.max_width is None else a.max_width / 1000.0
     mesh = load_mesh(path)
-    # v1.1 F9 (QA3 defect 3): optimize() gets what the app's worker passes — the mesh as `load_mesh` reads it (the app's
+    # v1.1 F9: optimize() gets what the app's worker passes — the mesh as `load_mesh` reads it (the app's
     # loader is the same call) and the file's stem as the name (the app: the model's file name without its extension);
     # the plan and file names are safe_command_name(name) in both (checked here, as before)
     name = a.name or (_derived_name(path) and path.stem)
     print(f"optimizing {path.name} for '{a.intent}' at ≈{h * 1000:g} µm tall, ≤ {wmax * 1000:g} µm wide on "
-          f"{prof.preset_label or preset}" + (" (removing material allowed)" if a.allow_removal else ""),
+          f"{prof.preset_label or preset}" + (" (removing material allowed)" if a.allow_removal else "")
+          + ("" if getattr(a, "allow_loss", True) else " (no element may be lost)"),
           file=sys.stderr)
     # v1.1 fix round 2 (F4): --no-time-limit = the app's "Run it without the time limit" (chain_budget_s=None; the
     # memory budget still holds)
     extra = {"chain_budget_s": None} if getattr(a, "no_time_limit", False) else {}
-    if getattr(a, "infill", None):                     # v1.2 (module, A2): + one Fill-with-lattice candidate
+    if getattr(a, "infill", None):                     # v1.2 (A2): + one Fill-with-lattice candidate
         from .optimize.infill import parse_infill_spec
         try:
             extra["infill"] = parse_infill_spec(a.infill)
@@ -2298,6 +2522,8 @@ def cmd_optimize(a: argparse.Namespace) -> int:
         extra["on_design"] = early
     if "cancel" in params:
         extra["cancel"] = token
+    if not getattr(a, "allow_loss", True) and "allow_loss" in params:   # 1.9 (D1f): on unless asked off
+        extra["allow_loss"] = False
     with _stop_on_signals(token):
         try:
             cands = optimize(mesh, prof, intent=a.intent, target_height_mm=h, max_width_mm=wmax,
@@ -2317,10 +2543,10 @@ def cmd_optimize(a: argparse.Namespace) -> int:
     diag = getattr(cands, "diagnosis", None)
     reasons = [{"code": r.code, "layers": [int(r.k0), int(r.k1)], "severity": r.severity,
                 "plain": r.detail.get("plain")} for r in (diag.reasons if diag is not None else [])]
-    # v1.1 F9 (QA3 defect 7): the notes and the suggestions name the command line's flags, never the app's controls
+    # v1.1 F9: the notes and the suggestions name the command line's flags, never the app's controls
     run_notes = [cli_text(n) for n in getattr(cands, "notes", []) or []]
     if not cands:
-        # QA M5: say WHY, from the diagnosis (the DETAIL sentence with the heights first), never a generic line; v1.1:
+        # say WHY, from the diagnosis (the DETAIL sentence with the heights first), never a generic line; v1.1:
         # the optimizer's own sentence first (why no redesign reached 0 FAIL, and what would work)
         orig0 = getattr(cands, "original", None) or {}
         why = str(getattr(cands, "why_cli", "") or getattr(cands, "why", "") or "")   # v1.1 F1: names --allow-removal
@@ -2344,9 +2570,11 @@ def cmd_optimize(a: argparse.Namespace) -> int:
             summary["stopped_early"] = True
         if failed:
             summary["failed_routes"] = failed
+        if getattr(cands, "network", None):           # 1.9 (row D1d): only when a thin-bar network was found
+            summary["network"] = cands.network
         (out / "optimize_summary.json").write_text(json.dumps(summary, indent=2, default=str, ensure_ascii=False),
                                                    encoding="utf-8")
-        # v1.6 work-package (D7, process rule "Yes"): a design that already prints is not a failure — exit 0
+        # v1.6 (D7): a design that already prints is not a failure — exit 0
         if getattr(cands, "check_defects", None) or getattr(cands, "elements_unchecked", ""):
             return 1                                   # v1.8 (E5c): a defect of the program lost a design — never 0
         return 0 if isinstance(orig0, dict) and "fail_layers" in orig0 and not orig0.get("fail_layers") else 1
@@ -2384,7 +2612,7 @@ def cmd_optimize(a: argparse.Namespace) -> int:
                 if guard is not None:
                     guard.end()
                 rec["files"] = {k: str(Path(v).relative_to(out)) for k, v in paths.items()}
-                if "stl" not in paths:                     # v1.6 work-package (D4): written without its STL, said in one line
+                if "stl" not in paths:                     # v1.6 (D4): written without its STL, said in one line
                     why = str((c.stack.meta or {}).get("stl_refused") or "its STL check refused it")
                     rec["stl_refused"] = why
                     no_stl.append(i)
@@ -2400,7 +2628,8 @@ def cmd_optimize(a: argparse.Namespace) -> int:
                        "designs written (only those are listed here)"
                        + (f"; design {guard.cut[0]} ({guard.cut[1]}) was not finished and its folder was removed"
                           if guard.cut else ""))
-    dep = _deposit_support_records(cands) if getattr(a, "deposit_support", False) else None
+    dep = _deposit_support_records(cands, fast=getattr(a, "deposit_support_fast", False)) \
+        if getattr(a, "deposit_support", False) else None
     if dep is not None:
         for rec, d in zip(records, dep):
             rec["deposit_support"] = d
@@ -2409,6 +2638,8 @@ def cmd_optimize(a: argparse.Namespace) -> int:
                "preset": prof.preset_label or str(preset), "profile": _optimize_profile_record(prof, preset),
                "allow_removal": bool(a.allow_removal),
                "original": original, "reasons": reasons, "notes": run_notes, "candidates": records,
+               **({"allow_loss": False} if not getattr(a, "allow_loss", True) else {}),
+               **({"lost_offered": True} if getattr(cands, "lost_offered", False) else {}),
                "ranking": ("solid: printable (0 FAIL layers) first, then the design elements kept, how close what "
                            "prints stays to the model (since 1.6), volume IoU, silhouette IoU, print time; preserve: "
                            "bodies kept first, then FAIL layers (an opening, symmetry or detail lost counts 2.5 layers "
@@ -2417,6 +2648,8 @@ def cmd_optimize(a: argparse.Namespace) -> int:
         summary["stopped_early"] = True
     if failed:
         summary["failed_routes"] = failed
+    if getattr(cands, "network", None):               # 1.9 (row D1d): only when a thin-bar network was found
+        summary["network"] = cands.network
     if interrupted:
         summary["notes"] = list(run_notes) + [interrupted]
         summary["writing_interrupted"] = True
@@ -2428,14 +2661,19 @@ def cmd_optimize(a: argparse.Namespace) -> int:
         return 2
     for line in optimize_table(cands, original):
         print(line)
-    for i, c in enumerate(cands, 1):                   # QA M4: every element a candidate loses, said plainly
-        dv = _deviation_text(c.metrics)                  # v1.6.0 (blind QA Q2-13): what ranks the designs (work-package)
+    for i, c in enumerate(cands, 1):                   # every element a candidate loses, said plainly
+        dv = _deviation_text(c.metrics)                  # v1.6.0: what ranks the designs
         if dv:
             print(f"  #{i} how close it stays: {dv}")
-        for ll in _design_link_lines(c):                # v1.7 (work-package): a jointed design's links, and their warnings
+        for ll in _design_link_lines(c):                # v1.7: a jointed design's links, and their warnings
             print(f"  #{i} {ll}")
+        lost_l = records[i - 1].get("lost_lines") or []     # 1.9 (D1a): each lost element, and why it may be
+        for ll in lost_l:                                  # lost (no design that prints keeps it)
+            print(f"  #{i} {ll}")
+        lost_t = {str(e.get("text")) for e in records[i - 1].get("elements_lost") or []}
         for r in records[i - 1].get("element_losses") or []:
-            print(f"  #{i} {r}")
+            if r not in lost_t:
+                print(f"  #{i} {r}")
         if dep is not None and dep[i - 1].get("checked"):
             d = dep[i - 1]
             print(f"  #{i} as printed: {d['over_nothing']} piece(s) start over nothing, {d['mostly_over_nothing']} "
@@ -2456,7 +2694,7 @@ def cmd_optimize(a: argparse.Namespace) -> int:
 
 
 def _design_link_lines(c) -> list[str]:
-    """v1.7 (work-package): the console lines of a jointed or separate-parts design's links — the pane's short line each, and
+    """v1.7: the console lines of a jointed or separate-parts design's links — the pane's short line each, and
     under it the pin's fit warning when the preset's estimate calls it tight ([] for a design without links)."""
     from .optimize.joints import link_lines
     out = []
@@ -2466,16 +2704,16 @@ def _design_link_lines(c) -> list[str]:
         return []
     for ll in lines:
         out.append(str(ll.get("line") or ""))
-        if ll.get("more"):                             # (blind QA of wave 3, L-5: a line is never cut off)
+        if ll.get("more"):                             # (a line is never cut off)
             out.append(f"  … (link {ll.get('link')}): {ll['more']}")
-        if ll.get("parts"):                            # v1.7 work-package (blind QA L-5): from the link's record
+        if ll.get("parts"):                            # v1.7: from the link's record
             out.append(f"  parts (link {ll.get('link')}): {ll['parts']}")
         w = ll.get("warning")
         if isinstance(w, dict) and w.get("text"):
             out.append(f"  warning (link {ll.get('link')}): {w['text']}")
         why = str(ll.get("why") or "").strip()
         if why and why != str(ll.get("line") or "").strip():
-            # Tartnik 1.7a row G (blind QA of wave 4, point 7): the record's words in full — where a part prints, the
+            # Tartnik 1.7a: the record's words in full — where a part prints, the
             # turn axes, why no slotted form, the pin's size and height — as the summary's link text holds them
             out.append(f"  record (link {ll.get('link')}): {why}")
     return out
@@ -2483,19 +2721,35 @@ def _design_link_lines(c) -> list[str]:
 
 def _optimize_profile_record(prof, preset) -> dict:
     """The active profile of an optimize run (v1.1 A2): preset + the values every stage used."""
-    return {"preset": str(preset), "label": prof.preset_label or str(preset), "droplet_um": float(prof.droplet_um),
-            "layer_height_um": float(prof.layer_height_um), "critical_angle_deg": float(prof.critical_angle_deg),
-            "min_trace_um": float(prof.min_trace_um), "line_width_um": round(float(prof.line_width_mm) * 1000.0, 3)}
+    return record_dict({"preset": str(preset), "label": prof.preset_label or str(preset),
+                        "arc_diameter_um": float(prof.arc_diameter_um), "layer_height_um": float(prof.layer_height_um),
+                        "critical_angle_deg": float(prof.critical_angle_deg), "min_trace_um": float(prof.min_trace_um),
+                        "line_width_um": round(float(prof.line_width_mm) * 1000.0, 3)})
 
 
 #: the help of --deposit-support (slice, optimize)
+REFERENCE_SET_HELP = ("add a reference set beside the part in every file written: one vertical pillar (P_REF) and "
+                      "one one-trace wall (W_REF) on the file's own layers, on their own layer REF_SET, outside "
+                      "the design at a clearance from it; counted in the features and the time, never judged by "
+                      "the checks; writes <name>_reference.csv to measure them (default off)")
 DEPOSIT_SUPPORT_HELP = ("also warn where a printed piece starts over nothing or mostly over nothing, judged on what "
                         "prints (beads and drops), not on the sliced sections — a warning only (default off)")
+#: the help of --deposit-support-fast (slice, optimize; 1.9)
+DEPOSIT_FAST_HELP = ("with --deposit-support: draw that check's beads and drops with finer round ends (8 segments per "
+                     "quarter circle instead of the deposit model's 4) — several times faster on long beads; a "
+                     "piece's area can differ slightly from the deposit model's, so a share near the 50 %% line can "
+                     "fall on the other side (default off)")
 
 
-def _deposit_support_records(cands) -> list:
+def _check_deposit_flags(a: argparse.Namespace) -> None:
+    """--deposit-support-fast changes how the deposit check builds its beads: it needs the check."""
+    if getattr(a, "deposit_support_fast", False) and not getattr(a, "deposit_support", False):
+        raise CliError("--deposit-support-fast goes with --deposit-support (it sets how that check draws its beads)")
+
+
+def _deposit_support_records(cands, fast: bool = False) -> list:
     """--deposit-support of `optimize`: the deposit check on each design's own slice, as a list of records (one per
-    design: counts and the warning lines).  The designs are not changed."""
+    design: counts and the warning lines).  The designs are not changed.  ``fast``: --deposit-support-fast (1.9)."""
     from .slicer.deposit_support import check_deposit_support
     out = []
     for c in cands:
@@ -2503,7 +2757,7 @@ def _deposit_support_records(cands) -> list:
         if res is None:
             out.append({"checked": False})
             continue
-        rep = check_deposit_support(res.plan)
+        rep = check_deposit_support(res.plan, fast=fast)
         out.append({"checked": True, "over_nothing": rep.n_nothing, "mostly_over_nothing": rep.n_mostly,
                     "threshold_share": rep.threshold, "layers": rep.layers(),
                     "warnings": [f.message() for f in rep.findings]})
@@ -2516,16 +2770,34 @@ def _optimize_parser(sub) -> None:
     p.add_argument("stl")
     p.add_argument("--intent", required=True, choices=("solid", "preserve"),
                    help="; ".join(f"{k} = {v}" for k, v in INTENT_LABELS.items()))
-    p.add_argument("--height", type=float, help="target height µm (default 500 — user/process rule of thumb)")
+    p.add_argument("--height", type=float, help="target height µm (default 500 — a rule of thumb)")
     p.add_argument("--max-width", type=float, dest="max_width", help="largest XY width µm (default 8000)")
     p.add_argument("--preset", type=_nozzle_key, choices=list(NOZZLE_PRESETS) or None,
                    help=f"preset row from config/nozzles.json (default {DEFAULT_PRESET})")
     p.add_argument("--crit", type=float, help="critical angle from the substrate, deg (default: the preset's)")
     p.add_argument("--layer", "--dz", dest="layer", type=float,
                    help="layer height µm — USER ESTIMATE [ASSUMED] (default: the preset's)")
-    p.add_argument("--droplet", type=float, help="droplet / dot diameter µm (default: the preset's)")
+    p.add_argument("--arc-diameter", "--droplet", dest="droplet", type=float, metavar="UM",
+                   help="arc diameter µm: the circle the toolpath draws for one drop (default: the preset's; --droplet "
+                        "is its old name)")
+    p.add_argument("--deposit-from-bead-width", action="store_true", dest="deposit_from_bead_width",
+                   help="size the deposit uses (thin wall, pillar cutoff, fallback line width) from the bead width "
+                        "instead of the arc diameter (off by default)")
+    p.add_argument("--width-by-layers-in-checks", action="store_true", dest="width_by_layers_in_checks",
+                   help="the clearance checks grow the clearance by the bead width at each layer's stack height "
+                        "instead of the whole part's height (off by default)")
+    p.add_argument("--growth-margin", type=float, dest="growth_margin", metavar="FRACTION", help=GROWTH_MARGIN_HELP)
+    p.add_argument("--no-short-stroke-check", action="store_false", dest="short_stroke_check",
+                   help="no SHORT warning for a one-trace stroke shorter than a few bead widths printed on many "
+                        "layers in a row (on by default)")
     p.add_argument("--allow-removal", action="store_true", dest="allow_removal",
-                   help="also offer cutting away what cannot be built (off: maintainer — no detail removal)")
+                   help="also offer cutting away what cannot be built (off: details are redesigned, never removed)")
+    p.add_argument("--keep-every-element", action="store_false", dest="allow_loss",
+                   help="never offer a design that loses a design element (a hole, bore, opening or room), even when "
+                        "no design that keeps them all prints. Default: when none does, the designs that print and "
+                        "lose the fewest elements are offered, each naming what it loses, and a repair may close a "
+                        "gap inside one body (never between bodies) — the app's \"Allow elements that cannot print to "
+                        "be lost\" (on)")
     p.add_argument("--candidates", type=int, default=3, help="how many candidates to write (1-3, default 3)")
     p.add_argument("--no-time-limit", action="store_true", dest="no_time_limit",
                    help="no time budget for any redesign chain (the memory budget still holds); may take minutes")
@@ -2542,6 +2814,8 @@ def _optimize_parser(sub) -> None:
     p.add_argument("--deposit-support", action="store_true", dest="deposit_support", default=argparse.SUPPRESS,
                    help=DEPOSIT_SUPPORT_HELP + "; for each design written, said under the table and in "
                         "optimize_summary.json (the designs are not changed)")
+    p.add_argument("--deposit-support-fast", action="store_true", dest="deposit_support_fast",
+                   default=argparse.SUPPRESS, help=DEPOSIT_FAST_HELP)
     p.add_argument("--out", required=True, help="output folder: one sub-folder per candidate")
     p.add_argument("--overwrite", action="store_true",
                    help="allow writing into a non-empty --out (same-name files are replaced)")
@@ -2551,17 +2825,22 @@ def _optimize_parser(sub) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# v1.1 Phase 2 (module): calibrate-images — calibration from photos (calibration imaging guide)
+# v1.1 Phase 2: calibrate-images — calibration from photos (docs/CALIBRATION_IMAGES.md)
 # --------------------------------------------------------------------------- #
 def cmd_calibrate_images(a: argparse.Namespace) -> int:
     """Images → the coupon's measurement sheet (measurements.csv) + overlays + provenance.json; then
     `calibrate-fit OUT/measurements.csv` (or `gen joint-coupon --fit` for a joint sheet) runs unchanged."""
     from .calib_images import calibrate_images, classify_images, load_feature_map, mapping_rows
     from .calib_images.scale import IMAGE_SUFFIXES
+    if getattr(a, "overlay", None):
+        return _calibrate_overlay(a)                     # the as-printed overlay: any print against its design
     if getattr(a, "one", None):
-        return _calibrate_one(a)                         # v1.2 item 7: ONE whole-coupon colour-map image
+        return _calibrate_one(a)                         # v1.2: ONE whole-coupon colour-map image
+    if getattr(a, "height_data", None) and not a.images:
+        return _calibrate_height_export(a)               # a height export read on its own, with its own scale
     if not a.images:
-        raise CliError("give images (or --one IMAGE --z-range LO,HI for one whole-coupon colour-map image)")
+        raise CliError("give images (or --one IMAGE --z-range LO,HI for one whole-coupon colour-map image, or "
+                       "--height-data FILE for a height export on its own)")
     paths = []
     for s in a.images:
         q = Path(s)
@@ -2579,16 +2858,37 @@ def cmd_calibrate_images(a: argparse.Namespace) -> int:
             raise CliError(f"--out {out} is inside the image folder {q.parent} — choose a processed folder beside it")
     if a.coupon and a.design:
         raise CliError("give --coupon COUPON.lsp or --design auto|joint, not both")
-    try:
-        fm = load_feature_map(a.coupon or a.design or "auto")
-    except (OSError, ValueError, KeyError) as e:
-        raise CliError(f"feature map: {e}") from e
     specs: dict = {}
     if a.anchors:
         try:
             specs = json.loads(Path(a.anchors).read_text(encoding="utf-8"))
         except (OSError, ValueError) as e:
             raise CliError(f"--anchors {a.anchors}: {e}") from e
+    tilt = bool(getattr(a, "tilt", False))
+    if (getattr(a, "picks", None) or getattr(a, "detect", False)) and not tilt:
+        raise CliError("--picks and --detect go with --tilt (tilt views)")
+    try:
+        if tilt or any(isinstance(v, dict) and v.get("view") == "tilt" for v in specs.values()):
+            from .calib_images.tilt import tilt_feature_map
+            fm = tilt_feature_map(a.coupon or a.design or "auto")      # a coupon, or any .lsp's drop columns
+        else:
+            fm = load_feature_map(a.coupon or a.design or "auto")
+    except (OSError, ValueError, KeyError) as e:
+        raise CliError(f"feature map: {e}") from e
+    if tilt:
+        if a.picks:
+            from .calib_images.tilt import read_picks
+            try:
+                read_picks(a.picks)
+            except (OSError, ValueError) as e:
+                raise CliError(f"--picks {a.picks}: {e}") from e
+        for q in paths:                                 # every image a tilt view; the picks file names its images
+            sp = specs.setdefault(q.name, dict(specs.get(q.stem) or specs.get("*") or {}))
+            sp["view"] = "tilt"
+            if a.picks:
+                sp.setdefault("picks", str(Path(a.picks).resolve()))
+            if a.detect:
+                sp["detect"] = True
     if a.bar_um:
         for q in paths:                                 # one scale-bar length for every image without its own scale
             sp = specs.setdefault(q.name, dict(specs.get(q.stem) or specs.get("*") or {}))
@@ -2612,14 +2912,55 @@ def cmd_calibrate_images(a: argparse.Namespace) -> int:
         (out / "proposed_image_mapping.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False),
                                                          encoding="utf-8")
         print(f"wrote {out / 'proposed_image_mapping.json'} (a proposal — confirm which image shows which feature)")
+    if res.get("tilt_features"):
+        print(f"wrote {res['tilt_projection']} (the projection solved per image) and {res['tilt_features']} (every "
+              "column's rise and lean with its spread)")
+    if fm.kind == "columns":
+        print(f"wrote {res['csv']}, {len(res['overlays'])} overlay(s), {res['provenance']}; this design is not a "
+              "calibration coupon: its rows are a per-feature table, not input to calibrate-fit")
+        return 0
     fit_cmd = (f"{_prog()} gen joint-coupon --fit {res['csv']}" if fm.kind == "joint"
                else f"{_prog()} calibrate-fit {res['csv']}")
     print(f"wrote {res['csv']}, {len(res['overlays'])} overlay(s), {res['provenance']}; review the sheet, then `{fit_cmd}`")
     return 0
 
 
+def _calibrate_height_export(a: argparse.Namespace) -> int:
+    """`calibrate-images --height-data FILE [--pitch-um P] --coupon C.lsp --out DIR`: a height export read on its own,
+    with its own scale (the pitch from its header, or --pitch-um; never guessed)."""
+    from .calib_images import load_feature_map
+    from .calib_images.heightdata import calibrate_height_export
+    src = Path(a.height_data)
+    if not src.is_file():
+        raise CliError(f"{src}: no such height export")
+    if a.coupon and a.design:
+        raise CliError("give --coupon COUPON.lsp or --design auto, not both")
+    out = Path(a.out)
+    if out.resolve() == src.resolve().parent or src.resolve().parent in out.resolve().parents:
+        raise CliError(f"--out {out} is inside the export's folder {src.parent} — choose a processed folder beside it")
+    try:
+        fm = load_feature_map(a.coupon or a.design or "auto")
+        res = calibrate_height_export(src, fm, out, pitch_um=getattr(a, "pitch_um", None), overwrite=a.overwrite)
+    except FileExistsError as e:
+        raise CliError(f"{e} (add --overwrite)") from e
+    except (OSError, ValueError, KeyError) as e:
+        raise CliError(str(e)) from e
+    hm = res["height_map"]
+    print(f"{src.name}: height data read on its own, {hm.z_um.shape[1]} × {hm.z_um.shape[0]} samples, "
+          f"{hm.pitch_um[0]:.6g} µm per sample" + ("; MIRRORED (measured on the mirrored copy)" if res["mirrored"] else ""))
+    for n in res["notes"]:
+        print(f"  {n}")
+    ms = res["measurements"]
+    print(f"{len(ms)} measurements (ours): {sum(1 for m in ms if m.is_accepted)} accepted")
+    if res["csv"] is None:
+        raise CliError("the design was not found on the height map — " + "; ".join(res["notes"][-2:]))
+    print(f"wrote {res['csv']}, {len(res['overlays'])} overlay(s), {res['provenance']}; review the sheet, then "
+          f"`{_prog()} calibrate-fit {res['csv']}`")
+    return 0
+
+
 def _calibrate_one(a: argparse.Namespace) -> int:
-    """`calibrate-images --one IMAGE --z-range LO,HI [--height-data FILE] --out DIR` (v1.2 item 7)."""
+    """`calibrate-images --one IMAGE --z-range LO,HI [--height-data FILE] --out DIR` (v1.2)."""
     from .calib_images import calibrate_one_image, load_feature_map
     img = Path(a.one)
     if not img.is_file():
@@ -2668,6 +3009,50 @@ def _calibrate_one(a: argparse.Namespace) -> int:
     raise CliError("the coupon was not found in the image — " + "; ".join(res["notes"]))
 
 
+def _calibrate_overlay(a: argparse.Namespace) -> int:
+    """`calibrate-images --overlay IMAGE --plan DESIGN.lsp [--um-per-px X | --bar-um L] --out DIR`: a top view of
+    any print registered on its design by the design's own spacing; the differences per feature (found / missing,
+    offset, width against the drawn bead and the arc diameter, trail along a lean), extras, an overlay picture."""
+    from .calib_images.overlay import as_printed_overlay, summary_lines, write_overlay
+    img = Path(a.overlay)
+    if not img.is_file():
+        raise CliError(f"{img}: no such image")
+    if a.images or getattr(a, "one", None):
+        raise CliError("--overlay takes one image: give it as --overlay IMAGE and no other images")
+    given = [x for x in (a.plan, a.coupon, a.design) if x]
+    if len(given) != 1:
+        raise CliError("--overlay needs the design that was printed: --plan DESIGN.lsp (any .lsp the program wrote, "
+                       "or a feature-map .json), or --coupon COUPON.lsp, or --design auto|joint — one of them")
+    if a.um_per_px is not None and a.bar_um is not None:
+        raise CliError("give --um-per-px or --bar-um, not both")
+    if a.max_rotation is not None and not 0 <= a.max_rotation <= 180:
+        raise CliError(f"--max-rotation {a.max_rotation:g}: between 0 and 180 degrees")
+    if a.copies is not None and a.copies < 1:
+        raise CliError("--copies: at least 1")
+    out = Path(a.out)
+    o, ip = out.resolve(), img.resolve().parent
+    if o == ip or ip in o.parents:
+        raise CliError(f"--out {out} is inside the image folder {img.parent} — choose a processed folder beside it")
+    try:
+        res = as_printed_overlay(img, given[0], profile=a.nozzle, um_per_px=a.um_per_px, bar_um=a.bar_um,
+                                 max_rotation_deg=180.0 if a.max_rotation is None else a.max_rotation,
+                                 max_copies=4 if a.copies is None else a.copies)
+    except (OSError, ValueError, KeyError) as e:
+        raise CliError(str(e)) from e
+    for line in summary_lines(res):
+        print(line)
+    if not res.registered:
+        raise CliError("the design was not found in the image — nothing was written")
+    try:
+        paths = write_overlay(res, out, overwrite=a.overwrite)
+    except FileExistsError as e:
+        raise CliError(f"{e} (add --overwrite)") from e
+    except ValueError as e:
+        raise CliError(str(e)) from e
+    print(f"wrote {paths['png']}, {paths['csv']}, {paths['summary']}, {paths['provenance']}")
+    return 0
+
+
 def _calibrate_images_parser(sub) -> None:
     p = sub.add_parser("calibrate-images", help="photos (optical / Keyence / SEM) of a printed coupon → its filled "
                                                 "measurement sheet + overlays + provenance (v1.1)")
@@ -2679,10 +3064,28 @@ def _calibrate_images_parser(sub) -> None:
                    help="with --one: the colour bar's bottom and top labels in µm, e.g. 0,340 (typed: no OCR)")
     p.add_argument("--height-data", metavar="FILE", dest="height_data",
                    help="with --one: the Keyence height export (.csv / .tsv / .xlsx, a grid of z in µm); replaces the "
-                        "colour reading")
+                        "colour reading. Alone (no image): the export read with its own scale (the pitch from its "
+                        "header, or --pitch-um) and measured on the design")
+    p.add_argument("--pitch-um", type=float, dest="pitch_um",
+                   help="with --height-data alone: the export's sample pitch (µm per sample) when its header does not "
+                        "give it (a scale is never guessed)")
     p.add_argument("--um-per-px", type=float, dest="um_per_px",
                    help="with --one: µm per pixel if you know it (else the image's metadata, else the coupon's own "
                         "layout gives it)")
+    p.add_argument("--overlay", metavar="IMAGE",
+                   help="a top view of ANY print against the design that was printed (--plan): registered by the "
+                        "design's own spacing; the differences per feature (found / missing, offset, width against "
+                        "the drawn bead, trail along a lean), extras, an overlay picture")
+    p.add_argument("--plan", metavar="DESIGN",
+                   help="with --overlay: the design that was printed — a .lsp the program wrote (or a feature-map "
+                        ".json)")
+    p.add_argument("--nozzle", type=_nozzle_key, default=None, choices=list(NOZZLE_PRESETS) or None,
+                   help="with --overlay: the preset whose bead width by layers the listing compares with (default: "
+                        "the preset the .lsp names)")
+    p.add_argument("--max-rotation", type=float, dest="max_rotation", metavar="DEG",
+                   help="with --overlay: search the image's rotation within ± this many degrees (default 180)")
+    p.add_argument("--copies", type=int, metavar="N",
+                   help="with --overlay: look for at most this many copies of the design in the image (default 4)")
     p.add_argument("--coupon", help="the coupon .lsp that was printed (its feature map)")
     p.add_argument("--design", choices=("auto", "joint"),
                    help="no .lsp: today's coupon layout (auto) or the joint coupon (joint)")
@@ -2695,6 +3098,15 @@ def _calibrate_images_parser(sub) -> None:
                    help="the scale bar's length (µm) for every image without its own scale (the bar is found)")
     p.add_argument("--classify", action="store_true",
                    help="also write a proposed image → feature mapping (proposed_image_mapping.json) to --out")
+    p.add_argument("--tilt", action="store_true",
+                   help="the images are tilt views (seen from above at a tilt): each column's rise and lean with a "
+                        "spread, the tilt solved from the design's grid (--coupon: a coupon or any .lsp with drop "
+                        "columns); points from --picks, or detected from three base anchors in --anchors")
+    p.add_argument("--picks", metavar="CSV",
+                   help="with --tilt: picked points, one row per column: feature id (or column + row), base x y, tip "
+                        "x y in pixels; an image column says which image")
+    p.add_argument("--detect", action="store_true",
+                   help="with --tilt: also find bases and tips on the images (beside the picks: how far apart they are)")
     p.add_argument("--out", required=True, help="output folder (a processed folder; never the image folder)")
     p.add_argument("--overwrite", action="store_true", help="replace an existing measurements.csv in --out")
     p.add_argument("-v", "--verbose", action="store_true")
@@ -2702,7 +3114,7 @@ def _calibrate_images_parser(sub) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# v1.1 Phase 4 (module): batch — slice / optimize a folder or list of STLs (docs/BATCH.md)
+# v1.1 Phase 4: batch — slice / optimize a folder or list of STLs (docs/BATCH.md)
 # --------------------------------------------------------------------------- #
 def cmd_batch(a: argparse.Namespace) -> int:
     """Every file its own job (a subprocess of this CLI), one at a time by default; resumable; batch_summary.csv +
@@ -2712,6 +3124,17 @@ def cmd_batch(a: argparse.Namespace) -> int:
     nozzle = a.nozzle if a.nozzle is not None else a.preset_alias
     if a.nozzle is not None and a.preset_alias is not None and a.nozzle != a.preset_alias:
         raise CliError(f"--nozzle {a.nozzle} and --preset {a.preset_alias}: give one preset")
+    if getattr(a, "deposit_from_bead_width", False):
+        raise CliError("batch does not pass --deposit-from-bead-width on to its jobs: run slice or optimize with it "
+                       "for each file")
+    if getattr(a, "width_by_layers_in_checks", False):
+        raise CliError("batch does not pass --width-by-layers-in-checks on to its jobs: run slice or optimize with it "
+                       "for each file")
+    if getattr(a, "growth_margin", None):
+        raise CliError("batch does not pass --growth-margin on to its jobs: run slice or optimize with it for each file")
+    if not getattr(a, "short_stroke_check", True):
+        raise CliError("batch does not pass --no-short-stroke-check on to its jobs: run slice or optimize with it for "
+                       "each file")
     prof = {"nozzle": nozzle}
     for dest in ("droplet", "layer", "crit", "min_trace", "clearance", "leaning_clearance", "pillar_max", "speed",
                  "focus", "sweep", "pillar_drop", "wall_layer", "fill_layer", "lean_step", "rapid", "shutter_s"):
@@ -2803,7 +3226,7 @@ def _batch_parser(sub) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# v1.1 Phase 4 (module): records — append a print to user/process registry/prints.csv (docs/RECORDS.md)
+# v1.1 Phase 4: records — append a print to the registry/prints.csv (docs/RECORDS.md)
 # --------------------------------------------------------------------------- #
 def cmd_records_log(a: argparse.Namespace) -> int:
     """Show the row, ask y/N on stdin, append ONE row (never edits a row).  Exit 0 appended, 1 declined, 2 bad
@@ -2908,7 +3331,7 @@ def build_parser(prog: Optional[str] = None) -> argparse.ArgumentParser:
                           "tall that is at the layer height")
     pad.add_argument("--rotate", type=float, default=_PAD_ROTATE_DEG, metavar="DEG",
                      help="rotate layer n's spiral and outline start by n x DEG, so the shutter on/off points never "
-                          "stack (process rule; default the golden angle %.1f [ASSUMED]); 0 = v1.0 (one layer + copy "
+                          "stack (default the golden angle %.1f [ASSUMED]); 0 = v1.0 (one layer + copy "
                           "passes in place, the group's Pad_2D_4mm_x8)" % _PAD_ROTATE_DEG)
     wavy = gs.add_parser("wavy", help="wavy wall: semicircle-chain rows in a circle")
     wavy.add_argument("--dia", type=float, required=True, help="diameter mm")
@@ -2927,7 +3350,7 @@ def build_parser(prog: Optional[str] = None) -> argparse.ArgumentParser:
     grid = gs.add_parser("grid", help="pillar grid: one Arc per layer, k global")
     grid.add_argument("--angles", help="per-column lean angles deg from the substrate, e.g. 90,80,70,60,50")
     grid.add_argument("--dx", help="per-column drift µm/layer (alternative to --angles)")
-    grid.add_argument("--radii", help="per-column arc radius µm (default droplet/2)")
+    grid.add_argument("--radii", help="per-column arc radius µm (default half the arc diameter)")
     grid.add_argument("--rows", type=int, default=4)
     grid.add_argument("--cell", type=float, default=500.0, help="cell pitch µm (500)")
     grid.add_argument("--layers", type=int, default=200)
@@ -2936,9 +3359,12 @@ def build_parser(prog: Optional[str] = None) -> argparse.ArgumentParser:
         sp.add_argument("--base-pad", type=int, nargs="?", const=4, default=None, dest="base_pad", metavar="N",
                         help="a circular 2D pad of N layers (4) under the design; the design starts on layer N")
     for sp in (pad, wavy, grid):
+        sp.add_argument("--reference-set", action="store_true", dest="reference_set", default=argparse.SUPPRESS,
+                        help=REFERENCE_SET_HELP)
         sp.add_argument("--order", choices=("rows", "nearest", "chain"), default="rows",
                         help="print order within a layer: rows = as the group's known-good files (default); nearest / "
                              "chain = less travel (v0.7)")
+        _start_args(sp)
         _profile_args(sp); _output_args(sp); _band_args(sp)
         sp.set_defaults(func=cmd_gen)
     cp = gs.add_parser("coupon", help="calibration coupon for your ink: lines, wall / pillar / pad ladders, gap comb, "
@@ -2955,13 +3381,28 @@ def build_parser(prog: Optional[str] = None) -> argparse.ArgumentParser:
     cp.add_argument("--angle-layers", type=int, dest="angle_layers", help="angle sweep layers (100)")
     cp.add_argument("--order", choices=("nearest", "chain", "rows"), default="nearest",
                     help="print order within a layer (nearest, default)")
-    # v1.6 (work-package): the new rows
+    _start_args(cp)
+    # v1.6: the new rows
     cp.add_argument("--ledges", help="ledge row, juts µm (default: 0.84/1.68/2.94/4.2/6.3/8.4 × the allowed step — "
                                      "2,4,7,10,15,20 at 40° and 2 µm layers)")
     cp.add_argument("--tall-gaps", dest="tall_gaps", help="tall gap comb (50 layers), edge gaps µm (default: 1/1.5/2/2.5 "
                                                           "× the clearance — 60,90,120,150 at preset 300)")
     cp.add_argument("--v15", action="store_true", help="the 1.5 coupon: without the v1.6 rows (ledges, Arc stroke, "
                                                        "wall ladder by layers, tall gap comb)")
+    # coupon revision 2's options are left out of the namespace unless given (argparse.SUPPRESS), so a coupon made
+    # without them records the same arguments in its provenance file as before
+    cp.add_argument("--revision", type=int, choices=(1, 2), default=argparse.SUPPRESS,
+                    help="coupon revision: 1 = as before (default); 2 = a "
+                    "short-stroke ladder (one-trace walls 100-600 µm long), more layers on the lines (3), the shortest "
+                    "wall (20) and pillar (50 drops), and the angle sweep as lean steps per layer with a vertical "
+                    "column in every row")
+    cp.add_argument("--strokes", default=argparse.SUPPRESS,
+                    help="revision 2: short-stroke ladder, wall lengths µm (100,150,200,300,400,600)")
+    cp.add_argument("--steps", default=argparse.SUPPRESS,
+                    help="revision 2: lean steps, µm per layer (default: 0.5/1/1.5/2/3 × the preset's lean limit — "
+                         "1.19,2.38,3.58,4.77,7.15 at 40° and 2 µm layers)")
+    cp.add_argument("--sweep-rows", type=int, dest="sweep_rows", default=argparse.SUPPRESS,
+                    help="revision 2: rows the lean steps are dealt to, each with its own vertical column (2)")
     _profile_args(cp); _output_args(cp); _band_args(cp)
     cp.set_defaults(func=cmd_gen_coupon)
     _joint_coupon_parser(gs)                                                # v1.0 B4
@@ -2977,7 +3418,7 @@ def build_parser(prog: Optional[str] = None) -> argparse.ArgumentParser:
     cf.add_argument("--out", help="write the preset table (all presets + yours) to this JSON")
     cf.add_argument("--overwrite", action="store_true")
     cf.set_defaults(func=cmd_calibrate_fit)
-    _calibrate_images_parser(sub)                                           # v1.1 Phase 2 (module)
+    _calibrate_images_parser(sub)                                           # v1.1 Phase 2
 
     p = sub.add_parser("slice", help="STL (any mesh trimesh reads) → pipeline → .lsp (+bands/run sheet/json)")
     p.add_argument("stl")
@@ -2987,6 +3428,8 @@ def build_parser(prog: Optional[str] = None) -> argparse.ArgumentParser:
     p.add_argument("--fill", default="auto", choices=("auto", "raster", "spiral", "none"))
     p.add_argument("--no-center", action="store_true", dest="no_center")
     p.add_argument("--cal-box", action="store_true", dest="cal_box", help="add the 10 mm cal square")
+    p.add_argument("--reference-set", action="store_true", dest="reference_set", default=argparse.SUPPRESS,
+                   help=REFERENCE_SET_HELP)          # (SUPPRESS: off, the recorded arguments are as before)
     _v03_args(p)
     p.add_argument("--yes", action="store_true",
                    help=f"slice even above the confirmation limits ({LAYER_CONFIRM:,} layers or an estimated "
@@ -2994,9 +3437,11 @@ def build_parser(prog: Optional[str] = None) -> argparse.ArgumentParser:
     p.add_argument("--auto-scale", action="store_true", dest="auto_scale",
                    help="no --height/--scale: use the suggested scale (minimum printable scale, ≥ 95 %% of the "
                         "contour area survives the min trace)")
-    p.add_argument("--orient", choices=("as-loaded", "best"), default="as-loaded", help=ORIENT_HELP)   # v1.6 work-package
+    p.add_argument("--orient", choices=("as-loaded", "best"), default="as-loaded", help=ORIENT_HELP)   # v1.6
     p.add_argument("--deposit-support", action="store_true", dest="deposit_support", default=argparse.SUPPRESS,
                    help=DEPOSIT_SUPPORT_HELP)       # (SUPPRESS: off, the run's recorded arguments are as before)
+    p.add_argument("--deposit-support-fast", action="store_true", dest="deposit_support_fast",
+                   default=argparse.SUPPRESS, help=DEPOSIT_FAST_HELP)
     _fit_args(p)
     _profile_args(p); _output_args(p); _band_args(p)
     p.set_defaults(func=cmd_slice)
@@ -3021,9 +3466,13 @@ def build_parser(prog: Optional[str] = None) -> argparse.ArgumentParser:
     p.add_argument("--fill", default="auto", choices=("auto", "raster", "spiral", "none"))
     p.add_argument("--no-center", action="store_true", dest="no_center")
     p.add_argument("--cal-box", action="store_true", dest="cal_box", help="add the 10 mm cal square")
+    p.add_argument("--reference-set", action="store_true", dest="reference_set", default=argparse.SUPPRESS,
+                   help=REFERENCE_SET_HELP)
     p.add_argument("--thin", choices=("widen", "drop"), default="widen", help="as `slice --thin`")
     p.add_argument("--demo-note", dest="demo_note", default="", help="a line printed at the top of the run sheet")
     p.add_argument("--yes", action="store_true", help=f"slice even above {LAYER_CONFIRM:,} layers in all")
+    _multi_value_args(p)
+    _multi_slice_args(p)
     _v03_args(p); _output_args(p)
     p.set_defaults(func=cmd_multi, z0=None)
 
@@ -3081,7 +3530,7 @@ def build_parser(prog: Optional[str] = None) -> argparse.ArgumentParser:
     p.add_argument("--scale", type=float, help="uniform scale factor (alternative to --height)")
     p.add_argument("--survive", type=float, default=0.95, help="suggestion: surviving contour-area fraction (0.95)")
     p.add_argument("--json", action="store_true", help="also print the estimate and suggestion as JSON")
-    p.add_argument("--orient", choices=("as-loaded", "best"), default="as-loaded",                    # v1.6 work-package
+    p.add_argument("--orient", choices=("as-loaded", "best"), default="as-loaded",                    # v1.6
                    help="the line 'Turned …' or 'No better way up found' is always printed; best also estimates the "
                         "turned model. " + ORIENT_HELP)
     _v03_args(p)
@@ -3108,10 +3557,12 @@ def build_parser(prog: Optional[str] = None) -> argparse.ArgumentParser:
     p.add_argument("--name")
     p.add_argument("-v", "--verbose", action="store_true")
     p.set_defaults(func=cmd_prg_check)
-    _optimize_parser(sub)                        # v1.0 (module): `optimize` — its own block above
-    _batch_parser(sub)                           # v1.1 Phase 4 (module): `batch` — its own block above
-    _records_parser(sub)                         # v1.1 Phase 4 (module): `records` — its own block above
+    _optimize_parser(sub)                        # v1.0: `optimize` — its own block above
+    _batch_parser(sub)                           # v1.1 Phase 4: `batch` — its own block above
+    _records_parser(sub)                         # v1.1 Phase 4: `records` — its own block above
     _baseline_parser(sub)
+    _inks_parser(sub)
+    _runs_parser(sub)
     return ap
 
 
@@ -3121,6 +3572,18 @@ def _baseline_parser(sub) -> None:
     from .baseline import build_parser as build
     build(sub.add_parser("baseline", help="record what this version does on a set of models, or diff two such "
                                           "records (the regression check between versions)"))
+
+
+def _inks_parser(sub) -> None:
+    """`inks list | show <id>`: the ink records (built-in and the user's), read only (ajslice/inks.py)."""
+    from .inks import build_parser as build
+    build(sub)
+
+
+def _runs_parser(sub) -> None:
+    """`runs store | list | fit`: a run record per print and a preset fitted over runs (ajslice/runs.py)."""
+    from .runs import build_parser as build
+    build(sub)
 
 
 def _break_cancels() -> None:

@@ -4,6 +4,7 @@ The three tiers are disjoint and hold every collected test; a cached slice equal
 fingerprint: per-layer areas and entity counts, statuses, flags) on the synthetic fixtures; changing one line of
 `slicer/support.py` gives every slice and optimizer run a new key and leaves results that do not depend on it valid.
 SYNTHETIC fixtures only (fixtures/synthetic*, fixtures/optimizer/synthetic)."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import json
@@ -508,7 +509,7 @@ def test_r6_middle_and_nightly_run_the_longest_file_first_and_an_untimed_file_co
     assert (tmp_path / "legacy" / "files_legacy.txt").read_text().split() == [f"{t}{c}.py" for c in "abcn"]
 
 
-# QA wave 2, R-7 / R-a (work-package, 2026-11-15): the collect step of `middle` is judged by what it collected
+# (2026-11-15): the collect step of `middle` is judged by what it collected
 _DIES_AFTER_COLLECT = """
     import atexit, os, signal, sys
     if "--collect-only" in sys.argv:          # the collect step only: the process dies after pytest has finished
@@ -558,7 +559,7 @@ def test_o1_qa_command_the_two_tests_pass_under_a_callers_plugin(tmp_path):
 
 
 # ------------------------------------------------------------------ the cache
-P300 = dict(droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+P300 = dict(arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 def _profile(preset: str) -> ProcessProfile:
