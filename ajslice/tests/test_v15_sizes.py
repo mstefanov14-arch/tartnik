@@ -1,11 +1,10 @@
 """
-v1.5 items S1, S2, S3 (builder S) — *Find a size* passes only heights that keep the shape, starts clean per model, and
+v1.5 items S1, S2, S3 — *Find a size* passes only heights that keep the shape, starts clean per model, and
 *Optimize for AJ* offers sizes for any model.
 
-Mike 2026-11-09 (item 4): the Benchy asked at 470 µm "passed" at 2 and 12 µm as a single solid circle; (item 6) the
-last model's search stayed on screen; 11:51 (item 5): "offer something like a 'true to scale' IE user defined box with
-the best fit. And a 'Design-optomized' option for retaining the whole geometry with as larger footprint. And maybe 2
-scales in between for the user to define."
+The Benchy asked at 470 µm "passed" at 2 and 12 µm as a single solid circle, and the last model's search stayed on
+screen.  Offered: *True to scale* (the user's box, best fit), *Design-optimized* (the whole geometry kept at a larger
+footprint) and two sizes in between for the user to set.
 
 Every test is SYNTHETIC (built here or `fixtures/optimizer/synthetic`); the sheet runs a FAKE optimizer in-process.
 """
@@ -105,7 +104,7 @@ def test_the_probe_runs_the_optimizer_and_measures_a_model_that_prints_as_it_is(
 
 
 def test_the_heights_around_the_one_asked():
-    """Mike's own 50 / 250 / 500 / 750 / 1000 for 500 µm; in a box evenly from 10 % of its Z up to Z; a max width caps
+    """The 50 / 250 / 500 / 750 / 1000 for 500 µm; in a box evenly from 10 % of its Z up to Z; a max width caps
     the heights above it."""
     assert FS.size_heights([20.0, 20.0, 14.0], {"mode": "height", "height_um": 500.0}, 2.0) == \
         (500.0, [50.0, 250.0, 500.0, 750.0, 1000.0])

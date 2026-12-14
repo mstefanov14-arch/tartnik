@@ -1,5 +1,5 @@
 """
-kit/lean_study.py — work-package (v1.7): can a linked model print as modelled if the WHOLE model is leaned?
+kit/lean_study.py — (v1.7): can a linked model print as modelled if the WHOLE model is leaned?
 
 A study, not a feature: nothing here is called by the program.  For one model, one preset and one size it leans the
 whole model about a horizontal axis (x, y and the two diagonals, every 10° from 0° to 90°, plus the ways up
@@ -50,7 +50,7 @@ import numpy as np
 AXES = {"x": (1.0, 0.0, 0.0), "y": (0.0, 1.0, 0.0),
         "d+": (1 / math.sqrt(2), 1 / math.sqrt(2), 0.0), "d-": (1 / math.sqrt(2), -1 / math.sqrt(2), 0.0)}
 ANGLES = tuple(range(10, 91, 10))
-HEAVY = "/home/design spec"
+HEAVY = "heavy"                 # the machine-lock wrapper on PATH (`drive --heavy PATH` names another)
 RUN_TIMEOUT_S = 1200                       # the brief: a run over 20 minutes is reported, not waited for
 
 

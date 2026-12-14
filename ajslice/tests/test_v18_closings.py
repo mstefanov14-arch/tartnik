@@ -1,12 +1,13 @@
-"""1.8 (package F1, D-170; triage items 1, 2, 6; `docs/v1.8/CLOSINGS.md`): a hole that closes within the critical angle
-is a closing, not a flat roof — and a ceiling with any stretch flatter than the angle stays a FAIL (Mike: "A cavity is
-fine to keep (hollow geometry) so long as its not a bride of suspended material").
+"""1.8 (package F1; triage items 1, 2, 6; `docs/v1.8/CLOSINGS.md`): a hole that closes within the critical angle
+is a closing, not a flat roof — and a ceiling with any stretch flatter than the angle stays a FAIL (a cavity —
+hollow geometry — may stay so long as it is not a bridge of suspended material).
 
-SYNTHETIC shapes built here as section stacks (nothing is read from a file), at preset 300 (Mike's values: 30 µm
+SYNTHETIC shapes built here as section stacks (nothing is read from a file), at preset 300 (the values: 30 µm
 droplet, 2 µm layer, 40°) and at preset 300-LFP: the triage's pointed vault, V and flat-roofed cavity; holes seen in
 the yz plane, through the block and sealed inside it (a diamond at the critical angle and 5° flatter, /\\, \\/, a
 square, a round hole, a teardrop at the angle); vaults closing at 0.9 δ and 1.5 δ a layer.  For each, the verdict the
 rule expects is asserted; the verdict before this package is in `BEFORE` (measured at v18-w3 6795528, ours)."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import math
@@ -30,7 +31,7 @@ PRESETS = ("300", "300-LFP")
 
 def profile(preset: str) -> ProcessProfile:
     if preset == "300":
-        return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+        return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
     return ProcessProfile.from_nozzle(preset)
 
 
@@ -104,7 +105,7 @@ def yz_hole(kind: str, p, theta_deg: float | None = None, sealed: bool = False) 
                         name=f"SYNTH_{'sealed' if sealed else 'through'}_{kind}")
 
 
-#: name → (developer, the rule's verdict: "pass" = no FAIL layer, "fail" = a FAIL layer)
+#: name → (builder, the rule's verdict: "pass" = no FAIL layer, "fail" = a FAIL layer)
 SHAPES = {
     "vault": (lambda p: cavity("vault", p, 0.9), "pass"),
     "vault_1.5": (lambda p: cavity("vault", p, 1.5), "fail"),
@@ -157,7 +158,7 @@ def fail_layers(res) -> list:
 @pytest.mark.parametrize("preset", PRESETS)
 @pytest.mark.parametrize("name", sorted(SHAPES))
 def test_the_verdict_is_the_rules(preset, name):
-    """A closing within the angle passes; a ceiling with a stretch flatter than the angle FAILs (D-170)."""
+    """A closing within the angle passes; a ceiling with a stretch flatter than the angle FAILs."""
     _, _, res = run(preset, name)
     fails = fail_layers(res)
     want = SHAPES[name][1]
@@ -181,7 +182,7 @@ def test_the_pointed_vault_passes_and_prints_its_last_gap_over(preset):
 
 @pytest.mark.parametrize("preset", PRESETS)
 def test_the_flat_roof_is_a_bridge_in_plain_words(preset):
-    """Mike's rule, the other side: the flat roof keeps its FAIL, and its text says it is a bridge over open space
+    """The rule, the other side: the flat roof keeps its FAIL, and its text says it is a bridge over open space
     in a hole, and what a closing ceiling would be."""
     _, _, res = run(preset, "flat")
     f = [f for f in res.plan.flags if f.code == "SUPPORT" and f.severity.value == "fail"]
@@ -201,7 +202,7 @@ def test_a_flat_top_between_two_parts_is_a_bridge(preset):
         assert f and "a bridge over open space between parts of layer" in f[0].message, name
 
 
-# ------------------------------------------------------------------------------------------------- item 2: the ring
+# -------------------------------------------------------------------------------------------------: the ring
 HOST = box(0, 0, 0.3, 0.3).difference(box(0.09, 0.09, 0.21, 0.21))
 ISLAND = box(0.105, 0.105, 0.195, 0.195)                  # a 15 µm ring round it
 
@@ -222,7 +223,7 @@ def test_a_ring_of_one_body_is_printed_over_and_the_island_joins():
 
 
 def test_a_ring_between_two_bodies_is_left_as_drawn():
-    """F1b (the orchestrator's rule, 2026-12-03): a pin in a bore — the island never touches the wall on any layer:
+    """F1b (the rule of 2026-12-03): a pin in a bore — the island never touches the wall on any layer:
     two bodies.  The slicer never closes a gap between two bodies: nothing changes."""
     t = 0.03
     assert close_subtrace_rings([[HOST, ISLAND]] * 5, t) is None
@@ -335,7 +336,7 @@ def test_the_v_passes_now_because_its_ring_closes_within_the_angle(preset):
     assert len(res.plan.layers[k - 1].polygons) == 2                 # the layer below: walls and island apart
 
 
-# ------------------------------------------------------------------------------------------------- item 6
+# -------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("preset", PRESETS)
 def test_a_closing_that_joins_is_not_a_clearance_near_miss(preset):
     """Item 6: the /\\ through-hole's two faces close in at the angle over many layers and join — INFO, not WARN."""

@@ -1,5 +1,6 @@
-"""v0.6 (Mike 2026-10-28 15:19 / 15:24 + his answers): size-to-fit (uniform + 'scale height separately') and
+"""v0.6 (+ his answers): size-to-fit (uniform + 'scale height separately') and
 features thinner than one trace WIDENED to one trace, keeping the pattern, with the gap check.  SYNTHETIC geometry."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import math
@@ -19,7 +20,7 @@ from ._extrude import extrude
 
 @pytest.fixture(scope="module")
 def prof():
-    return ProcessProfile.from_nozzle(300, droplet_um=30, layer_height_um=2, critical_angle_deg=40)
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30, layer_height_um=2, critical_angle_deg=40)
 
 
 def lattice(bar_um: float, cell_um: float, n: int = 6, h_um: float = 20.0):
@@ -54,7 +55,7 @@ def test_fit_enlarges_a_small_model_and_says_so():
 
 def test_fit_uniform_flat_part_keeps_its_proportions():
     """The coasters (729 × 747 × 4 mm) in a 5 mm box: uniform → 13 layers, kept (no layer floor).
-    v1.3 (Mike 2026-11-07 10:12, dated edit): no 50-layer minimum, so no note.  Was: n < 50 and a note naming the
+    v1.3 (dated edit): no 50-layer minimum, so no note.  Was: n < 50 and a note naming the
     toggle."""
     fr = fit_box((729.4, 746.8, 4.003), FitBox(max_width_um=5000, max_depth_um=5000, max_height_um=200), 2.0)
     assert fr.z_scale is None and fr.n_layers == 13
@@ -70,7 +71,7 @@ def test_fit_uniform_thinner_than_a_layer_points_to_the_toggle():
 
 
 def test_fit_separate_height_keeps_xy_and_sets_z_to_the_box():
-    """v1.3 (Mike 2026-11-07, dated edit): Z is exactly the box's Z — 200 µm, 100 layers.  Was: Z only a ceiling,
+    """v1.3 (dated edit): Z is exactly the box's Z — 200 µm, 100 layers.  Was: Z only a ceiling,
     raised to the 50-layer floor (100 µm)."""
     fr = fit_box((729.4, 746.8, 4.003), FitBox(max_width_um=5000, max_depth_um=5000, max_height_um=200), 2.0,
                  separate_height=True)
@@ -82,7 +83,7 @@ def test_fit_separate_height_keeps_xy_and_sets_z_to_the_box():
 
 
 def test_fit_separate_height_the_coasters_box():
-    """Mike's case (2026-11-06 item 6, 2026-11-07): 4 × 4 mm × 150 µm, height separate → 150 µm, 75 layers."""
+    """The case (2026-11-06, 2026-11-07): 4 × 4 mm × 150 µm, height separate → 150 µm, 75 layers."""
     fr = fit_box((729.4, 746.8, 4.003), FitBox(max_width_um=4000, max_depth_um=4000, max_height_um=150), 2.0,
                  separate_height=True)
     assert fr.size_um[1] == pytest.approx(4000.0) and fr.size_um[2] == pytest.approx(150.0) and fr.n_layers == 75
@@ -181,8 +182,10 @@ def test_widen_closes_tight_gaps_and_estimates_the_size_that_keeps_them(prof):
     assert w["gaps_closed"] == w["gaps_checked"] == 36 * 10
     assert w["keep_gaps_factor"] == pytest.approx(1.4375, rel=0.02)
     gaps = [f for f in res.plan.flags if f.code == "GAP"]
-    assert len(gaps) == 10 and all(f.severity.value == "warn" for f in gaps)
-    assert "the pattern is not kept" in gaps[0].message
+    # 2026-12-12 (1.9): the ten layers close the same gaps, so they are one run: one GAP warning on its first layer
+    # naming layers 0–9, each other layer its own facts as an INFO (before: a warning on each of the ten layers)
+    assert len(gaps) == 10 and [f.severity.value for f in gaps] == ["warn"] + ["info"] * 9
+    assert "the pattern is not kept on layers 0–9" in gaps[0].message
     assert any(n.startswith("GAP:") and "keeps 95 % of it apart / open" in n for n in res.notes)
     w2 = pipeline.slice_mesh_obj(m, prof, scale=w["keep_gaps_factor"] * 1.02).summary()["widened"]
     assert w2["gaps_checked"] > 0 and w2["gaps_closed"] == 0 and w2["gaps_narrowed"] == 0

@@ -1,16 +1,17 @@
-"""1.7a A2 (FOLLOWUPS_v1.7a row D): a geometry error ends the run and writes nothing.
+"""1.7a A2 (1.7a): a geometry error ends the run and writes nothing.
 
 `SYNTH_v170_corner` x1 at preset 300-LFP (380 µm) stopped the whole optimizer run in the offer gate's slice of its
 4th design: `slicer/widen.py thin_wall_pieces → unary_union` raised GEOS's "TopologyException: side location conflict"
 on a bead cover holding a self-intersecting part, and the designs already made were lost.
 
-(a) widen's unions are robust: only when GEOS fails are the parts made valid and put on WP-J7's 0.1 µm grid
+(a) widen's unions are robust: only when GEOS fails are the parts made valid and put on 0.1 µm grid
     (`optimize.pins.SNAP_MM`), the grid not kept; where GEOS works the result is the same object GEOS gives.
 (b) one design's error is a defect of that design: the run goes on, the others are offered and written.
 
 The cover below is two of the four parts of the failing cover's self-intersecting MultiPolygon (captured from the
 synthetic fixture's run, ours), the smallest piece of it that still fails alone.  Numbers are (ours).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import shapely
@@ -40,9 +41,9 @@ ROW_D_COVER_HEX = (
 H = 0.002
 
 
-def _mike() -> ProcessProfile:
-    """Mike's usual values at preset 300 (droplet 30 µm, layer 2 µm, critical 40°)."""
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+def _app_profile() -> ProcessProfile:
+    """The usual values at preset 300 (droplet 30 µm, layer 2 µm, critical 40°)."""
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 def _cover():
@@ -106,7 +107,7 @@ def test_thin_walls_found_when_geos_stops_on_every_cover(monkeypatch):
     ones GEOS working finds (ours: 3 walls; their area within the grid's step)."""
     from shapely.ops import unary_union as real
     from ajslice.pipeline import slice_sections
-    p = _mike()
+    p = _app_profile()
     t = 0.4 * p.line_width_mm
     g = shapely.union_all([box(0.0, 0.0, 0.3, 0.3).difference(Point(0.15, 0.15).buffer(0.03, quad_segs=32)),
                            box(-0.3, 0.2, 0.0, 0.2 + t)])
@@ -179,7 +180,7 @@ def _fails_once(monkeypatch, C, attr: str):
 
 def test_without_an_error_both_designs_are_offered(two_chains):
     """The reference run: both stand-in chains give a design."""
-    out = two_chains.optimize(_mushroom(), _mike(), intent="preserve", max_candidates=3)
+    out = two_chains.optimize(_mushroom(), _app_profile(), intent="preserve", max_candidates=3)
     assert len(out) == 2 and not any(s.get("reason") == "defect" for s in out.skipped)
 
 
@@ -189,7 +190,7 @@ def test_one_designs_geometry_error_leaves_the_other_designs_written(two_chains,
     design is offered and written, and the first is named a defect in the notes and the skipped records."""
     C = two_chains
     seen = _fails_once(monkeypatch, C, where)
-    out = C.optimize(_mushroom(), _mike(), intent="preserve", max_candidates=3)
+    out = C.optimize(_mushroom(), _app_profile(), intent="preserve", max_candidates=3)
     assert seen and len(out) == 1
     d = [s for s in out.skipped if s.get("reason") == "defect"]
     assert len(d) == 1 and d[0]["text"].startswith(d[0]["chain"] + ": not offered — the geometry library failed")
@@ -210,10 +211,10 @@ def test_a_cancel_still_ends_the_run(two_chains, monkeypatch):
     import ajslice.optimize.metrics as M
     monkeypatch.setattr(M, "compare", cancel)
     with pytest.raises(Cancelled):
-        C.optimize(_mushroom(), _mike(), intent="preserve", max_candidates=3, cancel=lambda: False)
+        C.optimize(_mushroom(), _app_profile(), intent="preserve", max_candidates=3, cancel=lambda: False)
 
 
-# 2026-11-23 (wave 2 gate, middle tier): the retry's grid is written in the slicer and not imported from the optimizer
+# 2026-11-23 (a gate run's middle tier): the retry's grid is written in the slicer and not imported from the optimizer
 def test_the_retry_grid_is_the_pins_grid_and_the_slicer_does_not_import_the_optimizer_for_it():
     """`widen.GRID_MM` equals `optimize.pins.SNAP_MM` (one grid, 0.1 µm), and `slicer/widen.py` does not import
     `optimize.pins` (the cache's slice key would then follow every change to the pins: test_v17_t1)."""

@@ -1,7 +1,7 @@
 """
-ajslice.explain — per-layer printability explanations (v0.4 interface freeze, 2026-10-24, parent session).
+ajslice.explain — per-layer printability explanations (v0.4 interface freeze, 2026-10-24).
 
-Why: user/process tests on simple models (a cable holder, a vase) showed early layers failing SUPPORT with messages that did
+Why: the tests on simple models (a cable holder, a vase) showed early layers failing SUPPORT with messages that did
 not make sense — the cross-section was identical layer to layer; the wall centreline was routed differently. v0.4 makes
 the support verdict depend on the GEOMETRY (cross-sections), not on how paths happen to be routed, and explains every
 flagged layer in plain words with the shapes needed to draw an overlay.

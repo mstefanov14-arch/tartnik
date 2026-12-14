@@ -1,4 +1,4 @@
-"""1.7a A12 (row AA of FOLLOWUPS_v1.7a; Mike's D-160 "go ahead and fix, if its a quicker fix"): a slice plane lying on
+"""1.7a A12: a slice plane lying on
 flat faces of the mesh.
 
 A layer k is cut at its mid-height (k + ½)·h; a flat face exactly there is a part's top, a part's bottom or a step.  Cut
@@ -11,6 +11,7 @@ both keep their layer.
 
 Every mesh here is built in the test (no fixture files); every number is (ours).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import numpy as np
@@ -197,7 +198,7 @@ def test_the_error_stays_a_geometry_error_for_the_optimizer(monkeypatch):
     _fail_thin_walls(monkeypatch)
     m = trimesh.creation.box(extents=[0.1, 0.1, 0.04])
     with pytest.raises(pipeline.ThinWallGeometryError) as ei:
-        pipeline.slice_mesh_obj(m, pipeline.ProcessProfile.from_nozzle(300, droplet_um=30, layer_height_um=2,
+        pipeline.slice_mesh_obj(m, pipeline.ProcessProfile.from_nozzle(300, arc_diameter_um=30, layer_height_um=2,
                                                                        critical_angle_deg=40), name="SYNTH_box")
     assert isinstance(ei.value, shapely.errors.GEOSException) and isinstance(ei.value, ValueError)
     assert "found non-noded intersection" in str(ei.value)

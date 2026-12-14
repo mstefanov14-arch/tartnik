@@ -12,7 +12,9 @@ import tempfile
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from PySide6.QtCore import Qt, Signal
+from contextlib import contextmanager
+
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -120,6 +122,10 @@ class MultiMaterialSheet(Sheet):
 
     _progress_sig = Signal(object)
     sliceFinished = Signal(object)
+    #: 1.9 (C2): a slice started for the main window (`request_height_run` / Regenerate) did not end in a result: why
+    sliceFailed = Signal(str)
+    #: 1.9 (C2): the user changed which ink prints what (segments, bodies, the method) — a shown result is older now
+    assignmentChanged = Signal()
 
     def __init__(
         self,
@@ -136,6 +142,8 @@ class MultiMaterialSheet(Sheet):
             subtitle="Configure and slice one STL with multiple inks by height or by body.",
             tall=True,
         )
+        self._wb_quiet = 1                                # 1.9: no write-back while the sheet is being built
+        self._wb_writing = False
         self._app = app if app is not None else (mw if mw is not None else (host.window() if host is not None else None))
         if open_guide is None and self._app is not None and callable(getattr(self._app, "open_help", None)):
             open_guide = lambda: self._app.open_help("multi")
@@ -165,13 +173,25 @@ class MultiMaterialSheet(Sheet):
         self._app_key: Any = None                         # the window's model / design the sheet last read
         self._design_dir: Optional[Path] = None           # the temporary folder of the design's STL
         self._pending_dirs: list[Path] = []               # folders of preparations not back yet (removed when dropped)
+        self._auto_run = False                            # 1.9 (C3): a run asked for while the window's design is read
+        self._zsep: Optional[tuple] = None                # 1.9: the window's (scale, z scale) when it scales Z apart
 
         self._progress_sig.connect(self._on_progress_event)
+
+        # 1.9: an assignment the user changes here goes into the window's material map, one undo step once the edits
+        # pause (and before a slice, and when the sheet closes) — `write_back`
+        self._wb_timer = QTimer(self)
+        self._wb_timer.setSingleShot(True)
+        self._wb_timer.setInterval(600)
+        self._wb_timer.timeout.connect(self.write_back)
+        self.assignmentChanged.connect(self._wb_schedule)
 
         self._build_ui()
         self._seed_default_segments()
         self._refresh_from_app(only_if_empty=True)
         self._update_cli_command()
+        self._follow_settings()
+        self._wb_quiet = 0
 
     def _main_preset(self) -> Optional[str]:
         """The preset the main window has now (its settings panel), or None without a window."""
@@ -222,7 +242,8 @@ class MultiMaterialSheet(Sheet):
             "Use loaded STL",
             "secondary",
             icon_name="box",
-            tooltip="Read the window's model: its optimized design when there is one, else the file as opened",
+            tooltip="Read the window's model: its optimized design when there is one, else the model as it is on "
+                    "screen (turned, a project's copy or never saved too) at the window's size",
         )
         self.use_loaded_btn.clicked.connect(lambda: self._refresh_from_app(only_if_empty=False))
         self.load_model_btn = Button("Inspect", "secondary", icon_name="scan", tooltip="Read STL dimensions and bodies")
@@ -248,7 +269,7 @@ class MultiMaterialSheet(Sheet):
             parent=model_card,
         )
         self.height_field.setToolTip("Optional target model height in µm (leave blank to use scale or mesh size)")
-        self.height_field.valueEdited.connect(lambda _v: self._on_model_inputs_changed())
+        self.height_field.valueEdited.connect(lambda _v: self._user_size())
 
         self.scale_field = NumberField(
             minimum=0.0001,
@@ -261,7 +282,7 @@ class MultiMaterialSheet(Sheet):
             parent=model_card,
         )
         self.scale_field.setToolTip("Optional uniform scale factor (cannot be combined with target height)")
-        self.scale_field.valueEdited.connect(lambda _v: self._on_model_inputs_changed())
+        self.scale_field.valueEdited.connect(lambda _v: self._user_size())
 
         self.center_chk = QCheckBox("Center XY", model_card)
         self.center_chk.setChecked(True)
@@ -319,6 +340,20 @@ class MultiMaterialSheet(Sheet):
         exec_row.addWidget(self.progress_lbl)
         exec_card.body.addLayout(exec_row)
 
+        # The process values every ink is sliced at: the window's confirmed ones (Settings), else each ink's preset —
+        # one line, and a button to Settings (no second copy of a value here)
+        proc_row = QHBoxLayout()
+        proc_row.setSpacing(SP["sm"])
+        self.process_lbl = WrapLabel("", "caption", parent=exec_card)
+        self.settings_btn = Button("Change in Settings…", "secondary", icon_name="settings-2",
+                                   tooltip="Close this sheet and open Settings at the critical angle, arc diameter "
+                                           "and layer height; the sheet uses the values confirmed there")
+        self.settings_btn.clicked.connect(self._open_settings)
+        self.settings_btn.setVisible(callable(getattr(self._app, "review_values", None)))
+        proc_row.addWidget(self.process_lbl, 1)
+        proc_row.addWidget(self.settings_btn, 0, Qt.AlignmentFlag.AlignTop)
+        exec_card.body.addLayout(proc_row)
+
         # A used preset that lacks a value: where the number comes from, and the user's yes before slicing
         self.values_banner = Banner("warn", "", parent=exec_card)
         self.values_banner.hide()
@@ -364,7 +399,7 @@ class MultiMaterialSheet(Sheet):
         self.runsheet_edit.setPlaceholderText("Slice to generate the multi-material run sheet.")
         self.results_card.body.addWidget(self.runsheet_edit)
 
-        # rule U-1 (FOLLOWUPS K5): the command line is not shown in the sheet; Copy CLI puts it on the clipboard
+        # rule U-1: the command line is not shown in the sheet; Copy CLI puts it on the clipboard
         cli_row = QHBoxLayout()
         cli_row.setSpacing(SP["xs"])
         self.cli_edit = QLineEdit(self.results_card)
@@ -487,6 +522,10 @@ class MultiMaterialSheet(Sheet):
         self.left_out_lbl = WrapLabel("", "caption", parent=card)
         self.left_out_lbl.hide()
         card.body.addWidget(self.left_out_lbl)
+        # 1.9 (C4): where the inks come from when the window's material map gives them
+        self.map_lbl = WrapLabel("", "caption", parent=card)
+        self.map_lbl.hide()
+        card.body.addWidget(self.map_lbl)
         self.body_status_banner = Banner("info", "Click Inspect Bodies to detect bodies in the STL.", parent=card)
         card.body.addWidget(self.body_status_banner)
         return card
@@ -500,6 +539,7 @@ class MultiMaterialSheet(Sheet):
         self.mode_ctrl.set_current(m, emit=True)
 
     def _on_mode_changed(self, key: str) -> None:
+        self.assignmentChanged.emit()
         self.mode_stack.setCurrentWidget(self.body_panel if key == "body" else self.height_panel)
         if key == "body" and self._bodies_info is None and self.stl_edit.text().strip():
             self.inspect_bodies()
@@ -511,12 +551,14 @@ class MultiMaterialSheet(Sheet):
         settings_panel = getattr(self._app, "settings", None)
         if settings_panel is not None and callable(getattr(settings_panel, "state", None)):
             try:
+                # the window's SettingsState fields, as the main slice reads them: outlines only = no fill, the
+                # calibration square = `cal` (10 mm or None), the fillet toggle = `square_fillets`
                 st = settings_panel.state()
                 return MM_SVC.default_slice_settings(
-                    fill=str(getattr(st, "fill", "auto") or "auto"),
+                    fill="none" if getattr(st, "outline_only", False) else "auto",
                     passes=int(getattr(st, "passes", 1) or 1),
-                    cal_box=bool(getattr(st, "cal_box", False)),
-                    keep_fillets=bool(getattr(st, "keep_fillets", False)),
+                    cal_box=getattr(st, "cal", None) is not None,
+                    keep_fillets=not bool(getattr(st, "square_fillets", True)),
                     thin=str(getattr(st, "thin", "widen") or "widen"),
                     growth=str(getattr(st, "growth", "auto") or "auto"),
                     order=str(getattr(st, "order", "nearest") or "nearest"),
@@ -525,6 +567,105 @@ class MultiMaterialSheet(Sheet):
             except Exception:
                 pass
         return MM_SVC.default_slice_settings()
+
+    def _reference_set(self) -> bool:
+        """Settings › *Reference pillar and wall*: one reference set per file, as the main export adds it."""
+        return self._switches()["reference_set"]
+
+    def _switches(self) -> dict[str, bool]:
+        """Settings' switches put on every file after the checks, as the main slice does: the reference pillar and
+        wall, and the print order's *Alternate path start ends* and *Lead-in on closed loops*."""
+        out = {"reference_set": False, "alternate_starts": False, "lead_in": False}
+        settings_panel = getattr(self._app, "settings", None)
+        if settings_panel is not None and callable(getattr(settings_panel, "state", None)):
+            try:
+                st = settings_panel.state()
+                out = {k: bool(getattr(st, k, False)) for k in out}
+            except Exception:
+                pass
+        return out
+
+    def _window_values(self) -> dict[str, float]:
+        """The critical angle, arc diameter and layer height the window's Settings show as confirmed (ticked "These are
+        my values", or changed there): every ink is sliced at them, as the command line is given them.  {} without a
+        window or with none confirmed: each ink's own preset values."""
+        settings_panel = getattr(self._app, "settings", None)
+        if settings_panel is None or not callable(getattr(settings_panel, "state", None)):
+            return {}
+        try:
+            st = settings_panel.state()
+            prof = getattr(st, "prof", None)
+            if prof is None:
+                return {}
+            mine = set(getattr(prof, "user_supplied", ()) or ())
+            if getattr(st, "confirmed", False):
+                mine |= set(MM_SVC.MM.USER_VALUE_FIELDS)
+            out = {}
+            for f in MM_SVC.MM.USER_VALUE_FIELDS:
+                v = getattr(prof, f, None)
+                if f in mine and v is not None:
+                    out[f] = float(v)
+            return MM_SVC.MM.user_values(out)
+        except Exception:
+            return {}
+
+    #: the one line is a caption: one line of at most this many characters (the app's text rule)
+    _LINE_MAX = 100
+
+    def _values_line(self, values: dict[str, float]) -> tuple[str, str]:
+        """(the one line, its tooltip): which process values every ink is sliced at, and where they come from."""
+        words = {"critical_angle_deg": ("critical angle", "angle", "°"), "arc_diameter_um": ("arc diameter", "arc", " µm"),
+                 "layer_height_um": ("layer height", "layer", " µm")}
+        order = list(MM_SVC.MM.USER_VALUE_FIELDS)
+        rest = [words[f][0] for f in order if f not in values]
+        if not values:
+            return ("Process values: each ink's own preset. Confirm yours in Settings to use them for every ink.",
+                    "No critical angle, arc diameter or layer height is confirmed in Settings: every ink is sliced "
+                    "at its own preset's values.")
+
+        def mine(i: int) -> str:
+            return ", ".join(f"{words[f][i]} {values[f]:g}{words[f][2]}" for f in order if f in values)
+        tail = (f"; {', '.join(rest)} from each ink's preset" if rest else "") + "."
+        short = (f"; {', '.join(rest)} per ink preset" if rest else "") + "."
+        tiny = (f"; {', '.join(words[f][1] for f in order if f not in values)} per ink preset" if rest else "") + "."
+        tip = ("Every ink is sliced at the values Settings show as confirmed (yours): " + mine(0)
+               + (f". The {' and '.join(rest)} {'is' if len(rest) == 1 else 'are'} each ink's own preset value"
+                  if rest else "") + ". Change them in Settings.")
+        for line in (f"Every ink is sliced at your values: {mine(0)}{tail}", f"Every ink at your values: {mine(0)}{tail}",
+                     f"Every ink at your values: {mine(0)}{short}", f"Every ink at your values: {mine(1)}{tiny}"):
+            if len(line) <= self._LINE_MAX:
+                return line, tip
+        return line[: self._LINE_MAX - 1] + "…", tip
+
+    def _follow_settings(self) -> None:
+        """The line and the checks follow Settings while the sheet is open (a value confirmed or changed there)."""
+        self._settings_sig = None
+        self._settings_stale = False
+        sig = getattr(getattr(self._app, "settings", None), "changed", None)
+        if sig is not None and callable(getattr(sig, "connect", None)):
+            try:
+                sig.connect(self._on_window_settings_changed)
+                self._settings_sig = sig
+            except Exception:
+                self._settings_sig = None
+
+    def _on_window_settings_changed(self) -> None:
+        """Settings changed: the line, the preview and the checks follow now when the sheet is open, else when it
+        opens (no work on a closed sheet).  A slice already running keeps the values it started with."""
+        if not self.isVisible():
+            self._settings_stale = True
+            return
+        self._settings_stale = False
+        self._update_height_preview()
+        self._update_body_validation()
+        self._update_cli_command()
+
+    def _open_settings(self) -> None:
+        """*Change in Settings…*: close the sheet and open Settings at the three values (the window's own review)."""
+        fn = getattr(self._app, "review_values", None)
+        self.close_sheet()
+        if callable(fn):
+            fn()
 
     # ------------------------------------------------------------------ what the sheet reads: the design or the file
     def _window_design(self) -> Any:
@@ -546,16 +687,28 @@ class MultiMaterialSheet(Sheet):
         cand = self._window_design()
         if cand is not None:
             return ("design", id(cand))
-        path = getattr(getattr(self._app, "model", None), "path", None)
-        return ("file", str(path)) if path else None
+        model = getattr(self._app, "model", None)
+        path = getattr(model, "path", None)
+        if not path:
+            return None
+        from .model_source import model_kind
+        kind = model_kind(model)
+        # 1.9 (C1): a turned, embedded or never-saved model is told apart by its hash (its path is no file)
+        return ("file", str(path)) if kind == "file" else (kind, str(getattr(model, "sha", "") or path))
 
     def open_sheet(self) -> None:
         """Opening the sheet reads what the window holds now when that changed since the sheet last read it (an
-        optimized design made after the sheet was first opened replaces the file)."""
+        optimized design made after the sheet was first opened replaces the file), and the material map when it
+        changed since the sheet last read it (1.9, C4)."""
         key = self._window_key()
         if key is not None and key != self._app_key:
             self._refresh_from_app(only_if_empty=False)
+        mm = self._material_map()
+        if mm is not None and mm.to_dict() != getattr(self, "_map_seen", None):
+            self.apply_material_map()
         super().open_sheet()
+        if getattr(self, "_settings_stale", False):        # Settings changed while the sheet was closed
+            self._on_window_settings_changed()
 
     def _drop_design_dir(self, *, pending: bool = False) -> None:
         if pending:
@@ -582,9 +735,29 @@ class MultiMaterialSheet(Sheet):
             dims = f" ({sz[0]:,.0f} × {sz[1]:,.0f} × {sz[2]:,.0f} µm)" if sz else ""
             self.source_lbl.setText(f"Reading the optimized design {src['name']}{dims}.")
             self.source_lbl.setToolTip("Its parts as Export writes them, at the design's own size.")
+        elif src["kind"] in ("turned", "embedded", "memory"):         # 1.9 (C1): the window's model, no Browse
+            from .model_source import KIND_WORDS
+            self.source_lbl.setText(f"Reading {KIND_WORDS[src['kind']]}: {src['name']}, at the window's size.")
+            self.source_lbl.setToolTip("The model the window holds, as it is on screen — no file to choose. Browse… "
+                                       "reads a different file.")
         else:
             self.source_lbl.setText("Reading the original file as opened (the window holds no optimized design).")
         self.source_lbl.show()
+
+    def _show_zsep(self) -> None:
+        """1.9: the refusal of a size scaled apart in Z, said before Slice is pressed (and taken back once it no
+        longer holds); Copy CLI is off meanwhile (its command would slice another shape)."""
+        zsep = self.zsep_refusal()
+        if zsep:
+            self.optimize_btn.hide()
+            self.run_banner.set("fail", A.esc(zsep))
+            self.run_banner.show()
+        elif getattr(self, "_zsep_shown", False):
+            self.run_banner.hide()
+        self._zsep_shown = bool(zsep)
+        if hasattr(self, "copy_cli_btn"):
+            self.copy_cli_btn.setEnabled(not zsep)
+            self.copy_cli_btn.setToolTip(zsep or "Copy the same job as a command line, for a script")
 
     def _got_design(self, res: tuple, name: str, key: Any) -> None:
         """The design's STL is ready: the sheet reads it at ×1 (the design's own size)."""
@@ -610,11 +783,77 @@ class MultiMaterialSheet(Sheet):
         self._bodies_info = None
         self._source = {"kind": "design", "name": name, "path": str(path), "size_um": size, "key": key}
         self.inspect_current_model()
+        if self._auto_run:                                # 1.9 (C3): the run asked for while the design was read
+            why = self._auto_start()
+            if why:
+                self.sliceFailed.emit(why)
 
     def reading_design(self) -> bool:
         """The sheet reads the window's optimized design now."""
         src = self._source
         return bool(src and src["kind"] == "design" and str(src["path"]) == self.stl_edit.text().strip())
+
+    def reading_window_model(self) -> bool:
+        """1.9 (C1): the sheet reads the window's model now (the file as opened, or the model as on screen)."""
+        src = self._source
+        return bool(src and src["kind"] != "design" and str(src["path"]) == self.stl_edit.text().strip())
+
+    #: 1.9: the one line said (and the slice refused) when the window's size scales the height on its own
+    ZSEP_LINE = ("The window's size scales the height on its own (Fit in a box); this tool scales every side alike, so "
+                 "it would slice another shape. Choose Height or Scale under Size, or type a height or scale here.")
+
+    def _window_size(self) -> None:
+        """The window's size for its model: a height, or a scale other than ×1 (none: as loaded).  1.9: a fit with the
+        height scaled separately (`SizeChoice.z_scale`) is not taken as a uniform scale — the multi-material command
+        scales every side alike, so the sheet says so and refuses to slice (`zsep_refusal`) until a size of the
+        user's own is typed here or the window's size changes."""
+        self._zsep = None
+        model_card = getattr(self._app, "model_card", None)
+        settings_panel = getattr(self._app, "settings", None)
+        if model_card is not None and callable(getattr(model_card, "size_choice", None)):
+            try:
+                prof = getattr(settings_panel.state(), "prof", None) if settings_panel is not None else None
+                if prof is not None:
+                    sc = model_card.size_choice(prof)
+                    if getattr(sc, "z_scale", None) is not None:
+                        self._zsep = (float(sc.scale), float(sc.z_scale))
+                        self.height_field.setValue(None)
+                        self.scale_field.setValue(None)
+                    elif getattr(sc, "height_mm", None) and not getattr(sc, "scale", None):
+                        self.height_field.setValue(float(sc.height_mm) * 1000.0)
+                        self.scale_field.setValue(None)
+                    elif getattr(sc, "scale", None) and abs(float(sc.scale) - 1.0) > 1e-9:
+                        self.scale_field.setValue(float(sc.scale))
+                        self.height_field.setValue(None)
+            except Exception:
+                pass
+
+    def _got_window_model(self, res: Any, key: Any) -> None:
+        """1.9 (C1): the window's turned, embedded or never-saved model is in a file: the sheet reads it at the
+        window's size (no Browse)."""
+        keep = Path(res.path).parent if res is not None and res.written else None
+        for d in self._pending_dirs:
+            if d != keep:
+                shutil.rmtree(d, ignore_errors=True)
+        self._pending_dirs = []
+        if key != self._window_key():                     # the window's model changed while it was written
+            if keep is not None:
+                shutil.rmtree(keep, ignore_errors=True)
+            return
+        self._drop_design_dir()
+        self._design_dir = keep
+        self.stl_edit.setText(str(res.path))
+        try:
+            self.name_edit.setText(MM_SVC.derived_name(res.path))
+        except Exception:
+            pass
+        self.height_field.setValue(None)
+        self.scale_field.setValue(None)
+        self._window_size()
+        self._prep_info = None
+        self._bodies_info = None
+        self._source = {"kind": res.kind, "name": res.name, "path": str(res.path), "size_um": None, "key": key}
+        self.inspect_current_model()
 
     def _refresh_from_app(self, *, only_if_empty: bool) -> None:
         if only_if_empty and self.stl_edit.text().strip():
@@ -640,27 +879,28 @@ class MultiMaterialSheet(Sheet):
         path = getattr(model, "path", None)
         if not path:
             return
+        from .model_source import KIND_WORDS, model_file, model_kind
+        kind = model_kind(model)
+        if kind != "file":
+            # 1.9 (C1): a turned model, a project's embedded copy or a model never saved has no file of its own: it is
+            # written to a temporary file (the window's mesh, or the embedded bytes as they are) and read from there
+            key = self._app_key
+            self.source_lbl.setText(f"Reading {KIND_WORDS[kind]}: preparing it…")
+            self.source_lbl.show()
+            folder = Path(tempfile.mkdtemp(prefix="ajslice_mm_model_"))
+            self._pending_dirs.append(folder)
+            self._bg.submit("multimat_model", model_file, model, folder,
+                            on_done=lambda res, key=key: self._got_window_model(res, key),
+                            on_error=lambda exc: self.model_banner.set(
+                                "fail", A.esc(f"The window's model cannot be read: {exc}")))
+            return
         self.stl_edit.setText(str(path))
         if not self.name_edit.text().strip():
             try:
                 self.name_edit.setText(MM_SVC.derived_name(path))
             except Exception:
                 pass
-        model_card = getattr(self._app, "model_card", None)
-        settings_panel = getattr(self._app, "settings", None)
-        if model_card is not None and callable(getattr(model_card, "size_choice", None)):
-            try:
-                prof = getattr(settings_panel.state(), "prof", None) if settings_panel is not None else None
-                if prof is not None:
-                    sc = model_card.size_choice(prof)
-                    if getattr(sc, "height_mm", None) and not getattr(sc, "scale", None):
-                        self.height_field.setValue(float(sc.height_mm) * 1000.0)
-                        self.scale_field.setValue(None)
-                    elif getattr(sc, "scale", None) and abs(float(sc.scale) - 1.0) > 1e-9:
-                        self.scale_field.setValue(float(sc.scale))
-                        self.height_field.setValue(None)
-            except Exception:
-                pass
+        self._window_size()
         self._source = {"kind": "file", "name": Path(str(path)).name, "path": str(path), "size_um": None,
                         "key": self._app_key}
         self._prep_info = None
@@ -680,6 +920,7 @@ class MultiMaterialSheet(Sheet):
             self.set_stl_path(picked)
 
     def set_stl_path(self, stl_path: str | Path) -> None:
+        self._zsep = None
         self.stl_edit.setText(str(stl_path))
         try:
             self.name_edit.setText(MM_SVC.derived_name(stl_path))
@@ -702,6 +943,18 @@ class MultiMaterialSheet(Sheet):
         scale = None if sc is None else float(sc)
         return tgt_mm, scale, self.center_chk.isChecked(), None
 
+    def _user_size(self) -> None:
+        """A height or scale typed here: the user's own uniform size (the window's separate height no longer holds)."""
+        self._zsep = None
+        self._on_model_inputs_changed()
+
+    def zsep_refusal(self) -> Optional[str]:
+        """1.9: why the sheet does not slice the window's model at the window's size — that size scales the height on
+        its own (Fit in a box), which the multi-material command cannot do — else None."""
+        if self._zsep is None or not self.reading_window_model():
+            return None
+        return self.ZSEP_LINE
+
     def _on_model_inputs_changed(self) -> None:
         self._prep_info = None
         self._bodies_info = None
@@ -718,6 +971,7 @@ class MultiMaterialSheet(Sheet):
 
     def inspect_current_model(self) -> None:
         self._show_source()
+        self._show_zsep()
         raw = self.stl_edit.text().strip()
         if not raw:
             self.model_banner.set("info", "Select an STL file or click Use loaded STL.")
@@ -774,6 +1028,7 @@ class MultiMaterialSheet(Sheet):
     def _on_segments_text_edited(self, text: str) -> None:
         if self._syncing_segments:
             return
+        self.assignmentChanged.emit()
         self._sync_table_from_text(text)
         self._update_height_preview()
         self._update_cli_command()
@@ -799,6 +1054,7 @@ class MultiMaterialSheet(Sheet):
         self._default_preset = MM_SVC.default_preset_ref(self._main_preset())     # the window's preset now
         self._append_segment_row_widgets(self._default_preset, "top")
         self._sync_text_from_table()
+        self.assignmentChanged.emit()                     # 1.9: a row added is a change of the assignment too
 
     def _append_segment_row_widgets(self, profile_ref: str, amount_text: str) -> None:
         r = self.segments_table.rowCount()
@@ -839,10 +1095,12 @@ class MultiMaterialSheet(Sheet):
             if it is not None:
                 it.setText(f"S{r + 1}")
         self._sync_text_from_table()
+        self.assignmentChanged.emit()                     # 1.9: a row removed is a change of the assignment too
 
     def _on_table_row_changed(self) -> None:
         if self._syncing_segments:
             return
+        self.assignmentChanged.emit()
         self._sync_text_from_table()
 
     def _sync_text_from_table(self) -> None:
@@ -875,7 +1133,8 @@ class MultiMaterialSheet(Sheet):
             return
 
         part_name = self.name_edit.text().strip() or self._prep_info.derived_name
-        prev = MM_SVC.plan_height_preview(seg_text, self._prep_info.height_um, name=part_name)
+        prev = MM_SVC.plan_height_preview(seg_text, self._prep_info.height_um, name=part_name,
+                                          values=self._window_values())
         if not prev.valid:
             self.height_preview_model.set_rows([])
             self.height_notes_lbl.hide()
@@ -951,8 +1210,209 @@ class MultiMaterialSheet(Sheet):
         else:
             self.left_out_lbl.hide()
         self._populate_bodies_table(offered)
+        self._apply_map_to_bodies(insp)
         self._update_body_validation()
         self._update_cli_command()
+
+    # ------------------------------------------------------------------ 1.9 (C4): the window's material map
+    def _material_map(self) -> Any:
+        """The window's material map (`material_map.MaterialMap`), None without a window that keeps one."""
+        return getattr(self._app, "material_map", None)
+
+    def _apply_map_to_bodies(self, insp: Any) -> bool:
+        """The bodies' inks and the default ink from the material map, when it gives any and was made for these
+        bodies (the same numbers and face counts); the body's label goes on its number.  True when applied."""
+        mm = self._material_map()
+        self.map_lbl.hide()
+        if mm is None or not mm.has_body_inks() or self._source is None or not self.reading_window_model() \
+                and not self.reading_design():
+            return False
+        why = mm.check_bodies(insp.bodies)
+        if why:
+            self.map_lbl.setText(why + ".")
+            self.map_lbl.show()
+            return False
+        inks = mm.body_inks()
+        self._syncing_bodies = True
+        try:
+            for r in range(self.bodies_table.rowCount()):
+                it = self.bodies_table.item(r, 0)
+                cb = self.bodies_table.cellWidget(r, 5)
+                if it is None or not isinstance(cb, QComboBox):
+                    continue
+                n = int(it.text())
+                it.setToolTip(mm.label_of(n))
+                ink = inks.get(n)
+                if ink:
+                    i = cb.findText(ink)
+                    cb.setCurrentIndex(i) if i >= 0 else cb.setCurrentText(ink)
+                else:
+                    cb.setCurrentIndex(0)                     # (Use default)
+            d = mm.default_ink
+            i = self.default_profile_combo.findText(d) if d else 0
+            if d and i < 0:
+                self.default_profile_combo.setCurrentText(d)
+            else:
+                self.default_profile_combo.setCurrentIndex(max(0, i))
+        finally:
+            self._syncing_bodies = False
+        ng = len([g for g in mm.groups if g.ink and g.bodies])
+        self.map_lbl.setText(f"Inks from the material map: {ng} group{'' if ng == 1 else 's'}"
+                             + (f", default ink {mm.default_ink}" if mm.default_ink else ", no default ink") + ".")
+        self.map_lbl.setToolTip("Set in the Materials panel beside the model view: click a body there, put it in a "
+                                "group and give the group an ink. A change here is for this slice only.")
+        self.map_lbl.show()
+        return True
+
+    # ------------------------------------------------------------------ 1.9: the sheet writes back into the map
+    @contextmanager
+    def quiet(self):
+        """Changes made here by the window or the map (not by the user): not written back into the map."""
+        self._wb_quiet += 1
+        try:
+            yield
+        finally:
+            self._wb_quiet -= 1
+
+    def writing_back(self) -> bool:
+        """The sheet is writing its assignment into the map now (the window does not write it back into the sheet)."""
+        return bool(self._wb_writing)
+
+    def _wb_schedule(self) -> None:
+        if not self._wb_quiet:
+            self._wb_timer.start()
+
+    def _bands_from_text(self, text: str) -> Optional[list]:
+        """The typed segments as the map's Z bands [(ink, top µm)] — a height in µm as typed, a number of layers × that
+        ink's layer height (at the values every ink is sliced at), the tops summed from the plate up; None when the
+        text does not parse or names an ink no preset gives."""
+        try:
+            specs = MM_SVC.MM.parse_segments(text)
+        except Exception:
+            return None
+        values = self._window_values()
+        out, z = [], 0.0
+        for i, sp in enumerate(specs):
+            if sp.to_top:
+                if i != len(specs) - 1:
+                    return None
+                out.append((sp.profile_ref, None))
+                break
+            if sp.layers is not None:
+                try:
+                    prof, _entry = MM_SVC.MM.resolve_profile(sp.profile_ref, values)
+                except Exception:
+                    return None
+                z += int(sp.layers) * float(prof.layer_height_um)
+            else:
+                z += float(sp.height_um)
+            out.append((sp.profile_ref, z))
+        return out or None
+
+    def _map_edit(self, mm: Any) -> tuple[Optional[Callable[[Any], None]], str]:
+        """(the edit that puts the sheet's assignment into the map `mm`, its words) — by height: the method and the
+        segments as Z bands; by body: the method, each body's ink (a body changed here leaves its group for a group of
+        its new ink, made when there is none; "(Use default)" takes it out of a group that gives it an ink) and the
+        default ink, only when the map's bodies are the sheet's.  Moves stay the sheet's (the map keeps no move)."""
+        if self.current_mode() == "height":
+            text = self.segments_edit.text().strip()
+            bands = None if text == mm.segments_text() else self._bands_from_text(text)
+
+            def fn_h(m: Any) -> None:
+                if bands is not None:
+                    m.set_z_bands([(ink, top, next((b.colour for b in m.z_bands if b.ink == ink), ""))
+                                   for ink, top in bands])
+                m.set_method("height")
+            return fn_h, ("the segments " + text) if bands is not None else "print by height"
+        insp = self._bodies_info
+        body_ok = insp is not None and bool(mm.bodies) and mm.check_bodies(insp.bodies) is None
+        bmap, default_prof, _moves, err = self._collect_body_inputs()
+        want: Optional[dict] = None
+        if body_ok and not err:
+            try:
+                want = MM_SVC.MB.parse_body_map(bmap or "")
+            except Exception:
+                want = None
+
+        def fn_b(m: Any) -> None:
+            m.set_method("body")
+            if want is None:
+                return
+            for n in m.offered():
+                ink = want.get(n)
+                g = m.group_of(n)
+                if ink is None:
+                    if g is not None and g.ink:
+                        m.assign(n, None)
+                    continue
+                if g is not None and g.ink == ink:
+                    continue
+                target = next((x for x in m.groups if x.ink == ink), None)
+                if target is None:
+                    target = m.add_group(ink if m.group(ink) is None else None, ink)
+                m.assign(n, target.name)
+            m.set_default_ink(default_prof)
+        return fn_b, "the body inks" if want is not None else "print by body"
+
+    def write_back(self) -> bool:
+        """The sheet's assignment into the window's material map as ONE undo step (`material_edit`), so the views, the
+        Materials panel and the next sheet agree — only while the sheet reads the window's model or design.  True when
+        the map changed."""
+        self._wb_timer.stop()
+        mm = self._material_map()
+        edit = getattr(self._app, "material_edit", None)
+        if mm is None or not callable(edit) or self._wb_quiet or self._wb_writing:
+            return False
+        if not (self.reading_window_model() or self.reading_design()):
+            return False
+        fn, what = self._map_edit(mm)
+        if fn is None:
+            return False
+        work = mm.copy()
+        try:
+            fn(work)
+        except Exception:
+            return False                                 # an assignment the map cannot hold: the sheet keeps it
+        if work == mm:
+            return False
+        self._wb_writing = True
+        try:
+            ok = bool(edit(f"Multi-material: {what}", fn))
+        finally:
+            self._wb_writing = False
+        self._map_seen = mm.to_dict()
+        return ok
+
+    def close_sheet(self) -> None:
+        if self._wb_timer.isActive():                    # an edit made just before closing is kept
+            self.write_back()
+        super().close_sheet()
+
+    def apply_material_map(self) -> bool:
+        """The material map's method, Z bands (as segments) and body inks, as the sheet's own inputs.  True when the
+        map gave anything."""
+        with self.quiet():
+            return self._apply_material_map()
+
+    def _apply_material_map(self) -> bool:
+        mm = self._material_map()
+        if mm is None or mm.is_empty() and not mm.default_ink:
+            return False
+        self._map_seen = mm.to_dict()
+        did = False
+        if mm.has_bands():
+            self.set_segments_text(mm.segments_text())
+            did = True
+        # the map's method, else the one it holds inks for (body inks first: the panel edits them first)
+        method = mm.method or ("body" if mm.has_body_inks() else "height" if mm.has_bands() else None)
+        if method in ("body", "height") and method != self.current_mode():
+            self.set_mode(method)
+            did = True
+        if self._bodies_info is not None and mm.has_body_inks():
+            did = self._apply_map_to_bodies(self._bodies_info) or did
+            self._update_body_validation()
+            self._update_cli_command()
+        return did
 
     def _populate_bodies_table(self, bodies: list[MM_SVC.BodyInfo]) -> None:
         self._syncing_bodies = True
@@ -1057,6 +1517,7 @@ class MultiMaterialSheet(Sheet):
     def _on_body_controls_changed(self) -> None:
         if self._syncing_bodies:
             return
+        self.assignmentChanged.emit()
         self._update_body_validation()
         self._update_cli_command()
 
@@ -1075,6 +1536,7 @@ class MultiMaterialSheet(Sheet):
             moves=moves,
             name=part_name,
             raise_on_error=False,
+            values=self._window_values(),
         )
         if err:
             self.body_status_banner.set("fail", A.esc(A.ui_marks(MM_SVC.plain_flags(err))))
@@ -1087,8 +1549,9 @@ class MultiMaterialSheet(Sheet):
 
     # ------------------------------------------------------------------ CLI command & execution
     def _cli_stl(self) -> str:
-        """The STL the command line names: the design's file as Export writes it (`<design>.stl`), else the path."""
-        if self.reading_design():
+        """The STL the command line names: the design's file as Export writes it (`<design>.stl`), a model written
+        from the window by its name (1.9, C1), else the path."""
+        if self.reading_design() or (self.reading_window_model() and self._source["kind"] != "file"):
             return Path(self._source["path"]).name
         return self.stl_edit.text().strip() or "part.stl"
 
@@ -1097,6 +1560,7 @@ class MultiMaterialSheet(Sheet):
         name = self.name_edit.text().strip() or None
         tgt_mm, sc, center, _err = self._transform_args()
         st = self._current_settings()
+        values, sw = self._window_values(), self._switches()
         if self.current_mode() == "height":
             cmd = MM_SVC.build_multi_cli_command(
                 "height",
@@ -1107,6 +1571,8 @@ class MultiMaterialSheet(Sheet):
                 center_xy=center,
                 segments=self.segments_edit.text().strip(),
                 settings=st,
+                values=values,
+                **sw,
             )
         else:
             bmap, default_prof, moves, _ferr = self._collect_body_inputs()
@@ -1121,6 +1587,8 @@ class MultiMaterialSheet(Sheet):
                 default_profile=default_prof,
                 moves=moves,
                 settings=st,
+                values=values,
+                **sw,
             )
         self.cli_edit.setText(cmd)
         self._refresh_values()
@@ -1138,33 +1606,26 @@ class MultiMaterialSheet(Sheet):
                 return []
             refs, _mv, _notes, perr = MM_SVC.validate_body_plan(
                 self._bodies_info.loaded[1], body_map_text=bmap, default_profile=default_prof, moves=moves,
-                name=self.name_edit.text().strip() or self._bodies_info.derived_name, raise_on_error=False)
+                name=self.name_edit.text().strip() or self._bodies_info.derived_name, raise_on_error=False,
+                values=self._window_values())
             return [] if perr else list(refs.values())
         except Exception:
             return []
-
-    def _window_value(self, ref: str, field: str) -> Optional[float]:
-        """The main window's value of `field` when it has preset `ref` selected and its values confirmed."""
-        settings_panel = getattr(self._app, "settings", None)
-        if settings_panel is None or not callable(getattr(settings_panel, "state", None)):
-            return None
-        try:
-            st = settings_panel.state()
-            if not getattr(st, "confirmed", False) or str(getattr(st, "nozzle", "")) != str(ref) or st.prof is None:
-                return None
-            return float(getattr(st.prof, field))
-        except Exception:
-            return None
 
     def _accepted(self) -> tuple[str, ...]:
         return MM_SVC.ASSUMABLE if not self.assume_chk.isHidden() and self.assume_chk.isChecked() else ()
 
     def _refresh_values(self) -> None:
-        """Say, for each value a used preset lacks, which number would be used and where it comes from; the tick box
-        is the user's yes (cleared whenever the missing values change)."""
+        """The one line of process values (the window's confirmed ones, else each ink's preset); then, for each value
+        a used preset lacks and the window does not give, which number would be used and where it comes from; the tick
+        box is the user's yes (cleared whenever the missing values change)."""
         if not hasattr(self, "assume_chk"):
             return                                       # still being built
-        gaps = MM_SVC.check_preset_values(self._used_refs())
+        values = self._window_values()
+        line, tip = self._values_line(values)
+        self.process_lbl.setText(line)
+        self.process_lbl.setToolTip(tip)
+        gaps = MM_SVC.check_preset_values(self._used_refs(), values)
         key = tuple((g.ref, g.field, g.assumed) for g in gaps)
         if key != self._gap_key:
             self._gap_key = key
@@ -1180,11 +1641,7 @@ class MultiMaterialSheet(Sheet):
                 continue
             unit = "°" if g.field == "critical_angle_deg" else " µm"
             line = (f"Preset {g.ref} has no {g.words} in the preset table: {g.assumed:g}{unit} is used, assumed "
-                    "(the value the command line uses).")
-            mine = self._window_value(g.ref, g.field)
-            if mine is not None:
-                line += (f" Your confirmed {mine:g}{unit} (yours, from the main window) is not used here: the command "
-                         f"line cannot be given a {g.words}, and these files match its files.")
+                    f"(the value the command line uses). Confirm a {g.words} in Settings to slice every ink at yours.")
             lines.append(line)
         refused = any(g.assumed is None for g in gaps)
         self.values_banner.set("fail" if refused else "warn", A.esc(" ".join(lines)))
@@ -1197,8 +1654,8 @@ class MultiMaterialSheet(Sheet):
         else:
             self.assume_chk.hide()
 
-    def _preset_refusal(self, refs: list[str]) -> Optional[str]:
-        return MM_SVC.preset_gap_message(MM_SVC.check_preset_values(refs), self._accepted())
+    def _preset_refusal(self, refs: list[str], values: Optional[dict] = None) -> Optional[str]:
+        return MM_SVC.preset_gap_message(MM_SVC.check_preset_values(refs, values), self._accepted())
 
     def _copy_cli_command(self) -> None:
         cb = QApplication.clipboard()
@@ -1229,17 +1686,26 @@ class MultiMaterialSheet(Sheet):
             self.run_banner.set("fail", A.esc(err))
             self.run_banner.show()
             return
+        zsep = self.zsep_refusal()                       # 1.9: never a uniform slice of a shape scaled apart in Z
+        if zsep:
+            self.optimize_btn.hide()
+            self.run_banner.set("fail", A.esc(zsep))
+            self.run_banner.show()
+            return
+        self.write_back()                                # 1.9: what is sliced (and then shown) is the map's
 
         stl_path = Path(raw)
         name = self.name_edit.text().strip() or None
         st = self._current_settings()
         mode = self.current_mode()
+        values = self._window_values()                   # the window's confirmed values, as the job starts
+        sw = self._switches()
 
         self._refresh_values()
         accepted = self._accepted()
         if mode == "height":
             seg_text = self.segments_edit.text().strip()
-            refusal = self._preset_refusal(self._used_refs())
+            refusal = self._preset_refusal(self._used_refs(), values)
             if refusal:
                 self.run_banner.set("fail", A.esc(refusal))
                 self.run_banner.show()
@@ -1258,6 +1724,8 @@ class MultiMaterialSheet(Sheet):
                     progress=lambda ev: self._progress_sig.emit(ev),
                     cancel_token=cancel_token,
                     accept_assumed=accepted,
+                    values=values,
+                    **sw,
                 )
 
         else:
@@ -1271,13 +1739,13 @@ class MultiMaterialSheet(Sheet):
             if self._bodies_info is not None:
                 _r, _m, _n, plan_err = MM_SVC.validate_body_plan(
                     self._bodies_info.loaded[1], body_map_text=bmap, default_profile=default_prof, moves=moves,
-                    name=name or self._bodies_info.derived_name, raise_on_error=False)
+                    name=name or self._bodies_info.derived_name, raise_on_error=False, values=values)
                 if plan_err:
                     self._show_run_refusal(plan_err)
                     return
             self._refresh_values()
             accepted = self._accepted()
-            refusal = self._preset_refusal(self._used_refs())
+            refusal = self._preset_refusal(self._used_refs(), values)
             if refusal:
                 self.run_banner.set("fail", A.esc(refusal))
                 self.run_banner.show()
@@ -1298,6 +1766,8 @@ class MultiMaterialSheet(Sheet):
                     progress=lambda ev: self._progress_sig.emit(ev),
                     cancel_token=cancel_token,
                     accept_assumed=accepted,
+                    values=values,
+                    **sw,
                 )
 
         self.run_banner.hide()
@@ -1338,10 +1808,51 @@ class MultiMaterialSheet(Sheet):
         if isinstance(exc, (JobCancelled, Cancelled)):
             self.progress_lbl.setText("Cancelled")
             self.run_banner.set("warn", "Multi-material slice cancelled.")
+            why = "the slice was cancelled"
         else:
             self.progress_lbl.setText("Failed")
-            self.run_banner.set("fail", A.esc(A.ui_marks(MM_SVC.plain_flags(str(exc)))))
+            why = A.ui_marks(MM_SVC.plain_flags(str(exc)))
+            self.run_banner.set("fail", A.esc(why))
         self.run_banner.show()
+        self.sliceFailed.emit(why)
+
+    # ------------------------------------------------------------------ 1.9 (C2 / C3): runs for the main window
+    def sync_from_window(self) -> None:
+        """Read what the window holds now when it changed since the sheet last read it (as opening the sheet does)."""
+        key = self._window_key()
+        if key is not None and key != self._app_key:
+            self._refresh_from_app(only_if_empty=False)
+
+    def running(self) -> bool:
+        return bool(self._running)
+
+    def refusal_text(self) -> str:
+        """The run banner's words (plain), "" when it is hidden."""
+        import html as _html
+        if self.run_banner.isHidden():
+            return ""
+        return _html.unescape(re.sub(r"<[^>]+>", "", self.run_banner._text.text())).strip()
+
+    def _auto_start(self) -> Optional[str]:
+        self._auto_run = False
+        self.start_slice()
+        if self._running:
+            return None
+        return self.refusal_text() or "the multi-material tool could not start the slice"
+
+    def request_run(self, segments_text: Optional[str] = None) -> Optional[str]:
+        """Slice for the main window, in the background with a cancel token, as Slice here does: by height with
+        `segments_text` (a Z split made on the layer slider — the typed tool then shows the same bands), or with the
+        sheet's own assignment (None).  None when it started (or starts once the window's design is read), else why it
+        cannot start."""
+        if segments_text is not None:
+            self.set_mode("height")
+            self.set_segments_text(segments_text)
+        self.sync_from_window()
+        if self._pending_dirs:                            # the window's design is being read: it starts once it is
+            self._auto_run = True
+            return None
+        return self._auto_start()
 
     # ------------------------------------------------------------------ results & exports
     def _set_results_empty(self) -> None:
@@ -1483,6 +1994,12 @@ class MultiMaterialSheet(Sheet):
                     pass
 
     def closeEvent(self, ev) -> None:
+        sig, self._settings_sig = getattr(self, "_settings_sig", None), None
+        if sig is not None:
+            try:
+                sig.disconnect(self._on_window_settings_changed)
+            except (RuntimeError, TypeError):
+                pass
         if callable(getattr(self._bg, "supersede", None)):
             self._bg.supersede("multimat_design")            # a preparation still running is dropped
         self._drop_design_dir(pending=True)

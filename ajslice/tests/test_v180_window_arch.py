@@ -103,10 +103,20 @@ def test_mainwindow_mro_and_method_resolution():
         "_update_opt_banner",
         "show_joint",
     )
+    # 1.9 (2026-12-13): the inks' mixin (rows C2 / C3) wraps four of these cooperatively — it runs, then calls
+    # `super()`, so ParamControllerMixin's method still does the work. Allowed only for these four, only from
+    # InkViewMixin, and only if the wrapper calls super().
+    from ajslice.gui.ink_controller import InkViewMixin
+    import inspect
+    ink_wrapped = {"_present", "_display", "_clear_display", "_clear_plan"}
     for name in param_methods:
         assert name not in MainWindow.__dict__, f"{name} should not live directly on MainWindow"
         assert name in ParamControllerMixin.__dict__, f"{name} missing from ParamControllerMixin"
-        assert getattr(MainWindow, name) is getattr(ParamControllerMixin, name)
+        got = getattr(MainWindow, name)
+        if name in ink_wrapped and got is getattr(InkViewMixin, name, None):
+            assert f"super().{name}(" in inspect.getsource(got), f"InkViewMixin.{name} must call super().{name}"
+            continue
+        assert got is getattr(ParamControllerMixin, name)
 
 
 @pytest.fixture

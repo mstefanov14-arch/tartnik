@@ -1,5 +1,4 @@
-"""1.5-regression gate (coordinator, 2026-11-11; maintainer 14:08 "nothing about what ive specified should revert
-functionality of 1.5"): the designs the optimizer offers for one model with one tree (1.5.0 or 1.6), preset 300
+"""1.5-regression gate (2026-11-11; nothing may revert a function of 1.5): the designs the optimizer offers for one model with one tree (1.5.0 or 1.6), preset 300
 (30 µm drop, 2 µm layers, 40°).  Version-agnostic.  Third-party models: outputs stay in scratch.
 Usage: python3 -I gate_opt.py <tree> <stl> <height_um> <intent> <out.json>"""
 import json, logging, sys, time, warnings

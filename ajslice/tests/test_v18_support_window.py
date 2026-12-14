@@ -1,4 +1,4 @@
-"""v1.8 (E4, FOLLOWUPS W1, 2026-12-01): the support check's window measures how far a spot reaches PAST a window layer
+"""v1.8 (E4, 2026-12-01): the support check's window measures how far a spot reaches PAST a window layer
 P(k − j) — the distance to P(k − j) as a region, 0 inside it — as the rule's triangle reads (RULES P-4; calculus §2:
 "for some run j = 2 … 5, P(k) \\ (P(k − j) ⊕ j δ) is empty" → WARN).  Before, `support._dist_to` measured to the
 OUTLINE of P(k − j) also from points inside it, so a spot lying inside an earlier, wider layer was said to reach far

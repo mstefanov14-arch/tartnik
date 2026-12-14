@@ -4,7 +4,7 @@ ajslice.slicer.scale — minimum printable scale (ours; v0.2, AREA test v0.4).
 Question: what is the smallest UNIFORM scale factor s (applied to the mesh as loaded, in its own units = mm) at
 which at least `survive_fraction` of the probed cross-section AREA is at least the min trace thick?
 
-v0.4 (process rule: "a larger vase is fine — minimum wall thickness is the main constraint"): a contour no
+v0.4 (a larger vase is fine — the minimum wall thickness is the main constraint): a contour no
 longer counts whole as soon as ANY part of it passes the slicer's min-trace filter (the Sand dune vase at its v0.3
 suggestion ×0.006 kept every wall although the wall was ~21 µm wide, 30 µm only at its widest spot).  Now the part of
 a contour that is ≥ t thick is its morphological OPENING by a disc of diameter t: P ∘ B = (P ⊖ t/2) ⊕ t/2
@@ -186,8 +186,7 @@ class _OpenedArea:
 
 
 # --------------------------------------------------------------------------- #
-# v1.5 (S3, process rule: a "Design-optimized" size "for retaining the whole geometry with a larger
-# footprint"): the smallest footprint at which the whole geometry prints AS DESIGNED — every bar at least one line
+# v1.5 (S3: a "Design-optimized" size, keeping the whole geometry at a larger footprint): the smallest footprint at which the whole geometry prints AS DESIGNED — every bar at least one line
 # (the line width at that layer count) and every gap at least the clearance (`clearance_at(n)`), part by part
 # --------------------------------------------------------------------------- #
 #: a part (a body of the top view) smaller than this share of the probed area is left out of the as-designed search
@@ -484,7 +483,7 @@ def min_printable_scale(mesh: trimesh.Trimesh, profile: ProcessProfile, *, survi
                         scale_bounds: Optional[tuple[float, float]] = None, as_designed: bool = False,
                         z_extent_mm: Optional[float] = None):
     """Smallest uniform scale at which ≥ `survive_fraction` of the probed contour AREA is at least the min trace
-    (`profile.min_trace_mm`) thick — the area of each contour's opening by the min trace (v0.4, process rule
+    (`profile.min_trace_mm`) thick — the area of each contour's opening by the min trace (v0.4,
     23:44).  Method and limits: module docstring.
 
     `scale_bounds = (lo, hi)` restricts the answer: if the threshold is below `lo`, `lo` is returned
@@ -507,7 +506,7 @@ def min_printable_scale(mesh: trimesh.Trimesh, profile: ProcessProfile, *, survi
                       n_probe_layers=int(n_probe_layers), min_trace_um=float(profile.min_trace_um))
     method = (f"method: {n_probe_layers} probe z-levels at relative heights (i+0.5)/{n_probe_layers}; surviving "
               "fraction f(s) = share of the contour AREA that is at least the min trace thick at scale s (opening "
-              "of every contour by a disc of the min trace, process rule); f is non-decreasing in s; "
+              "of every contour by a disc of the min trace); f is non-decreasing in s; "
               "threshold by doubling + log bisection")
     limits = ("limits: only the probed levels are examined; area-weighted; wall thickness only — overhang / "
               "lean angles are scale-invariant and are NOT fixed by scaling; clearance and strut/wall/fill "

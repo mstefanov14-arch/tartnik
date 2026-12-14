@@ -1,9 +1,9 @@
 """
-ajslice.gui.demo_g4 — headless screenshot states of v1.1 G4 (module): the preset & ink library, the help viewer,
+ajslice.gui.demo_g4 — headless screenshot states of v1.1 G4: the preset & ink library, the help viewer,
 the print records (Log this print with its confirm step, the Prints tab) and the user guide's pictures.
 
 SYNTHETIC only: the registry each demo uses is a temporary folder next to the screenshot's temporary settings, with
-user/process prints.csv header and made-up TEST rows / inks named so; the models are the repository's synthetic fixtures or
+the prints.csv header and made-up TEST rows / inks named so; the models are the repository's synthetic fixtures or
 generators.  Nothing here touches the user's app data, registry or models.
 """
 from __future__ import annotations
@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .demo import FAIL_MODEL, load, pump, settle, slice_now
 
-#: inks.csv's header (user/process staged registry, 2026-11-02) — the demo rows are TEST rows with made-up values
+#: inks.csv's header (the staged registry, 2026-11-02) — the demo rows are TEST rows with made-up values
 INKS_HEADER = ("ink_id,lab_name,prep_date,made_by,active_material,composition_wt,conductive_additive,binder,solvent,"
                "solids_loading_wt_pct,dispersant,mixing_protocol,viscosity_mPa_s,viscosity_shear_rate_1_s,"
                "particle_d50_um,notes")
@@ -54,7 +54,7 @@ def _export_pad(win, name: str = "TEST_Pad") -> Path:
     from ..model import ProcessProfile
     out = shot_dir(win) / "export_SYNTHETIC"
     out.mkdir(parents=True, exist_ok=True)
-    prof = ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    prof = ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
     plan = pad_2d(0.4, None, prof, layers=8)
     plan.name = name
     lsp = emit_lisp(plan, out).path
@@ -77,12 +77,12 @@ def _test_prints(win, pc: Path, n: int) -> None:
 
 
 def _user_preset(win):
-    """user/process profile (300 at droplet 30 µm, layer 2 µm, critical 40°) saved as his own preset — in the screenshot's
+    """The profile (300 at droplet 30 µm, layer 2 µm, critical 40°) saved as a user preset — in the screenshot's
     temporary app data."""
     lib = win.presets
     info = lib.latest("300-mine")
     if info is None:
-        info = lib.duplicate(300, {"droplet_um": 30.0, "layer_height_um": 2.0, "critical_angle_deg": 40.0,
+        info = lib.duplicate(300, {"arc_diameter_um": 30.0, "layer_height_um": 2.0, "critical_angle_deg": 40.0,
                                    "clearance_um": 75.0}, family="300-mine",
                              label="Optomec AJ300, 300 um nozzle — mine (droplet 30, layer 2, critical 40)")
     win._g4_sync_presets()
@@ -90,7 +90,7 @@ def _user_preset(win):
 
 
 def d_presets_diff(win) -> None:
-    """Presets & inks: the built-in 300-LFP selected, diffed against a user preset (user/process values on preset 300)."""
+    """Presets & inks: the built-in 300-LFP selected, diffed against a user preset (the app's usual values on preset 300)."""
     info = _user_preset(win)
     sh = win.open_presets()
     sh.refresh(select="300-LFP")
@@ -116,6 +116,16 @@ def d_presets_inks(win) -> None:
     win.select_ink("TEST-INK-1-2026-11-02")
     sh = win.open_presets("inks")
     sh.refresh_inks()
+    pump(0.3)
+
+
+def d_presets_ink_form(win) -> None:
+    """Presets & inks › Inks: the record form of a copy of the built-in 300-LFP ink — its class, its preset, and
+    its fields in three groups (needed to slice / has a default — changes the output / used by the models only)."""
+    sh = win.open_presets("inks")
+    sh.refresh_inks()
+    sh.select_builtin("300-LFP")
+    sh.copy_ink_record("300-LFP")
     pump(0.3)
 
 
@@ -194,6 +204,7 @@ def d_guide_records(win) -> None:
 
 
 G4_DEMOS = {"presets_diff": d_presets_diff, "presets_user": d_presets_user, "presets_inks": d_presets_inks,
+            "presets_ink_form": d_presets_ink_form,
             "help": d_help, "log_form": d_log_form, "log_confirm": d_log_confirm, "prints_tab": d_prints_tab,
             "guide_quick_start": d_guide_quick_start, "guide_batch": d_guide_batch, "guide_records": d_guide_records}
 

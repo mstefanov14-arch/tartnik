@@ -2,7 +2,8 @@
 ajslice.multimat_bodies — the distinct bodies of one STL, each with its own ink and place, and the order of the ink
 runs (multi-material, method 1 "by body"; package AJ-MM2).
 
-Each closed solid body is split independently, optionally translated in the build plane, assigned an ink preset, and sliced on its own Z-grid. Built on
+After the bodies are split for printing, each can be selected, moved on the plate or given another ink, and the files
+follow (the deterministic math of one ink building on another).  Built on
 `ajslice.multimat` (method 2: profiles, the interface rule, the writer); nothing here holds a value for an ink.
 
 Bodies.  The model is repaired, scaled and centred ONCE (`multimat.prepared_model`), then split into the connected
@@ -20,18 +21,18 @@ alone with its own profile (`pipeline.slice_mesh_obj`, `center_xy=False`: the pl
 layer grid counted from the plate: a body whose bottom is at z starts at the nearest whole layer of its ink,
 round(z / h) · h, and the difference is reported.
 
-Where bodies meet (all heights in µm).  A layer k of body B *rests* on body A when the part of B's layer k that is
+Where bodies meet (all heights µm, ours).  A layer k of body B *rests* on body A when the part of B's layer k that is
 not over B's own layer k − 1 (for B's first layer above the plate: all of it) overlaps A's printed footprint at the
 layer of A just under B's layer bottom.  That is a dependency (A up to that layer is printed before B's layer k) and
 the layer is judged by the existing layer-on-layer rule (`slicer.support._support_layer`, as in `multimat`) against
 everything under it: B's own layer below and every body it rests on, with B's ink's step limit.  The body's own SUPPORT
 / ANGLE / mesh-overhang findings on that layer are superseded by this check (they did not see the other body).  Between
 bodies of different inks: an overlap in volume is a FAIL, a touch is a "bonded side contact" (height range, area), and
-a gap under the larger of the two inks' clearances is a FAIL (process rule: two pieces closer than one line without
+a gap under the larger of the two inks' clearances is a FAIL (two pieces closer than one line without
 joining do not survive the print).
 
-The order of the ink runs.  Every ink prints in exactly ONE run, one file: all of its bodies, whole (process rule
-01:26: "There is no method of doing simultaneous or alternating depositions"; inks stand in separate bodies side by
+The order of the ink runs.  Every ink prints in exactly ONE run, one file: all of its bodies, whole (the
+machine cannot deposit inks at once or alternately; inks stand in separate bodies side by
 side or are stacked).  Dependencies: a resting layer after the layers of the other bodies under it; between inks this
 is "ink X before ink Y".  The inks are ordered so that every ink comes after the inks under it (ties: the ink of the
 lowest body number first).  REFUSED, with the reason and the pair named (nothing is written): two bodies of different
@@ -83,7 +84,7 @@ register(Assumption(
 
 #: [ASSUMED] (ours): a closed body whose volume is at most this (µm³) holds no volume — an empty shell (two triangles
 #: back to back, the debris of a mesh export); float noise only: such a shell's volume integral is about 1e-20 µm³
-#: (ours, user/process articulated manta at x0.0053), one droplet holds orders of magnitude more
+#: (ours, the articulated manta at x0.0053), one droplet holds orders of magnitude more
 EMPTY_SHELL_UM3 = 1e-3
 register(Assumption(
     "EMPTY_SHELL_UM3", __name__, lambda: EMPTY_SHELL_UM3, "µm³",
@@ -132,7 +133,7 @@ class Body:
 
 def _centre(m, closed: bool):
     """The centre that numbers a body: of its volume when it holds one, else of its surface area.  A shell whose volume
-    is at most `EMPTY_SHELL_UM3` holds none: its volume is float noise (−6.7e-29 mm³ seen on user/process manta), and a
+    is at most `EMPTY_SHELL_UM3` holds none: its volume is float noise (−6.7e-29 mm³ seen on the manta), and a
     centre of mass divided by it is noise too (E2b, 2026-12-01: it moved one shell from number 14 to number 1)."""
     if closed and abs(float(m.volume)) * 1e9 > EMPTY_SHELL_UM3:
         return tuple(float(v) for v in m.center_mass)
@@ -316,11 +317,11 @@ def layerless_refusal(b: Body, ref: str, profile: Optional[ProcessProfile] = Non
 
 
 def sort_out(bodies: Sequence[Body], body_map: dict[int, str], default: Optional[str],
-             moves: Optional[dict] = None) -> tuple[list[Body], list[tuple[int, str]]]:
+             moves: Optional[dict] = None, values: Optional[dict] = None) -> tuple[list[Body], list[tuple[int, str]]]:
     """(the bodies that print, [(number, why)] the bodies left out).  Left out, never sliced as a body: an empty shell
     (`is_empty`), and a body with no layer at the layer height of the default ink it gets.  Refused (BodyError, the
     sentence names the body): an ink given by number to a body that prints nothing, a move of a body left out.  The
-    numbers do not change."""
+    numbers do not change.  `values`: the user's values for every ink (`multimat.resolve_profile`)."""
     _check_numbers(bodies, body_map)
     keep, left, refused = [], [], []
     cache: dict[str, Any] = {}
@@ -331,7 +332,7 @@ def sort_out(bodies: Sequence[Body], body_map: dict[int, str], default: Optional
         if ref:
             if ref not in cache:
                 try:
-                    cache[ref] = MM.resolve_profile(ref)[0]
+                    cache[ref] = MM.resolve_profile(ref, values)[0]
                 except MM.SegmentError:
                     cache[ref] = None                    # refused by `place`, as before
             prof = cache[ref]
@@ -435,9 +436,11 @@ class Placed:
         return g
 
 
-def place(bodies: Sequence[Body], refs: dict[int, str], moves: dict[int, tuple]) -> tuple[list[Placed], list[str]]:
+def place(bodies: Sequence[Body], refs: dict[int, str], moves: dict[int, tuple],
+          values: Optional[dict] = None) -> tuple[list[Placed], list[str]]:
     """Moves and the layer grid (arithmetic only).  Refused: a move of a body that does not exist, a dz that does not
-    set the body down on the plate, a body below the plate."""
+    set the body down on the plate, a body below the plate.  `values`: the user's values for every ink
+    (`multimat.resolve_profile`)."""
     numbers = {b.number for b in bodies}
     bad = sorted(set(moves) - numbers)
     if bad:
@@ -449,7 +452,7 @@ def place(bodies: Sequence[Body], refs: dict[int, str], moves: dict[int, tuple])
         ref = refs[b.number]
         if ref not in cache:
             try:
-                cache[ref] = MM.resolve_profile(ref)
+                cache[ref] = MM.resolve_profile(ref, values)
             except MM.SegmentError as e:
                 raise BodyError(f"body {b.number}: {e}") from e
         prof = cache[ref][0]
@@ -658,9 +661,10 @@ def check_joints(placed: Sequence[Placed], rests: Sequence[Rest]) -> list[Joint]
         tanc = math.tan(math.radians(pu.critical_angle_deg))
         cfg = _SupCfg(pu.droplet_mm, tanc, pu)
         zb = B.bottom(k)
-        flags, _n, rec = _support_layer(k, zb / 1000.0 + dz / 2.0, polys, items, b_polys, b_items, dz, cfg, window)
+        dz_j = pu.lean_dz_mm(dz, None)   # judged as SUPPORT judges the upper ink (its growth range's low end, if any)
+        flags, _n, rec = _support_layer(k, zb / 1000.0 + dz / 2.0, polys, items, b_polys, b_items, dz_j, cfg, window)
         same = all(by[a].profile_ref == B.profile_ref for a, _ in lowers)
-        jt = Joint(u, k, zb, list(lowers), same, allowed_step_um=dz / tanc * 1000.0)
+        jt = Joint(u, k, zb, list(lowers), same, allowed_step_um=dz_j / tanc * 1000.0)
         S = _support_region(polys, items, pu.droplet_mm, pu.arc_stroke_mm)
         Bg = _support_region(b_polys, b_items, pu.droplet_mm, pu.arc_stroke_mm)
         if S is not None:
@@ -847,7 +851,7 @@ def refuse_alternating(placed: Sequence[Placed], rests: Sequence[Rest], inks: li
               + ", ".join(map(str, bodies)) + ")"
     raise BodyError(f"{who}: " + "; and ".join(_rest_text(r, by) for r in ev)
                     + f" — {cyc[0]} would have to print in two runs, and the AJ300 prints one ink after another, "
-                    "never alternating (process rule). Refused, nothing written: give these bodies one ink, or "
+                    "never alternating. Refused, nothing written: give these bodies one ink, or "
                     "move them apart (--move), or print the stack by height (--segments)")
 
 
@@ -889,7 +893,7 @@ def schedule(placed: Sequence[Placed], rests: Sequence[Rest]) -> tuple[list[Run]
         hi = max(by[b].bottom(k1) for b, _, k1 in blocks)
         runs.append(Run(i, ink, blocks, lo, hi, done_top))
         done_top = max(done_top, hi)
-    info = {"method": "one run per ink, all of its bodies whole (process rule: inks are never alternated); every "
+    info = {"method": "one run per ink, all of its bodies whole (inks are never alternated); every "
                       "ink after the inks under it (ties: the lowest body number's ink first)",
             "inks": inks, "runs": len(runs), "ink_changes": len(runs) - 1, "lower_bound_runs": len(inks),
             "lower_bound_changes": max(0, len(inks) - 1), "above_lower_bound": False,
@@ -929,6 +933,9 @@ class RunResult:
         """The plan the run's FILE is written from: layer numbers on the ink's grid from the plate (+ k_first, heights
         + the run's start), and, for a run after the first, no calibration mark (file 1's; `lisp.bands`)."""
         q = MM.global_plan(self.plan, self.k_first, self.run.z_lo_um / 1000.0) if self.k_first else self.plan
+        ref = getattr(self.plan, "reference_set", None)
+        if ref is not None and self.k_first:     # the file's reference set on its layers from the plate (ajslice.refset)
+            q.reference_set = ref.at(ref.slot, (self.k_first, self.k_first + self.plan.n_layers))
         if self.run.index > 1:
             from .lisp.bands import later_file_plan
             q = later_file_plan(q, first_file or f"{self.name.rsplit('_', 1)[0]}_R1.lsp")
@@ -1107,9 +1114,9 @@ def run_sheet(name, placed, runs_res, sched, joints, pairs, notes, files, summar
     for rr in runs_res:
         for x in rr.lost:
             L.append(f"\n**FAIL: {x.message}**")
-    L += ["", "The tallest material printed before a run is taken over the whole plate; it is information only (maintainer "
-              "recorded date: the nozzle is usually far above the tallest printed feature).", "",
-          "Every ink prints in one run, one file (process rule: the inks are never alternated). Inside each file "
+    L += ["", "The tallest material printed before a run is taken over the whole plate; it is information only "
+              "(the nozzle is usually far above the tallest printed feature).", "",
+          "Every ink prints in one run, one file (the inks are never alternated). Inside each file "
           "the layers are numbered on its ink's layer grid from the plate (its first layer is k = its start height / "
           "the ink's layer height), so the arc start angle goes on as in one plan from the plate. A run file's own "
           "checks see only that run's material: a finding of theirs on a layer that rests on another body is replaced "
@@ -1148,7 +1155,7 @@ def run_sheet(name, placed, runs_res, sched, joints, pairs, notes, files, summar
             continue
         seen.add(p.profile_ref)
         L.append(f"- {p.profile_ref}:")
-        L += [f"  - {ln}" for ln in p.profile.provenance_lines()]
+        L += [f"  - {ln}" for ln in p.profile.provenance_lines(named=True)]
     L += ["", "## Step checklist", ""]
     from .lisp.bands import mark_find_step
     mark = bool(runs_res) and bool(runs_res[0].plan.cal_box_mm) and len(runs_res) > 1
@@ -1165,7 +1172,7 @@ def run_sheet(name, placed, runs_res, sched, joints, pairs, notes, files, summar
         if i and runs_res[i - 1].run.ink != r.ink:
             L.append(f"{n}) change the ink to {r.ink} {MM.INK_CHANGE_NOTE}")
             n += 1
-        if i and mark:                             # Tartnik 1.7a A10: the mark is file 1's only (process rule)
+        if i and mark:                             # Tartnik 1.7a A10: the mark is file 1's only
             L.append(mark_find_step(n, Path(files[0]).name))
             n += 1
         L.append(f"{n}) set scan speed {rr.profile.scan_speed_mm_s:g} mm/s (focus ratio {rr.profile.focus_ratio:g})")
@@ -1229,9 +1236,18 @@ def write_outputs(out: Path, name: str, source: str, bodies, placed, runs_res, s
                       demo_note)
     if left_out:                                   # only when a body was left out: every other record is unchanged
         d["left_out"] = [{"body": n, "why": why} for n, why in left_out]
-    d["files"] = [p.name for p in files] + [sheet.name, js.name]
+    extra = []
+    if runs_res and getattr(runs_res[0].plan, "reference_set", None) is not None:   # one reference set per run file
+        from . import refset
+        fp = [(rr.file_plan(files[0].name), f.name, None) for rr, f in zip(runs_res, files)]
+        d["reference_set"] = refset.print_block(fp)
+        ref_csv = out / runs_res[0].plan.reference_set.sheet
+        ref_csv.write_text(refset.sheet_csv(refset.sheet_rows(runs_res[0].plan, name=name, files=fp)),
+                           encoding="utf-8")
+        extra = [ref_csv]
+    d["files"] = [p.name for p in files] + [sheet.name, js.name] + [p.name for p in extra]
     js.write_text(json.dumps(d, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
-    return files + [sheet, js]
+    return files + [sheet, js] + extra
 
 
 # --------------------------------------------------------------------------- #
@@ -1320,16 +1336,17 @@ def load_bodies(stl_path, *, target_height_mm=None, scale=None, center_xy=True):
 def plan_by_body(stl_path, body_text: Optional[str], default: Optional[str] = None, moves: Sequence[str] = (), *,
                  name: str = "Sliced_part", target_height_mm=None, scale=None, center_xy=True,
                  settings: Optional[dict] = None, workers: Optional[int] = None, progress=None,
-                 loaded=None, write_runs: bool = True) -> Outcome:
+                 loaded=None, write_runs: bool = True, values: Optional[dict] = None) -> Outcome:
     """Bodies → inks and moves → each body sliced → rests, joints, pairs → schedule → one plan per run.  Raises
-    BodyError for what cannot be (nothing is written here)."""
+    BodyError for what cannot be (nothing is written here).  `values`: the user's critical angle, arc diameter and
+    layer height for every ink (`multimat.resolve_profile`); None: each ink's preset values, as before."""
     prepared, bodies = loaded or load_bodies(stl_path, target_height_mm=target_height_mm, scale=scale,
                                              center_xy=center_xy)
     bmap = parse_body_map(body_text)
     mv = parse_moves(moves)
-    kept, left = sort_out(bodies, bmap, default, mv)          # empty shells and layerless bodies print nothing
+    kept, left = sort_out(bodies, bmap, default, mv, values)  # empty shells and layerless bodies print nothing
     refs = assign_profiles(kept, bmap, default)
-    placed, notes = place(kept, refs, mv)
+    placed, notes = place(kept, refs, mv, values)
     notes = left_out_notes(left) + notes
     src = Path(stl_path).name
     slice_bodies(placed, name=name, source=src, settings=settings, workers=workers, progress=progress)
@@ -1341,7 +1358,7 @@ def plan_by_body(stl_path, body_text: Optional[str], default: Optional[str] = No
                         "n:0,0,dz, or move it onto another body)")
     joints = check_joints(placed, rests)
     pairs = check_pairs(placed)
-    refuse_overlaps(pairs, placed)                   # process rule: inks do not pass through each other
+    refuse_overlaps(pairs, placed)                   # Inks do not pass through each other
     runs, sched = schedule(placed, rests)            # one run per ink, or refused
     runs_res = slice_runs(runs, placed, prepared, name=name, source=src, settings=settings, workers=workers,
                           progress=progress) if write_runs else []

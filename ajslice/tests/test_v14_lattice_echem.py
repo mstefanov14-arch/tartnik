@@ -1,9 +1,9 @@
 """
-1.4 (item 3, 2026-11-08) — the electrode options follow their prerequisites (docs/LATTICE.md §8, docs/USER_GUIDE.md).
+1.4 (2026-11-08) — the electrode options follow their prerequisites (docs/LATTICE.md §8, docs/USER_GUIDE.md).
 
-Mike: "the option is offered but unusable for node based cells. Then when i make a strut lattice it appears, opens the
-tab, then specifies it needs the generated one first … options being enabled AFTER the steps that are required of
-them, or done in parallel when checked."  Review R04 / R05 (the same cases, blind) and R11 / R16 (the lattice card).
+The option was offered but unusable for node-based cells; with a strut lattice it appeared, opened the tab, then said
+it needed the generated one first.  Options are enabled only after the steps they need, or done in parallel when
+ticked.  Review R04 / R05 (the same cases, blind) and R11 / R16 (the lattice card).
 
 * a node lattice (pillar-strut, the default cell) gets the battery check: its transport comes from the diffusion map;
   the score says where its numbers come from (one line, the reason in the tooltip) — before and after Generate alike,
@@ -15,6 +15,7 @@ them, or done in parallel when checked."  Review R04 / R05 (the same cases, blin
 * the action bar shows the lattice's size and time above Generate (R11).
 Synthetic inputs only.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import os
@@ -31,13 +32,13 @@ from ajslice.model import ProcessProfile  # noqa: E402
 
 from .test_gui_app import pump, qapp, settle, wait, win  # noqa: E402,F401
 
-#: work-package (2026-11-14; brief work-package, T-d, maintainer "Keep the plan" recorded date): one window for this module, reset
+#: (2026-11-14): one window for this module, reset
 #: between tests, and the app's slices shared (test_gui_app.win, ajslice/tests/test_v17_t4.py)
 SHARED_WINDOW = True
 
 
 def p40():
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 def _battery_page(app_, family="pillar_strut", prof=None):
@@ -166,7 +167,7 @@ def test_each_design_says_why_it_has_no_3d_cell(node_plan):
 # the window: Battery check generates first; the toggle shows the tab or says what comes first
 # --------------------------------------------------------------------------- #
 def _lattice_card(w, n=2):
-    w.settings.set_values({"droplet_um": 30.0, "layer_height_um": 2.0, "critical_angle_deg": 40.0}, nozzle=300)
+    w.settings.set_values({"arc_diameter_um": 30.0, "layer_height_um": 2.0, "critical_angle_deg": 40.0}, nozzle=300)
     w.settings.confirm.setChecked(True)
     pump(0.2)
     w.set_source("param")

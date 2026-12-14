@@ -1,4 +1,4 @@
-"""v1.2 (Mike 2026-11-05, item 6): a circular 4-layer 2D pad under every parametric study (wavy, grid; lattices
+"""v1.2: a circular 4-layer 2D pad under every parametric study (wavy, grid; lattices
 already have one). Function tests on tiny synthetic plans."""
 import math
 

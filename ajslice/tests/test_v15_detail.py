@@ -1,7 +1,8 @@
-"""v1.5 builder B (2026-11-09): closer to the body — posts keep one radius, a bored column keeps close to the model's
+"""v1.5 (2026-11-09): closer to the body — posts keep one radius, a bored column keeps close to the model's
 size, touching-by-design CLEARANCE is information, a widened bore's GAP folds into its line; the 3D view's Z line at the
 corner nearest the camera, no "% below the critical angle" for a design built from layers, `widen_below` inside the
 part's footprint.  Synthetic inputs only."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import math
@@ -19,13 +20,13 @@ from ajslice.optimize.contracts import SectionStack  # noqa: E402
 from ajslice.rules import constraints as C  # noqa: E402
 
 
-def mike() -> ProcessProfile:
+def app_profile() -> ProcessProfile:
     """Preset 300: droplet 30 µm, layer 2 µm, critical 40°."""
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 def _stack(secs, name="t") -> SectionStack:
-    h = mike().layer_height_mm
+    h = app_profile().layer_height_mm
     return SectionStack(sections=list(secs), z_mm=[(k + 0.5) * h for k in range(len(secs))], layer_height_mm=h,
                         name=name)
 
@@ -43,7 +44,7 @@ def _stepped_post():
     """A plate, then a post leaning 1 µm per layer whose section steps 16 → 20 → 24 µm in radius (each step past the
     slicer's step limit, so it starts a new column).
 
-    v1.6 D1 (2026-11-10; Mike 2026-11-10 11:49 for the one-Arc limit): a drop's Arc radius is d/2 + (W − line)/2, at
+    v1.6 D1 (2026-11-10; for the one-Arc limit): a drop's Arc radius is d/2 + (W − line)/2, at
     least d/2 — the 16 / 20 / 24 µm sections (Ø 32–48 µm) are all under one line and would be one column of ArcR 15 µm.
     The post's section now steps 27.6 → 30.6 µm in radius (Ø 55.2 → 61.2 µm, ArcR 15.1 → 18.1 µm, one step past the
     2.38 µm limit)."""
@@ -70,7 +71,7 @@ def test_a_leaning_post_keeps_one_radius():
     from ajslice.optimize.posts import steady_posts
     from ajslice.optimize.repair import fail_layers
     from ajslice.pipeline import slice_sections
-    prof = mike()
+    prof = app_profile()
     st = _stepped_post()
     res = slice_sections(st, prof, name="post")
     radii = sorted({round(c.radius_mm * 1000, 1) for c in res.plan.columns})
@@ -92,7 +93,7 @@ def test_the_optimizer_keeps_a_steady_post_only_when_its_slice_confirms_it(monke
     from ajslice.optimize import candidates as CA
     from ajslice.optimize import posts as PO
     from ajslice.pipeline import slice_sections
-    prof = mike()
+    prof = app_profile()
     st = _stepped_post()
     res = slice_sections(st, prof, name="post")
     real = PO.steady_posts
@@ -105,7 +106,7 @@ def test_the_optimizer_keeps_a_steady_post_only_when_its_slice_confirms_it(monke
 def test_a_post_that_would_reach_into_an_opening_is_left_and_said():
     from ajslice.optimize.posts import steady_posts
     from ajslice.pipeline import slice_sections
-    prof = mike()
+    prof = app_profile()
     st = _stepped_post()
     res = slice_sections(st, prof, name="post")
 
@@ -135,7 +136,7 @@ def _bored(outer_r: float, cap_r: float = 0.0, n: int = 12):
 
 
 def test_a_bored_column_keeps_its_outer_size_when_it_is_wide_enough():
-    prof = mike()
+    prof = app_profile()
     st, e = _bored(0.080)                    # 160 µm across: wider than the pillar size, a wall of one line fits
     new, rep = EL.widen_bores(st, prof, [e])
     assert "no column within" not in rep.details[0]
@@ -144,7 +145,7 @@ def test_a_bored_column_keeps_its_outer_size_when_it_is_wide_enough():
 
 
 def test_a_narrow_bored_column_says_its_size_against_the_model_and_why():
-    prof = mike()
+    prof = app_profile()
     st, e = _bored(0.030, cap_r=0.040)                                 # a 60 µm shaft under an 80 µm cap
     roof = box(0.035, -0.1, 0.3, 0.1)                                  # a roof beside the shaft's foot: not the column
     st.sections[0] = shapely.union(st.sections[0], roof).difference(Point(0, 0).buffer(0.0125, quad_segs=32))
@@ -161,7 +162,7 @@ def test_a_narrow_bored_column_says_its_size_against_the_model_and_why():
 
 
 def test_the_widened_bore_sentence_names_its_column():
-    prof = mike()
+    prof = app_profile()
     e = EL.Element(kind="bore", k0=181, k1=234, regions={}, width_mm=0.029, where_mm=(-0.047, 0.0))
     e.info = {"after_um": 34.5, "has_um": 29.0, "wall_um": 57.8, "outer_um": 150.0, "model_outer_um": 68.5}
     t = EL._sentence(e, "widened", 0.57, 0.0, prof, 470.0)
@@ -171,7 +172,7 @@ def test_the_widened_bore_sentence_names_its_column():
 
 # --------------------------------------------------------------------------- B1 GAP folds into the bore's line
 def test_a_widened_bores_gap_flags_fold_into_its_line():
-    prof = mike()
+    prof = app_profile()
     plan = BuildPlan(name="T", profile=prof, cal_box_mm=None)
     plan.flags = [Flag(Severity.WARN, "GAP", f"k={k}: of the 1 gap(s) of the pattern here, one-trace strokes (55 µm) "
                        "close 1 more — the pattern is not kept", k=k, xy_mm=(-0.047, 0.001)) for k in range(181, 190)]
@@ -197,7 +198,7 @@ def _wall(k: int, i: int, y: float, x0: float = -0.1, x1: float = 0.1) -> PathFe
 
 
 def _plan(paths, design, n):
-    plan = BuildPlan(name="T", profile=mike(), paths=list(paths), cal_box_mm=None)
+    plan = BuildPlan(name="T", profile=app_profile(), paths=list(paths), cal_box_mm=None)
     plan.layers = [SliceLayer(k=k, z_mm=(k + 0.5) * 0.002) for k in range(n)]
     plan.design = dict(design)
     return plan
@@ -230,14 +231,14 @@ def test_pillars_that_join_by_design_are_information():
     b = Column(id="P001", centers=[(k, 0.07, 0.0) for k in range(4)], radius_mm=0.02)     # edge gap 30 µm
     design = {k: shapely.union_all([Point(0, 0).buffer(0.02), Point(0.07, 0).buffer(0.02)]) for k in range(4)}
     design[4] = box(-0.02, -0.02, 0.09, 0.02)                                              # a lintel joins them
-    plan = BuildPlan(name="T", profile=mike(), columns=[a, b], cal_box_mm=None)
+    plan = BuildPlan(name="T", profile=app_profile(), columns=[a, b], cal_box_mm=None)
     plan.layers = [SliceLayer(k=k, z_mm=(k + 0.5) * 0.002) for k in range(5)]
     plan.design = design
     fl = C.check_column_clearance(plan)
     assert len(fl) == 1 and fl[0].severity == Severity.INFO and C.BY_DESIGN_TEXT in fl[0].message
     plan.design = {k: design[k] for k in range(4)}                                         # no lintel
     fl = C.check_column_clearance(plan)
-    # v1.6 (process rule): edge to edge of what PRINTS — each ArcR 20 µm drop prints r 32.5 µm (M1), so the 30 µm
+    # v1.6: edge to edge of what PRINTS — each ArcR 20 µm drop prints r 32.5 µm (M1), so the 30 µm
     # design gap prints 70 − 65 = 5 µm
     assert len(fl) == 1 and fl[0].severity == Severity.WARN and fl[0].message.startswith("P000–P001: edge gap 5 µm")
 
@@ -267,7 +268,7 @@ def test_a_thin_wall_trace_flag_that_touches_is_settled_and_others_are_not():
 # --------------------------------------------------------------------------- B2 widen_below
 def test_widen_below_stays_inside_the_footprint_and_says_its_own_reach():
     from ajslice.optimize.envelope import footprint_of, reach_mm, widen_below
-    prof = mike()
+    prof = app_profile()
     plate = box(-1.0, -1.0, 1.0, 1.0)                                  # a 2 mm plate …
     ledge = box(0.95, -0.05, 1.012, 0.05)                              # … whose top layers jut 12 µm past its edge
     secs = [plate] * 8 + [shapely.union(plate, ledge)] * 3

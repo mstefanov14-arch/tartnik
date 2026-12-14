@@ -1,8 +1,8 @@
 """
-ajslice.gui.records_page — print records in the app (v1.1 E GUI, module) on module's `ajslice.records`
+ajslice.gui.records_page — print records in the app (v1.1 E GUI) on `ajslice.records`
 (docs/RECORDS.md).
 
-* **Settings › Records** — the registry folder, set once: `prints.csv` and `inks.csv` live there (user/process workspace
+* **Settings › Records** — the registry folder, set once: `prints.csv` and `inks.csv` live there (the workspace
   `registry/`).  ajslice never creates either file and never edits a row.
 * **Log this print…** (the export banner, the ⋯ menu, the Prints tab) — a form prefilled from the export's pending
   record (`<name>.print_record.json`): every field the app does not know is EMPTY (flows, standoff, temperatures,
@@ -14,6 +14,8 @@ ajslice.gui.records_page — print records in the app (v1.1 E GUI, module) on mo
   locked or changed file is said in plain words; nothing is written.
 * **Prints** — `records.read_prints(csv)` newest first; filter by date / lab_name / ink; open the export folder; CSV of
   the filtered rows to a file you pick (never into the registry folder).
+* **Runs** — a run record per print (a filled reference-set or coupon sheet) and a preset fitted across runs
+  (`gui/runs_page.py` on `ajslice.runs`); the run records live in their own folder, never in prints.csv.
 """
 from __future__ import annotations
 
@@ -154,7 +156,7 @@ def in_registry(path: Path, folder: Optional[str]) -> bool:
         return False
 
 
-#: v1.3 (item 3): the focusing ratio's label says ≤ 6 words; this is its tooltip
+#: v1.3: the focusing ratio's label says ≤ 6 words; this is its tooltip
 FR_TIP = "Sheath / carrier, computed from the two flows for display — never stored (type both flows to see it)."
 
 
@@ -187,6 +189,7 @@ class RecordsSettings(QObject):
 
     changed = Signal(str)
     openPrints = Signal()
+    openRuns = Signal()
 
     def __init__(self, prefs, *, pick_folder: Callable[[], Optional[str]], parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
@@ -209,13 +212,17 @@ class RecordsSettings(QObject):
         self.b_pick.clicked.connect(self.choose)
         self.b_prints = Button("Prints…", "ghost", icon_name="table-2", tooltip="The logged prints (newest first)")
         self.b_prints.clicked.connect(self.openPrints.emit)
+        self.b_runs = Button("Runs…", "ghost", icon_name="sliders-horizontal",
+                             tooltip="Print runs: add a filled reference or coupon sheet, fit a preset over runs")
+        self.b_runs.clicked.connect(self.openRuns.emit)
         row.addWidget(self.b_pick)
         row.addWidget(self.b_prints)
+        row.addWidget(self.b_runs)
         row.addStretch(1)
         lay.addLayout(row)
         self.status = label("", "caption", wrap=True)
         lay.addWidget(self.status)
-        r.search_text = "records registry prints csv inks log print folder".casefold()
+        r.search_text = "records registry prints csv inks log print folder runs fit preset".casefold()
         r.matches = lambda q, w=r: not q or q.casefold() in w.search_text
         self.rows = [r]
         self.section.body.addWidget(r)
@@ -252,7 +259,7 @@ class RecordsSettings(QObject):
 
     def refresh(self) -> None:
         sev, text = registry_status(self.folder())
-        set_line(self.status, text)                    # v1.3 (item 3): one line, no inline marker; all: tooltip
+        set_line(self.status, text)                    # v1.3: one line, no inline marker; all: tooltip
         self.status.setProperty("status", sev)
         self.section.set_summary("set" if self.folder() else "")
 
@@ -268,7 +275,7 @@ class RecordsSheet(FullSheet):
                  open_paths: Callable[..., list], pick_folder: Callable[..., Optional[str]],
                  save_path: Callable[..., Optional[str]], reveal: Callable[[Path], None], toast: Callable[..., Any],
                  calib_folder: Callable[[], Optional[str]] = lambda: None,
-                 set_registry: Optional[Callable[[], None]] = None) -> None:
+                 set_registry: Optional[Callable[[], None]] = None, runs: Optional[dict] = None) -> None:
         super().__init__(host, "Print records", width=1180, tall=True,
                          subtitle="Your registry/prints.csv: one row per print, appended after you confirm it.")
         self.subtitle.setToolTip("Rows are never edited. Empty fields stay empty; the focusing ratio is computed.")
@@ -286,6 +293,16 @@ class RecordsSheet(FullSheet):
         self._build_log()
         self._build_prints()
         self.tabs.currentChanged.connect(lambda i: self.refresh_prints() if i == 1 else None)
+        # Runs: a run record per print and a preset fitted across runs (gui/runs_page.py; `runs` = its callables)
+        from .runs_page import RunsTab
+        rk = dict(runs or {})
+        rk.setdefault("registry", registry)
+        rk.setdefault("open_path", open_path)
+        rk.setdefault("pick_folder", pick_folder)
+        rk.setdefault("toast", toast)
+        rk.setdefault("current_record", lambda: (self.record or {}).get("_path"))
+        self.runs = RunsTab(self, **rk)
+        self.tabs.addTab(self.runs, "Runs")
 
     # ------------------------------------------------------------------ paths
     def prints_csv(self) -> Optional[Path]:
@@ -401,7 +418,7 @@ class RecordsSheet(FullSheet):
             orow.addWidget(w)
         orow.addStretch(1)
         oc.addLayout(orow)
-        imgs_lbl = label("Images (linked, read only)", "label")       # v1.3 (item 3): ≤ 6 words + its tooltip
+        imgs_lbl = label("Images (linked, read only)", "label")       # v1.3: ≤ 6 words + its tooltip
         imgs_lbl.setToolTip("Linked, read only — Tartnik never copies or changes them.")
         oc.addWidget(imgs_lbl)
         self.img_list = QListWidget()
@@ -474,7 +491,7 @@ class RecordsSheet(FullSheet):
 
     def _sync_registry(self) -> None:
         sev, text = registry_status(self._registry())
-        clean, _marks = strip_marks(text)                # v1.3 (item 3): one line; the whole status: tooltip
+        clean, _marks = strip_marks(text)                # v1.3: one line; the whole status: tooltip
         self.reg_banner.set(sev, esc(split_line(clean)[0]))
         self.reg_banner.setToolTip(text)
         pc = self.prints_csv()
@@ -670,7 +687,7 @@ class RecordsSheet(FullSheet):
             return None
         self.prepared = prep
         self._rec_built, self._oc_built = rec, oc
-        self.confirm_title.setText(f"Append this row to {pc.name}?")         # v1.3 (item 3): a title ≤ 6 words
+        self.confirm_title.setText(f"Append this row to {pc.name}?")         # v1.3: a title ≤ 6 words
         self.confirm_title.setToolTip(f"{len(prep.csv.rows)} row(s) there now — they are not changed.")
         lines = R.row_lines(prep.row)
         if prep.outcome_path is not None:
@@ -805,7 +822,7 @@ class RecordsSheet(FullSheet):
                 self._all_rows = newest_first(rows)
                 self.prints_banner.set("ok", esc(f"{len(rows)} print(s) in {Path(pc).name} — read only (newest "
                                                  "first)."))
-                self.prints_banner.setToolTip(str(pc))     # v1.3 (item 3): one line; the full path in the tooltip
+                self.prints_banner.setToolTip(str(pc))     # v1.3: one line; the full path in the tooltip
             except R.RecordError as e:
                 self.prints_banner.set("fail", esc(str(e)))
         for r in self._all_rows:

@@ -1,4 +1,4 @@
-"""work-package (scratch): which test functions reach a full default optimizer run or a command-line optimizer run in a
+"""(scratch): which test functions reach a full default optimizer run or a command-line optimizer run in a
 subprocess, by AST over each test file (helpers and fixtures defined in the same file followed transitively).
 Full default run = a call of `optimize(...)` / `X.optimize(...)` with neither `operators=` nor `max_candidates=`.
 CLI run in a subprocess = a call whose arguments hold the string "optimize" and whose callee is not `main`

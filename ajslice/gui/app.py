@@ -1,5 +1,5 @@
 """
-ajslice.gui.app — `python -m ajslice.gui`: the native desktop application (v0.8, module).
+ajslice.gui.app — `python -m ajslice.gui`: the native desktop application (v0.8).
 
     python -m ajslice.gui [--theme dark|light] [--library DIR]
     python -m ajslice.gui --screenshot out.png --size 1920x1080 [--demo NAME] [--theme light]   (headless pictures)
@@ -76,7 +76,7 @@ def setup_logging() -> tuple[Path, bool]:
     if root.level == logging.NOTSET or root.level > logging.INFO:
         root.setLevel(logging.INFO)
     pkg = logging.getLogger("ajslice")                          # the CLI's main() sets it to WARNING in-process
-    if pkg.level > logging.INFO:                                # (parent, full-suite run): the app's file wants INFO
+    if pkg.level > logging.INFO:                                # (seen in a full-suite run): the app's file wants INFO
         pkg.setLevel(logging.INFO)
     if console:
         from ..services import jobs as J
@@ -110,7 +110,7 @@ def _windows_app_id() -> None:
 
 
 def _brand(app) -> None:
-    """v1.2 (item 8, 2026-11-05): user/process logo as the window icon.  The window titles say Tartnik themselves;
+    """v1.2 (2026-11-05): the logo as the window icon.  The window titles say Tartnik themselves;
     `setApplicationDisplayName` is NOT used (Qt would append " — Tartnik" to every native title bar a second time).
     `applicationName` stays "ajslice", so settings and data folders are found where 1.1 left them."""
     try:
@@ -286,6 +286,11 @@ def teardown(win=None, everything: bool = True) -> int:
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     gc.collect()
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    if everything or win is None:
+        # 1.9: any background job thread still running (a window closed without its teardown, a card's estimate) is
+        # cancelled and waited for, bounded; what still runs after the wait is named in the log
+        from .tasks import join_workers
+        join_workers()
     return n
 
 

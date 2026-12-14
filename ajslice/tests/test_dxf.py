@@ -46,7 +46,7 @@ def test_pad_counts_and_flags(prof, tmp_path):
 
 
 def test_rotated_pad_draws_each_layer(prof, tmp_path):
-    """v1.1 A5 (Mike: "rotate the arc each layer due to the shutter of the nozzle"): the default pad draws its 8
+    """v1.1 A5 (the arc rotates each layer because of the nozzle's shutter): the default pad draws its 8
     layers one by one (no copy pass), each layer's outline start turned by the rotation step."""
     plan = pad_2d(4, 8, prof)
     lsp = emit_lisp(plan, tmp_path)

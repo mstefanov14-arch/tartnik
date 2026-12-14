@@ -1,6 +1,6 @@
 """
-A CONTRACT STUB of `ajslice.optimize.candidates` (builder B3) for the v1.0 GUI tests and the `--demo optimizer`
-screenshots, used ONLY while the real module is not merged (builder B1).  It returns `contracts.Candidate`s built from
+A CONTRACT STUB of `ajslice.optimize.candidates` for the v1.0 GUI tests and the `--demo optimizer`
+screenshots, used ONLY while the real module is not merged.  It returns `contracts.Candidate`s built from
 real geometry, so the sheet, the compare, the heatmap and *Use this design* run end to end:
 
   A "Solid prism (stub)"   — the part's top-view footprint extruded to the target height (vertical walls print);

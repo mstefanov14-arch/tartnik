@@ -1,4 +1,5 @@
 """PRG parser against the three colleague/VMTools reference files (ground truth)."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 from collections import Counter
@@ -11,8 +12,6 @@ from ajslice.io.prg import compare_prediction
 
 ROOT = Path(__file__).resolve().parents[2]
 PRG = ROOT / "fixtures" / "reference_prg"
-_SKIP_REF_PRG = pytest.mark.skipif(not PRG.exists(), reason="Lab reference .prg fixtures excluded from public repository")
-_SKIP_REF_PRG = pytest.mark.skipif(not PRG.exists(), reason="Lab reference .prg fixtures excluded from public repository")
 _SKIP_REF_PRG = pytest.mark.skipif(not PRG.exists(), reason="Lab reference .prg fixtures excluded from public repository")
 R15 = PRG / "Pillar_arrary_4mm_x_4_mm_R15.prg"
 ELECTRODE = PRG / "Circular_electrode_8_mm_in_diameter_distance_50.prg"
@@ -108,7 +107,7 @@ from ajslice.model import ProcessProfile
 
 
 def _prof() -> ProcessProfile:
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 def _fake_prg(path: Path, n_features: int) -> Path:
@@ -131,8 +130,6 @@ def _fake_prg(path: Path, n_features: int) -> Path:
     (WAVY4, lambda p: wavy_wall(4, 20, p, outline=False)),
     (ELECTRODE, lambda p: pad_2d(8, 1, p, pitch_mm=0.05, name="Electrode_8mm")),
 ])
-@_SKIP_REF_PRG
-@_SKIP_REF_PRG
 @_SKIP_REF_PRG
 def test_generated_header_count_matches_reference_prg(prg, make, tmp_path):
     """The parametric twin of each colleague file predicts exactly the PRG's feature count."""

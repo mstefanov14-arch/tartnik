@@ -1,5 +1,5 @@
 """
-ajslice.gui.demo — headless screenshot states for `python -m ajslice.gui --screenshot PATH --demo NAME` (v0.8, Q1).
+ajslice.gui.demo — headless screenshot states for `python -m ajslice.gui --screenshot PATH --demo NAME` (v0.8).
 
 Each demo drives the real window through its public workflow methods with the repository's committed SYNTHETIC
 fixtures (fixtures/synthetic, `fixtures/optimizer/synthetic/SYNTH_truss_tower.stl` for the slicing state) or a generator — never third-party
@@ -144,7 +144,7 @@ def d_coupon(win) -> None:
 
 def d_library(win) -> None:
     d_parametric(win)
-    # never the repository's library/.  v1.6 (work-package, review F18): a folder name with no code-like identifier in it
+    # never the repository's library/.  v1.6: a folder name with no code-like identifier in it
     # (the toast shows the path; a temp name such as "ajslice_demo_lib_x1" read as one on some machines)
     root = Path(tempfile.gettempdir()) / f"Tartnik demo library {os.getpid()}"
     root.mkdir(parents=True, exist_ok=True)
@@ -220,7 +220,7 @@ def d_switch(win) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# v1.0 (module): progressive disclosure, print playback, the optimizer
+# v1.0: progressive disclosure, print playback, the optimizer
 # --------------------------------------------------------------------------- #
 OPT_MODEL = FIXTURES / "optimizer" / "synthetic" / "SYNTH_mushroom.stl"   # a flat overhang (MANIFEST)
 
@@ -260,7 +260,7 @@ def _print_pad(win, pitch: str, seek: float) -> None:
 
 def d_print(win) -> None:
     """Print playback mid-layer, split 2D | 3D, with the coverage map: the group-style pad (100 µm per turn) — the
-    open bands between the turns in red (user/process SEM), the chip with the largest gap."""
+    open bands between the turns in red (the SEM), the chip with the largest gap."""
     _print_pad(win, "group", 0.55)
 
 
@@ -320,14 +320,14 @@ CUP_MODEL = FIXTURES / "optimizer" / "synthetic" / "SYNTH_scalloped_cup.stl"    
 
 
 def d_model_confirmed(win) -> None:
-    """A model loaded, the values confirmed (the setup card before a slice — QA v1.0 p7)."""
+    """A model loaded, the values confirmed (the setup card before a slice)."""
     load(win, FAIL_MODEL)
     pump(0.3)
 
 
 def d_lost_detail(win) -> None:
     """The scalloped cup at 500 µm: it prints, but its scallops are finer than one printed line — the DETAIL warning
-    (`candidates.diagnose`, QA v1.0 M5) with its Why dropdown open."""
+    (`candidates.diagnose`) with its Why dropdown open."""
     load(win, CUP_MODEL)
     win.model_card.height.setValue(500.0)
     win.model_card._typed("height")
@@ -349,7 +349,7 @@ def d_optimizer_cup(win) -> None:
 
 
 def d_no_candidate(win) -> None:
-    """The sheet's no-candidate state (QA v1.0 M5), FORCED: the run is replaced by an empty candidate list, so what
+    """The sheet's no-candidate state, FORCED: the run is replaced by an empty candidate list, so what
     shows is the sheet's own reason at the envelope (the cup sliced at it and diagnosed) and its "Try … µm" offer."""
     d_optimizer_cup(win)
     import importlib
@@ -366,7 +366,7 @@ def d_no_candidate(win) -> None:
 
 
 def d_optimized(win) -> None:
-    """After *Use this design*: the optimizer's own slice is the result — Export is next (QA v1.0 m7); v1.1 A1: the
+    """After *Use this design*: the optimizer's own slice is the result — Export is next; v1.1 A1: the
     design is held in memory, "Optimized design — not saved" in the title, the model card and the status bar."""
     d_compare(win)
     sh = win._opt_sheet
@@ -412,7 +412,7 @@ def d_watch(win) -> None:
 
 def d_pad_layers(win) -> None:
     """v1.1 A5: the pad card with Layers (8), the height it makes at the layer height, the live estimate and — when
-    module's generator has it — Rotate each layer."""
+    the generator has it — Rotate each layer."""
     win.set_source("param")
     sc = win.struct_card
     sc.kind.set_current("pad", emit=True)
@@ -463,7 +463,7 @@ def d_jointed_use(win) -> None:
 
 
 def d_joint(win) -> None:
-    """Parametric → Joint coupon: 300-LFP (said on the page), Layout, Tongue layers, both layouts' time (QA v1.0 m2)."""
+    """Parametric → Joint coupon: 300-LFP (said on the page), Layout, Tongue layers, both layouts' time."""
     win.set_source("param")
     win.struct_card.kind.set_current("joint", emit=True)
     pump(0.1)
@@ -475,7 +475,7 @@ def d_joint(win) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# v1.1 Phase 2 (module): lattices, the electrode card — generated here (no third-party model)
+# v1.1 Phase 2: lattices, the electrode card — generated here (no third-party model)
 # --------------------------------------------------------------------------- #
 #: SYNTHETIC test ink for the electrode demo — made-up values, clearly not a measured ink
 TEST_INK = {"dried_density_g_cm3": 2.0, "solids_fraction": 0.5, "name": "TEST ink (made-up values, not measured)"}
@@ -483,7 +483,7 @@ TEST_INK = {"dried_density_g_cm3": 2.0, "solids_fraction": 0.5, "name": "TEST in
 
 def _lattice(win, family: str, n: int = 3, *, generate: bool = True, **values) -> None:
     """Parametric → Lattice → `family`, n × n cells (and any other card values), the live estimate, Generate."""
-    win.settings.confirm.setChecked(True)                # user/process values (preset 300: 30 µm, 2 µm, 40°) confirmed
+    win.settings.confirm.setChecked(True)                # The values (preset 300: 30 µm, 2 µm, 40°) confirmed
     win.set_source("param")
     sc = win.struct_card
     sc.kind.set_current("lattice", emit=True)
@@ -595,14 +595,14 @@ def d_electrode_ink(win) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# v1.1 Phase 2 (module): Calibrate from images — module's SYNTHETIC images only (fixtures/synthetic/images)
+# v1.1 Phase 2: Calibrate from images — SYNTHETIC images only (fixtures/synthetic/images)
 # --------------------------------------------------------------------------- #
 SYNTH_IMAGES = FIXTURES / "synthetic" / "images"
 
 
 def synthetic_feature_map():
     """ONE feature map for the synthetic images (lines L1–L3, side pillars P25 / P50 / P100, the height-map pad D8),
-    from module's own generator (`calib_images.synth`) — a SYNTHETIC design, never a real coupon."""
+    from its own generator (`calib_images.synth`) — a SYNTHETIC design, never a real coupon."""
     from ..calib_images import synth
     from ..calib_images.types import FeatureMap
     feats, rows = [], []
@@ -666,7 +666,7 @@ def d_calib_heightmap(win) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# v1.1 Phase 3 (module): projects, undo, the optimizer worker, diagnostics
+# v1.1 Phase 3: projects, undo, the optimizer worker, diagnostics
 # --------------------------------------------------------------------------- #
 def _shot_dir(win) -> Path:
     """The screenshot's own temporary folder (next to its temporary settings) — never the user's."""
@@ -840,17 +840,17 @@ DEMOS: dict[str, Callable] = {"empty": d_empty, "model": d_model, "result": d_re
                               "compare": d_compare, "model_confirmed": d_model_confirmed,
                               "lost_detail": d_lost_detail, "optimizer_cup": d_optimizer_cup,
                               "no_candidate": d_no_candidate, "optimized": d_optimized, "joint": d_joint,
-                              # v1.1 Phase 1 (module)
+                              # v1.1 Phase 1
                               "profile_change": d_profile_change, "watch": d_watch, "pad_layers": d_pad_layers,
                               "jointed": d_jointed, "jointed_use": d_jointed_use,
-                              # v1.1 Phase 2 (module)
+                              # v1.1 Phase 2
                               "lattice_ps": d_lattice_ps, "lattice_truss": d_lattice_truss,
                               "lattice_cellular": d_lattice_cellular, "lattice_limit": d_lattice_limit,
                               "lattice_long": d_lattice_long, "lattice_busy": d_lattice_busy,
                               "lattice_watch": d_lattice_watch, "electrode": d_electrode,
                               "electrode_ink": d_electrode_ink, "calib_lines": d_calib_lines,
                               "calib_heightmap": d_calib_heightmap,
-                              # v1.1 Phase 3 (module)
+                              # v1.1 Phase 3
                               "project_title": d_project_title, "edit_menu": d_edit_menu, "recovery": d_recovery,
                               "opt_running": d_opt_running, "opt_running_closed": d_opt_running_closed,
                               "opt_cancelled": d_opt_cancelled, "opt_crashed": d_opt_crashed,
@@ -918,7 +918,7 @@ def _grab(win):
     return out
 
 
-# v1.1 G4 (module): presets & inks, the report, the help viewer, print records — gui/demo_g4.py
+# v1.1 G4: presets & inks, the report, the help viewer, print records — gui/demo_g4.py
 from .demo_g4 import G4_DEMOS as _G4_DEMOS  # noqa: E402
 
 DEMOS.update(_G4_DEMOS)

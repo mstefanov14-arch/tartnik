@@ -1,4 +1,4 @@
-"""1.8 wave 3 (package E5c): the reason an empty optimizer run gives is decided from facts the run holds — a check that
+"""1.8 E5c: the reason an empty optimizer run gives is decided from facts the run holds — a check that
 could not be completed (a defect of the program), a budget that bound, a user's stop — never from words read out of a
 sentence. Before, a check that raised in every design's slice was reported as "No redesign finished within the time /
 memory budget", because E5's sentence says "the program stopped with an error" and the reason matched "stopped".

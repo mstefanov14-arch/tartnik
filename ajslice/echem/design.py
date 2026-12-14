@@ -1,5 +1,5 @@
 """
-ajslice.echem.design — what the Echem tab knows about the design on screen (v1.3, item 4; ours).
+ajslice.echem.design — what the Echem tab knows about the design on screen (v1.3; ours).
 
     info = describe(design, profile)
 
@@ -87,10 +87,20 @@ def _label(kind: str, design: Any, cell: Optional[str]) -> str:
             "stl": "STL design", "shape": "Shape"}[kind]
 
 
+def _wall_bead_um(profile: Any, n_layers: int) -> float:
+    """A wavy wall's thickness µm: the profile's bead width (55 µm when it has none, as before); with a width table
+    the bead width of a stack `n_layers` tall (`ProcessProfile.line_width_at_um`)."""
+    lw = getattr(profile, "line_width_um", None)
+    if lw and hasattr(profile, "width_table") and profile.width_table():
+        return float(profile.line_width_at_um(max(1, int(n_layers))))
+    return float(lw or 55.0)
+
+
 def describe(design: Any, profile: Any, *, eps_wall: Optional[float] = None, alpha: Optional[float] = None,
              D0: Optional[float] = None, c_rates=None, layers: Optional[dict] = None) -> dict:
-    """See the module docstring.  Keys: kind, label, cell (table cell or None), angle_deg, height_um, density (mean
-    solid share), tiers [{density, height_um, porosity}], metrics (`hsa.metrics`, battery preset, or None),
+    """See the module docstring.  Keys: kind, label, cell (table cell or None), angle_deg, height_um (to the last
+    printed layer), density (mean solid share), tiers [{density, height_um, porosity}], metrics (`hsa.metrics`,
+    battery preset, or None),
     battery_design (dict for `battery.tiers.tiers_from_design`, or None), unit_cell ({cell, rho, angle_deg} or None),
     grade (the battery preset's tiers at this mean density and the self-supporting clamp), eps_wall, alpha, D0,
     c_rates, notes."""
@@ -108,6 +118,9 @@ def describe(design: Any, profile: Any, *, eps_wall: Optional[float] = None, alp
         from .diffusion import design_layers
         layers = design_layers(design, profile)
     H = float(layers["z_um"][-1] - layers["z_um"][0]) if len(layers["z_um"]) > 1 else 0.0
+    top_k = layers.get("top_k")
+    if top_k is not None and 0 <= top_k < len(layers["geoms"]) - 1:    # 1.9: the part ends at its last printed layer
+        H = float(layers["z_um"][top_k + 1] - layers["z_um"][0])
     metrics = None
     if kind in ("lattice", "infill") and cell is not None:
         try:
@@ -124,8 +137,13 @@ def describe(design: Any, profile: Any, *, eps_wall: Optional[float] = None, alp
             rho = None
             notes.append(f"no solid fraction: {exc}")
         if rho is not None and cell is not None:
-            t_um = float(getattr(profile, "line_width_um", None) or 55.0) if kind == "wavy" else \
-                float(getattr(profile, "droplet_um", 30.0)) * 2.0
+            # a pillar's thickness: 2 × the deposit size (`model.deposit_um`: the arc diameter unless deposit from
+            # bead width, then the bead width at the design's printed layer count); a wavy wall's: its bead width,
+            # with a width table the bead of the whole wall's stack.  Both read the printed layers (`geoms`, n of
+            # them), never `z_um`, which holds their n + 1 edges (1.9: the pillar read the edges)
+            from ..model import deposit_um
+            t_um = _wall_bead_um(profile, len(layers["geoms"])) if kind == "wavy" else \
+                float(deposit_um(profile, len(layers["geoms"])) if hasattr(profile, "arc_diameter_um") else 30.0) * 2.0
             try:
                 metrics = hsa.metrics({"cell": cell, "density": float(rho), "height_um": H, "thickness_um": t_um},
                                       profile, preset="battery", eps_wall=eps_wall, alpha=alpha, D0=D0,

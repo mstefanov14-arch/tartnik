@@ -2,21 +2,17 @@
 ajslice.optimize.pins — v1.3.1: the Jointed design as PIN-AND-HOLE joints on every link (G5 `articulate_chevron`
 with ``joints="pins"``; the 1.0–1.3 tiers stay in `joints` for the direct calls).
 
-process rule (the manta in 1.3.0: a bayonet, "the inverted cone pin, which is NOT viable at all", and a loose
-link that "needs 600 microns of clearance for some reason"): "It should be a simple pin hole, the main body (or central
-part in this case) should remain solid, with two, flat flanges on its side, vertical pillars to act as the pin, and the
-receiving body having the accompanying hole, or vice versa … if changing to the pins, we no longer need to keep the
-circular loop geometry of the original joint, as nothing would be sliding through"; 09:08: "the original joints dont
-NEED to have a chevron joint in them … we're doing the pin and hole attempt now, so we dont need to maintain that
-geometry, and can even change the original models a bit"; 09:11 (the sketch): "YES that image is the pin in mind";
-09:14: pins on every link — "dont overtrain on the manta sample. This should be an articulated design gets a similar
-alteration when able" — and the part set on the pin rests on top of the flange.
+v1.3.1 (the manta in 1.3.0 got a bayonet — an inverted cone pin, not viable at all — and a loose link that needed 600 µm
+of clearance): a simple pin and hole.  The main body (here the central part) stays solid, with two flat flanges on
+its sides; vertical pillars act as the pins, and the receiving body has the matching hole, or the other way round.
+With pins, the circular loop geometry of the original joint need not be kept (nothing slides through it), the
+original joints need no chevron, and the original models may change a little.  Pins go on every link of any
+articulated design, not only the manta, and the part set on the pin rests on top of the flange.
 
-v1.4, 18:15–18:30 — THE PIN STANDS IN THE LOOP THE PART ALREADY HAS (`_loop_pins`, whenever a held link has one):
-maintainer 18:15 (on pins placed beside the joint): "Wouldn't the correct approach be to take the hole that already exists in
-the body on the x-y plane, Make a vertical pillar that fits in that pre-existing geometry, and making a much smaller
-straight flat strut on the main body? … For a good fit, the pin and hole dimensions should also be toleranced."  His
-answers: 15 µm clearance; a round pin, the hole as it is; the knob part gets the pin; 18:30 "3. pad under the loop".
+v1.4 — THE PIN STANDS IN THE LOOP THE PART ALREADY HAS (`_loop_pins`, whenever a held link has one): rather than
+pins beside the joint, the hole that already exists in the body's top view takes a vertical pillar that fits it, with
+a much smaller straight flat strut on the main body; for a good fit the pin and hole are toleranced (15 µm clearance;
+a round pin, the hole as it is; the knob part gets the pin; a pad under the loop).
 The loop (`loop_hole`: a hole through one part's top view that the other part reaches into) keeps its shape; the knob
 part gives way to the loop part's outline ⊕ the clearance (its knob dropped), and gets a straight strut + a pad under
 the loop on its lowest k_f layers and a pin (`loop_pin_size`: the hole's inscribed radius less the clearance,
@@ -31,15 +27,15 @@ Method (ours) for a design with no loops:
    pins, resting on the flanges one flange thickness up), starting from the largest part of each connected group: the
    main body keeps its material and only gains flanges.  A link between two parts of the same level (an odd loop of
    links) gets no pin: its parts print loose.  A chain alternates, so no part stacks more than one flange up.
-3. **clear** — v1.4 (process rule: "shouldnt the manta body stay mostly unchanged aside from a flat
-   partition with the pin coming out orthogonally?"): first each part drops its piece of the ORIGINAL joint (`_shed`:
+3. **clear** — v1.4 (the manta body stays mostly unchanged, apart from a flat partition with the pin coming out
+   at a right angle): first each part drops its piece of the ORIGINAL joint (`_shed`:
    a piece of its outline narrower than the lug that reaches into the other part — a knob through the other's loop —
    or that holds the crossing — its own loop; ≤ SHED_MAX_SHARE of the part); then each hole part gives way to its pin
    parts: a vertical cut of the pin part's top view ⊕ the fit (every wall vertical, nothing new overhangs).  Pieces
    the cut leaves apart are dropped when together under CUT_MAX_SHARE of the part; more, and its links print loose.
 4. **the joint** of a link (pin part P, hole part C), at a centre c with room for the hole, its wall and the fit to P
    (≥ R + fit from P, ≥ R + g from every other part as assembled — flanges below are no obstacle), the spot
-   NEAREST THE ORIGINAL JOINT first (v1.4, 17:15; the first 1.4 build put the least added lug first and so the
+   NEAREST THE ORIGINAL JOINT first (v1.4; the first 1.4 build put the least added lug first and so the
    holes far inside the hole part, on long flanges), then the least added material; the widest pin that has room:
    * the PIN — the widest single drop column the slicer prints (ArcR = min(3·droplet/2, pillar max / 2), printed
      radius stroke / 2 + ArcR − droplet / 2), from the flange up to one line above C's lug as assembled;
@@ -78,38 +74,37 @@ _log = logging.getLogger(__name__)
 
 PIN_FLANGE_L = 1.0             # [ASSUMED] the flange's thickness, in printed lines …
 PIN_FLANGE_MAX_SHARE = 0.25    # [ASSUMED] … at most this share of the part's height
-PAD_LAYERS_MAX = 10            # v1.5 (process rule): "The pad in total to be up to 10 layers thick"
+PAD_LAYERS_MAX = 10            # v1.5: the pad is at most 10 layers thick in total
 FIT_TOL_UM = 2.0               # [ASSUMED] v1.5 P4: the clearance as printed may fall this far under the target (the
                                # deposit's polygon steps); more, and the pin narrows by the shortfall
 FIT_ROUNDS = 2                 # v1.5 P4: rounds of narrowing a pin to its fit as printed, then the link prints loose
 PIN_CORE_MAX_D = 0.25          # [ASSUMED] v1.5: one Arc prints a pin solid while the core it leaves unsprayed (by the
                                # slicer's bead model, 2 · (ArcR − droplet/2) across) is at most this share of a droplet
 PIN_WALL_L = 1.0               # [ASSUMED] the hole's wall, in lines
-PIN_OVER_L = 1.0               # the pin reaches this far above the hole part's lug, as assembled — process rule
+PIN_OVER_L = 1.0               # the pin reaches this far above the hole part's lug, as assembled —
                                # 14:30: "Id say one line width above"
 PIN_MIN_LUG_L = 1.0            # [ASSUMED] a lug at least one line tall
 PIN_ROUNDS = 3                 # rounds of the assembled check (a link that does not hold → loose, made again)
 PIN_SEARCH_STEP_L = 0.5        # the joint centre is searched on a grid of half a line
 PIN_SEARCH_MAX_POINTS = 4000   # (coarser grid beyond)
 PIN_DISC_SEGS = 16             # the pin's disc: a 64-gon (the classifier's drop disc is a 256-gon; area 0.2 % under)
-SHED_MAX_SHARE = 0.1      # [ASSUMED] v1.4 (17:15): a pin part drops at most this share of itself — its joint knob
+SHED_MAX_SHARE = 0.1      # [ASSUMED] v1.4: a pin part drops at most this share of itself — its joint knob
 KNOB_INSIDE_SHARE = 0.5   # [ASSUMED] … a narrow piece of it counts as the knob when this share lies inside the hole part
 LUG_NONE_SHARE = 0.002         # a lug that adds less than this share of its disc adds nothing (polygon slivers)
 CUT_MAX_SHARE = 0.4            # [ASSUMED] a hole part may lose at most this share of itself to the cut — the
-                               # original joint's loop or bar where it meets the pin part (maintainer 09:06: "we no longer
-                               # need to keep the circular loop geometry"); 1.3's in-place separation allows 0.25
+                               # original joint's loop or bar where it meets the pin part (the circular loop geometry
+                               # need not be kept); 1.3's in-place separation allows 0.25
 
 
-#: v1.7 work-package: the slotted forms a held link with no pin may take, in the optimizer (`articulate_pins`' ``slot_forms``):
-#: work-package's standing loop with a channel and the flat slotted ring; the one that adds less support is taken (maintainer
-#: recorded date, "whichever is easiest to print"; recorded date, "seperate links with geometry slots should be
-#: an option")
+#: v1.7: the slotted forms a held link with no pin may take, in the optimizer (`articulate_pins`' ``slot_forms``):
+#: The standing loop with a channel and the flat slotted ring; the one that adds less support is taken (the
+#: easier to print; separate links with slots in their geometry are an option)
 SLOT_FORMS = ("standing", "flat")
-#: v1.7 work-package: what a flat ring's cut took is opened by this (mm) before it is read — a numerical step, not a print
+#: v1.7: what a flat ring's cut took is opened by this (mm) before it is read — a numerical step, not a print
 #: value: the cut's sections sit on the 0.1 µm grid of SNAP_MM and leave slivers along the part's whole outline (ours)
 #: [ASSUMED]
 LOST_OPEN_MM = 5e-4
-#: [ASSUMED] v1.7 work-package (L-4c): under a turned loop's even wall, a slit narrower than twice this (in printed lines) is
+#: [ASSUMED] v1.7: under a turned loop's even wall, a slit narrower than twice this (in printed lines) is
 #: filled by one support column — only where the part still fails a layer there (`_collar_gives_back`)
 SLIT_CLOSE_L = 0.25
 
@@ -134,7 +129,7 @@ def pin_hole_sizes(profile: Any, n_layers: int, fit_mm: float, arc_mm: Optional[
                      PAD_LAYERS_MAX))
     k_over = max(1, int(math.ceil(PIN_OVER_L * L / h - 1e-9)))
     k_lug = max(1, int(math.ceil(PIN_MIN_LUG_L * L / h - 1e-9)))
-    # v1.5 (process rule, the pin "should be solid once printed"): one Arc only while it leaves no core
+    # v1.5 (the pin is solid once printed): one Arc only while it leaves no core
     # unsprayed; wider, the pin's own disc, traced (a circular print — the stack's ``meta["traced"]``)
     traced = 2.0 * (arc - 0.5 * d) > PIN_CORE_MAX_D * d + 1e-12
     return {"arc": arc, "sec": r_print if traced else arc, "traced": bool(traced),
@@ -171,7 +166,7 @@ def _union(gs):
     return as_section(shapely.union_all(gs)) if gs else EMPTY
 
 
-#: v1.7 work-package (blind QA wave 3, L-4a): the step of the pin chain now running, in plain words — named in the design's
+#: v1.7: the step of the pin chain now running, in plain words — named in the design's
 #: note when the chain stops on an exception (`joints.articulate_chevron` → `JointStepError`), never a silent skip
 STEP = {"now": ""}
 
@@ -181,7 +176,7 @@ def _at(words: str) -> None:
 
 
 def robust_sections(sections: list) -> tuple[list, list, bool]:
-    """v1.7 work-package (blind QA wave 3, L-4a; QA's hexagon chain at 300 / 346 µm): the finished design's sections and
+    """v1.7 (a blind test's hexagon chain at 300 / 346 µm): the finished design's sections and
     their 3D bodies (`section_bodies`).  Two near-identical outlines on neighbouring layers — the same hole, outers a
     fraction of a µm apart (ours: 0.3 µm, layers 54 / 55 of a part printed apart) — can make GEOS's overlay stop
     ("AssertionFailedException: found two shells in EdgeRing list") in `a ∩ b` while `b ∩ a` and the same outlines on
@@ -192,7 +187,7 @@ def robust_sections(sections: list) -> tuple[list, list, bool]:
     except shapely.errors.GEOSException:
         _log.info("pins: the finished design's outlines put on the %.1f µm grid (GEOS overlay failed)", SNAP_MM * 1000)
     # (the coordinates on the grid, the grid itself not kept: a geometry that carries GEOS's precision grid reopens
-    #  from the plan's WKB without it and is built differently — work-package's finding, `plan_reopen_check`)
+    #  from the plan's WKB without it and is built differently, `plan_reopen_check`)
     snapped = [as_section(shapely.set_precision(shapely.set_precision(s, SNAP_MM), 0.0))
                if s is not None and not s.is_empty else EMPTY for s in sections]
     return snapped, section_bodies(snapped), True
@@ -230,7 +225,7 @@ def _filled(g):
 
 
 def _shed(P: list, C: list, fit: float, R: float, h: float, overlap=None, min_mm3: float = 0.0) -> Optional[list]:
-    """v1.4 (process rule): part P (the pin part, or the hole part with C its pin part) without its piece of
+    """v1.4: part P (the pin part, or the hole part with C its pin part) without its piece of
     the original joint — its KNOB into C, or its LOOP that C's knob passes through ("we no longer need to keep the
     circular loop geometry"): a piece
     of P's outline (its own loops filled) narrower than the lug (2 R; what an opening of radius R removes) that lies
@@ -300,7 +295,7 @@ def _place(P: list, C: list, Pproj, avoid_flange, avoid_lug, taken: list, near_p
     cand = [(float(p.x), float(p.y)) for p, ok in zip(pts, inside) if ok]
     rp = omega.representative_point()
     cand.append((float(rp.x), float(rp.y)))
-    # v1.4 (maintainer 17:15): nearest the joint first (`near_pt`: the original link — the pin part keeps its outline plus a
+    # v1.4: nearest the joint first (`near_pt`: the original link — the pin part keeps its outline plus a
     # short flat flange), then the least lug added among the spots as near to within half a line (1.4's first build
     # put the least added lug first: holes well inside the hole part, long flanges out to them)
     def d_joint(q) -> float:
@@ -384,11 +379,11 @@ def articulate_pins(stack: SectionStack, profile: Any, *, intent: str = "preserv
     """G5 with ``joints="pins"`` — the module doc.  Returns (the printed layout, its report); the report's op is
     "articulate_chevron" so the Jointed output, its hold gate and the app read it as before.  ``loose_in_place``:
     the loose links of a design with loops are cut apart in place, as 1.6.0 did (the optimizer's fallback when the
-    design that lays them apart does not print).  ``join_hooked`` (v1.7 work-package): False reads the original as the
-    optimizer does since user/process answer of recorded date ("separate parts") — only a link the original locks gets a
+    design that lays them apart does not print).  ``join_hooked`` (v1.7): False reads the original as the
+    optimizer does since 2026-11-15 (separate parts) — only a link the original locks gets a
     joint, one it only hooks is separate parts (`hold.original_holds`); True (the operator's default, as 1.6) joins a
-    hooked link too.  ``slot_forms`` (v1.7 work-package): the slotted forms a held link with no pin may take — "standing"
-    (work-package's loop with a channel) and "flat" (the flat slotted ring); the easier to print of those allowed is taken."""
+    hooked link too.  ``slot_forms`` (v1.7): the slotted forms a held link with no pin may take — "standing"
+    (the loop with a channel) and "flat" (the flat slotted ring); the easier to print of those allowed is taken."""
     from .hold import LEVEL_RANK, body_points, free_words, hold_check, in_plane_held, original_holds
     from .joints import (MATERIALS, PLATE_MM, _find_links, _ids, _min_gap, _outer, _proj, _translate_secs, _vol, dir_words,
                          joint_fit_mm, joint_gap_mm, jointed_title, material_text, printed_layout)
@@ -430,7 +425,7 @@ def articulate_pins(stack: SectionStack, profile: Any, *, intent: str = "preserv
     hold0 = hold_check(body_secs, h, cancel=cancel)
     pts0 = body_points(body_secs)
     raw = [list(b) for b in body_secs]                 # v1.5: the bodies as modelled, before any support
-    for b in range(nbod):                              # (v1.6 work-package: as designed, as G5's own first stand)
+    for b in range(nbod):                              # (v1.6: as designed, as G5's own first stand)
         body_secs[b], _ = support_below(body_secs[b], profile, cancel=cancel, printed_holes=False)
     base = list(body_secs)
     _at("finding the links between the parts")
@@ -442,11 +437,11 @@ def articulate_pins(stack: SectionStack, profile: Any, *, intent: str = "preserv
         return (r or {}).get("level") or "loose"
 
     def joins(level: str) -> bool:
-        # v1.7 work-package (process rule, "separate parts"): with ``join_hooked`` False only a link the original
+        # v1.7 (separate parts): with ``join_hooked`` False only a link the original
         # locks gets a joint; one it only hooks (one way off) is separate parts, as a loose one (`hold.original_holds`)
         return level != "loose" if join_hooked else original_holds(level)
     joined = [i for i, ln in enumerate(links) if joins(held0(ln["arch"], ln["tongue"]))]
-    # v1.4 (process rule–18:30): when the original's links have loops, each pin stands in the loop's own hole
+    # v1.4: when the original's links have loops, each pin stands in the loop's own hole
     # (`_loop_pins`); a design with none keeps the pin and new hole below
     if any(loop_hole(raw, int(links[i]["arch"]), int(links[i]["tongue"])) is not None for i in joined):
         return _loop_pins({"stack": stack, "profile": profile, "base": base, "raw": raw, "links": links, "rep": rep,
@@ -466,7 +461,7 @@ def articulate_pins(stack: SectionStack, profile: Any, *, intent: str = "preserv
         for i, ln in enumerate(links):
             a, b = int(ln["arch"]), int(ln["tongue"])
             e = {"i": i, "a": a, "b": b, "orig": held0(a, b), "kind": ln["kind"]}
-            if not joins(e["orig"]):                   # (v1.7 work-package: with join_hooked False, a hooked one too)
+            if not joins(e["orig"]):                   # (v1.7: with join_hooked False, a hooked one too)
                 e.update(kind_="separate")
             elif i in clash:
                 e.update(kind_="loose", why="a pin there would need one of the parts at two heights (an odd loop of "
@@ -477,8 +472,8 @@ def articulate_pins(stack: SectionStack, profile: Any, *, intent: str = "preserv
                 P, C = (a, b) if level.get(a) == 0 else (b, a)
                 e.update(kind_="pin", P=P, C=C)
             info.append(e)
-        # 3a. shed (v1.4, process rule: "the manta body stay mostly unchanged aside from a flat partition with
-        # the pin coming out orthogonally … reduce the material lost in the space between the body and tips"): a pin
+        # 3a. shed (v1.4: the manta body stays mostly unchanged, apart from a flat partition with the pin coming out
+        # at a right angle, and less material lost in the space between the body and the tips): a pin
         # part drops its piece of the original joint that reaches into its hole part (the knob through the hole part's
         # loop, or its own loop that the hole part's knob passes through); the hole part likewise (its lug takes the
         # place of its end)
@@ -538,7 +533,7 @@ def articulate_pins(stack: SectionStack, profile: Any, *, intent: str = "preserv
             av_l = _union([_proj(bodies_[x] if x in moved else bodies_[x][k_f:]) for x in others])
             from .joints import _link_point
             pt = _link_point(base, links[e["i"]])
-            # v1.4 (17:15): the widest pin that has room AT THE JOINT (a lug added to the hole part where it needs
+            # v1.4: the widest pin that has room AT THE JOINT (a lug added to the hole part where it needs
             # one); 1.4's first build preferred a hole inside the part's own material, wherever that was
             r, s_ = None, None
             for s_try in sizes:
@@ -563,7 +558,7 @@ def articulate_pins(stack: SectionStack, profile: Any, *, intent: str = "preserv
             for k in range(k_f, k_top):
                 Pn[k] = _union([Pn[k], pin])
             Cn = list(bodies_[C])
-            # v1.4 (17:15): the lug closes over what is left of the original joint's loop beside it — the hull of the
+            # v1.4: the lug closes over what is left of the original joint's loop beside it — the hull of the
             # disc and the hole part's own top view there, one line past the disc, clear of the pin part (the fit) and
             # of every other part (the gap)
             reach = shapely.Point(cx, cy).buffer(s_["R"] + L, quad_segs=QUAD)
@@ -596,7 +591,7 @@ def articulate_pins(stack: SectionStack, profile: Any, *, intent: str = "preserv
                 forced_loose[e["i"]] = "its flange would run under a part that stays where it is"
             continue
         # loose and separate links: the part that gives way (the hole part, else the smaller) is cut clear by g
-        apart_sep: set = set()                         # v1.7 work-package: separate parts laid apart, whole
+        apart_sep: set = set()                         # v1.7: separate parts laid apart, whole
         for e in info:
             if e["kind_"] == "pin":
                 continue
@@ -607,7 +602,7 @@ def articulate_pins(stack: SectionStack, profile: Any, *, intent: str = "preserv
                 e["cut_mm3"] = 0.0
                 continue
             if e["kind_"] == "separate" and not loose_in_place:
-                # v1.7 work-package (work-package's finding; process rule: separate bodies are "split and spread", never
+                # v1.7 (separate bodies are split and spread, never
                 # cut): a part the original does not hold prints laid apart on the plate, whole
                 p_ = Y if Y not in moved else X
                 e.update(apart=p_, cut_mm3=0.0, apart_why=f"where they are they come within the {g * 1000:.0f} µm "
@@ -678,7 +673,7 @@ def articulate_pins(stack: SectionStack, profile: Any, *, intent: str = "preserv
         break
     sections = [_union([printed[b][k] for b in range(nbod)]) for k in range(n)]
     _at("counting the printed parts of the finished design")
-    sections, bodies_after, snapped_out = robust_sections(sections)          # v1.7 work-package (L-4a)
+    sections, bodies_after, snapped_out = robust_sections(sections)          # v1.7
     out = derive(stack, sections=sections, op="articulate_chevron", params=params)
     # where a later repair of the layout may not grow: the room the hole part needs over each flange and around the
     # pin, and every hole
@@ -757,7 +752,7 @@ def articulate_pins(stack: SectionStack, profile: Any, *, intent: str = "preserv
                        + (f"; {n_loose} loose" if n_loose else "") + (f"; {n_sep} separate, as in the original"
                                                                       if n_sep else "") + ".")
     # v1.4 (gate check, 2026-11-08): say so when a part gave way — the vertical cut takes the original joint's loop or
-    # bridge where the parts met (maintainer 09:06: "we no longer need to keep the circular loop geometry"), and that can
+    # bridge where the parts met (the circular loop geometry need not be kept), and that can
     # close an opening the original had (the element counts show it; this line says why)
     gave = sorted({e["C"] for e in info if e["kind_"] == "pin" and float(dropped.get(e["C"]) or 0.0) > 0}
                   | {e["gives_way"] for e in info if e["kind_"] != "pin" and e.get("gives_way") is not None
@@ -781,7 +776,7 @@ def articulate_pins(stack: SectionStack, profile: Any, *, intent: str = "preserv
                f"design {hfin.n_held} of {len(hfin.bodies)}")
     det.append(f"closest the parts come as printed: {min_gap * 1000:.0f} µm (target ≥ {g * 1000:.0f} µm)"
                if math.isfinite(min_gap) else "the parts never share a layer")
-    if snapped_out:                                    # v1.7 work-package (L-4a): said, never silent
+    if snapped_out:                                    # v1.7: said, never silent
         det.append(f"the finished design's outlines are on a {SNAP_MM * 1000:.1f} µm grid: two near-identical outlines "
                    "on neighbouring layers stopped the geometry library's overlay as they were")
         rep.params["outlines_snapped_um"] = round(SNAP_MM * 1000, 3)
@@ -798,21 +793,21 @@ def articulate_pins(stack: SectionStack, profile: Any, *, intent: str = "preserv
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# v1.4 (process rule–18:30): the PIN STANDS IN THE LOOP THE PART ALREADY HAS
+# v1.4: the PIN STANDS IN THE LOOP THE PART ALREADY HAS
 # ---------------------------------------------------------------------------------------------------------------------
-#: [ASSUMED] the pin's clearance in its hole, per side, as a share of the droplet — maintainer 18:15 ("for a good fit, the pin
-#: and hole dimensions should also be toleranced") and his answer: 15 µm, half a droplet at preset 300 — until the joint
+#: [ASSUMED] the pin's clearance in its hole, per side, as a share of the droplet — for a good fit the pin
+#: and hole are toleranced: 15 µm, half a droplet at preset 300 — until the joint
 #: coupon's fit row is printed (the preset's ``joint_fit_um`` then sets it)
 PIN_CLEAR_D = 0.5
-#: [ASSUMED] the pad under a loop (user/process answer, mapping 3 "for a bit of extra material strength"): the loop part's own
+#: [ASSUMED] the pad under a loop (for a bit of extra material strength): the loop part's own
 #: outline within this many lines of its hole
 PAD_L = 1.5
 #: [ASSUMED] the grid (mm) the parts of a loose link are put on before the in-place test (`_loop_pins`): 0.1 µm, far
 #: under a droplet; it only keeps near-coincident sliced outlines from multiplying in the unions (ours)
 SNAP_MM = 1e-4
 #: [ASSUMED] the smallest pin is one drop column: its Arc's radius as a share of the droplet (the parametric files'
-#: column, ArcR = droplet / 2), printed as the drop model prints it (`one_drop_printed_mm`) — process rule
-#: (design rule), asked "Pin size floor: 90 µm, or about 85 µm as the drop model gives": "sounds fine", read as yes to lowering
+#: column, ArcR = droplet / 2), printed as the drop model prints it (`one_drop_printed_mm`) —
+#:, asked "Pin size floor: 90 µm, or about 85 µm as the drop model gives": "sounds fine", read as yes to lowering
 PIN_ONE_DROP_ARC_D = 0.5
 
 
@@ -825,14 +820,14 @@ def one_drop_printed_mm(profile: Any) -> float:
 
 def pin_need_mm(profile: Any, clear: float) -> float:
     """The width (mm) of the smallest hole that takes a pin: one drop as it prints and the fit each side, 2 · (one
-    drop's printed radius + fit) — design rule [ASSUMED] (was 2 · (droplet + fit), 90 µm): 85.0 µm at preset 300, 86.3 µm at
+    drop's printed radius + fit) — [ASSUMED] (was 2 · (droplet + fit), 90 µm): 85.0 µm at preset 300, 86.3 µm at
     300-LFP / 300-NMC with the 15 µm fit (ours)."""
     return 2.0 * (one_drop_printed_mm(profile) + float(clear))
 
 
 def pin_clearance_mm(profile: Any) -> tuple[float, str]:
     """(the pin's clearance in its hole per side, mm; how it was chosen): the preset's ``joint_fit_um`` (the joint
-    coupon's fit row) when it has one, else half a droplet [ASSUMED] (process rule: 15 µm at preset 300)."""
+    coupon's fit row) when it has one, else half a droplet [ASSUMED] (15 µm at preset 300)."""
     v = getattr(profile, "joint_fit_um", None)
     if v:
         return float(v) / 1000.0, f"{float(v):g} µm (the preset's joint fit)"
@@ -877,7 +872,7 @@ def _tenth_um(mm: float) -> float:
 
 def hole_um_text(hole_um: float, need_um: float) -> str:
     """A hole's width for a line that compares it with the width a pin needs: whole µm, or to 0.1 µm when whole µm
-    would read as the need while the hole is under it (FOLLOWUPS_v1.7a row L: "89.8 µm …; needs 90 µm", never
+    would read as the need while the hole is under it (1.7a: "89.8 µm …; needs 90 µm", never
     "90 µm …; needs 90 µm")."""
     h, n = float(hole_um), float(need_um)
     if f"{h:.0f}" == f"{n:.0f}" and round(h, 1) < round(n, 1):
@@ -887,7 +882,7 @@ def hole_um_text(hole_um: float, need_um: float) -> str:
 
 def _strut_clash_why(F, low, c, pz: dict, strut, pad, low_parts: list, bodies_: list, g: float) -> str:
     """Why a pin's strut, pad and pin (``F``, after the print gap ``g`` round the other parts at its height was taken
-    out) cannot be made — the piece that comes within the gap and how close, measured (FOLLOWUPS_v1.7a row J: every
+    out) cannot be made — the piece that comes within the gap and how close, measured (1.7a: every
     such link read "its strut would run into another part", also where the pin itself stood within the gap of
     another part's wire through the same hole, ours).  The strut has one route: straight from the nearest point of
     its part's lowest layers to the pin."""
@@ -914,7 +909,7 @@ def _whole_pad(F, low, c) -> bool:
 
 
 def _print_clash(pins: list, printed: list, offsets: dict, g: float) -> list:
-    """design rule (FOLLOWUPS_v1.7a row J), step 5c: [(pin entry, part, mm)] for each pin let through as assembled
+    """(1.7a) step 5c: [(pin entry, part, mm)] for each pin let through as assembled
     (``print_near``) that still comes within the print gap ``g`` of that part WHERE BOTH PRINT — its strut, pad and
     pin (``F``, moved to its part's printed place) against the other part as it prints (``printed``: laid out, and
     turned when it prints turned)."""
@@ -937,24 +932,24 @@ def _print_clash(pins: list, printed: list, offsets: dict, g: float) -> list:
 
 
 def loop_pin_size(profile: Any, r_in: float, clear: float) -> Optional[dict]:
-    """The pin for a hole of inscribed radius `r_in` (mm), `clear` all round at the hole's narrowest (maintainer 18:15: "a
-    vertical pillar that fits in that pre-existing geometry … toleranced"): printed radius ``r_print`` = r_in − clear.
+    """The pin for a hole of inscribed radius `r_in` (mm), `clear` all round at the hole's narrowest (a
+    vertical pillar that fits the existing hole, toleranced): printed radius ``r_print`` = r_in − clear.
 
-    v1.5 (process rule: the pin "should be solid once printed, not hollow … a circular print, or a pillar like
-    we have on our test coupons, depending on the size"):
+    v1.5 (the pin is solid once printed, not hollow — a circular print, or a pillar as on the test coupons,
+    depending on its size):
     * a **pillar** (``column``: one Arc a layer, its section a disc of the Arc's radius ``r_sec`` = ArcR =
       `arc_radius_for_printed`(r_print) = r_print − stroke/2 + droplet/2, the v1.6 drop model) while that Arc leaves no
       core unsprayed — 2 · (ArcR − droplet/2) ≤ PIN_CORE_MAX_D · droplet;
     * wider, a **circular print** (``traced``: the section is the pin's own disc, ``r_sec`` = r_print; the stack's
       ``meta["traced"]`` tells the slicer to trace it — outline + fill, the bead inside the outline — not to make it a
       pillar).
-    ``r_print`` is at least one drop as it prints (design rule: r_print = max(r_in − clear, `one_drop_printed_mm`), the drop
+    ``r_print`` is at least one drop as it prints (r_print = max(r_in − clear, `one_drop_printed_mm`), the drop
     model's one-drop column; was one droplet).  None when even one drop does not fit.
 
     The hole's width and the width one drop needs (`pin_need_mm`: 2 · (one drop's printed radius + clear); was 2 ·
     (droplet + clear) = 90 µm) are compared on the same rounding, the program's 0.1 µm grid (`_tenth_um`), on both
-    sides: a hole as wide as the need (inscribed radius read 1e-9 mm short) takes the pin of one drop (FOLLOWUPS_v1.7a
-    row L); a hole 0.1 µm under is shown so (`hole_um_text`).  Such a pin prints one drop wide (≤ 0.05 µm under the fit
+    sides: a hole as wide as the need (inscribed radius read 1e-9 mm short) takes the pin of one drop
+    (1.7a); a hole 0.1 µm under is shown so (`hole_um_text`).  Such a pin prints one drop wide (≤ 0.05 µm under the fit
     a side: the grid)."""
     d = float(profile.droplet_mm)
     r_print = r_in - clear
@@ -1006,20 +1001,20 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
     delta = float(numbers(profile, n)["delta"])        # the allowed step (the Loose parts design's in-place test)
     noise = NOISE_AREA_DROPLETS2 * d ** 2
     clear, clear_how = pin_clearance_mm(profile)
-    k_f = max(1, min(int(math.ceil(PIN_FLANGE_L * L / h - 1e-9)), PAD_LAYERS_MAX))   # v1.5: ≤ 10 layers (maintainer)
+    k_f = max(1, min(int(math.ceil(PIN_FLANGE_L * L / h - 1e-9)), PAD_LAYERS_MAX))   # v1.5: ≤ 10 layers
     k_over = max(1, int(math.ceil(PIN_OVER_L * L / h - 1e-9)))
     vols = [_vol(b) for b in base]
     forced: dict = {}                                  # link index → why it went loose (an earlier round)
     snap_cache: dict = {}                              # part → its modelled sections on the SNAP_MM grid
     extra: dict = {}                                   # v1.5 P4: link index → extra clearance (mm) from the fit as printed
     tight_loose: list = []                             # v1.7: pins short as printed whose design failed layers
-    pose_cache: dict = {}                              # v1.7 work-package: part → its way up when it prints apart
-    flat_cache: dict = {}                              # v1.7 work-package: the flat rings' cuts and ways up, every round
-    slot_forced: dict = {}                             # v1.7 work-package: link index → why its slotted loop was refused
+    pose_cache: dict = {}                              # v1.7: part → its way up when it prints apart
+    flat_cache: dict = {}                              # v1.7: the flat rings' cuts and ways up, every round
+    slot_forced: dict = {}                             # v1.7: link index → why its slotted loop was refused
     slots: list = []
     turned: dict = {}
     fit_rounds = 0
-    as_designed: dict = {}                             # v1.7 work-package (L-2): link index → mm its narrowed pin's parts
+    as_designed: dict = {}                             # v1.7: link index → mm its narrowed pin's parts
     rounds = 0                                         # came within, assembled (the pin then kept as designed)
     while True:
         rounds += 1
@@ -1031,7 +1026,7 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
         for i, ln in enumerate(links):
             a, b = int(ln["arch"]), int(ln["tongue"])
             e = {"i": i, "a": a, "b": b, "orig": held0(a, b), "kind": ln["kind"]}
-            if not joins(e["orig"]):                   # (v1.7 work-package: with join_hooked False, a hooked one too)
+            if not joins(e["orig"]):                   # (v1.7: with join_hooked False, a hooked one too)
                 e.update(kind_="separate")
             elif i in forced:
                 e.update(kind_="loose", why=forced[i])
@@ -1041,10 +1036,10 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
                 sz_ = loop_pin_size(profile, lp["r_in"], clear + extra.get(i, 0.0)) if lp is not None else None
                 ex_ = float(extra.get(i, 0.0))
                 if sz_ is None and lp is not None and ex_ > 0 and loop_pin_size(profile, lp["r_in"], clear) is not None:
-                    # v1.7 (process rule, "Use the "as-defined" layer as the no-go"): the pin fits as
+                    # v1.7 (the as-defined layer is the no-go): the pin fits as
                     # designed, so the narrowing towards its fit as printed stops at the narrowest pin that prints
                     # (one drop) [ASSUMED]; the estimate then warns (step 7), it does not make the link loose
-                    ex_ = max(0.0, lp["r_in"] - one_drop_printed_mm(profile) - clear)    # (design rule: one drop as printed)
+                    ex_ = max(0.0, lp["r_in"] - one_drop_printed_mm(profile) - clear)    # (one drop as printed)
                     sz_ = loop_pin_size(profile, lp["r_in"], clear + ex_)
                 if lp is None and lp_any is not None:    # two links, one hole: the second never stands in it
                     first = next((j_ for C_, H_, j_ in taken if C_ == lp_any["C"]
@@ -1056,7 +1051,7 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
                 elif lp is None:
                     e.update(kind_="loose", why="neither part has a loop here to set a pin in")
                 elif sz_ is None:
-                    need_ = pin_need_mm(profile, clear)                                  # (design rule: the drop model)
+                    need_ = pin_need_mm(profile, clear)                                  # (the drop model)
                     small = {"hole_mm": 2.0 * lp["r_in"], "need_mm": need_,                 # v1.6: the pin-size line
                              "clear_mm": clear, "layers": _part_layers(raw[lp["C"]])}
                     e.update(kind_="loose", why=(f"the loop's hole is "
@@ -1113,7 +1108,7 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
             ux, uy = (q.x - c[0]) / dist, (q.y - c[1]) / dist
             w = max(L, 2.0 * pz["r_print"])
             strut = LineString([(q.x + L * ux, q.y + L * uy), c]).buffer(0.5 * w, quad_segs=QUAD)
-            # v1.5 (process rule, 11:51 "up to the fullest slice so its an even layer"): the loop part's
+            # v1.5 (up to the fullest slice, so it is an even layer): the loop part's
             # FULLEST slice near its hole — its outline within PAD_L lines of the hole, on the layer where that is
             # largest — is the footprint both of the even wall under the loop and of the pad under the pin
             Rg = e["H"].buffer(PAD_L * L, quad_segs=QUAD)
@@ -1131,7 +1126,7 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
                 F0 = F
                 F = F.difference(av.buffer(_outer(g) + 1e-4, quad_segs=QUAD))
                 if not _whole_pad(F, low, c):
-                    # design rule (process rule, "yes"; FOLLOWUPS_v1.7a row J): the print gap holds where the parts
+                    # (1.7a): the print gap holds where the parts
                     # PRINT, not where they only sit once assembled — assembled, the fit alone applies (as for the
                     # pin's own pair).  The pin keeps the fit from the other parts as assembled; where it then stands
                     # within the gap of one, it is tested again once the layout is known (step 5c), in the pose each
@@ -1155,14 +1150,14 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
             for k in range(k_f, k_top + 1):
                 Pn[k] = _union([Pn[k], pin])
             bodies_[P] = Pn
-            # the even wall under the loop (v1.5; 1.4's collar, maintainer 18:43 "There shouldnt be an open mouth", is now
+            # the even wall under the loop (v1.5; 1.4's collar — no open mouth — is now
             # this): from the substrate up to the fullest slice, the loop part's material within PAD_L lines of the
             # hole is that slice's ring, less the hole — replacing the support below there; whatever the model itself
             # has there is kept (never delete a design element)
             collar_mm3 = 0.0
             if not ring.is_empty:
                 Cn = list(bodies_[C])
-                taken_: dict = {}                      # v1.7 work-package: what the wall took of the support there, per layer
+                taken_: dict = {}                      # v1.7: what the wall took of the support there, per layer
                 for k in range(k_star + 1):
                     s0 = Cn[k]
                     a0 = float(s0.area) if s0 is not None and not s0.is_empty else 0.0
@@ -1174,7 +1169,7 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
                     if a0 > 0:
                         taken_[k] = s0
                 bodies_[C] = Cn
-                # v1.7 work-package (L-4c): what the wall took, for a layer it leaves standing past the step (`_collar_gives_back`)
+                # v1.7: what the wall took, for a layer it leaves standing past the step (`_collar_gives_back`)
                 e["collar_took"] = (taken_, k_star, ring.union(hole_).convex_hull)
             k_lo = k_star + 1 if not ring.is_empty else 0
             e.update(F=F, k_top=k_top, k_through=lift_rel + top_c, strut_mm=dist + L, strut_w_mm=w, pad_mm2=float(pad.area),
@@ -1189,7 +1184,7 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
             for j_ in freed:
                 forced[j_] = info[j_].get("why") or "its pin could not be set"
             continue
-        # 4b. v1.7 work-package — the slotted loop, after pins and before loose parts (process rule; module section
+        # 4b. v1.7 — the slotted loop, after pins and before loose parts (module section
         #     "the slotted loop"): a loose link the original locks, between two parts that have no pin
         _at("trying the slotted loop")
         slots = [] if ctx.get("loose_in_place") else _slots_of_round(
@@ -1202,17 +1197,17 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
         # gives way in place (a vertical cut, g open) when that leaves no overhang and cuts little of it; else it
         # prints laid apart on the plate
         apart: set = set()
-        # v1.7 work-package (process rule, each part in its own pose): a part with no pin and a loose link — one the
+        # v1.7 (each part in its own pose): a part with no pin and a loose link — one the
         # original holds, now with no joint — is assembled by hand: it prints apart, in the way up that adds the least
         # support and leaves the room of its linked parts open (`joints.part_pose`); its links then print laid apart
         pin_parts = {x for e in pins for x in (e["P"], e["C"])}
         _at("choosing the way up of each part that prints apart")
         turned = {}
-        for s in slots:                                # (v1.7 work-package: the slotted loop's H prints in its own way up)
+        for s in slots:                                # (v1.7: the slotted loop's H prints in its own way up)
             apart.add(s["H"])
             if s["pose"] is not None and s["pose"].get("pose") is not None:
                 turned[s["H"]] = s["pose"]
-            if s.get("form") == "flat":                # (v1.7 work-package: the flat ring's opened part too, flat, apart)
+            if s.get("form") == "flat":                # (v1.7: the flat ring's opened part too, flat, apart)
                 apart.add(s["V"])
                 if s.get("vpose") is not None and s["vpose"].get("pose") is not None:
                     turned[s["V"]] = s["vpose"]
@@ -1254,7 +1249,7 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
             if px.is_empty or py.is_empty or px.distance(py) >= g:
                 continue
             if e["kind_"] == "separate" and not ctx.get("loose_in_place"):
-                # v1.7 work-package (work-package's finding and proposal; process rule, answer 2, and recorded date:
+                # v1.7 (the finding and proposal, answer 2, and 2026-11-16 10:14:
                 # separate bodies are spread, never cut): a part the original does not hold is laid apart, whole
                 e.update(apart=Y, apart_why=f"where they are they come within the {g * 1000:.0f} µm print gap of each "
                                             "other, so one prints laid apart, whole")
@@ -1309,7 +1304,7 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
         # 5b. every part stands as it prints, never into the gap around the others, its own hole, or the room over a
         #     pad (where the loop part rests)
         printed = [_translate_secs(bodies_[b], *offsets[b]) if b in offsets else bodies_[b] for b in range(nbod)]
-        # 5c. design rule (row J): a pin let through as assembled is tested where the parts print; a clash that remains there
+        # 5c. (row J): a pin let through as assembled is tested where the parts print; a clash that remains there
         #     makes its link loose, with the distance as printed, and the design is made again
         clash_p = _print_clash(pins, printed, offsets, g)
         if clash_p and rounds <= PIN_ROUNDS:
@@ -1318,12 +1313,12 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
                                   f"print (closer than the {g * 1000:.0f} µm print gap)")
             continue
         keep = _keep_open_loops(pins, offsets, n, k_f, clear)
-        slot_room = _slot_room(slots, offsets, n)       # (v1.7 work-package: the channel's room, where its loop prints)
+        slot_room = _slot_room(slots, offsets, n)       # (v1.7: the channel's room, where its loop prints)
         _at("making every part stand as it prints")
-        # v1.7 work-package (blind QA wave 3, L-4b): a pinned part's supports never grow into the room its partner takes once
+        # v1.7: a pinned part's supports never grow into the room its partner takes once
         # assembled (each prints where the other does not stand, so nothing else keeps that room open)
         from .hold import ASSEMBLED_FIT_SHARE as _share
-        rooms_all: dict = {}                           # (v1.7 work-package: each part's partners' room, where it prints)
+        rooms_all: dict = {}                           # (v1.7: each part's partners' room, where it prints)
         stood: dict = {}                               # (each part as it now stands, at its place: the next part's
         for b in range(nbod):                          #  room is taken from it, supports included)
             _cancelled(cancel, "articulate_chevron")
@@ -1354,24 +1349,24 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
                 secs, _a, _w = stand(secs, profile, exclude=ex_st, cancel=cancel, hole_posts=True)
                 secs = _keep_out(secs, secs0, asm_room.get(b))
             took_ = [e["collar_took"] for e in pins if e["C"] == b and e.get("collar_took")]
-            if took_:                                  # v1.7 work-package (L-4c): only where a layer still fails
+            if took_:                                  # v1.7: only where a layer still fails
                 secs = _collar_gives_back(secs, took_, offsets.get(b, (0.0, 0.0)), ex_st, delta, profile)
             stood[b] = (_translate_secs(secs, -offsets[b][0], -offsets[b][1]) if b in offsets else secs)
             printed[b] = secs
         bodies_ = [_translate_secs(printed[b], -offsets[b][0], -offsets[b][1]) if b in offsets else printed[b]
                    for b in range(nbod)]
-        slot_back = {}                                 # v1.7 work-package: a slotted loop's H as it printed, back in place
+        slot_back = {}                                 # v1.7: a slotted loop's H as it printed, back in place
         for s in slots:
             V_, H_ = s["V"], s["H"]
             s["stand_add_mm3"] = max(0.0, (_vol(printed[V_]) - _vol(s["Vcut"])) * h)
             s["fail_V"] = count_fail_layers(printed[V_], profile, reach_check=True, slicer_noise=True)
-            s["Vprinted"] = list(printed[V_])          # (v1.7 work-package: the flat ring's part, one piece as it prints)
+            s["Vprinted"] = list(printed[V_])          # (v1.7: the flat ring's part, one piece as it prints)
             if H_ in turned:
                 from .joints import turned_back
                 slot_back[H_] = turned_back(bodies_[H_], turned[H_], stack, profile)
             else:
                 slot_back[H_] = list(bodies_[H_])
-            if s.get("form") == "flat":                # v1.7 work-package: the ring with the gap, back as modelled, too
+            if s.get("form") == "flat":                # v1.7: the ring with the gap, back as modelled, too
                 s["Vframe"] = list(bodies_[V_])        # (as it prints, in its own frame: the pre-assembly check's)
                 if V_ in turned:
                     from .joints import turned_back
@@ -1402,7 +1397,7 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
             for e in bad:
                 forced[e["i"]] = f"set over its pin, part {e['C'] + 1} {free_words(e['hold'].get('free') or [])}"
             continue
-        # 6b. v1.7 work-package: each slotted loop, assembled (`_slot_checks`); one that fails prints loose, with the reason,
+        # 6b. v1.7: each slotted loop, assembled (`_slot_checks`); one that fails prints loose, with the reason,
         #     and the design is made again (a slotted loop that is offered must be right; each round refuses at least
         #     one more, so this ends)
         _at("checking the slotted loops, assembled")
@@ -1412,9 +1407,9 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
             continue
         # 7. v1.5 (P4): the fit AS PRINTED — the design sliced where each pin and its hole print, the pin's deposit
         #    against the hole's, layer by layer; a pin short of the clearance narrows by the shortfall (FIT_ROUNDS).
-        #    v1.7 (process rule, "As designed, warn if tight"): a pin still short then STAYS — the design as
+        #    v1.7 (as designed, with a warning when tight): a pin still short then STAYS — the design as
         #    defined decides — and its link carries the preset's estimate as a warning; only where keeping it makes
-        #    the design fail layers does its link print loose, as 1.6 did (the case is recorded: a question for maintainer)
+        #    the design fail layers does its link print loose, as 1.6 did (the case is recorded: an open question for the maintainer)
         _at("estimating the pins' fit as printed")
         sections = [_union([printed[b][k] for b in range(nbod)]) for k in range(n)]
         keep_now, traced_now = _keep_open_loops(pins, offsets, n, k_f, clear), _traced_pins(pins, offsets, k_f)
@@ -1425,7 +1420,7 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
             f_ = e["fit"]
             if f_ is not None and f_["clear_mm"] is not None and f_["clear_mm"] < clear - FIT_TOL_UM / 1000.0:
                 short.append(e)
-        narrow = [e for e in short if e["i"] not in as_designed]       # (v1.7 work-package: never one kept as designed)
+        narrow = [e for e in short if e["i"] not in as_designed]       # (v1.7: never one kept as designed)
         if narrow and fit_rounds < FIT_ROUNDS:
             fit_rounds += 1
             for e in narrow:
@@ -1434,7 +1429,7 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
         short_i = {e["i"] for e in short}
         for e in pins:
             e["fit_tight"] = e["i"] in short_i
-        # 7b. v1.7 work-package (blind QA L-2; process rule: the as-printed estimate warns, it does not decide): a pin
+        # 7b. v1.7 (the as-printed estimate warns, it does not decide): a pin
         #     narrowed towards its fit as printed whose two parts then come closer, assembled, than the hold gate allows
         #     (`hold.ASSEMBLED_FIT_SHARE` of the fit — SYNTH_qa2_ring_angle at 300-LFP / 260 µm: 7 µm, its pin as
         #     designed 15 µm, ours) is a design the estimate made fail its own check — the pin is tried as designed
@@ -1451,11 +1446,11 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
         if short and rounds <= PIN_ROUNDS + FIT_ROUNDS + 1 + (1 if as_designed else 0):
             bad_k = _tight_design_fails([_union([printed[b][k] for b in range(nbod)]) for k in range(n)], profile)
             if bad_k:
-                # FOLLOWUPS_v1.7a row H (process rule, "As designed, warn if tight"): the estimate never makes
+                # 1.7a (as designed, with a warning when tight): the estimate never makes
                 # a link loose — a tight pin stays and warns, and its design goes on as any other (its layers repaired,
                 # or not offered, with why).  A link prints loose here only for a reason of the design itself: where
                 # its failing layers stand beside the room the other part takes once assembled, the support those
-                # layers need would stand in it (v1.7 work-package, L-4b/d) — said so, without the estimate
+                # layers need would stand in it (v1.7) — said so, without the estimate
                 lim_ = delta * 1.02
                 gave = False
                 for e in short:
@@ -1481,12 +1476,12 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
         break
     sections = [_union([printed[b][k] for b in range(nbod)]) for k in range(n)]
     _at("counting the printed parts of the finished design")
-    sections, bodies_after, snapped_out = robust_sections(sections)          # v1.7 work-package (L-4a)
+    sections, bodies_after, snapped_out = robust_sections(sections)          # v1.7
     out = derive(stack, sections=sections, op="articulate_chevron", params=rep.params)
     out.meta["keep_open"] = _keep_open_loops(pins, offsets, n, k_f, clear)
     out.meta["traced"] = _traced_pins(pins, offsets, k_f)
     if slots:
-        # v1.7 work-package: the channel's room is kept open where its loop prints (the slicer runs the bead inside the
+        # v1.7: the channel's room is kept open where its loop prints (the slicer runs the bead inside the
         # material next to it), only round that loop
         import shapely.affinity as aff
         sroom = _slot_room(slots, offsets, n)
@@ -1518,8 +1513,8 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
     links_rep = [(_loop_entry(e, g, h, k_f, offsets, lev, clear, preset=preset) if e["kind_"] == "pin"
                   else _slot_entry(slot_of[e["i"]], g, h, offsets, clear, preset=preset) if e["kind_"] == "slot"
                   else _entry(e, loose_sz, g, h, offsets, {}, lev, apts, loop=True)) for e in info]
-    for e, x in zip(info, links_rep):                  # v1.7 work-package: a loose link says why it has no slotted loop
-        if e["kind_"] == "slot" and e.get("why"):     # FOLLOWUPS_v1.7a row C: why it has a slotted form, not a pin
+    for e, x in zip(info, links_rep):                  # v1.7: a loose link says why it has no slotted loop
+        if e["kind_"] == "slot" and e.get("why"):     # 1.7a: why it has a slotted form, not a pin
             x["pin_why"] = str(e["why"])
             x["text"] = x["text"] + f"; no pin here: {e['why']}"
         if e["kind_"] == "loose" and e.get("slot_why"):
@@ -1527,16 +1522,16 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
             if e.get("slot_wait"):
                 x["slot_wait"] = dict(e["slot_wait"])
             x["text"] = x["text"] + "; " + e["slot_why"]
-            if e.get("slot_forms"):                    # v1.7 work-package: both slotted forms' numbers, side by side
+            if e.get("slot_forms"):                    # v1.7: both slotted forms' numbers, side by side
                 x["slot_forms"] = e["slot_forms"]
                 fw_ = forms_words(e["slot_forms"], "standing")
                 if fw_:
                     x["text"] += "; " + fw_
-    add_pose_words(links_rep, turned)                  # v1.7 work-package: a turned part says so in its links (B-13)
+    add_pose_words(links_rep, turned)                  # v1.7: a turned part says so in its links (B-13)
     title = jointed_title(links_rep, n_parts=nbod)
     n_pin = len(pins)
     n_slot = len(slots)
-    n_flat = sum(1 for s_ in slots if s_.get("form") == "flat")     # v1.7 work-package
+    n_flat = sum(1 for s_ in slots if s_.get("form") == "flat")     # v1.7
     n_loose = sum(1 for e in info if e["kind_"] == "loose")
     n_sep = sum(1 for e in info if e["kind_"] == "separate")
     pin_um = sorted({round(2 * e["pz"]["r_print"] * 1000) for e in pins}, reverse=True)
@@ -1554,22 +1549,22 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
         "min_gap_um": None if not math.isfinite(min_gap) else round(min_gap * 1000, 2),
         "steps_over_limit": len(bad_layers), "material_label": material_text(material, profile),
         "pin_um": pin_um[0] if pin_um else None,
-        "pins_too_small": pins_too_small(info, stack, profile),  # v1.6 (process rule): the pin-size line
+        "pins_too_small": pins_too_small(info, stack, profile),  # v1.6: the pin-size line
         "levels": {str(b + 1): int(lev[b]) for b in range(nbod)},
         "roles": {str(b + 1): ("pin and loop" if any(e["P"] == b for e in pins) and any(e["C"] == b for e in pins)
                                else "pin" if any(e["P"] == b for e in pins)
                                else "loop" if any(e["C"] == b for e in pins)
-                               # v1.7 work-package: the slotted loop's two parts
+                               # v1.7: the slotted loop's two parts
                                else "loop with a channel" if any(s_["V"] == b and s_.get("form") != "flat"
                                                                  for s_ in slots)
-                               else "ring with a gap" if any(s_["V"] == b for s_ in slots)   # v1.7 work-package
+                               else "ring with a gap" if any(s_["V"] == b for s_ in slots)   # v1.7
                                else "slides into a channel" if any(s_["H"] == b and s_.get("form") != "flat"
                                                                    for s_ in slots)
                                else "passes through a gap" if any(s_["H"] == b for s_ in slots) else "")
                   for b in range(nbod)},
         "slotted": [_slot_record(s_) for s_ in slots],
         "rounds": rounds,
-        # v1.7 (process rule): the pins the preset's estimate calls tight (they stay; the link warns), and
+        # v1.7: the pins the preset's estimate calls tight (they stay; the link warns), and
         # those whose design failed layers with the pin kept (1.6's handling: the link printed loose)
         "fit_warnings": [dict(x["fit_warning"], link=x["link"]) for x in links_rep if x.get("fit_warning")],
         "fit_tight_loose": tight_loose,
@@ -1582,7 +1577,7 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
                     "offset_mm": [round(offsets[b][0], 6), round(offsets[b][1], 6)] if b in offsets else [0.0, 0.0],
                     "dz_layers": int(lev[b]) * k_f,
                     **({"pose": turned[b]["pose"].text()} if b in turned else {}),
-                    # v1.7 work-package: a slotted loop's part printed turned — what the hold gate needs to put it back
+                    # v1.7: a slotted loop's part printed turned — what the hold gate needs to put it back
                     **({"turn": _turn_record(turned[b], printed[b])} if b in turned and
                        any(s_["H"] == b or (s_.get("form") == "flat" and s_["V"] == b) for s_ in slots) else {})}
                    for b in range(nbod)]}
@@ -1630,7 +1625,7 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
                        + (f" ({n_ap} laid apart on the plate)" if n_ap else "") + "; each link says why.")
     else:
         rep.summary = f"{title}: the parts stay apart, as the original's do."
-    if n_flat:                                         # v1.7 work-package
+    if n_flat:                                         # v1.7
         fl_ = [s_ for s_ in slots if s_.get("form") == "flat"]
         vs_ = sorted({s_["V"] for s_ in fl_})
         rep.summary += (f" {n_flat} flat slotted ring{'s' if n_flat != 1 else ''}: "
@@ -1638,7 +1633,7 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
                         f"{clear * 1000:.0f} µm clear of the wire that passes through it; every ring prints lying flat, "
                         "apart, and each link comes apart only back through its gap (each link says how to assemble "
                         "it).")
-    if n_slot - n_flat:                                # v1.7 work-package
+    if n_slot - n_flat:                                # v1.7
         vs = sorted({s_["V"] for s_ in slots if s_.get("form") != "flat"})
         n_st = n_slot - n_flat
         rep.summary += (f" {n_st} slotted loop{'s' if n_st != 1 else ''}: the top of "
@@ -1647,7 +1642,7 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
                         + ("that loop prints" if len(vs) == 1 else "those loops print") + " standing, as modelled, on "
                         f"{sum(s_.get('stand_add_mm3') or 0.0 for s_ in {x['V']: x for x in slots if x.get('form') != 'flat'}.values()) * 1e9:,.0f}"
                         " µm³ of added support (each link says how to assemble it).")
-    if turned:                                         # v1.7 work-package: stated, never silent (B-13)
+    if turned:                                         # v1.7: stated, never silent (B-13)
         rep.summary += (f" {len(turned)} part{'s' if len(turned) != 1 else ''} print"
                         f"{'' if len(turned) != 1 else 's'} turned, {turned_reason(turned)} (each link says how); the "
                         "model as a whole is not turned.")
@@ -1666,7 +1661,7 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
                f"design {hfin.n_held} of {len(hfin.bodies)}")
     det.append(f"closest the parts come as printed: {min_gap * 1000:.0f} µm (target ≥ {g * 1000:.0f} µm)"
                if math.isfinite(min_gap) else "the parts never share a layer")
-    if snapped_out:                                    # v1.7 work-package (L-4a): said, never silent
+    if snapped_out:                                    # v1.7: said, never silent
         det.append(f"the finished design's outlines are on a {SNAP_MM * 1000:.1f} µm grid: two near-identical outlines "
                    "on neighbouring layers stopped the geometry library's overlay as they were")
         rep.params["outlines_snapped_um"] = round(SNAP_MM * 1000, 3)
@@ -1684,13 +1679,13 @@ def _loop_pins(ctx: dict) -> tuple[SectionStack, OpReport]:
 
 
 # --------------------------------------------------------------------------------------------------------------------- #
-# v1.7 work-package — the slotted loop: user/process keyring joint (recorded date, docs/v1.7/TARTNIK_v1.7_INSTRUCTIONS.md §2.3).
+# v1.7 — the slotted loop: the keyring joint (2026-11-12, docs/explanation/optimizer.md §2.3).
 # For a link the original locks that takes no pin: the part with no top-view hole round the link — the pin code's P,
 # whose loop stands VERTICAL (its hole runs sideways) — gets one channel straight down through its loop's top, the
 # way-on cut of `joints.way_on_cut` (everything within the fit of the other part's way down from above); the other
 # part — the pin code's loop part C, whose loop lies HORIZONTAL (a top-view hole) — keeps its shape, prints apart in
-# its own way up, and its contour slides down the channel.  Reading 1 (V = the knob part, H = the window) is user/process
-# (19:46); readings 2–4 are [VERIFY] and the case of reading 4 (a contour that does not reach the plate when its part
+# its own way up, and its contour slides down the channel.  Reading 1 (V = the knob part, H = the window) is the
+# one built; readings 2–4 are [VERIFY] and the case of reading 4 (a contour that does not reach the plate when its part
 # prints apart) is not built: the link stays loose and says so.
 # --------------------------------------------------------------------------------------------------------------------- #
 #: the local hold check of a slotted loop is made on a grid of the joint fit ÷ this (the brief, as `joints._assemble`
@@ -1728,7 +1723,7 @@ def slot_channel(V: list, Hs: list, clear: float, L: float, h: float, cancel=Non
     down ⊕ the fit: nothing may grow there), "cut_mm3" (cut + dropped), "float_mm3" (dropped), "share" (of V),
     "pieces_before", "per": [{"contour": H's contour layers, "wire_mm", "grow_mm", "fp": the cut's top view}],
     "opening_mm": the channel's narrowest width between V's pieces beside it (None when the cut leaves no two)}.
-    ``from_below`` (v1.7 work-package): each H comes up into V from below instead — the same cut with the layers counted
+    ``from_below`` (v1.7): each H comes up into V from below instead — the same cut with the layers counted
     from the top."""
     if from_below:
         r_ = slot_channel(list(V)[::-1], [list(x)[::-1] for x in Hs], clear, L, h, cancel=cancel)
@@ -1825,7 +1820,7 @@ def slot_fit_as_printed(sections: list, stack: SectionStack, profile: Any, slots
     per, wins = [], []
     for s in slots:
         oV, oH = offsets.get(s["V"], (0.0, 0.0)), offsets.get(s["H"], (0.0, 0.0))
-        # (v1.7 work-package: a flat ring's gap where that part prints, a window of one line round it — its two ends)
+        # (v1.7: a flat ring's gap where that part prints, a window of one line round it — its two ends)
         fp = s.get("fp_print") if s.get("form") == "flat" else s["fp"]
         if fp is None or fp.is_empty:
             continue
@@ -1887,14 +1882,14 @@ def slot_fit_as_printed(sections: list, stack: SectionStack, profile: Any, slots
 def _slots_of_round(info: list, pins: list, raw: list, base: list, bodies_: list, stack: SectionStack, profile: Any,
                     g: float, noise: float, clear: float, L: float, h: float, slot_forced: dict, pose_cache: dict,
                     cancel=None, forms: tuple = None, flat_cache: Optional[dict] = None) -> list:
-    """Step 4b of `_loop_pins` (v1.7 work-package, work-package): the slotted links of this round.  Each loose link the original locks,
+    """Step 4b of `_loop_pins` (v1.7): the slotted links of this round.  Each loose link the original locks,
     between two parts with no pin, whose loop part (H, a top-view hole) is wide enough to pass one line of the other
     part's loop with the fit (`slot_hole_need_mm`), and whose contour reaches the plate where H prints in its own way
-    up (reading 4 — else the link stays loose and says so: process rule, "loose parts"), may take one of two forms:
-    the STANDING slotted loop (work-package: the vertical loop V keeps its pose, one channel per vertical loop through its top
-    (`slot_channel`) within `CUT_MAX_SHARE`) or the FLAT slotted ring (work-package, `_flat_rings`: one part of the link gets a
+    up (reading 4 — else the link stays loose and says so: loose parts), may take one of two forms:
+    the STANDING slotted loop (the vertical loop V keeps its pose, one channel per vertical loop through its top
+    (`slot_channel`) within `CUT_MAX_SHARE`) or the FLAT slotted ring (`_flat_rings`: one part of the link gets a
     straight gap through its loop's wire and prints flat).  The form that adds less support (µm³) is taken, then the
-    one that cuts the smaller share (`_pick_forms`; process rule, "whichever is easiest to print").  Sets
+    one that cuts the smaller share (`_pick_forms`; the easier to print).  Sets
     ``bodies_`` (the opened part and the part that slides in, as they print) and each link's ``kind_`` = "slot";
     returns the slot records.  ``slot_forced``: {(form, link): why} — a form an earlier round refused for a link."""
     from .joints import _cut_turned, _part_mesh, part_pose, turned_back
@@ -1945,19 +1940,19 @@ def _slots_of_round(info: list, pins: list, raw: list, base: list, bodies_: list
             e["slot_why"] = f"part {Hb + 1} never meets part {Vb + 1} on its way down from above"
             continue
         if low > 0:
-            # reading 4 of §2.3: not built — process rule, answer 4: "loose parts" (the flat loop does not reach
-            # the plate, so it has nothing to rest on in the channel).  v1.7 work-package: neither slotted form is made here
-            pose_txt = pr["pose"].text() if turned_ else "as modelled"
+            # reading 4 of §2.3: not built — loose parts (the flat loop does not reach
+            # the plate, so it has nothing to rest on in the channel).  v1.7: neither slotted form is made here
             e["slot_wait"] = {"part": Hb + 1, "hang_um": round(low * h * 1000.0, 1),
-                              "pose": pose_txt}
-            e["slot_why"] = (f"a slotted loop is not made: printed apart ({pose_txt}), "
+                              "pose": pr["pose"].text() if turned_ else "as modelled"}
+            _pose_txt = pr["pose"].text() if turned_ else "as modelled"
+            e["slot_why"] = (f"a slotted loop is not made: printed apart ({_pose_txt}), "
                              f"part {Hb + 1}'s loop would hang {low * h * 1000:.0f} µm above the plate: it "
                              "does not reach the plate, so it has nothing to rest on in the channel — loose parts "
                              "(neither slotted form, standing or flat, is made where the loop does not reach the plate "
-                             "— process rule: a loop that hangs on a body above the plate stays loose parts)")
+                             "— a loop that hangs on a body above the plate stays loose parts)")
             continue
         cands.append((e, Vb, Hb, pr, H_asm, lp))
-    # the STANDING form (work-package): one channel per vertical loop (reading 2), its links in order, each while the channel
+    # the STANDING form: one channel per vertical loop (reading 2), its links in order, each while the channel
     # stays within the cap; a link left out is not given that channel and says why
     st_why: dict = {}
     groups: dict = {}                                  # V → (channel, [cands])
@@ -2002,7 +1997,7 @@ def _slots_of_round(info: list, pins: list, raw: list, base: list, bodies_: list
                                   "opened_part": Vb + 1, "support_parts_um3": {
                                       str(Vb + 1): round(v_sup * 1e9), str(c[2] + 1): round(_pose_support(c[3]) * 1e9)}}
         groups[Vb] = (ch, took, v_sup)
-    # the FLAT form (work-package), for every candidate link not refused it in an earlier round
+    # the FLAT form, for every candidate link not refused it in an earlier round
     fcache = {} if flat_cache is None else flat_cache
     fl = _flat_rings([c for c in cands if ("flat", c[0]["i"]) not in slot_forced and "flat" in forms], raw, base,
                      stack, profile, g, noise, clear, L, h, pose_cache, linked_of, set(), cancel=cancel, cache=fcache)
@@ -2111,9 +2106,9 @@ def _gap_width_mm(secs: list, lost: list, L: float, eps: Optional[float] = None)
     (its sections within a few grid steps of it), grouped within a quarter line — the two faces the gap leaves — and
     the distance between the two largest groups; None when no layer shows two.  Measured PIECE BY PIECE of what the
     cut took on the layer: a gap is the two faces one piece of the cut leaves; faces of two pieces are never paired
-    (QA's `rings_round` at 300-LFP / 200.1 µm: two notches the cut leaves on the ring's far side merged into the
+    (a blind test's `rings_round` at 300-LFP / 200.1 µm: two notches the cut leaves on the ring's far side merged into the
     largest face group on 7 layers, and 27 µm between a notch's face and a gap's face was read as the gap — the gap
-    through the wire is 95 µm on every layer, ours; FOLLOWUPS_v1.7a row B)."""
+    through the wire is 95 µm on every layer, ours; 1.7a)."""
     best = None
     eps = 4.0 * LOST_OPEN_MM if eps is None else float(eps)
     for s, x in zip(secs, lost):
@@ -2138,7 +2133,7 @@ def _gap_width_mm(secs: list, lost: list, L: float, eps: Optional[float] = None)
 
 
 def flat_gap_floor_mm(wire_mm: float, grow_mm: float, clear: float) -> float:
-    """The narrowest gap a flat slotted ring may have (FOLLOWUPS_v1.7a row B): the wire that passes it as it prints —
+    """The narrowest gap a flat slotted ring may have (1.7a): the wire that passes it as it prints —
     its widest section grown to one printed line where it is thinner (`slot_channel`'s ``wire_mm`` + 2 ``grow_mm``) —
     and the fit on each side (the same rule the channel is cut by)."""
     return float(wire_mm) + 2.0 * float(grow_mm) + 2.0 * float(clear)
@@ -2198,9 +2193,8 @@ def _turn_pad(secs_list: list, rec: Optional[dict], stack: SectionStack, profile
 def _flat_rings(cands: list, raw: list, base: list, stack: SectionStack, profile: Any, g: float, noise: float,
                 clear: float, L: float, h: float, pose_cache: dict, linked_of, busy: set, cancel=None,
                 cache: Optional[dict] = None) -> dict:
-    """v1.7 work-package — the FLAT slotted ring (process rule, "3 slotted rings"; 21:57, "On a flat orientation
-    (xy plane) the slot would be the top face if oriented vertically"; recorded date, "seperate links with geometry
-    slots should be an option").  For each candidate link, ONE part (X) gets a gap through its loop's wire; the other
+    """v1.7 — the FLAT slotted ring (three slotted rings; lying flat, in the xy plane, the slot is the face that
+    would be on top if the ring stood vertically; separate links with slots in their geometry are an option).  For each candidate link, ONE part (X) gets a gap through its loop's wire; the other
     (Y) passes through it.  Both print in their own way up, lying flat (`joints.part_pose`, as the loose parts do), and
     the gap is cut WHERE X PRINTS: Y as it prints (its own way up and support), turned into X's way up where it sits
     once assembled, comes straight down onto X from above, and X loses everything within the fit of that way down
@@ -2276,7 +2270,7 @@ def _flat_rings(cands: list, raw: list, base: list, stack: SectionStack, profile
             elif share > CUT_MAX_SHARE:
                 rec["why"] = (f"a gap in part {X + 1} would cut {100 * share:.0f} % of it (at most "
                               f"{100 * CUT_MAX_SHARE:.0f} %)")
-            else:                                      # FOLLOWUPS_v1.7a row B: never narrower than the wire + fit
+            else:                                      # 1.7a: never narrower than the wire + fit
                 p0_ = ch["per"][0]
                 floor_ = flat_gap_floor_mm(p0_["wire_mm"], p0_["grow_mm"], clear)
                 gap_ = _gap_width_mm(ch["V"], _lost(cur.get(X, X0), ch["V"]), L)
@@ -2424,7 +2418,7 @@ def _slot_checks(slots: list, asm: list, info: list, clear: float, L: float, h: 
             rec = slot_local_hold(asm[V_], asm[H_], (x0 - m, y0 - m, x1 + m, y1 + m), clear, h, cancel=cancel)
             rec["frame"] = "as modelled"
         elif flat:
-            # v1.7 work-package: the flat ring's hold, checked where the opened part prints (its way up), both parts turned
+            # v1.7: the flat ring's hold, checked where the opened part prints (its way up), both parts turned
             # alike as assembled — the gap's way out is straight up there
             reg = _union([s["fp_print"], s["hole_print"]])
             x0, y0, x1, y1 = reg.bounds
@@ -2435,7 +2429,7 @@ def _slot_checks(slots: list, asm: list, info: list, clear: float, L: float, h: 
             # faces on the cut planes (chain3 at 300 µm, layer 25: 943 vertices within 0.1 µm of the plane, no clear
             # height for `slicer.slice.plane_cuts`, so the plane is cut on the faces: 63,368 µm² against 37,988 and
             # 38,111 µm² 0.2 µm below and above), and the twice-turned ring grew 2,926 µm² into its own gap, touching
-            # the part that passes — "the gap leaves it no straight way through" (FOLLOWUPS_v1.7a, after A1; ours)
+            # the part that passes — "the gap leaves it no straight way through" (1.7a; ours)
             Xa = ([EMPTY] * pad[0] + list(s["Vframe"]) + [EMPTY] * pad[1]
                   if s.get("Vframe") is not None and len(s["Vframe"]) == n_ else
                   _turn_ext(asm[V_], vp, s["stack"], s["profile"], n_, h, pad))
@@ -2482,7 +2476,7 @@ def _slot_checks(slots: list, asm: list, info: list, clear: float, L: float, h: 
 
 
 def _slot_record(s: dict) -> dict:
-    """What the report keeps of one slotted loop (optimize_summary.json; the numbers maintainer looks at, ours)."""
+    """What the report keeps of one slotted loop (optimize_summary.json; the numbers that are read, ours)."""
     f_ = s.get("fit") or {}
     return {"link": s["i"] + 1, "vertical_part": s["V"] + 1, "horizontal_part": s["H"] + 1,
             "channel_um": None if s.get("opening_mm") is None else round(s["opening_mm"] * 1000, 1),
@@ -2499,7 +2493,7 @@ def _slot_record(s: dict) -> dict:
                                for k, v in (("channel", f_.get("channel_mm")), ("contour", f_.get("contour_mm")),
                                             ("clear", f_.get("clear_mm")))},
             "channels_on_this_loop": int(s.get("n_on_v") or 1),
-            # v1.7 work-package: which slotted form, and both forms' numbers for this link (ours; the one not taken too)
+            # v1.7: which slotted form, and both forms' numbers for this link (ours; the one not taken too)
             "form": s.get("form") or "standing", "forms": s.get("forms") or {},
             **({"opened_pose": s.get("vpose_text") or "as modelled", "way_in": "from above, as the opened part prints",
                 "gap_um": None if s.get("opening_mm") is None else round(s["opening_mm"] * 1000, 1),
@@ -2561,7 +2555,7 @@ def _slot_entry(s: dict, g: float, h: float, offsets: dict, clear: float, preset
           "fit_printed": {k: (round(float(v) * 1000, 1) if v is not None else None) for k, v in
                           (("channel_um", fp.get("channel_mm")), ("contour_um", fp.get("contour_mm")),
                            ("clear_um", fp.get("clear_mm")))}}
-    e_["form"] = s.get("form") or "standing"           # v1.7 work-package: which slotted form, both forms' numbers
+    e_["form"] = s.get("form") or "standing"           # v1.7: which slotted form, both forms' numbers
     e_["forms"] = s.get("forms") or {}
     if e_["form"] == "flat":
         return _flat_entry(s, e_, g, offsets, clear, preset)
@@ -2593,7 +2587,7 @@ def _slot_entry(s: dict, g: float, h: float, offsets: dict, clear: float, preset
 
 
 def _gap_fill_record(s: dict) -> list:
-    """v1.7 work-package: what a flat ring's gap took, back where the opened part sits once assembled — [[layer, WKT], …] —
+    """v1.7: what a flat ring's gap took, back where the opened part sits once assembled — [[layer, WKT], …] —
     for the offer gate's check that the gap is the only way apart (`hold.hold_gate`)."""
     lp = s.get("lost_print") or []
     if not lp:
@@ -2603,8 +2597,8 @@ def _gap_fill_record(s: dict) -> list:
 
 
 def forms_words(forms: dict, taken: str) -> str:
-    """v1.7 work-package: both slotted forms of a link side by side, the one taken first (process rule, "whichever
-    is easiest to print": support added, then the share cut; ours)."""
+    """v1.7: both slotted forms of a link side by side, the one taken first (the easier
+    to print: support added, then the share cut; ours)."""
     def one(name: str, x: Optional[dict]) -> str:
         if not x:
             return f"{name}: not tried"
@@ -2623,7 +2617,7 @@ def forms_words(forms: dict, taken: str) -> str:
 
 
 def _flat_entry(s: dict, e_: dict, g: float, offsets: dict, clear: float, preset: str) -> dict:
-    """v1.7 work-package: one flat slotted ring's report entry — the fields of `_slot_entry`, in its own words."""
+    """v1.7: one flat slotted ring's report entry — the fields of `_slot_entry`, in its own words."""
     from .joints import dir_words
     V, Hb = s["V"], s["H"]
     def where(b: int) -> str:
@@ -2646,8 +2640,8 @@ def _flat_entry(s: dict, e_: dict, g: float, offsets: dict, clear: float, preset
               support_parts_um3={str(V + 1): round(float(s.get("stand_add_mm3") or 0.0) * 1e9),
                                  str(Hb + 1): round(float(s.get("support_Y_mm3") or 0.0) * 1e9)},
               hold_text="through the gap: comes apart only back through its gap",
-              # (process rule, told a C-ring can come apart back through its gap: "Yes, again, seperate
-              #  links with geometry slots should be an option" — held except through its gap; the offer gate checks
+              # (a C-ring can come apart back through its gap; separate links with slots in their
+              #  geometry are still an option — held except through its gap; the offer gate checks
               #  it so: as cut it comes apart, with the gap filled again it is locked)
               lifts=s.get("lifts"), free_text="comes apart only back through its gap", hold="through its gap",
               hold_readings={"as_cut": (s.get("hold") or {}).get("level"),
@@ -2687,7 +2681,7 @@ def _flat_entry(s: dict, e_: dict, g: float, offsets: dict, clear: float, preset
 
 
 def _collar_gives_back(secs: list, took: list, off: tuple, ex: list, delta: float, profile: Any) -> list:
-    """v1.7 work-package (blind QA wave 3, L-4c; QA's `ring_angle` at 300 / 354 µm): the even wall under a turned loop stands
+    """v1.7 (a blind test's `ring_angle` at 300 / 354 µm): the even wall under a turned loop stands
     a few µm from the support `stand` grows beside it (under the loop's arm), and where that support widens by more
     than the step over a slit narrower than a line the layer fails (ours: 1.3 µm × 63 µm at layer 25, reaching 3.2 µm
     past the layer below against a 2.4 µm step; the slit 8 µm wide on the layers under it) — a sliver `stand` does not
@@ -2730,9 +2724,9 @@ def _collar_gives_back(secs: list, took: list, off: tuple, ex: list, delta: floa
 
 
 def _keep_out(secs: list, before: list, room: Optional[list]) -> list:
-    """v1.7 work-package (L-4b): what `stand` added (``secs`` over ``before``) taken out of ``room`` again — `stand` is asked
+    """v1.7: what `stand` added (``secs`` over ``before``) taken out of ``room`` again — `stand` is asked
     to keep out of it, but a support of the turned ring still grew there (ours: 11,427 µm²·layers over 23 layers of
-    QA's `ring_angle` at 300-LFP / 354 µm, the optimizer's own stack).  The part's own design is never cut."""
+    a blind test's `ring_angle` at 300-LFP / 354 µm, the optimizer's own stack).  The part's own design is never cut."""
     if not room:
         return secs
     out = list(secs)
@@ -2748,7 +2742,7 @@ def _keep_out(secs: list, before: list, room: Optional[list]) -> list:
 
 
 def _assembled_room(pins: list, bodies_: list, lev: dict, offsets: dict, n: int, k_f: int, r: float) -> dict:
-    """v1.7 work-package (blind QA wave 3, L-4b; QA's `ring_angle` at 300-LFP / 354 µm): per pinned part that prints at
+    """v1.7 (a blind test's `ring_angle` at 300-LFP / 354 µm): per pinned part that prints at
     another place than its partner, per layer of where it prints — the partner as assembled (its design before
     supports, at its place, one pad up or down) grown by ``r`` (the hold gate's least distance, `hold.ASSEMBLED_FIT_SHARE`
     of the fit): its supports may not grow there.  Without it the turned ring's own support, under its low side, stood
@@ -2793,8 +2787,8 @@ def _keep_open_loops(pins: list, offsets: dict, n: int, k_f: int, clear: float) 
 
 def fit_as_printed(sections: list, stack: SectionStack, profile: Any, pins: list, offsets: dict, k_f: int,
                    keep_open: list, traced: list, *, cancel=None) -> dict:
-    """v1.5 (P4; maintainer 09:33, "pillar tolerances versus the hole, as the model vs the 'as printed' geometry make it look
-    quite different"): each pin and its hole AS PRINTED — the design (`sections`, the printed layout) sliced in a window
+    """v1.5 (P4: the pillar's tolerance against the hole — the model and the as-printed geometry look quite
+    different): each pin and its hole AS PRINTED — the design (`sections`, the printed layout) sliced in a window
     round each hole and each pin (with the stack's kept-open spaces and traced pins), and the slicer's deposit
     (`preview.coverage.deposited_geometry`: beads of the line width, drops of the Arc) measured layer by layer.
     Returns {link index: {"hole_mm": the hole's narrowest printed width round its centre, over the loop part's layers
@@ -2873,12 +2867,12 @@ def _traced_pins(pins: list, offsets: dict, k_f: int) -> list:
 def _tight_design_fails(sections: list, profile: Any) -> list:
     """v1.7: the FAIL layers of a pin design that keeps a pin the preset's estimate calls tight (the rule check of the
     design's own layers, `count_fail_layers`).  The link then prints loose only where those layers need support in the
-    room its partner takes once assembled (FOLLOWUPS_v1.7a row H: the estimate itself never decides)."""
+    room its partner takes once assembled (1.7a: the estimate itself never decides)."""
     return count_fail_layers(sections, profile, reach_check=True, slicer_noise=True)
 
 
 def fit_warning_text(clear_um: float, fit_um: float, preset: str) -> str:
-    """v1.7 (process rule, "As designed, warn if tight"): the words of a pin's warning when the preset's
+    """v1.7 (as designed, with a warning when tight): the words of a pin's warning when the preset's
     estimate of its fit as printed is under the fit as designed."""
     who = f"with preset {preset}" if preset else "with this preset"
     if clear_um >= 0:
@@ -2932,7 +2926,7 @@ def _loop_entry(e: dict, g: float, h: float, k_f: int, offsets: dict, lev: dict,
           "design_clear_um": round((clear + float(e.get("extra_mm") or 0.0)) * 1000, 1), "moved_part": str(C + 1), "onto_part": str(P + 1),
           "offset_mm": [round(off[0], 4), round(off[1], 4)], "steps": steps, "xy_mm": [float(e["c"][0]), float(e["c"][1])],
           "top_um": round(e["k_top"] * h * 1000.0, 1), "pin_um": round(pin_um, 1),
-          # (process rule: the pin is about as tall as the part it goes through — that part's top round its
+          # (the pin is about as tall as the part it goes through — that part's top round its
           #  hole, as it lies when assembled, in the pin part's layers; the pin ends one line above it, 14:30)
           "through_top_um": round(float(e.get("k_through") or 0) * h * 1000.0, 1),
           "hole_um": round(2 * e["r_in"] * 1000, 1), "loop_hole_um": [round(hx, 1), round(hy, 1)],
@@ -2953,7 +2947,7 @@ def _loop_entry(e: dict, g: float, h: float, k_f: int, offsets: dict, lev: dict,
                   f"{e_['design_clear_um']:.0f} µm clear all round there"
                   + (f" ({e_['design_clear_um'] - clear * 1000:.0f} µm more so that it prints {clear * 1000:.0f})"
                      if e.get("extra_mm") and not e.get("fit_tight") else "")
-                  # v1.7 (work-package): a pin the estimate still calls tight says what was added and what the estimate
+                  # v1.7: a pin the estimate still calls tight says what was added and what the estimate
                   # still is — never "so that it prints 15" beside an estimate under 15
                   + (f" ({e_['design_clear_um'] - clear * 1000:.0f} µm added for a {clear * 1000:.0f} µm fit as "
                      f"printed; the estimate as printed is still {e_['fit_printed']['clear_um']:.0f} µm)"
@@ -2961,7 +2955,7 @@ def _loop_entry(e: dict, g: float, h: float, k_f: int, offsets: dict, lev: dict,
                      else "")
                   + (f"; as printed {e_['fit_printed']['clear_um']:.0f} µm" if e_["fit_printed"].get("clear_um")
                      is not None and not (e.get("extra_mm") and e.get("fit_tight")) else "")
-                  # v1.7 work-package (L-2): the pin kept as designed, and why
+                  # v1.7: the pin kept as designed, and why
                   + (f"; kept as designed: narrowed towards the estimate as printed, the parts came within "
                      f"{float(e['as_designed_mm']) * 1000:.0f} µm of each other assembled"
                      if e.get("as_designed_mm") is not None else "")
@@ -3044,13 +3038,13 @@ def _entry(e: dict, sz: dict, g: float, h: float, offsets: dict, dropped: dict, 
     room = "" if loop else f" (a pin needs ≈ {need:,.0f} µm of room)"
     e_["text"] = (f"link {e_['link']}: " + ("separate parts, as in the original" if sep else
                                             f"loose — {e.get('why') or 'no pin fits here'}{room}") + f"; {where}")
-    if not sep and e.get("why"):                       # v1.7 work-package (L-4d): the chain's reason in the link's own line
+    if not sep and e.get("why"):                       # v1.7: the chain's reason in the link's own line
         e_["pin_why"] = str(e["why"])
     return e_
 
 
 # --------------------------------------------------------------------------------------------------------------------- #
-# v1.6 — the pin-size line (process rule, "why did you revert the pin and joint changes"): at 220 µm the manta's
+# v1.6 — the pin-size line: at 220 µm the manta's
 # Jointed design is "5 loose parts" in 1.5.0 and 1.6 alike, because its loops are too small for a pin of one drop; the
 # card, the CLI's summary and optimize_summary.json say so, with the height at which the pins fit
 # --------------------------------------------------------------------------------------------------------------------- #
@@ -3091,7 +3085,7 @@ def _pin_fits_at(profile: Any, small: dict, scale: float) -> bool:
     """Whether a pin fits the loop at `scale` × the design's size, as the fit check measures it (ours): the pin is
     sized from the hole as modelled (`loop_pin_size`); a pin printed as a filled circle widens with its layers as the
     loop's wall does, and the fit check narrows it once by the shortfall — so the hole needs a one-drop pin, its
-    clearance all round and both widenings: hole ≥ `pin_need_mm` (2 · (one drop's printed radius + clearance), design rule)
+    clearance all round and both widenings: hole ≥ `pin_need_mm` (2 · (one drop's printed radius + clearance))
     + the loop's + the pin's widening
     [ASSUMED] (ours: both over the loop part's layers; 1.5.0 and 1.6 measure the SYNTH chain at 300-LFP, 420 µm, as a
     hole of 82 µm and a pin of 264 µm, modelled 189 and 159)."""
@@ -3125,8 +3119,8 @@ def pins_too_small(info: list, stack: SectionStack, profile: Any) -> Optional[di
     h_mm = _model_height_mm(stack)
     fit = None
     if uniform and h_mm and holes[0] > 0:
-        # (blind QA of wave 3, L-6: worked out from the hole AS DESIGNED — the fit is judged as designed, maintainer
-        #  recorded date, "As designed, warn if tight"; the widening as printed only warns — so the same model gives
+        # (worked out from the hole AS DESIGNED — the fit is judged as designed,
+        #  with a warning when tight; the widening as printed only warns — so the same model gives
         #  the same height at every preset with the same line, ours)
         h_um, step = h_mm * 1000.0, PIN_FIT_HEIGHT_STEP_UM
         fit = math.ceil(h_um * need_um / (holes[0] * 1000.0) / step - 1e-9) * step
@@ -3155,7 +3149,7 @@ def pin_size_line(rec: Optional[dict]) -> str:
     s = f"Too small for pins: {loops}, a pin needs {float(rec['need_um']):.0f} µm."
     fit = rec.get("fit_height_um")
     if fit:
-        # (v1.7 work-package round 2, 2026-11-14: the MODEL's height — maintainer 14:18 read "Pins fit from about N µm tall" as
+        # (v1.7 round 2, 2026-11-14: the MODEL's height — "Pins fit from about N µm tall" was read as
         #  the pin's)
         s += f" Pins fit when the model is about {float(fit):,.0f} µm tall (est.)"
         s += (", wider than the width limit allows now." if rec.get("capped_by_width") else ".")

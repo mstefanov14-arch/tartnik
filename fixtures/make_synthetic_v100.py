@@ -3,13 +3,13 @@
 fixtures/make_synthetic_v100.py — the v1.0 optimizer's SYNTHETIC test meshes (fixtures/optimizer/synthetic/).
 
 Purpose   Analytically known shapes for the v1.0 shape optimizer (docs/PLAN_v1.0.md §5). TEST FIXTURES, not data:
-          never a print, never a measurement (CLAUDE.md §4). Every file has the SYNTH_ prefix and the STL header
+          never a print, never a measurement. Every file has the SYNTH_ prefix and the STL header
           "SYNTHETIC TEST FIXTURE"; MANIFEST.json lists the construction, dimensions, what the optimizer should do and
           the SHA-256 (is_synthetic = true).
 Units     mm "as loaded", like an ordinary STL; the tests scale them into the target envelope (~0.5 mm tall,
-          ≤ 8 mm wide — process rule) with the 300-LFP preset (critical 55° [ASSUMED]).
+          ≤ 8 mm wide) with the 300-LFP preset (critical 55° [ASSUMED]).
 Usage     python3 fixtures/make_synthetic_v100.py [--out DIR] [--overwrite]      (deterministic bytes)
-Shapes (parent, 2026-10-31) — each stands in for one of user/process test models without copying it:
+Shapes (2026-10-31) — each stands in for one of the test models without copying it:
   * SYNTH_scalloped_cup   — the trashbin case: a thin-walled cup whose rim radius is r(θ) = 10 + 1·cos(24θ) mm, wall
     0.6 mm, 20 mm tall, 1 mm floor. At ~0.5 mm tall the 24 scallops are ~65 µm apart: F1 must rebuild FEWER, larger
     scallops that stay visible (not a smooth cylinder).

@@ -1,5 +1,5 @@
 """
-ajslice.gui.sheets — in-window sheets (v0.8, module): an overlay with a scrim and one centred card (title, close,
+ajslice.gui.sheets — in-window sheets (v0.8): an overlay with a scrim and one centred card (title, close,
 a scrolling body, an optional footer).  One level only — a sheet never opens another sheet; Esc or the close button
 closes it.  Used for Export, Save to library, Keyboard shortcuts and About.
 """
@@ -135,7 +135,7 @@ class Sheet(QWidget):
 
 
 # --------------------------------------------------------------------------- #
-# an image, enlarged (the coupon's feature map — QA #15)
+# an image, enlarged (the coupon's feature map)
 # --------------------------------------------------------------------------- #
 class ImageSheet(Sheet):
     """One picture: fitted to the window by default, or at 100 % (scrollable both ways); *Save…* in the footer."""
@@ -159,7 +159,7 @@ class ImageSheet(Sheet):
         foot.addWidget(self.size_lbl)
         foot.addStretch(1)
         if save is not None:
-            b = Button("Save map…", "secondary", icon_name="download", tooltip="Save the PNG (the CLI's file)")
+            b = Button("Save map…", "secondary", icon_name="download", tooltip="Save the picture as a PNG file")
             b.clicked.connect(save)
             foot.addWidget(b)
             self.save_btn = b
@@ -204,13 +204,14 @@ class ImageSheet(Sheet):
 # --------------------------------------------------------------------------- #
 # keyboard shortcuts
 # --------------------------------------------------------------------------- #
-#: v1.1 F9 (QA3 defect 9): every key the window binds (`gui.window` / `gui.project` actions) — test_v11_f9 checks that
+#: v1.1 F9: every key the window binds (`gui.window` / `gui.project` actions) — test_v11_f9 checks that
 #: each bound shortcut is listed here
 APP_KEYS = [
     ("Ctrl+O", "Open model…"), ("Ctrl+Enter", "Slice (STL) · Generate (Parametric)"),
     ("Esc", "Cancel slicing · close a sheet · clear a search"), ("Ctrl+E", "Export…"),
     ("Ctrl+Shift+O", "Optimize for AJ…"), ("Ctrl+Shift+M", "Multi-material…"),
     ("Ctrl+Shift+S", "Save to library…"), ("Ctrl+F", "Search the settings"),
+    ("Ctrl+,", "Settings: every setting in one place"),
     ("Ctrl+K", "Command palette"),
     ("Ctrl+1 · Ctrl+2 · Ctrl+3", "Slice STL · Parametric · Library"),
     ("Ctrl+N", "New / Reset (cancels a running slice)"),

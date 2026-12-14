@@ -1,26 +1,25 @@
 """
 ajslice.slicer.classify — slice polygons → Columns (pillars / struts) + PathFeatures.
 
-Decision rules (full text, thresholds and reasons: docs/classify_rules.md; all [ASSUMED] until maintainer
-tweaks them).  Per section, in this order:
+Decision rules (full text, thresholds and reasons: docs/classify_rules.md; all [ASSUMED] until the
+maintainer tunes them).  Per section, in this order:
 
-  strut  (R1, process rule: "if a 3D design is making a thin strut, assume point wise particle
-         drops") — sections are first tracked layer-to-layer; the local drift of the track gives the
+  strut  (R1: a thin strut in a 3D design prints as point-wise particle
+         drops) — sections are first tracked layer-to-layer; the local drift of the track gives the
          lean, and the section is "un-tilted" (compressed by sin(lean) along the drift) before the
          compactness test, so a tilted strut's 1/sin(lean) elongation does not turn it into a wall.
          Strut iff un-tilted MRR aspect ≤ 2.5 and un-tilted equivalent diameter ≤ profile.pillar_max_diam.
          → one Arc per layer at the section centroid, radius = clamp(D/2, droplet/2, 3·droplet/2) with D the
-           column's modelled (tilt-corrected) diameter — process rule (group convention, VERTICAL_DIAM_ARRAY.lsp:
+           column's modelled (tilt-corrected) diameter — (group convention, VERTICAL_DIAM_ARRAY.lsp:
            a pillar of diameter D is ArcR = D/2); a strut no wider than one droplet is a point drop (ArcR = droplet/2).
          For a vertical section this is exactly the v0.1 pillar rule.
-         v1.6 (work-package, review F2 / F5, user/process D1 2026-11-10): the drop must land on the section (its centroid is
-           material) and cover ≥ STRUT_DROP_COVER_MIN of it (of its true section if leaning: work-package, maintainer
+         v1.6 (2026-11-10): the drop must land on the section (its centroid is
+           material) and cover ≥ STRUT_DROP_COVER_MIN of it (of its true section if leaning,
            2026-11-10); ArcR = d/2 + (D − line)/2 so the drop prints D (`strut_arc_radius_mm`; D ≤ one line → d/2, one line
            wide); one Arc up to the widest width it prints to size (`one_arc_max_width_mm`: stroke + 2 droplets, ArcR
-           3d/2; process rule: "if the solid post was solid in the original stl then it should remain a solid
-           filled pillar") — a wider compact section up to the pillar limit prints traced (outline + fill);
+           3d/2; a post that is solid in the original STL stays a solid filled pillar) — a wider compact section up to the pillar limit prints traced (outline + fill);
            `stack.meta["no_strut"]` regions are never struts.
-         v1.6 work-package (fix 1): a strut section whose drop SUPPORT checks (a column's first drop, a drop that moved or
+         v1.6 (fix 1): a strut section whose drop SUPPORT checks (a column's first drop, a drop that moved or
            grew past one step) and whose printed disc reaches more than one allowed step past what prints on the layer
            below while the section itself does not — a non-round bit, a one-layer column on a body's edge — prints
            traced inside its outline (wall / fill) instead (`_drops_jutting`); a section whose design juts keeps its drop.
@@ -41,7 +40,7 @@ Compact sections that were NOT made struts only because they exceed pillar_max_d
 threshold) are counted (`counts["compact_over_pillar_max"]`) so the pipeline can tell the user to
 raise --pillar-max.
 
-v1.1 (process rule, design specification item 31): a strut section printed as one drop whose drop covers less than
+v1.1 (PLAN_v1.1 §4): a strut section printed as one drop whose drop covers less than
 STRUT_DROP_COVER_MIN of the section's area — the drop's printed disc (centroid, stroke / 2 + ArcR − droplet / 2, as
 `slicer.widen`'s footprint) ∩ the section / the section — is a WARN `STRUT_DROP` on that layer: "If the question is
 making a single drop strut, yes, thats fine, but maybe make it a warn layer that print speed will have to slow down
@@ -65,7 +64,7 @@ from shapely.geometry import LineString, MultiPoint, Polygon
 from shapely.ops import voronoi_diagram
 
 from ..model import (Column, Flag, PathFeature, ProcessProfile, Severity, SliceLayer, arc_radius_for_printed,
-                     printed_arc_radius_for, printed_arc_radius_mm)
+                     deposit_mm, printed_arc_radius_for, printed_arc_radius_mm)
 from ..progress import poll
 from ..rules.constraints import lean_angle_deg
 from . import reuse
@@ -79,11 +78,11 @@ STRUT_MIN_LEAN_DEG = 15.0            # [ASSUMED] tilt correction considered down
 STRUT_LEAN_WINDOW = 3                # layers each side for the local drift (lean) estimate
 NEAR_MISS_FACTOR = 2.0               # compact_over_pillar_max counts d ≤ 2 × pillar_max
 STRUT_WIDER_TOL = 1.02               # STRUT_WIDTH INFO when modelled and printed width differ by > 2 %
-ARC_R_CAP_DROPLETS = 1.5             # ArcR cap = 3 × droplet/2 (checkpoint 1 item 3, process rule)
+ARC_R_CAP_DROPLETS = 1.5             # ArcR cap = 3 × droplet/2 (checkpoint 1)
 WALL_MAX_WIDTH_DROPLETS = 2.0
 THICK_WALL_MAX_WIDTH_DROPLETS = 4.0  # [ASSUMED]
 THICK_WALL_MIN_ELONGATION = 3.0      # [ASSUMED] area / (max inscribed width)²
-#: v1.1 (process rule): a strut section its one drop covers less of than this share (drop disc ∩ section / section)
+#: v1.1: a strut section its one drop covers less of than this share (drop disc ∩ section / section)
 #: is a WARN STRUT_DROP — slow the print speed well down at that layer [ASSUMED]
 STRUT_DROP_COVER_MIN = 0.75
 STRUT_DROP_CODE = "STRUT_DROP"
@@ -103,8 +102,7 @@ def strut_arc_radius_mm(profile: ProcessProfile, width_mm: float) -> float:
 
 
 def one_arc_max_width_mm(profile: ProcessProfile) -> float:
-    """v1.6 D1 (process rule: "if the solid post was solid in the original stl then it should remain a solid
-    filled pillar"): the widest designed width ONE Arc prints to size inside the clamp [d/2, 3d/2] — the drop model's
+    """v1.6 D1 (a post that is solid in the original STL stays a solid filled pillar): the widest designed width ONE Arc prints to size inside the clamp [d/2, 3d/2] — the drop model's
     width at ArcR = 3d/2, stroke + 2 droplets (115 µm at preset 300, 116.3 µm at 300-LFP / 300-NMC; ours).  A single
     Arc that wide prints a solid post (no open-core rule for struts; the pins keep theirs, `optimize.pins`)."""
     return 2.0 * printed_arc_radius_for(profile, ARC_R_CAP_DROPLETS * profile.droplet_mm)
@@ -152,10 +150,10 @@ class _Shape:
     edge: str = "contour"        # v0.8: where a fill section's outline bead sits ("inset" | "contour"; EDGE_MODES)
     body_edge: str = "contour"   # v1.5 E1: its body's placement (`_body_edges`), taken by `edge` for fill / thick
     keep: Optional[object] = None    # v1.5 E1: the kept-open space next to this section (stack.meta["keep_open"]) or None
-    traced: bool = False             # v1.5 (parent P3): stack.meta["traced"] — never a strut, prints outline + fill
+    traced: bool = False             # v1.5 (P3): stack.meta["traced"] — never a strut, prints outline + fill
     core_traced: bool = False        # v1.6 D1: compact, but wider than one Arc prints to size → printed traced
     no_strut: bool = False           # v1.6: stack.meta["no_strut"] — never a strut, prints as a wall / fill
-    drop_jut: bool = False           # v1.6 work-package: its drop's disc would jut past the layer below, the section does
+    drop_jut: bool = False           # v1.6: its drop's disc would jut past the layer below, the section does
                                      # not → printed traced (`_drops_jutting`)
 
 
@@ -188,14 +186,14 @@ def _untilt(s: _Shape, vx: float, vy: float) -> tuple[float, float, float]:
 
 @dataclass
 class _TrueSection:
-    """v1.6 work-package: a leaning section's TRUE section and the drop's place (its centroid), for `_drop_cover_ok`."""
+    """v1.6: a leaning section's TRUE section and the drop's place (its centroid), for `_drop_cover_ok`."""
     poly: Polygon
     cx: float
     cy: float
 
 
 def _true_section(s: _Shape, vx: float, vy: float) -> _TrueSection:
-    """v1.6 work-package (process rule: "Check the true section"): the section cut square to a leaning strut's axis — the
+    """v1.6 (the true section is checked): the section cut square to a leaning strut's axis — the
     sliced section compressed by sin(lean) along the drift (vx, vy) about its centroid, as `_untilt` does for the aspect
     (a turned copy: a cover does not depend on the turn; the centroid stays where the drop goes)."""
     vn = math.hypot(vx, vy)
@@ -266,7 +264,7 @@ PREP_SPAN = ((0.0, 0.12), (0.12, 0.2), (0.2, 1.0))
 
 
 def _is_traced(s: _Shape, k: int, traced: Optional[list]) -> bool:
-    """v1.5 (parent P3): `stack.meta["traced"]` = [{"k0", "k1" (inclusive), "xy" (mm), "r" (mm)}, …] — a section whose
+    """v1.5 (P3): `stack.meta["traced"]` = [{"k0", "k1" (inclusive), "xy" (mm), "r" (mm)}, …] — a section whose
     centroid lies within r of xy on a layer k0 ≤ k ≤ k1 is printed traced (outline + fill), never as a strut drop."""
     for t in traced or ():
         try:
@@ -286,7 +284,7 @@ def _drop_lands_on_section(s: _Shape) -> bool:
 
 
 def _no_strut_at(no_strut, k: int):
-    """v1.6 (work-package's hook): the region of layer k (a geometry, or None) where `stack.meta["no_strut"]` says nothing is a
+    """v1.6 (the hook): the region of layer k (a geometry, or None) where `stack.meta["no_strut"]` says nothing is a
     strut — a list indexed by k or {k: …}, each entry a polygon or a list of polygons (mm); None / empty → none."""
     try:
         g = no_strut.get(k) if isinstance(no_strut, dict) else (no_strut[k] if 0 <= k < len(no_strut) else None)
@@ -306,7 +304,7 @@ def _no_strut_at(no_strut, k: int):
 
 
 def _drop_cover_ok(rows: list, profile: ProcessProfile) -> list:
-    """v1.6 (work-package): per (section, width) in `rows`, whether its one drop — at the centroid, ArcR for that width (D1),
+    """v1.6: per (section, width) in `rows`, whether its one drop — at the centroid, ArcR for that width (D1),
     the printed disc of the drop model — covers at least STRUT_DROP_COVER_MIN of it (`strut_drop_cover`, vectorised)."""
     if not rows:
         return []
@@ -333,12 +331,12 @@ def _classify_struts(per_layer: list[tuple[int, list[_Shape]]], profile: Process
     """Mark strut sections (kind = "pillar") and near misses in place (R1).  v1.5: sections `_is_traced` are left out
     (marked ``traced``): they print as outline + fill like any compact section over the pillar maximum.
 
-    v1.6 (work-package; review F2, user/process D1): a compact section is a strut only when (1) its one drop lands on it — the
-    centroid is material (review T08: a tube's centroid lies in its hole); (2) one Arc prints it to size — its width is
-    at most `strut_max_width_mm` (process rule); a wider one up to the pillar limit is ``core_traced``: it
+    v1.6: a compact section is a strut only when (1) its one drop lands on it — the
+    centroid is material (a tube's centroid lies in its hole); (2) one Arc prints it to size — its width is
+    at most `strut_max_width_mm`; a wider one up to the pillar limit is ``core_traced``: it
     prints traced, outline + fill with the bead inside, solid; (3) that drop's printed disc covers at
-    least STRUT_DROP_COVER_MIN of it — of its TRUE section when the tilt correction took it as leaning (v1.6 work-package, maintainer
-    2026-11-10: "Check the true section"; the STRUT_DROP WARN still says how much of the sliced section its drop
+    least STRUT_DROP_COVER_MIN of it — of its TRUE section when the tilt correction took it as leaning (v1.6,
+    2026-11-10; the STRUT_DROP WARN still says how much of the sliced section its drop
     covers).  Otherwise it is a wall / fill.
     Sections in `no_strut` (`stack.meta["no_strut"]`, `_no_strut_at`: centroid inside) are never struts.  Near misses
     are only the sections a higher `--pillar-max` would make struts.  Returns counts for the notes."""
@@ -368,7 +366,7 @@ def _classify_struts(per_layer: list[tuple[int, list[_Shape]]], profile: Process
     counts = {"strut_off_material": 0, "strut_traced": 0, "strut_low_cover": 0,
               "no_strut": sum(s.no_strut for s in lookup.values())}
     need_cover: list = []                                    # (section, width) whose drop cover decides
-    need_true: list = []                                     # v1.6 work-package: (leaning section, its true section)
+    need_true: list = []                                     # v1.6: (leaning section, its true section)
     for t_i, tr in enumerate(tracks):
         if on_prep is not None:
             on_prep("un-tilting strut track", t_i + 1, len(tracks), tr[0][0], PREP_SPAN[1])
@@ -387,7 +385,7 @@ def _classify_struts(per_layer: list[tuple[int, list[_Shape]]], profile: Process
                     leaning = True
             if s.aspect_true <= PILLAR_MAX_ASPECT:
                 if s.d_true <= pmax:
-                    if not _drop_lands_on_section(s):                  # review T08: a wall / fill
+                    if not _drop_lands_on_section(s):                  # a wall / fill
                         counts["strut_off_material"] += 1
                     elif (min(s.d_true, s.short) if leaning else s.d_true) > smax * (1.0 + 1e-9):
                         # D1: wider than one Arc prints to size.  A leaning strut is judged by its narrow side as
@@ -396,9 +394,9 @@ def _classify_struts(per_layer: list[tuple[int, list[_Shape]]], profile: Process
                         s.core_traced = True
                         counts["strut_traced"] += 1
                     elif leaning:
-                        # v1.6 work-package (process rule: "Check the true section"): a leaning section is a strut only
+                        # v1.6 (the true section is checked): a leaning section is a strut only
                         # when its one drop covers ≥ STRUT_DROP_COVER_MIN of its TRUE section (cut square to the axis),
-                        # as an upright one; the lean's stretch alone no longer exempts it (work-package: a '+' at 75°).  The
+                        # as an upright one; the lean's stretch alone no longer exempts it (a '+' at 75°).  The
                         # STRUT_DROP WARN still measures the sliced section (a round strut leaning under ~48.6°)
                         need_true.append((s, _true_section(s, vx, vy)))
                     else:
@@ -410,7 +408,7 @@ def _classify_struts(per_layer: list[tuple[int, list[_Shape]]], profile: Process
             s.kind = "pillar"
         else:
             counts["strut_low_cover"] += 1
-    for (s, _), ok in zip(need_true, _drop_cover_ok([(t, s.d_true) for s, t in need_true], profile)):   # v1.6 work-package
+    for (s, _), ok in zip(need_true, _drop_cover_ok([(t, s.d_true) for s, t in need_true], profile)):   # v1.6
         if ok:
             s.kind = "pillar"
         else:
@@ -419,16 +417,16 @@ def _classify_struts(per_layer: list[tuple[int, list[_Shape]]], profile: Process
 
 
 def layer_width_mm(s: _Shape) -> float:
-    """v1.6 (work-package): the width a strut section prints to (D1) on its own layer — its un-tilted equivalent diameter,
+    """v1.6: the width a strut section prints to (D1) on its own layer — its un-tilted equivalent diameter,
     and for a section the tilt correction un-tilted (a leaning strut) its narrow side as sliced, min(un-tilted Ø, MRR
-    short side), as `_classify_struts` judges one (work-package: the lean estimate is biased near a track's ends)."""
+    short side), as `_classify_struts` judges one (the lean estimate is biased near a track's ends)."""
     if s.d_true < 2.0 * s.r_eq - 1e-12:                    # un-tilted: a leaning strut
         return min(s.d_true, s.short)
     return s.d_true
 
 
 def _layer_radii(profile: ProcessProfile, shapes: list, ks: list, r: float, step: float) -> dict:
-    """v1.6 (work-package, process rule "fix it now in wave 1"): a column's drop size per layer.  Each layer's ArcR is D1's
+    """v1.6: a column's drop size per layer.  Each layer's ArcR is D1's
     for its own section (`strut_arc_radius_mm` of `layer_width_mm`, inside D1's clamp).  Only when the column's one ArcR
     `r` would print some layer's edge more than one allowed step `step` (layer height / tan critical) off that layer's
     own size (printed radii compared: stroke / 2 + ArcR − droplet / 2 differs by the ArcR difference; a section under
@@ -453,6 +451,9 @@ def _build_columns(per_layer: list[tuple[int, list[_Shape]]], profile: ProcessPr
             return z_of_k[k1] - z_of_k[k0]
         return (k1 - k0) * lh
 
+    # the lean as the checks judge it: over the layer spacing, or with a fitted growth range over the pillars' low end
+    f_lean = profile.lean_growth_factor("pillar")
+    dz_lean = dz if f_lean == 1.0 else (lambda k0, k1: dz(k0, k1) * f_lean)
     crit = profile.critical_angle_deg
     tanc = math.tan(math.radians(crit)) if 0.0 < crit < 90.0 else math.inf
 
@@ -486,7 +487,7 @@ def _build_columns(per_layer: list[tuple[int, list[_Shape]]], profile: ProcessPr
         col = Column(id=cid, centers=centers, radius_mm=r, base_xy=(centers[0][1], centers[0][2]),
                      layer_name=f"PILLAR_{cid}", radii=_layer_radii(profile, [by_k[k][i] for k, i, _, _ in tr],
                                                                     [k for k, _, _, _ in tr], r, step))
-        col.lean_deg = [lean_angle_deg(x1 - x0, y1 - y0, dz(k0, k1))
+        col.lean_deg = [lean_angle_deg(x1 - x0, y1 - y0, dz_lean(k0, k1))
                         for (k0, x0, y0), (k1, x1, y1) in zip(centers, centers[1:])]
         col.min_lean_deg = min(col.lean_deg) if col.lean_deg else 90.0
         widths[cid] = w_model
@@ -495,7 +496,7 @@ def _build_columns(per_layer: list[tuple[int, list[_Shape]]], profile: ProcessPr
 
 
 # --------------------------------------------------------------------------- #
-# v1.6 work-package (fix 1): a drop that juts past what prints below, on a section that does not, prints traced
+# v1.6 (fix 1): a drop that juts past what prints below, on a section that does not, prints traced
 # --------------------------------------------------------------------------- #
 #: rounds of `_drops_jutting` (each round only takes sections out of columns, and every column that lost one is rebuilt
 #: and checked again) — an iteration cap, not a physical value (ours)
@@ -543,7 +544,7 @@ def _juts_past(geom, B, lim: float, d: float) -> bool:
 
 def _drops_jutting(per_layer: list[tuple[int, list[_Shape]]], columns: list[Column], profile: ProcessProfile,
                    z_of_k: dict[int, float]) -> list[_Shape]:
-    """v1.6 work-package (fix 1; user/process rule "an optimized design never FAILs in the program's own slice"): the strut sections
+    """v1.6 (fix 1; the rule "an optimized design never FAILs in the program's own slice"): the strut sections
     whose one drop prints a disc (M1: stroke / 2 + ArcR − droplet / 2) reaching more than one allowed step (layer
     height / tan critical) past what prints on the layer below (`_print_region`, as `slicer.support` counts it) while
     the section itself does not — a non-round bit, a short one-layer column on the edge of a body: the round print of a
@@ -551,11 +552,12 @@ def _drops_jutting(per_layer: list[tuple[int, list[_Shape]]], columns: list[Colu
     D1–D3) instead of one drop.  A section whose design juts (a nail's head, a pillar head, a strut starting in mid-air)
     keeps its drop and SUPPORT judges it as before.  Only a drop SUPPORT checks is looked at: a column's first drop,
     or a drop that moved or grew by more than one step (a drop repeating the drop below, or whose step is ANGLE's —
-    work-package fix 3 — is never SUPPORT's).  Layer 0 and the stack's first layer stand on the substrate."""
+    fix 3 — is never SUPPORT's).  Layer 0 and the stack's first layer stand on the substrate."""
     from ..rules.constraints import step_below_critical
     d, stroke = profile.droplet_mm, profile.arc_stroke_mm
     crit = profile.critical_angle_deg
     tanc = math.tan(math.radians(crit)) if 0.0 < crit < 90.0 else math.inf
+    f_sup, f_ang = profile.lean_growth_factor(None), profile.lean_growth_factor("pillar")
     by_k = dict(per_layer)
     k_first = min(by_k) if by_k else 0
     shape_at = {(k, s.cx, s.cy): s for k, shapes in per_layer for s in shapes if s.kind == "pillar"}
@@ -582,13 +584,16 @@ def _drops_jutting(per_layer: list[tuple[int, list[_Shape]]], columns: list[Colu
                 prev = cur
                 continue
             dz = (z_of_k[k] - z_of_k[k - 1]) if (k in z_of_k and (k - 1) in z_of_k) else profile.layer_height_mm
-            lim = dz / tanc if dz > 0 else 0.0
+            # the step SUPPORT allows (at its growth: the layer spacing, or the lowest low end of a fitted growth
+            # range) and ANGLE's own test (at the pillars' low end): the same growths as the checks this mirrors
+            lim = (dz if f_sup == 1.0 else dz * f_sup) / tanc if dz > 0 else 0.0
             if prev is not None and prev[0] == k - 1:
                 move = math.hypot(x - prev[1], y - prev[2])
                 if move + max(0.0, r - prev[3]) <= lim * (1.0 + 1e-9) + 1e-12:
                     prev = cur
                     continue                   # within one step of the drop below: its disc cannot jut past it
-                if r <= prev[3] and step_below_critical(profile, x - prev[1], y - prev[2], dz):
+                if r <= prev[3] and step_below_critical(profile, x - prev[1], y - prev[2],
+                                                        dz if f_ang == 1.0 else dz * f_ang):
                     prev = cur
                     continue                   # ANGLE's step (fix 3): not SUPPORT's
             prev = cur
@@ -612,7 +617,7 @@ def _drops_jutting(per_layer: list[tuple[int, list[_Shape]]], columns: list[Colu
 
 
 # --------------------------------------------------------------------------- #
-# v1.1 (process rule): a strut printed as one drop that covers only part of its section → WARN, slow down there
+# v1.1: a strut printed as one drop that covers only part of its section → WARN, slow down there
 # --------------------------------------------------------------------------- #
 def strut_drop_cover(poly: Polygon, x: float, y: float, arc_r_mm: float, droplet_mm: float,
                      stroke_mm: Optional[float] = None) -> float:
@@ -652,7 +657,7 @@ def _strut_drop_flags(per_layer: list[tuple[int, list[_Shape]]], columns: list[C
         for (k, x, y) in c.centers:
             s = shape_at.get((k, x, y))
             if s is not None and s.poly.area > 0.0:
-                # v1.6 (work-package): the drop the column prints on this layer
+                # v1.6: the drop the column prints on this layer
                 rows.append((k, c, s, printed_arc_radius_mm(c.radius_at(k), d, profile.arc_stroke_mm)
                              if c.radii else r))
     if not rows:
@@ -719,22 +724,24 @@ def _boundary_clearance(poly: Polygon):
 
 
 def wall_centrelines(poly: Polygon, droplet_mm: float, max_points: int = 3000,
-                     notes: Optional[list[str]] = None, line_width_mm: Optional[float] = None) -> list[list[Pt]]:
+                     notes: Optional[list[str]] = None, line_width_mm: Optional[float] = None,
+                     errors: Optional[list] = None) -> list[list[Pt]]:
     """Centreline polylines of a thin polygon (may be several when branched); a one-hole section is ONE closed
     ring (v0.4: always — see `_one_ring`), plus open pieces only for real branches that leave the ring's bead.
-    `line_width_mm` = the printed width of one trace (`ProcessProfile.line_width_mm`, process rule); None →
-    the droplet (v0.4 before the line-width field)."""
-    paths = _medial_paths(poly, droplet_mm, max_points, notes)
+    `line_width_mm` = the printed width of one trace (`ProcessProfile.line_width_mm`); None →
+    the droplet (v0.4 before the line-width field).  `errors` (optional list) receives the exception of a medial-axis
+    search that raised (the Voronoi diagram), as a fact for a caller that must say so."""
+    paths = _medial_paths(poly, droplet_mm, max_points, notes, errors)
     if len(poly.interiors) == 1:
         paths = _one_ring(poly, paths, droplet_mm, line_width_mm)
     return paths
 
 
 def _one_ring(poly: Polygon, paths: list[list[Pt]], d: float, lw: Optional[float] = None) -> list[list[Pt]]:
-    """process rule: a ring-shaped (one-hole) thin section is ONE continuous closed polyline per layer.
+    """A ring-shaped (one-hole) thin section is ONE continuous closed polyline per layer.
     v0.2–v0.3 relied on the pruned Voronoi graph being one cycle; on a wavy ring whose width drops below the
     sampling / clearance thresholds (the Sand dune vase at ×0.006: ~21 µm wide, 13–30 µm) the graph broke into
-    21–28 open pieces routed differently on every layer (~78 % bead coverage, measured by module).  Now: when the
+    21–28 open pieces routed differently on every layer (~78 % bead coverage, measured by).  Now: when the
     medial cover is not already exactly one closed ring, the ring is rebuilt from the polygon (`_mid_ring`, ordered
     along the found ring if any, else along the hole), and only the parts of the open pieces that leave the ring's
     bead (≥ droplet/2 long — a real spoke or tab) are kept (v0.4, ours)."""
@@ -761,7 +768,7 @@ def _one_ring(poly: Polygon, paths: list[list[Pt]], d: float, lw: Optional[float
 
 
 def _medial_paths(poly: Polygon, droplet_mm: float, max_points: int = 3000,
-                  notes: Optional[list[str]] = None) -> list[list[Pt]]:
+                  notes: Optional[list[str]] = None, errors: Optional[list] = None) -> list[list[Pt]]:
     """Centreline polylines of a thin polygon from its medial axis (v0.2–v0.3 `wall_centrelines`).
 
     Medial axis ≈ Voronoi edges of densified boundary samples that lie inside the
@@ -788,6 +795,8 @@ def _medial_paths(poly: Polygon, droplet_mm: float, max_points: int = 3000,
         log.warning("voronoi failed: %s", exc)
         if notes is not None:
             notes.append(f"medial axis (Voronoi) failed: {exc}")
+        if errors is not None:
+            errors.append(exc)
         return []
     parts = []
     for g in getattr(vd, "geoms", [vd]):
@@ -817,7 +826,7 @@ def _medial_cover_nx(S: np.ndarray, clearance, poly: Polygon, droplet_mm: float,
     """The medial edges `S` (n, 2, 2) inside the polygon → its centreline paths, unsorted: the graph (nodes = the end
     points rounded to 0.1 nm), its spurs pruned, each component ONE closed ring or covered by its longest paths.
 
-    The networkx code up to v1.1 (kept as the reference `_medial_cover` is tested against; QA3: user/process FlyinProp
+    The networkx code up to v1.1 (kept as the reference `_medial_cover` is tested against; the FlyinProp
     re-cut spent most of its 23-minute export check here, 177 thin walls on 54 layers)."""
     G = nx.Graph()
     for a, b in S:
@@ -1199,7 +1208,7 @@ def _mid_ring(poly: Polygon, cyc: Optional[list[Pt]]) -> Optional[list[Pt]]:
     return ring + [ring[0]]
 
 
-RING_MIN_COVER = 0.95         # [ASSUMED] (parent 2026-10-24): a one-hole ring's bead should cover ≥ 95 % of the section
+RING_MIN_COVER = 0.95         # [ASSUMED] (2026-10-24): a one-hole ring's bead should cover ≥ 95 % of the section
 RING_OFFSET_MARGIN_DROPLETS = 1.0 / 60.0   # offset rings sit (w/2 − w/60) from their contour, w = the bead width
 
 
@@ -1226,7 +1235,7 @@ def _best_covering_ring(poly: Polygon, ring: list[Pt], d: float) -> list[Pt]:
     """Keep the centred ring when its bead covers ≥ RING_MIN_COVER of the section; otherwise the ring offset from
     the hole or from the exterior (bead edge on that contour) if one of them reaches it — on the Sand dune vase the
     exterior has ~8 µm dune fins that a centred 30 µm bead misses (centred 94–96.5 %, hole-offset 98.4–98.6 %).  A
-    ring wider than one bead (a 50 µm cone wall) is covered by neither and stays centred (maintainer: one ring) (ours)."""
+    ring wider than one bead (a 50 µm cone wall) is covered by neither and stays centred (one ring) (ours)."""
     c0 = _ring_cover(poly, ring, d)
     if c0 >= RING_MIN_COVER:
         return ring
@@ -1381,7 +1390,7 @@ RING_MIN_SHARE = 0.9   # a component whose single cycle carries ≥ 90 % of its 
 
 
 def _ring_cycle(H: nx.Graph) -> Optional[list[Pt]]:
-    """Ring wall (process rule: "one continuous ring" per layer): if H is a simple cycle, or
+    """Ring wall (one continuous ring per layer): if H is a simple cycle, or
     has exactly ONE cycle carrying ≥ RING_MIN_SHARE of its edge length (the rest = residual spurs),
     return that cycle closed; else None (the longest-path cover handles branched walls)."""
     cyc = _simple_cycle(H)
@@ -1402,7 +1411,7 @@ def _path_cover(H: nx.Graph, min_len: float) -> list[list[Pt]]:
     (≥ min_len), remove its edges, re-measure only the pieces it split (v0.4, S3).
 
     v0.2–v0.3 took the longest path of the component holding the first node and stopped as soon as that one was
-    short — once the first removal split the graph, every other piece could be lost: user/process cable holder kept
+    short — once the first removal split the graph, every other piece could be lost: the cable holder kept
     1.09 mm of its 2.3 mm wall centreline, the vase ~40 %; which pieces survived depended on the node order
     (so on the slice's vertex positions)."""
     import heapq
@@ -1510,11 +1519,11 @@ def _closed_ring_feature(v: list[Pt], k: int, pid: str, ring_tol: float, tol: Op
 
 
 WIDE_WALL_DROPLETS = 1.05    # [ASSUMED] a wall whose widest point is more than this × the printed LINE width (55 µm
-                             # preset, process rule) cannot be covered by one trace
+                             # preset) cannot be covered by one trace
 #: v0.4 (S3, coverage): "centreline" = SPEC A.2 (one centreline per wall ≤ 2 droplets — a 40 µm wall gets ~75 % bead
 #: coverage, pinned by blind tests b02 / b06); "loops" = walls wider than one bead (and not one-hole rings) get the
 #: contour loops inset by droplet/2 (bead edge on the contour, like a thick wall's outer ring) plus the centreline
-#: pieces those loops do not reach (thinner parts) — ≥ 95 % coverage, more features.  maintainer / the parent to choose.
+#: pieces those loops do not reach (thinner parts) — ≥ 95 % coverage, more features.  For the maintainer to choose.
 WIDE_WALLS_DEFAULT = "centreline"
 
 
@@ -1579,7 +1588,7 @@ def _wall_paths(s: _Shape, k: int, i: int, d: float, tol: float, flags: list[Fla
         # failure (Voronoi error, or no centreline in a longer wall) warns and draws the outline.  v1.6 (rules card
         # 2026-11-10, D1 beside D2: narrower than one line → one line wide, centred): the small one is one trace along
         # its long axis through its middle, no longer its outline (whose bead stood half a line outside all round).
-        # v1.6 work-package fix 1: a compact bit taken off its drop (`_drops_jutting`) is one trace through its middle too —
+        # v1.6 fix 1: a compact bit taken off its drop (`_drops_jutting`) is one trace through its middle too —
         # never its outline, whose bead would stand half a line outside it, where its drop's disc stood
         too_small = polygon_mrr_dims(s.poly)[1] < 2.0 * d or s.drop_jut
         failed = any(n.startswith("medial axis") for n in notes)
@@ -1677,14 +1686,15 @@ def _contour_growth(s: _Shape, k: int, by_k: dict[int, list[_Shape]], z_of_k: di
 
 
 def _tilt_ring(s: _Shape, k: int, by_k: dict[int, list[_Shape]], z_of_k: dict[int, float],
-               d: float, lw: Optional[float] = None) -> Optional[_TiltRing]:
+               d: float, lw: Optional[float] = None, dep: Optional[float] = None) -> Optional[_TiltRing]:
     """A one-hole section that is too wide for the wall rule as sliced, but whose TRUE thickness
     (slice width × sin θ, θ = lean of its down-facing contour) is ≤ 2 droplets: ONE closed ring
-    (process rule: a bowl wall is one continuous ring).  [ASSUMED] rule, docs/classify_rules.md §4."""
+    (a bowl wall is one continuous ring).  [ASSUMED] rule, docs/classify_rules.md §4."""
     if len(s.poly.interiors) != 1:
         return None
+    wd = d if dep is None else dep      # the width test reads the deposit size (`model.deposit_mm`); the ring's place d
     s_min = math.sin(math.radians(TILT_WALL_MIN_LEAN_DEG))
-    if not is_thinner_than(s.poly, WALL_MAX_WIDTH_DROPLETS * d / s_min):
+    if not is_thinner_than(s.poly, WALL_MAX_WIDTH_DROPLETS * wd / s_min):
         return None
     leans = []
     ge = _contour_growth(s, k, by_k, z_of_k, hole=False)
@@ -1698,7 +1708,7 @@ def _tilt_ring(s: _Shape, k: int, by_k: dict[int, list[_Shape]], z_of_k: dict[in
     lean, side = min(leans)
     if lean < TILT_WALL_MIN_LEAN_DEG:
         return None
-    if not is_thinner_than(s.poly, WALL_MAX_WIDTH_DROPLETS * d / math.sin(math.radians(lean))):
+    if not is_thinner_than(s.poly, WALL_MAX_WIDTH_DROPLETS * wd / math.sin(math.radians(lean))):
         return None
     w = 2.0 * s.poly.area / s.poly.length if s.poly.length > 0 else 0.0     # mean slice width
     # v1.6 D3: the bead's edge on the down-facing contour is half the LINE in (was half a droplet: a 55 µm bead stood
@@ -1729,8 +1739,8 @@ def _tilt_ring_path(s: _Shape, tr: _TiltRing, k: int, i: int, d: float, tol: flo
 
 def _thick_wall_paths(s: _Shape, k: int, i: int, d: float, pitch: float, tol: float,
                       lw: Optional[float] = None) -> list[PathFeature]:
-    """v1.6 D3 (process rule "yes"): the rings start half the printed LINE width inside the contour, so the outer
-    bead's edge lands on it (before: half a droplet — a 55 µm bead stood 12.5 µm out on each side, review F5)."""
+    """v1.6 D3: the rings start half the printed LINE width inside the contour, so the outer
+    bead's edge lands on it (before: half a droplet — a 55 µm bead stood 12.5 µm out on each side)."""
     feats = []
     for j, (verts, closed) in enumerate(concentric_fill(s.poly, lw or d, pitch, tol)):
         if len(verts) < 2:
@@ -1879,8 +1889,7 @@ def _partial_inset(poly: Polygon, q0, links: list, lw: float, tiny: float, pts):
 
 
 def edge_outline(poly: Polygon, lw: float, inset: bool = True, keep=None) -> tuple:
-    """v1.5 E1 (process rule: "make the printed file as close to the 3D body as possible … whatever would clear
-    those ridges"): (the region whose boundary carries the outline bead's CENTRE — a Polygon, or a MultiPolygon where the
+    """v1.5 E1 (the printed file as close to the 3D body as possible, clearing those ridges): (the region whose boundary carries the outline bead's CENTRE — a Polygon, or a MultiPolygon where the
     section's inset falls apart but its beads still join it —, how it was placed).
 
     ``inset``: the bead's outer edge on the design contour — `poly` shrunk by half the line width L ("inset", as
@@ -1975,7 +1984,7 @@ def _outline_and_fill(poly: Polygon, short: float, long_: float, k: int, tag: st
     return out + feats
 
 
-#: v0.8 (process rule: "Fill outlines should be fit as you determine is best, or depending on the design"): where a
+#: v0.8 (fill outlines follow the design): where a
 #: fill section's outline bead sits — "contour" (v0.1–v0.7: centred ON the design contour, the print L/2 wider all
 #: round, holes and gaps L narrower — full coverage), "inset" (centred L/2 inside: the bead's outer edge lands on the
 #: design contour, holes and gaps keep their size), "auto" (the pipeline default: inset where the design has holes or a
@@ -1994,9 +2003,9 @@ def _max_inscribed_width(poly: Polygon) -> float:
     return 2.0 * float(poly.exterior.distance(p) if not poly.interiors else poly.boundary.distance(p))
 
 
-#: v0.4.1 (parent, 2026-10-25) [ASSUMED] — maintainer to confirm: a ONE-HOLE section (a ring: a bowl or vase wall) whose
+#: v0.4.1 (2026-10-25) [ASSUMED] — for the maintainer to confirm: a ONE-HOLE section (a ring: a bowl or vase wall) whose
 #: widest point is at most this many printed line widths (1.5 × 55 µm = 82.5 µm) is a ring wall — ONE closed ring per
-#: layer (process rule), not concentric loops.  Found on user/process vase at the v0.4 suggested size (×0.0151):
+#: layer, not concentric loops.  Found on the vase at the v0.4 suggested size (×0.0151):
 #: its 60–76 µm wall was a "thick wall" → one open loop + ~35 island loops per layer (31,690 features); one ring now
 #: (941 features), the bead (55 µm) covering ~78 % of the 60–76 µm wall.  0 / None restores v0.4.
 RING_WALL_MAX_LINES: Optional[float] = 1.5
@@ -2004,7 +2013,7 @@ RING_WALL_MAX_LINES: Optional[float] = 1.5
 
 def _is_ring_wall(s: _Shape, lw: Optional[float]) -> bool:
     """v0.4.1: a one-hole section no wider than RING_WALL_MAX_LINES printed line widths (checked after the
-    leaning-ring test, which keeps its own placement, design rule (2))."""
+    leaning-ring test, which keeps its own placement, (2))."""
     return bool(lw is not None and RING_WALL_MAX_LINES and len(s.poly.interiors) == 1
                 and is_thinner_than(s.poly, float(RING_WALL_MAX_LINES) * lw))
 
@@ -2065,6 +2074,7 @@ class _PassCfg:
     lw: Optional[float] = None       # printed line width of one trace (mm); None → droplet
     edge: str = "contour"            # v0.8: EDGE_MODES
     edge_gap: float = 0.0            # v0.8: "auto" insets a fill section with a neighbour closer than this (mm)
+    dep: Optional[float] = None      # the deposit size of the wall rule (mm, `model.deposit_mm`); None → d
 
 
 def _poly_paths(s: _Shape, k: int, i: int, cfg: _PassCfg) -> tuple[list[PathFeature], list[Flag], dict]:
@@ -2155,15 +2165,15 @@ def _bodies(per_layer: list[tuple[int, list[_Shape]]]) -> list[list[tuple[int, i
 
 
 def _body_edges(per_layer: list[tuple[int, list[_Shape]]], cfg: _PassCfg, pad_tol: float) -> dict:
-    """v1.5 E1 (process rule): where each section's outline bead runs, decided PER BODY over its whole height
+    """v1.5 E1: where each section's outline bead runs, decided PER BODY over its whole height
     (`_bodies`), never per layer — before 1.5 each layer chose on its own (a hole or a close neighbour → inset, else on
     the contour), and the printed wall stepped out and back by half a line between layers (the Benchy's ridges).
     "inset" / "contour" apply to every body.  A section `traced` (stack.meta) is always inset.
 
-    v1.6 D2 (process rule: "the outer boundary of any print should be the outer edge of any line or printed
-    droplet"): "auto" insets EVERY body — the bead's outer edge on the model.  1.5's flat-pad exception (the same solid,
+    v1.6 D2 (the outer boundary of any print is the outer edge of a line or a printed
+    droplet): "auto" insets EVERY body — the bead's outer edge on the model.  1.5's flat-pad exception (the same solid,
     isolated section on every layer kept its outline on the contour for full coverage, so a 4 mm pad printed one line
-    wider, and so did a 300 µm cube, a post or a straight wall; review F5) is gone; full coverage is ``edge="contour"``,
+    wider, and so did a 300 µm cube, a post or a straight wall) is gone; full coverage is ``edge="contour"``,
     the user's explicit choice (*Full coverage*: the print one line wider).  Sets ``body_edge`` on every section;
     returns counts for the notes (none since 1.6; `pad_tol` is kept for the callers)."""
     flat = [s for _, shapes in per_layer for s in shapes]
@@ -2196,9 +2206,9 @@ def _layer_pass(k: int, shapes: list[_Shape], dropped_subtrace: int, by_k: dict[
     n = {"pillar": 0, "wall": 0, "thick": 0, "fill": 0}
     for i, s in enumerate(shapes):
         if s.kind != "pillar":
-            s.kind = _width_kind(s, d, cfg.thick_walls)
+            s.kind = _width_kind(s, d if cfg.dep is None else cfg.dep, cfg.thick_walls)
             if s.kind in ("thick", "fill") and cfg.tilt_correction:
-                s.tilt = _tilt_ring(s, k, by_k, z_of_k, d, cfg.lw)
+                s.tilt = _tilt_ring(s, k, by_k, z_of_k, d, cfg.lw, dep=cfg.dep)
                 if s.tilt is not None:
                     s.kind = "wall"
             if s.kind == "thick" and _is_ring_wall(s, cfg.lw):      # v0.4.1: one ring, not concentric loops
@@ -2207,7 +2217,7 @@ def _layer_pass(k: int, shapes: list[_Shape], dropped_subtrace: int, by_k: dict[
                 s.kind = "fill"                     # v1.6 D1: a traced compact post prints outline + fill, solid
             elif (s.drop_jut and s.kind == "wall" and s.tilt is None and cfg.lw
                   and not is_thinner_than(s.poly, cfg.lw)):
-                # v1.6 work-package fix 1: a compact bit taken off its drop, wider than one line, prints as a solid post does
+                # v1.6 fix 1: a compact bit taken off its drop, wider than one line, prints as a solid post does
                 # (outline half a line in + fill); one under a line keeps its one centred trace
                 s.kind = "fill"
             if s.aspect_true <= PILLAR_MAX_ASPECT and s.d_true > pmax and s.kind != "wall":
@@ -2304,7 +2314,7 @@ def _same_shape(a: _Shape, b: _Shape, tol: float) -> bool:
     pa, pb = a.poly, b.poly
     if len(pa.interiors) != len(pb.interiors):
         return False
-    # v1.0 fast path (parent): identical sections — an optimizer stack repeats the same polygon layer after layer, and
+    # v1.0 fast path: identical sections — an optimizer stack repeats the same polygon layer after layer, and
     # the full check below costs minutes on a lattice with hundreds of holes; the full check answers True for these too
     if pa is pb or pa.equals_exact(pb, 1e-9):
         return True
@@ -2465,9 +2475,9 @@ def classify(layers: list[SliceLayer], profile: ProcessProfile, *, overlap: floa
     v1.5 E1: ``edge`` is decided per body over its whole height (`_body_edges`); ``keep_open`` = one geometry per layer
     (a list indexed by the layer's k, or {k: geometry}; `stack.meta["keep_open"]`): an outline next to that space
     always gets its bead inside the material (`edge_outline`).  ``traced`` = `stack.meta["traced"]` (`_is_traced`).
-    v1.6 (work-package): the strut rule of `_classify_struts` (the drop lands on the section and covers it, D1's width limit,
+    v1.6: the strut rule of `_classify_struts` (the drop lands on the section and covers it, D1's width limit,
     D1's Arc radius `strut_arc_radius_mm`); ``no_strut`` = `stack.meta["no_strut"]` (per layer k a list of polygons,
-    mm; a list indexed by k or {k: …}): a section whose centroid lies in one is never a strut — a wall / fill (work-package's
+    mm; a list indexed by k or {k: …}): a section whose centroid lies in one is never a strut — a wall / fill (the
     supports).  D2: ``edge="auto"`` insets every body (`_body_edges`); D3: thick-wall rings from half a line in.
     """
     wide_walls = WIDE_WALLS_DEFAULT if wide_walls is None else wide_walls
@@ -2495,7 +2505,7 @@ def classify(layers: list[SliceLayer], profile: ProcessProfile, *, overlap: floa
                                     no_strut=no_strut)
     columns, widths = _build_columns(per_layer, profile, z_of_k)
     n_jut = 0
-    for _ in range(DROP_JUT_ROUNDS):            # v1.6 work-package fix 1: such drops print traced; the columns are rebuilt
+    for _ in range(DROP_JUT_ROUNDS):            # v1.6 fix 1: such drops print traced; the columns are rebuilt
         jut = _drops_jutting(per_layer, columns, profile, z_of_k)
         if not jut:
             break
@@ -2509,8 +2519,9 @@ def classify(layers: list[SliceLayer], profile: ProcessProfile, *, overlap: floa
         raise ValueError(f"unknown wide_walls {wide_walls!r}")
     lw = float(profile.line_width_mm)
     edge_gap = float(profile.clearance_at_mm(max(1, len(layers)))) + lw
+    dep = deposit_mm(profile)                   # the wall rule's deposit size (= d unless deposit from bead width)
     cfg = _PassCfg(d, pmax, pitch, tol, ring_tol, fill_style, thick_walls, tilt_correction, wide_walls, lw,
-                   edge, edge_gap)
+                   edge, edge_gap, None if dep == d else dep)
     if keep_open is not None:
         _attach_keep_open(per_layer, keep_open, lw)
     body_counts = _body_edges(per_layer, cfg, max(SAME_SECTION_TOL_MM, tol))
@@ -2536,7 +2547,7 @@ def classify(layers: list[SliceLayer], profile: ProcessProfile, *, overlap: floa
             counts["struts_wider_than_droplet"] += 1
         printed = 2.0 * printed_arc_radius_for(profile, c.radius_mm)   # v1.6: the drop model (was 2·ArcR)
         if c.radii:
-            continue        # v1.6 (work-package): a drop size per layer prints each layer to its own section (D1)
+            continue        # v1.6: a drop size per layer prints each layer to its own section (D1)
         if w > STRUT_WIDER_TOL * printed or w < printed / STRUT_WIDER_TOL:
             why = ("capped at 3 x droplet/2" if w > printed else
                    "narrower than one line: it prints one line wide, centred (D1)")

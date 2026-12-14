@@ -1,7 +1,7 @@
 """
-ajslice.gui.link_map — v1.3 (item 1): the LINK MAP of a Jointed design — a small top view of its parts as they print,
+ajslice.gui.link_map — v1.3: the LINK MAP of a Jointed design — a small top view of its parts as they print,
 each link numbered where it is, and an arrow from each part printed apart to its place (the 1.2 "assembly map"
-holdover; process rule: "way too much text again explaining joints").
+holdover, which had far too much text explaining joints).
 
 `link_map_data(candidate)` is plain data (no Qt; the tests read it); `LinkMap` paints it.  Units: mm in the data,
 µm in what the widget says.

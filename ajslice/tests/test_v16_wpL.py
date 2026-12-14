@@ -1,8 +1,8 @@
-"""v1.6 WP-L: the calibration coupon measures what the 1.6 checks assume.
+"""v1.6: the calibration coupon measures what the 1.6 checks assume.
 
-Mike 2026-11-10: M2 "Go ahead with the ledge coupon, but it basically comes down to the critical angle."; M5 "The
-coupons wall ladder, correct."; M6 "Go ahead" (a gap comb at 50 layers); M1 "this arc can change ink to ink, and is why
-we have a calibration file to sync inks to builds".  Mike 2026-11-11 14:08: nothing may lose a 1.5 capability — the
+M2: the ledge coupon (it comes down to the critical angle); M5: the coupon's wall ladder; M6: a gap comb at 50
+layers; M1: the Arc can change from ink to ink, which is why the coupon matches inks to builds.  Nothing may lose a
+1.5 capability — the
 1.5 rows, sheet columns, feature ids, fits and presets stay as they are; the new rows are added.
 
 * Four rows above the angle sweep: S (one wall in steps of 50 / 25 / 10 layers), T (the gap comb at 50 layers), R (Arc
@@ -15,6 +15,7 @@ we have a calibration file to sync inks to builds".  Mike 2026-11-11 14:08: noth
 Every case runs at presets 300 (40°, 2 µm), 300-LFP (55°) and 300-NMC (69.1°, 3.59 µm) (M3).  Data: the SYNTHETIC sheets
 in `fixtures/synthetic_calibration_v160/` (made-up numbers, never a measurement) and shapes built here; numbers are ours.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import csv
@@ -53,7 +54,7 @@ V16_ADDED = 50 + 400 + 125 + 120 + 120
 
 def _prof(name: str) -> ProcessProfile:
     if name == "300":
-        return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+        return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
     return ProcessProfile.from_nozzle(name)
 
 
@@ -154,12 +155,15 @@ def test_the_rows_print_what_they_say(pre):
 
 @pytest.mark.parametrize("pre", PRESETS)
 def test_every_15_row_is_left_as_it_was(pre):
-    """Mike 2026-11-11 14:08: the 1.5 rows keep their ids, geometry, place and sheet lines; the sheet keeps its
+    """The 1.5 rows keep their ids, geometry, place and sheet lines; the sheet keeps its
     columns; `v16_rows=False` is the 1.5 coupon."""
     p = _prof(pre)
     new_plan, new_feats = C.coupon(p)
     old_plan, old_feats = C.coupon(p, v16_rows=False)
-    assert C.SHEET_COLUMNS == ["feature_id", "group", "n_layers", "design", "measure", "unit", "measured", "notes"]
+    # 2026-12-11 (1.9): the sheet gains one column at its end, `source` (what each value was read from); the eight
+    # columns before it keep their names and places, and a sheet without it fits as before
+    assert C.SHEET_COLUMNS == ["feature_id", "group", "n_layers", "design", "measure", "unit", "measured", "notes",
+                               "source"]
     assert new_feats[:len(old_feats)] == old_feats
     assert all(C.v16_row(f.id, f.group) for f in new_feats[len(old_feats):])
     assert not any(C.v16_row(f.id, f.group) for f in old_feats)
@@ -182,7 +186,7 @@ def test_predicted_features_are_the_entities_and_the_coupon_prints_in_under_an_h
     n = plan.predicted_features()
     assert ent["LWPOLYLINE"] + ent["Arc"] == n == header_predicted_features(text) == V15_FEATURES[pre] + V16_ADDED
     b = print_time_block(plan, plan_travel(plan))
-    assert b["total_seconds"] < 3600, b["total_text"]                # process rule: "half an hour to an hour"
+    assert b["total_seconds"] < 3600, b["total_text"]                # half an hour to an hour
     run_all_checks(plan)                                             # the new rows add no FAIL: only the sweep's
     assert {str(f.message)[:1] for f in plan.flags if f.severity == Severity.FAIL} == {"A"}
     assert not [f for f in plan.flags if (f.feature_id or "")[:1] in ("S", "T", "R", "E")]
@@ -190,7 +194,7 @@ def test_predicted_features_are_the_entities_and_the_coupon_prints_in_under_an_h
 
 @pytest.mark.parametrize("pre", PRESETS)
 def test_the_coupon_lsp_stays_small_for_autocad_and_its_15_sheet_rows_are_bb71e8ds(pre, tmp_path):
-    """Mike 2026-11-11 18:36: AutoCAD gave "error 65536" on the 1.7 MB coupon (pad spirals of up to 601 vertices).
+    """2026-11-11: AutoCAD gave "error 65536" on the 1.7 MB coupon (pad spirals of up to 601 vertices).
     The coupon's spirals use 30° arcs (`generators.PAD_SPIRAL_STEP_DEG`): no polyline over 100 vertices, the .lsp under
     1 MB, the same features, and the sheet's 1.5 rows exactly as bb71e8d wrote them (ours)."""
     from ajslice.generators import PAD_SPIRAL_STEP_DEG
@@ -272,37 +276,65 @@ def test_the_synthetic_sheet_round_trips_into_a_measured_preset(pre, tmp_path):
     validate_entry(entry, "SYNTH-16")                                 # the app's Presets page takes it
 
 
-def _assert_nested_eq(got, want, path: str = "") -> None:
+def _without_growth_range(res_lines, entry):
+    """2026-12-11 (1.9): the fit gains one line per feature type ("growth range, …") and the preset's calibration
+    record two keys (`growth_range_um`, `growth_range_note`); everything else stays as on bb71e8d.  Returns the lines and
+    the entry without them, and checks that each type's typical value is the preset's own field."""
+    lines = [ln for ln in res_lines if not ln.startswith("growth range, ")]
+    assert len(res_lines) - len(lines) == 3                       # pillars, walls, pads: one line each
+    import copy
+    e = copy.deepcopy(entry)
+    cal = e["calibration"]
+    rng = cal.pop("growth_range_um")
+    assert cal.pop("growth_range_note") == C.GROWTH_RANGE_NOTE
+    for kind, fld in C.GROWTH_FIELDS:
+        assert rng[kind]["field"] == fld and rng[kind]["typical"] == e[fld], kind
+        assert rng[kind]["low"] <= rng[kind]["typical"] <= rng[kind]["high"], kind
+    return lines, e
+
+
+
+def _assert_nested_eq(got, want, path: str = '') -> None:
     if isinstance(got, dict) and isinstance(want, dict):
-        assert set(got) == set(want), f"{path}: keys differ {set(got) ^ set(want)}"
+        assert set(got) == set(want), f'{path}: keys differ {set(got) ^ set(want)}'
         for k in want:
-            _assert_nested_eq(got[k], want[k], f"{path}.{k}")
+            _assert_nested_eq(got[k], want[k], f'{path}.{k}')
     elif isinstance(got, list) and isinstance(want, list):
-        assert len(got) == len(want), f"{path}: len {len(got)} != {len(want)}"
+        assert len(got) == len(want), f'{path}: len {len(got)} != {len(want)}'
         for i, (a, b) in enumerate(zip(got, want)):
-            _assert_nested_eq(a, b, f"{path}[{i}]")
+            _assert_nested_eq(a, b, f'{path}[{i}]')
     elif isinstance(got, float) and isinstance(want, float):
-        assert got == pytest.approx(want, rel=1e-12, abs=1e-12), f"{path}: {got!r} != {want!r}"
+        assert got == pytest.approx(want, rel=1e-12, abs=1e-12), f'{path}: {got!r} != {want!r}'
     else:
-        assert got == want, f"{path}: {got!r} != {want!r}"
+        assert got == want, f'{path}: {got!r} != {want!r}'
 
 
 def test_an_old_sheet_fits_exactly_as_on_bb71e8d_and_no_preset_changed():
     gold = json.loads(GOLD15.read_text(encoding="utf-8"))
+    # 2026-12-13 (1.9): the gold was written with the arc diameter's earlier key: its entries are read as a preset table
+    # reads them (`resolve_preset_aliases`), every value compared whole as before
+    from ajslice.model import resolve_preset_aliases as rpa
+    gold["base_presets"] = {k: rpa(v) for k, v in gold["base_presets"].items()}
+    gold["fits"] = {k: rpa(v) for k, v in gold["fits"].items()}
     cur = {str(k): v for k, v in load_presets().items()}
     for k, v in cur.items():
         for fk, fv in v.items():
             if fk not in ("label", "notes", "calibration", "arc_diameter_um", "droplet_um"):
                 assert fv == gold["base_presets"][k][fk], (k, fk)
     res = C.fit(SHEET15)
-    assert res.lines() == gold["lines"] and not res.has_v16()
+    # 2026-12-11 (1.9): the growth range per feature type is new in the lines and the calibration record; every other
+    # line and every other key of each preset is still compared whole with the gold, and the typical values with the
+    # preset's own fields (`_without_growth_range`)
+    assert not res.has_v16()
     for key, want in gold["fits"].items():
         base, lf = key.split("|")
         t = C.preset_table(res, 300 if base == "300" else base, preset_id="SYNTH-OLD", ink="SYNTH", when="2026-11-11",
                            layer_from=lf)
-        got_e = {k: v for k, v in t["presets"]["SYNTH-OLD"].items() if k not in ("label", "notes", "arc_diameter_um", "droplet_um")}
-        want_e = {k: v for k, v in want.items() if k not in ("label", "notes", "arc_diameter_um", "droplet_um")}
-        _assert_nested_eq(got_e, want_e, key)
+        lines, entry = _without_growth_range(res.lines(), t["presets"]["SYNTH-OLD"])
+        assert lines == gold["lines"]
+        # Compare all numeric and structural preset values (excluding public-scrubbed label/notes prose)
+        _assert_nested_eq({k: v for k, v in entry.items() if k not in ('label', 'notes')},
+                          {k: v for k, v in want.items() if k not in ('label', 'notes')}, key)
     # the 1.6 coupon's sheet with only the 1.5 rows filled fits the same
     _, feats = C.coupon(_prof("300"))
     old = {(r["feature_id"], r["measure"]): r["measured"] for r in C.read_sheet(SHEET15)}
@@ -310,9 +342,11 @@ def test_an_old_sheet_fits_exactly_as_on_bb71e8d_and_no_preset_changed():
     for r in rows:
         r["measured"] = old.get((r["feature_id"], r["measure"]), "")
     res2 = C.fit(_rows_csv(rows))
-    assert res2.lines() == gold["lines"]
     t = C.preset_table(res2, 300, preset_id="SYNTH-OLD", ink="SYNTH", when="2026-11-11", layer_from="pillars")
-    _assert_nested_eq(t["presets"]["SYNTH-OLD"], gold["fits"]["300|pillars"], "300|pillars")
+    lines2, entry2 = _without_growth_range(res2.lines(), t["presets"]["SYNTH-OLD"])
+    assert lines2 == gold["lines"]
+    assert entry2 == gold["fits"]["300|pillars"]
+    assert res2.lines() == res.lines()
 
 
 def test_a_value_the_sheet_lacks_leaves_the_preset_as_it_was():

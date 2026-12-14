@@ -1,6 +1,6 @@
 """
-v1.1.1 FIX11 — jointed links must hold together (Mike 2026-11-04 16:18: "the mantas articulation is not attached";
-16:44: "could we theoretically make a solid hook from below? like hooking up into a gap?").
+v1.1.1 FIX11 — jointed links must hold together (the manta's articulation was not
+attached; a solid hook from below, hooking up into a gap).
 
 * the hold check (`optimize.hold`): every straight way out of each part against the others;
 * the rule: a link the original holds still holds in the jointed design (locked; a hook from below is a partial hold,
@@ -9,6 +9,7 @@ v1.1.1 FIX11 — jointed links must hold together (Mike 2026-11-04 16:18: "the m
 
 Only SYNTHETIC geometry (fixtures/optimizer/synthetic, made by fixtures/make_synthetic_v111_fix11.py, or built here).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import math
@@ -27,8 +28,8 @@ SYN = ROOT / "fixtures" / "optimizer" / "synthetic"
 
 @pytest.fixture(scope="module")
 def p40():
-    # user/process app values: preset 300, droplet 30 µm, layer 2 µm, critical 40°
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    # The app values: preset 300, droplet 30 µm, layer 2 µm, critical 40°
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 @pytest.fixture(scope="module")
@@ -112,7 +113,7 @@ def test_a_the_jointed_hinge_still_holds_and_prints(hinge_p40, p40):
     from ajslice.pipeline import slice_sections
     st, new, rep = hinge_p40
     e = rep.params["links"][0]
-    # v1.3 (item 3, 2026-11-06): the title is ≤ 6 words; 1.2's long name stays in params["jointed_long"]
+    # v1.3 (2026-11-06): the title is ≤ 6 words; 1.2's long name stays in params["jointed_long"]
     assert rep.params["jointed_long"] == "Jointed (1 of 1 link locked)", rep.params["jointed_long"]
     assert rep.params["jointed_label"] == "Jointed · 1 locked", rep.params["jointed_label"]
     assert e["state"] == "locked" and e["moves"] and e["original_hold"] == "locked" and e["tier"] in (1, 2)
@@ -127,7 +128,7 @@ def test_a_the_jointed_hinge_still_holds_and_prints(hinge_p40, p40):
 
 
 def test_a_every_new_underside_grows_out_of_its_own_body_at_the_active_angle(hinge_p40, p40):
-    """Mike: struts "40 degrees or MORE"; FIX11: every new underside a corbel at θa ≥ θc, never bridging the gap —
+    """Struts lean at 40° or MORE; FIX11: every new underside a corbel at θa ≥ θc, never bridging the gap —
     what the joint added on each layer stands within the critical step of the same body's layer below."""
     from ajslice.optimize.hold import stack_bodies
     st, new, rep = hinge_p40
@@ -147,7 +148,7 @@ def test_a_every_new_underside_grows_out_of_its_own_body_at_the_active_angle(hin
 
 
 def test_a_shorter_hinge_gets_a_plain_hook_said_as_hooked(p40):
-    """Mike 2026-11-04 16:44, tier 3: at 440 µm tall a hook over a lip does not fit (it needs ≈ 484 µm), a plain hook
+    """Tier 3: at 440 µm tall a hook over a lip does not fit (it needs ≈ 484 µm), a plain hook
     from below does — a partial hold, named as hooked with the way it comes off, never "locked"; 0 FAIL (its ceiling
     keeps a vent of one droplet at the apex, so the slicer never reads a flat closing span)."""
     from ajslice.optimize.hold import hold_gate, stack_hold
@@ -156,7 +157,7 @@ def test_a_shorter_hinge_gets_a_plain_hook_said_as_hooked(p40):
     from ajslice.pipeline import slice_sections
     st = stack_from_mesh(trimesh.load(str(SYN / "SYNTH_pin_hinge.stl")), p40, target_height_mm=0.44, name="hinge")
     new, rep = articulate_chevron(st, p40)
-    # v1.3 (item 3, 2026-11-06): the title is ≤ 6 words; 1.2's long name stays in params["jointed_long"]
+    # v1.3 (2026-11-06): the title is ≤ 6 words; 1.2's long name stays in params["jointed_long"]
     assert rep.params["jointed_long"] == "Jointed (1 of 1 link hooked, none locked)", rep.params["jointed_long"]
     assert rep.params["jointed_label"] == "Jointed · 1 hooked", rep.params["jointed_label"]
     e = rep.params["links"][0]
@@ -178,7 +179,7 @@ def test_a_too_small_at_lfp_is_fused_with_the_reason_and_a_size(lfp):
     from ajslice.optimize.stack import stack_from_mesh
     st = stack_from_mesh(trimesh.load(str(SYN / "SYNTH_pin_hinge.stl")), lfp, target_height_mm=0.2, name="hinge")
     new, rep = articulate_chevron(st, lfp)
-    # v1.3 (item 1, 2026-11-06): the Jointed design never fuses a link — where no hook and no assembled joint fits,
+    # v1.3 (2026-11-06): the Jointed design never fuses a link — where no hook and no assembled joint fits,
     # a pin is printed apart (tier 6; tests/test_v13_joints.py); the hooks' reasons (the height they need) stay in its
     # Why.  Was: "Jointed (0 of 1 link move: 1 fused)", fused with the size at which a hook would hold, 1 body
     assert rep.params["jointed_label"] == "Jointed · 1 pin hinge"
@@ -197,9 +198,9 @@ def test_b_todays_joint_on_the_loose_arch_is_never_called_moving(p40):
     from ajslice.optimize.joints import articulate_chevron
     from ajslice.pipeline import slice_sections
     new, rep = articulate_chevron(_stack("SYNTH_arch_tongue", p40), p40)
-    # v1.3 (item 3, 2026-11-06): the title is ≤ 6 words; 1.2's long name stays in params["jointed_long"]
+    # v1.3 (2026-11-06): the title is ≤ 6 words; 1.2's long name stays in params["jointed_long"]
     assert rep.params["jointed_long"] == "Jointed (0 of 1 link move: separate parts, as in the original)"
-    # work-package item 2 (2026-11-13; TARTNIK_v1.7_INSTRUCTIONS §6, the plan maintainer approved recorded date): the title counts PARTS
+    # (2026-11-13; TARTNIK_v1.7_INSTRUCTIONS §6, the plan): the title counts PARTS
     # where it says parts (2 parts, 1 link); was "Jointed · 1 separate part"
     assert rep.params["jointed_label"] == "Jointed · 2 separate parts"
     e = rep.params["links"][0]
@@ -215,9 +216,9 @@ def test_c_parts_the_original_leaves_loose_stay_apart_and_never_move(p40):
     st = _stack("SYNTH_parts_apart", p40)
     new, rep = articulate_chevron(st, p40)
     label = rep.params["jointed_label"]
-    # v1.3 (item 3, 2026-11-06): the title is ≤ 6 words; 1.2's long name stays in params["jointed_long"]
+    # v1.3 (2026-11-06): the title is ≤ 6 words; 1.2's long name stays in params["jointed_long"]
     assert rep.params["jointed_long"] == "Jointed (0 of 1 link move: separate parts, as in the original)"
-    # work-package item 2 (2026-11-13; TARTNIK_v1.7_INSTRUCTIONS §6, the plan maintainer approved recorded date): the title counts PARTS
+    # (2026-11-13; TARTNIK_v1.7_INSTRUCTIONS §6, the plan): the title counts PARTS
     # where it says parts (2 parts, 1 link); was "Jointed · 1 separate part"
     assert label == "Jointed · 2 separate parts", label
     assert articulated_name([rep], "x") == label

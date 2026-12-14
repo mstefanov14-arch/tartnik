@@ -1,17 +1,17 @@
-"""WP-J5 (wave 4): separate parts are laid apart, never cut open; Mike's answers of 2026-11-16.
+"""Separate parts are laid apart, never cut open; the answers of 2026-11-16.
 
-* Mike 2026-11-15 14:55, answer 2 (a loose pair that would print fused: lay the parts apart — "correct.") and
-  2026-11-16 10:14 ("for loose parts and designs, (such as the manta) yes, you can just split and spread a bit more.
-  But it depends on whether the stl has a collection of distinct gaps to separate bodies, or not."): a part the
+* A loose pair that would print fused has its parts laid apart; loose parts and designs such as the manta may be
+  split and spread a bit more, when the STL has distinct gaps between separate bodies: a part the
   original does not hold stays where it is, whole, when it already prints apart there; else it is laid apart on the
-  plate, whole; the 1.6 cut in place only behind `SEPARATE_CUT_LAST` (off).  Blind QA of wave 3, L-2.
-* No ring of a part is opened by the Separate parts design (QA's hooked model, copied: fixtures/synthetic_v170_j5/).
-* One static body is never split into parts (Mike 2026-11-16 10:14: "If printing a non-articulating structure, or
-  something static ... cut should be the preferred as opposed to finding an artificial split").
+  plate, whole; the 1.6 cut in place only behind `SEPARATE_CUT_LAST` (off).
+* No ring of a part is opened by the Separate parts design (a blind test's hooked model, copied: fixtures/synthetic_v170_j5/).
+* One static body is never split into parts (a structure that does not articulate is cut where needed, never
+  split artificially).
 * L-5 (a link's line is never cut off; the material per link is said) and L-6 (the pin-fit height as designed).
-* Mike 2026-11-16, answer 4 ("loose parts") and answer 6 ("these assumptions seem fine").
+* A loop that cannot rest in a channel stays loose parts; the values confirmed by the maintainer, 2026-11-16.
 SYNTHETIC fixtures only; every number is ours.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 from pathlib import Path
@@ -26,7 +26,7 @@ J5 = FIX / "synthetic_v170_j5"
 
 def _prof(preset: str, crit: float | None = None) -> ProcessProfile:
     if preset == "300":
-        return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0,
+        return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0,
                                           critical_angle_deg=40.0 if crit is None else crit)
     p = ProcessProfile.from_nozzle(preset)
     return p if crit is None else ProcessProfile.from_nozzle(preset, critical_angle_deg=crit)
@@ -54,7 +54,8 @@ def test_the_separate_parts_chain_lays_apart_first_and_the_cut_is_one_constant()
     assert ch == [(C.SEPARATE_CHAIN, [("articulate_chevron", {"loose_only": True, "join_hooked": False,
                                                               "separate_apart": True})])]
     a = find("SEPARATE_CUT_LAST")
-    assert a is not None and a.value() is False and "process rule" in a.source
+    # 2026-12-13 (1.9): the source names the maintainer, not a person
+    assert a is not None and a.value() is False and "maintainer, 2026-11-16" in a.source
 
 
 def _two_blocks(gap_um: float, n: int = 40):
@@ -147,7 +148,7 @@ def test_the_hooked_ring_keeps_its_hole():
 
 
 # --------------------------------------------------------------------------------------------------------------------- #
-# 3. one static body is never split (process rule)
+# 3. one static body is never split
 # --------------------------------------------------------------------------------------------------------------------- #
 @pytest.mark.parametrize("preset,crit", [("300", None), ("300-LFP", None), ("300", 47.0)])
 def test_one_body_with_a_slot_narrower_than_the_gap_is_never_split(preset, crit):
@@ -209,9 +210,9 @@ def test_the_pin_fit_height_is_worked_out_from_the_hole_as_designed():
 
 
 # --------------------------------------------------------------------------------------------------------------------- #
-# 5. process rule, answers 4 and 6
+# 5., answers 4 and 6
 # --------------------------------------------------------------------------------------------------------------------- #
-def test_no_line_says_a_case_is_open_with_mike_for_the_hanging_loop():
+def test_no_line_says_a_case_is_open_for_the_hanging_loop():
     import inspect
     from ajslice.optimize import pins
     src = inspect.getsource(pins._slots_of_round)
@@ -219,16 +220,16 @@ def test_no_line_says_a_case_is_open_with_mike_for_the_hanging_loop():
     assert "nothing to rest on in the channel" in src
 
 
-def test_mikes_confirmed_values_are_his_in_the_registry():
+def test_confirmed_values_are_the_maintainers_in_the_registry():
     from ajslice.assumptions import find
     for name in ("FLAT_TOL_SHARE", "POSE_GAIN_MIN", "POSE_CONFIRM_MAX", "SIDE_MAX_FRAMES"):
         a = find(name)
-        assert a is not None and "process rule: these assumptions seem fine" in a.source, name
+        assert a is not None and "confirmed by the maintainer, 2026-11-16" in a.source, name     # 2026-12-13 (1.9)
         assert "[ASSUMED]" not in a.source, name
 
 
 # --------------------------------------------------------------------------------------------------------------------- #
-# 6. (D) a static pattern of like separate bodies is not spread (process rule) [VERIFY: maintainer]
+# 6. (D) a static pattern of like separate bodies is not spread [VERIFY: maintainer]
 # --------------------------------------------------------------------------------------------------------------------- #
 def test_the_pattern_rule_reads_the_model_alone():
     """Only the 3 × 3 pad grid is a pattern; the unlike row (its contrast case), QA's hooked pair, the slot block and

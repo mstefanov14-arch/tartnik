@@ -1,10 +1,10 @@
 """
-WP-T4 (2026-11-14): one window per test module, reset between tests, and the app's slice shared within a file — the
+(2026-11-14): one window per test module, reset between tests, and the app's slice shared within a file — the
 kit the GUI test files use, and the tests of the kit itself.
 
-Allowed by the brief WP-T4 ("one window per module with a reset between tests instead of one per test; demo states
-built once per module; the same app cylinder sliced once per file"), by Mike's "Keep the plan" (2026-11-13 09:14: GUI
-tests keep slicing through the app; the window's own slice path stays under test) and by T-d (2026-11-12, D-121:
+Allowed by the brief ("one window per module with a reset between tests instead of one per test; demo states
+built once per module; the same app cylinder sliced once per file"), by the plan as kept (2026-11-13: GUI
+tests keep slicing through the app; the window's own slice path stays under test) and by (2026-11-12:
 shared runs, each test keeping its own assertions).
 
 How it works
@@ -731,7 +731,7 @@ def test_modules_opt_in_and_name_their_own_tests():
 
 def test_a_window_holding_a_list_model_reads_and_is_reused(tmp_path_factory, monkeypatch, tmp_path):
     """A list view in the window (QStringListModel: columnCount() is private in PySide): `state` reads it and a clean
-    test's window is reset and reused, not rebuilt because the snapshot raised (WP-T4 round 2, 2026-11-14)."""
+    test's window is reset and reused, not rebuilt because the snapshot raised (round 2, 2026-11-14)."""
     from PySide6.QtWidgets import QListView
     from ajslice.tests import test_gui_app as G
     QApplication.instance() or QApplication([])

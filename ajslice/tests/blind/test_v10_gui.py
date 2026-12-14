@@ -36,9 +36,9 @@ def win(tmp_path):
 
 
 def _in_whatif(w) -> bool:
-    """v1.6.0 (dated edit by the orchestrator, 2026-11-12): the what-if line under a verdict at an assumed layer height
-    or angle (v1.6 WP-P, Mike Q6 "yes") is counted on its own (≤ 12 words), not in the 60 — WP-P specified it after
-    this budget was set and it alone takes 8–11 words (open for Mike: docs/qa/FOLLOWUPS_v1.6.1.md)."""
+    """v1.6.0 (dated edit, 2026-11-12): the what-if line under a verdict at an assumed layer height
+    or angle (v1.6) is counted on its own (≤ 12 words), not in the 60 — specified it after
+    this budget was set and it alone takes 8–11 words (an open question)."""
     from ajslice.gui.inspector import SensitivityLine
     while w is not None:
         if isinstance(w, SensitivityLine):
@@ -406,7 +406,7 @@ def test_every_new_control_does_something(win):
 # E. the optimizer sheet: scores in plain words, Use this design
 # --------------------------------------------------------------------------- #
 def test_volume_score_does_not_call_added_material_a_loss():
-    """Mike: "more material and thicker walls is fine" and "the overall volume is key". A candidate that only ADDS
+    """More material and thicker walls are fine, and the overall volume is key. A candidate that only ADDS
     material (nothing removed, volume IoU 0.56 because the original is 56 % of the new part) must not read
     "Volume kept 56%" — every bit of the original volume is still there."""
     from ajslice.gui.optimizer import score_lines
@@ -438,7 +438,7 @@ def test_use_this_design_names_the_files_after_the_model(win):
     pump(0.5)
     settle(win)
     assert getattr(win.ps, "optimized", None), "the design is not the current result"
-    # v1.1 A1 (maintainer: "I shouldnt have to save a permanent file until I do the last export"): Use writes nothing —
+    # v1.1 A1 (no permanent file until the last export): Use writes nothing —
     # the files appear on Export (v1.0 wrote them at Use; that behaviour was told to change)
     assert not list(win.dialogs.tmp.rglob("*.lsp"))
     win.open_export()

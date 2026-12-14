@@ -1,9 +1,9 @@
 """
-ajslice.hsa — the *High surface area build* toggle: computed metrics, presets and a sweep table (v1.2 module, item
-A3; design specification, design notes and §8.3–§8.5).
+ajslice.hsa — the *High surface area build* toggle: computed metrics, presets and a sweep table (v1.2, item
+A3; docs/PLAN_v1.2.md §3, docs/RESEARCH_v1.2.md §7.3 and §8.3–§8.5).
 
-process rule: "the battery optimization should be a toggle. Or perhaps as a general 'High surface area build'
-toggle so its batteries and other variants". 14:25: the porosity inside a printed line is the LFP manuscript's FIB-SEM
+The battery optimization is a toggle: a general *High surface area build* toggle, for batteries and other uses.  The
+porosity inside a printed line is the LFP manuscript's FIB-SEM
 of the 120 µm wavy wall, ε_wall = 0.27 ± 0.04 (sensitivity range 0.16–0.34).
 
 * The panel's numbers come from the COMPUTED table (`config/hsa_lookup.json`, a verbatim copy of
@@ -11,7 +11,7 @@ of the 120 µm wavy wall, ε_wall = 0.27 ± 0.04 (sensitivity range 0.16–0.34)
   ≤ 1.4 %; R3 §8.3, ours): τ_z, D_eff / D₀, S_v · d, a / d and the solid path per cell × angle × density. Values are
   interpolated linearly in ρ (and in the angle between 40° and 55°) and FLAGGED outside 0.1–0.5. Walls keep their exact
   formulas (S_v = 4x(1 − x)/t, x = 1 − √(1 − ρ̄); τ_z = 1).
-* Tier porosity ↔ lattice density: ε = 1 − ρ̄ (1 − ε_wall), ε_wall default 0.27 (maintainer 14:25).
+* Tier porosity ↔ lattice density: ε = 1 − ρ̄ (1 − ε_wall), ε_wall default 0.27.
 * Every number is ajslice's own (ours): model or geometry results, not measurements, not calibrated to AJ-printed LFP.
 """
 from __future__ import annotations
@@ -34,7 +34,7 @@ TABLE_ANGLES = (40.0, 55.0)
 ANGLED_CELLS = ("node", "diamond", "x")
 #: the table's names for the cells (truss "bcc" = node)
 TABLE_CELLS = ("node", "diamond", "x", "pillars", "square", "hex", "wavy")
-#: porosity inside a printed line — process rule: the LFP manuscript's FIB-SEM of the 120 µm wavy wall,
+#: porosity inside a printed line — the LFP manuscript's FIB-SEM of the 120 µm wavy wall,
 #: 0.27 ± 0.04 (90 tiles of 2 µm); a 2D area fraction taken as the volume fraction
 EPS_WALL_DEFAULT = 0.27
 #: its sensitivity range (an independent segmentation gave 0.16; the tiles ranged 0.22–0.34)
@@ -124,7 +124,7 @@ def lookup(cell: str, rho: float, angle_deg: Optional[float] = None) -> dict:
 
 
 def porosity_of_density(rho_bar: float, eps_wall: float = EPS_WALL_DEFAULT) -> float:
-    """ε_tier = 1 − ρ̄ (1 − ε_wall) (maintainer 14:25; R3 §8.4): the electrode porosity of a tier whose printed lines fill
+    """ε_tier = 1 − ρ̄ (1 − ε_wall) (R3 §8.4): the electrode porosity of a tier whose printed lines fill
     ρ̄ of it and are themselves ε_wall porous."""
     return 1.0 - float(rho_bar) * (1.0 - float(eps_wall))
 
@@ -153,7 +153,7 @@ HSTAR_BAND = 0.30
 PRESETS = ("general", "battery")
 PRESET_LABELS = {"general": "General", "battery": "Battery electrode"}
 #: straight-channel families first, then the 3D lattices (R3 §8.4: pillars / hex walls, then diamond; node stays the
-#: first preloaded plain lattice, maintainer 02:54)
+#: first preloaded plain lattice)
 CELL_ORDER = {"battery": ("pillars", "hex", "diamond", "node"), "general": ("pillars", "hex", "square", "wavy",
                                                                              "diamond", "node", "x")}
 #: battery grading (R3 §8.2): 3 tiers, ~5 porosity points apart (≤ 10), porosity rising toward the separator (density
@@ -354,7 +354,7 @@ def metrics(design, profile=None, *, preset: str = "general", D0: Optional[float
 # --------------------------------------------------------------------------- #
 # presets
 # --------------------------------------------------------------------------- #
-#: v1.3 (module finding): at a low mean density the top tier came out negative — its density is kept ≥ this
+#: v1.3: at a low mean density the top tier came out negative — its density is kept ≥ this
 #: (the step shrinks, or one uniform tier) [ASSUMED] (ours)
 TOP_DENSITY_MIN = 0.01
 
@@ -505,7 +505,7 @@ def sweep(params: dict, axis: str, values, *, profile, preset: str = "general", 
     if axis not in SWEEP_AXES:
         raise ValueError(f"axis must be one of {', '.join(SWEEP_AXES)} (got {axis!r})")
     cell = params.get("cell") or "node"
-    t_um = float(params.get("thickness_um") or (float(profile.droplet_um) * 2.0 if table_cell(cell) in
+    t_um = float(params.get("thickness_um") or (float(profile.arc_diameter_um) * 2.0 if table_cell(cell) in
                                                  ("node", "diamond", "x") else float(profile.line_width_um)))
     rows = []
     for v in values:

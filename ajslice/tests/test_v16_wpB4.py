@@ -1,6 +1,6 @@
 """
-v1.6 WP-B4 (2026-11-10) — a leaning strut's drop cover is judged on its TRUE section.  Mike 2026-11-10, asked after
-WP-B3 found that the tilt correction let any leaning section skip D1's cover limit (a '+' leaning 75° printed one drop a
+v1.6 (2026-11-10) — a leaning strut's drop cover is judged on its TRUE section. , asked after
+found that the tilt correction let any leaning section skip D1's cover limit (a '+' leaning 75° printed one drop a
 layer covering 65 % of it): "Check the true section".
 
 A leaning section is a strut only if its one drop — D1's ArcR from its true width, its printed radius by M1 — covers at
@@ -12,6 +12,7 @@ so a round strut keeps it where the lean stretches its section past the drop: co
 
 SYNTHETIC shapes only: layer sections built here (the classifier) and the committed `fixtures/synthetic` meshes.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import importlib
@@ -40,7 +41,7 @@ ROUND = Point(0, 0).buffer(0.045, quad_segs=32)                                 
 
 def _prof(name: str) -> ProcessProfile:
     if name == "300":
-        return ProcessProfile.from_nozzle(300, droplet_um=30, layer_height_um=2, critical_angle_deg=40)
+        return ProcessProfile.from_nozzle(300, arc_diameter_um=30, layer_height_um=2, critical_angle_deg=40)
     return ProcessProfile.from_nozzle(name)
 
 
@@ -104,7 +105,7 @@ def test_a_leaning_plus_or_L_prints_filled_like_the_upright_one(name, shape):
     """A '+' (arms 150 µm, 34 µm thick) or an L (arms 120 µm, 50 µm thick) leaning 75° — and 60° along a diagonal —
     whose drop covers 67 % / 72 % of its true section (ours, under 75 %) is no strut: no column, no STRUT_DROP, a wall
     / fill on every layer, as the same section upright.  (The tilt correction does take it as leaning: un-tilting
-    lowers its aspect — before WP-B4 that alone made it a strut.)"""
+    lowers its aspect — before that alone made it a strut.)"""
     p = _prof(name)
     true_sec = PLUS if shape == "plus" else ELL
     cv = _true_cover(true_sec, p)
@@ -151,7 +152,7 @@ def test_a_leaning_round_strut_stays_a_strut_and_warns_only_where_its_lean_stret
 # --------------------------------------------------------------------------- #
 @pytest.mark.parametrize("name", PRESETS)
 def test_the_leaning_cross_fixture_prints_filled(synth, name):
-    """`SYNTH_strut_cross_lean75_h100` (WP-B3's strut, a '+' leaning 75°): no column and no STRUT_DROP; each layer one
+    """`SYNTH_strut_cross_lean75_h100` (the strut, a '+' leaning 75°): no column and no STRUT_DROP; each layer one
     wall / fill whose deposit covers its section and stays within half a bead of it (its 34 µm arms are under one line:
     one bead wide, centred — the rules card's exception to D2; the bead widens with the layers stacked at 300-LFP /
     300-NMC, `preview.coverage.bead_width_mm`); no FAIL and nothing off the material."""

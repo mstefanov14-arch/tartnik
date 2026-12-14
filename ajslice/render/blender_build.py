@@ -16,7 +16,7 @@ Purpose:     every bead the .lsp commands, layer by layer: pillar Arcs (350° sw
 Inputs:      the scene JSON written by `python -m ajslice.render export` (+ its <name>_ghost.stl for --ghost).
              Nothing else is read: no textures, fonts, HDRIs or libraries.
 Outputs:     in --out: <name>_<theme>[_height][_ghost]_still.png, …_buildup.mp4, optional .blend.  Provenance
-             goes in the PNG 'Note' metadata (workspace design rule convention), not a sidecar.
+             goes in the PNG 'Note' metadata (workspace convention), not a sidecar.
 Assumptions: bead = ellipse, droplet wide, one layer tall, centred on the slice plane — [ASSUMED] (ours); the
              layer height is the user's estimate [ASSUMED]; no physics (flow, sag, coalescence) — the render
              shows the plan, not a print.
@@ -644,7 +644,7 @@ class Builder:
         bead = scene_dict["bead"]
         self.hb_um = float(bead["height_um"])
         self.drop_r_um = float(bead["radius_um"])                 # droplet / 2 (labels only)
-        self.lw_um = float(scene_dict.get("line_width_um") or 2.0 * self.drop_r_um)   # one trace (process rule)
+        self.lw_um = float(scene_dict.get("line_width_um") or 2.0 * self.drop_r_um)   # one trace
         self.rb_um = self.lw_um / 2.0                             # path bead half-width
         self.flat = self.hb_um / self.lw_um                       # z squash of a round bevel → ellipse lw × dz
         self.ring_n = int(scene_dict.get("ring_segments", sj.RING_SEGMENTS))   # = the app's ring sampling
@@ -772,7 +772,7 @@ class Builder:
 
     def _layer_discs(self, k: int) -> bpy.types.Object | None:
         """The pillar layers of layer k: one flat disc per Arc, outer diameter 2·ArcR, one layer tall, at the Arc
-        centre (process rule: printed pillar = 2R).  One mesh object per layer."""
+        centre (a printed pillar is 2R wide).  One mesh object per layer."""
         arcs = self.layers[k].get("arcs", [])
         if not arcs:
             return None
@@ -783,7 +783,7 @@ class Builder:
         z1 = self.bu(self.layers[k]["z_um"] + self.hb_um / 2.0)
         verts, faces = [], []
         for i, a in enumerate(arcs):
-            # v1.6 (process rule: draw as printed): the disc the drop prints ("rp"), else the Arc's radius
+            # v1.6 (draw as printed): the disc the drop prints ("rp"), else the Arc's radius
             cx, cy, r = a["c"][0] / self.upb, a["c"][1] / self.upb, float(a.get("rp") or a["r"]) / self.upb
             ring = np.column_stack([cx + r * cs, cy + r * sn])
             verts.append(np.column_stack([ring, np.full(n, z0)]))

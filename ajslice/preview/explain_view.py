@@ -1,5 +1,5 @@
 """
-ajslice.preview.explain_view — the picture behind "why does layer k fail?" (v0.4, module).
+ajslice.preview.explain_view — the picture behind "why does layer k fail?" (v0.4).
 
 Draws a :class:`ajslice.explain.LayerExplain` (the v0.4 contract, filled by ``SliceResult.explain_layer(k)``)
 in memory (matplotlib Agg → PNG bytes, nothing written):
@@ -7,9 +7,9 @@ in memory (matplotlib Agg → PNG bytes, nothing written):
 * layer k−1's cross-section (``below``) filled grey, and the reach limit = ``below`` grown by the allowed step
   (layer height / tan(critical)) as a dashed green line;
 * layer k's cross-section (``section``) as a blue outline;
-* every flagged overhang spot (``spots[i].polygon``; module keeps only the flagged ones, facet-sized slivers
+* every flagged overhang spot (``spots[i].polygon``; keeps only the flagged ones, facet-sized slivers
   are dropped by the size rule) filled red, ringed (so a facet-sized sliver is still seen at the
-  scale of the whole layer) and numbered 1, 2, … in the order explain_layer lists them (module: worst first,
+  scale of the whole layer) and numbered 1, 2, … in the order explain_layer lists them (worst first,
   the spot its text describes is spot 1) — the same numbers as :func:`spot_rows` and the 3D view's markers;
   a spot with nothing below it at all carries an infinite protrusion: shown as "nothing below", never as a number;
 * every WARN / FAIL flag of the layer that has an xy as an × with its code;
@@ -34,7 +34,7 @@ from matplotlib.patches import Patch, PathPatch
 
 from .frames import BG, GRID, STATUS_COLOR, TEXT, TICK, _polygon_path
 
-# palette — v0.5.0 (parent): the CMU tokens of ajslice/ui/theme.py, like frames.py (constants only)
+# palette — v0.5.0: the CMU tokens of ajslice/ui/theme.py, like frames.py (constants only)
 BELOW_FILL = "#6D6E71"          # layer k-1: Iron Gray (CMU)
 BELOW_EDGE = "#8C8C8F"          # text-muted token (ours)
 SECTION_EDGE = "#FFFFFF"        # layer k's outline: White (layer-current token)
@@ -53,7 +53,7 @@ def _num(v: Any, nd: int) -> Optional[float]:
         f = float(v)
     except (TypeError, ValueError):
         return None
-    return (round(f, nd) + 0.0) if math.isfinite(f) else None    # + 0.0: no "-0.0" in tables (blind QA #27)
+    return (round(f, nd) + 0.0) if math.isfinite(f) else None    # + 0.0: no "-0.0" in tables
 
 
 def fmt_um(v: Any, nd: int = 2) -> str:

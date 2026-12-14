@@ -1,18 +1,18 @@
-"""v1.6 (work-package step 2): ``ajslice review <model>`` — the defect counters of the 1.5.0 outside review as one line per
+"""v1.6 (step 2): ``ajslice review <model>`` — the defect counters of the 1.5.0 outside review as one line per
 model, from the same slice the ``slice`` command makes. Nothing is written.
 
 Counters (all ours, from the program's own models):
 
 * **layers F / W / ok** — the slice's per-layer verdict;
 * **drops off the material** — drop-column centres (one per column per layer) that do not lie in the model's own
-  section of that layer (review F2: a strut drop must land on what it prints);
+  section of that layer (a strut drop must land on what it prints);
 * **wider column starts** — columns that begin on a column ending the layer below whose Arc radius is larger by
-  more than one allowed step (review F1: a pillar that widens too fast), and how many exceed the flat limit;
+  more than one allowed step (a pillar that widens too fast), and how many exceed the flat limit;
 * **deposit ÷ design area** — what prints (``preview.coverage.deposited_geometry``) over the model's section, on
-  every n-th layer (about 12), and the share printed outside the model's outline (review F5 / F16);
+  every n-th layer (about 12), and the share printed outside the model's outline;
 * with ``juts=True`` (CLI ``--juts``), the one-layer juts of what prints: layers where the deposit passes the layer
-  below by more than one step and at most ``FLAT_STEP_ALLOWED`` steps — the band D5 makes a WARN. work-package counts it on
-  user/process models before work-package is built.
+  below by more than one step and at most ``FLAT_STEP_ALLOWED`` steps — the band D5 makes a WARN. counts it on
+  the models before is built.
 
 "Printed" means the drop model in ``model.printed_arc_radius_mm`` — whichever model it holds at the time.
 """
@@ -38,11 +38,13 @@ def _union(polys) -> Any:
 
 
 def _step_mm(profile) -> float:
-    return float(profile.layer_height_mm) / math.tan(math.radians(float(profile.critical_angle_deg)))
+    # SUPPORT's step: at the layer height, or with a fitted growth range at the lowest low end (`lean_dz_mm`)
+    return float(profile.lean_dz_mm(profile.layer_height_mm, None)) / math.tan(
+        math.radians(float(profile.critical_angle_deg)))
 
 
 def deposit(plan, k: int) -> Any:
-    """v1.6 (work-package): what layer k of `plan` prints — THE deposit model every "printed" number uses (beads at the printed
+    """v1.6: what layer k of `plan` prints — THE deposit model every "printed" number uses (beads at the printed
     width along the paths, drops at their printed disc: ``preview.coverage.deposited_geometry``, M1). The review's
     counters and ``optimize.metrics.deviation`` both call this; there is no second one."""
     from .preview.coverage import deposited_geometry
@@ -50,7 +52,7 @@ def deposit(plan, k: int) -> Any:
 
 
 def sample_ks(ks, sample_layers: int = SAMPLE_LAYERS) -> list:
-    """v1.6 (work-package): the layers sampled for an area number — every n-th of `ks` (sorted), n = len // `sample_layers`
+    """v1.6: the layers sampled for an area number — every n-th of `ks` (sorted), n = len // `sample_layers`
     (so about `sample_layers` of them, as the review's t11)."""
     ks = sorted(ks)
     return ks[:: max(1, len(ks) // max(1, int(sample_layers)))]
@@ -82,13 +84,13 @@ def review(res, *, juts: bool = False, sample_layers: int = SAMPLE_LAYERS) -> di
     for c in plan.columns:
         if c.centers:
             k, x, y = c.centers[-1]
-            ends.setdefault(k, []).append((x, y, c.radius_at(k)))        # v1.6 (work-package): its last drop's size
+            ends.setdefault(k, []).append((x, y, c.radius_at(k)))        # v1.6: its last drop's size
     wider = []
     for c in plan.columns:
         if not c.centers:
             continue
         k0, x, y = c.centers[0]
-        r1 = c.radius_at(k0)                                              # v1.6 (work-package): its first drop's size
+        r1 = c.radius_at(k0)                                              # v1.6: its first drop's size
         for x0, y0, r0 in ends.get(k0 - 1, []):
             if (x - x0) ** 2 + (y - y0) ** 2 <= max(r0, r1) ** 2 and r1 - r0 > step + 1e-12:
                 wider.append((c.id, k0, r1 - r0))
@@ -121,7 +123,7 @@ def review(res, *, juts: bool = False, sample_layers: int = SAMPLE_LAYERS) -> di
 
 def _juts(plan, step: float) -> dict:
     """One-layer juts of the deposit past one allowed step and up to FLAT_STEP_ALLOWED steps — the band D5 makes a
-    WARN (a FAIL today only past FLAT_STEP_ALLOWED steps).  v1.6.0 (blind QA Q2-16): with the coupon's measured ledge
+    WARN (a FAIL today only past FLAT_STEP_ALLOWED steps).  v1.6.0: with the coupon's measured ledge
     (`flat_ledge_um`) the band ends at that ledge, as the support check's does (`slicer.support._measured_ledge_mm`)."""
     from .slicer.support import FLAT_STEP_ALLOWED, _measured_ledge_mm
     ledge = _measured_ledge_mm(plan.profile)

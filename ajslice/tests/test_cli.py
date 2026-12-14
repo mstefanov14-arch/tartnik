@@ -6,6 +6,7 @@ vertical cylinder, dimensions in mm) — never written to fixtures/, never prese
 `min-scale` is coded against the frozen COMMON signature of `ajslice.slicer.scale`: it is
 tested with a stub of that signature (always) and with the real module when it exists.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import hashlib
@@ -59,7 +60,8 @@ def test_params_announces_only_untyped_critical_values(cwd, capsys):
     assert main(["params"]) == 0
     err = capsys.readouterr().err.splitlines()
     assert err[0] == "critical angle 40° (default) — [ASSUMED]; pass --crit"
-    assert any(e.startswith("droplet 30 µm (preset") and e.endswith("pass --droplet") for e in err)
+    # 2026-12-11 (1.9): the droplet is called the arc diameter wherever the user meets it (its flag --arc-diameter; --droplet still works)
+    assert any(e.startswith("arc diameter 30 µm (preset") and e.endswith("pass --arc-diameter") for e in err)
     assert any(e.startswith("layer height 2 µm (preset") and "[ASSUMED]" in e and e.endswith("pass --layer")
                for e in err)
     assert len(err) == 3
@@ -214,7 +216,7 @@ def test_slice_goes_through_pipeline_slice_stl(cwd, pillar_stl, monkeypatch, cap
     assert rc == 0
     assert len(calls) == 1
     path, prof, kw = calls[0]
-    assert path == pillar_stl and prof.user_supplied == ("droplet_um", "layer_height_um", "critical_angle_deg")
+    assert path == pillar_stl and prof.user_supplied == ("arc_diameter_um", "layer_height_um", "critical_angle_deg")
     assert kw["target_height_mm"] == pytest.approx(0.04) and kw["passes"] == 1 and kw["cal_box_mm"] is None
     assert kw["center_xy"] is True and kw["fill"] == "auto" and kw["z0_mm"] is None and kw["scale"] is None
     cap = capsys.readouterr()
@@ -280,7 +282,7 @@ def test_min_scale_against_frozen_signature(cwd, pillar_stl, monkeypatch, capsys
     monkeypatch.setitem(sys.modules, "ajslice.slicer.scale", _stub_module(rep, calls))
     assert main(["min-scale", str(pillar_stl), *TYPED, "--survive", "0.9"]) == 0
     assert len(calls) == 1 and calls[0]["survive_fraction"] == 0.9
-    assert calls[0]["profile"].user_supplied == ("droplet_um", "layer_height_um", "critical_angle_deg")
+    assert calls[0]["profile"].user_supplied == ("arc_diameter_um", "layer_height_um", "critical_angle_deg")
     out = capsys.readouterr().out
     assert "scale 2.5 → height 100 µm" in out and "stub note" in out and "92.0%" in out
     rep.scale, rep.height_mm = None, None
@@ -410,11 +412,11 @@ def test_final_line_reports_dropped_subtrace(cwd, capsys):
     pil.apply_translation([0.0, 0.0, 0.025])
     stl = cwd / "SYNTH_fin.stl"
     trimesh.util.concatenate([fin, pil]).export(str(stl))
-    assert main(["slice", str(stl), *TYPED, "--summary-json", "--thin", "drop", "--out", "f"]) == 0  # v0.6: the v0.5 drop mode (default now widens, process rule)
+    assert main(["slice", str(stl), *TYPED, "--summary-json", "--thin", "drop", "--out", "f"]) == 0  # v0.6: the v0.5 drop mode (default now widens)
     last = capsys.readouterr().out.rstrip().splitlines()[-1]
     assert "| 25 sub-trace contour(s) dropped (" in last and last.endswith("predicted features 25")
     s = _json(cwd / "f" / "SYNTH_fin_summary.json")
-    # v1.6 D1 (process rule) with M1: the Ø60 µm pillar (48-gon, area-equivalent W ≈ 59.91 µm) draws
+    # v1.6 D1 with M1: the Ø60 µm pillar (48-gon, area-equivalent W ≈ 59.91 µm) draws
     # ArcR = droplet / 2 + (W − line) / 2 ≈ 17.46 µm, which prints stroke / 2 + ArcR − droplet / 2 ≈ 29.96 µm (was ArcR 30)
     assert "(ours)" in s["calculations_note"] and s["arc_r_mm_drawn"] == pytest.approx([0.017457, 0.017457], rel=2e-3)
     hdr = (cwd / "f" / "SYNTH_fin.lsp").read_text(encoding="ascii")
@@ -461,7 +463,7 @@ def test_auto_scale_uses_the_suggestion(cwd, synth, capsys):
     from ajslice.pipeline import suggest_scale
     from ajslice.model import ProcessProfile
     stl = synth("SYNTH_minscale_two_prisms")
-    sug = suggest_scale(trimesh.load(stl, force="mesh"), ProcessProfile.from_nozzle(300, droplet_um=30.0,
+    sug = suggest_scale(trimesh.load(stl, force="mesh"), ProcessProfile.from_nozzle(300, arc_diameter_um=30.0,
                                                                                     layer_height_um=2.0,
                                                                                     critical_angle_deg=40.0))
     assert main(["slice", str(stl), *TYPED, "--auto-scale", "--summary-json", "--out", "a"]) in (0, 1)
@@ -513,7 +515,7 @@ def test_auto_scale_and_the_printed_scale_give_identical_lsp_bytes(cwd, synth, c
     from ajslice.pipeline import suggest_scale
     stl = synth("SYNTH_minscale_two_prisms")
     sug = suggest_scale(trimesh.load(stl, force="mesh"),
-                        ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0))
+                        ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0))
     assert main(["estimate", str(stl), *TYPED]) == 0
     out = capsys.readouterr().out
     printed = re.search(r"\(--scale ([0-9.e+-]+)\)", out).group(1)
@@ -531,7 +533,7 @@ def test_auto_scale_and_the_printed_scale_give_identical_lsp_bytes(cwd, synth, c
 
 def test_auto_scale_keeps_a_model_that_already_prints(cwd, tmp_path, pillar_stl, capsys):
     """P-F3: a Ø60 µm × 200 µm pillar (100 layers, minutes of deposition) prints as loaded → --auto-scale slices it
-    at x1.  v1.3 (Mike 2026-11-07, dated edit): no 50-layer floor, so the Ø60 µm × 40 µm pillar (20 layers as
+    at x1.  v1.3 (dated edit): no 50-layer floor, so the Ø60 µm × 40 µm pillar (20 layers as
     loaded) is kept at x1 too.  Was (v0.4): scaled UP to x2.5 (100 µm, 50 layers), with a note."""
     tall = tmp_path / "SYNTH_pillar200.stl"
     trimesh.creation.cylinder(radius=0.03, height=0.2, sections=48).export(str(tall))

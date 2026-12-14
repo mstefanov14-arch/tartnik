@@ -2,7 +2,7 @@
  "is_synthetic": true,
  "note": "SYNTHETIC TEST FIXTURES for ajslice tests — not prints, not measurements",
  "generator": "fixtures/make_qa4_v17a.py",
- "source": "blind QA wave 4 (docs/qa/QA_v1.7_wave4.md)",
+ "source": "the 1.7 blind test (docs/qa/QA_v1.7_wave4.md)",
  "units": "mm (drawn at µm scale)",
  "pin_need_um": 90.0,
  "missed_runs": 35,
@@ -524,8 +524,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "B-8 + row C: the hole takes a pin as designed (180 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
     ],
@@ -563,8 +563,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)"
     ],
     "designs_named": [
@@ -601,8 +601,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "B-8 + row C: the hole takes a pin as designed (180 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
     ],
@@ -640,8 +640,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)"
     ],
     "designs_named": [
@@ -684,8 +684,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "B-8 + row C: the hole takes a pin as designed (180 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
     ],
@@ -729,8 +729,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)"
     ],
     "designs_named": [
@@ -767,8 +767,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)"
     ],
     "designs_named": [
@@ -805,8 +805,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "B-8 + row C: the hole takes a pin as designed (98.9 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
     ],
@@ -844,8 +844,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)"
     ],
     "designs_named": [
@@ -882,8 +882,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "B-8 + row C: the hole takes a pin as designed (98.9 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
     ],
@@ -927,8 +927,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)"
     ],
     "designs_named": [
@@ -971,8 +971,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "B-8 + row C: the hole takes a pin as designed (98.9 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
     ],
@@ -1208,8 +1208,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "the hole is a horizontal bore: no round pin; the link says what it is instead"
     ],
@@ -1247,8 +1247,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "the hole is a horizontal bore: no round pin; the link says what it is instead"
     ],
@@ -1286,8 +1286,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "the hole is a horizontal bore: no round pin; the link says what it is instead"
     ],
@@ -1325,8 +1325,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "the hole is a horizontal bore: no round pin; the link says what it is instead"
     ],
@@ -1370,8 +1370,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "the hole is a horizontal bore: no round pin; the link says what it is instead"
     ],
@@ -1415,8 +1415,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "the hole is a horizontal bore: no round pin; the link says what it is instead"
     ],
@@ -2408,8 +2408,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)"
     ],
     "designs_named": [
@@ -2446,8 +2446,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "B-8 + row C: the hole takes a pin as designed (98.9 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
     ],
@@ -2485,8 +2485,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)"
     ],
     "designs_named": [
@@ -2523,8 +2523,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "B-8 + row C: the hole takes a pin as designed (98.9 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
     ],
@@ -2568,8 +2568,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)"
     ],
     "designs_named": [
@@ -2612,8 +2612,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "B-8 + row C: the hole takes a pin as designed (98.9 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
     ],
@@ -2651,8 +2651,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)"
     ],
     "designs_named": [
@@ -2689,8 +2689,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "B-8 + row C: the hole takes a pin as designed (96 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
     ],
@@ -2728,8 +2728,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)"
     ],
     "designs_named": [
@@ -2766,8 +2766,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "B-8 + row C: the hole takes a pin as designed (96 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
     ],
@@ -2811,8 +2811,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)"
     ],
     "designs_named": [
@@ -2855,8 +2855,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "B-8 + row C: the hole takes a pin as designed (96 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
     ],
@@ -2894,8 +2894,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)"
     ],
     "designs_named": [
@@ -2932,8 +2932,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "B-8 + row C: the hole takes a pin as designed (94.5 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
     ],
@@ -2971,8 +2971,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)"
     ],
     "designs_named": [
@@ -3009,8 +3009,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "B-8 + row C: the hole takes a pin as designed (94.5 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
     ],
@@ -3054,8 +3054,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)"
     ],
     "designs_named": [
@@ -3098,8 +3098,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "B-8 + row C: the hole takes a pin as designed (94.5 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
     ],
@@ -3137,8 +3137,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "B-8 + row C: the hole takes a pin as designed (180 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)",
      "the cup is only hooked (lifts off): a separate part in the Jointed design"
@@ -3177,8 +3177,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "the cup is only hooked (lifts off): a separate part in the Jointed design"
     ],
@@ -3216,8 +3216,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "B-8 + row C: the hole takes a pin as designed (180 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)",
      "the cup is only hooked (lifts off): a separate part in the Jointed design"
@@ -3256,8 +3256,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "the cup is only hooked (lifts off): a separate part in the Jointed design"
     ],
@@ -3301,8 +3301,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "B-8 + row C: the hole takes a pin as designed (180 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)",
      "the cup is only hooked (lifts off): a separate part in the Jointed design"
@@ -3347,8 +3347,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "the cup is only hooked (lifts off): a separate part in the Jointed design"
     ],
@@ -3386,8 +3386,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)"
     ],
     "designs_named": [
@@ -3424,8 +3424,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "B-8 + row C: the hole takes a pin as designed (96 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
     ],
@@ -3463,8 +3463,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)"
     ],
     "designs_named": [
@@ -3501,8 +3501,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "B-8 + row C: the hole takes a pin as designed (96 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
     ],
@@ -3546,8 +3546,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)"
     ],
     "designs_named": [
@@ -3590,8 +3590,8 @@
     },
     "basis": [
      "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
-     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
-     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "1.7a: a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "1.7a (bodies counted wherever the planes fall: a design at native size)",
      "row E (one STL shell per body)",
      "B-8 + row C: the hole takes a pin as designed (96 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
     ],

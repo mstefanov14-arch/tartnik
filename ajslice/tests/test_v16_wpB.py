@@ -1,24 +1,25 @@
 """
-v1.6 WP-B (2026-11-10): the classifier — what is a strut, how wide a pillar prints, where the bead runs.
+v1.6 (2026-11-10): the classifier — what is a strut, how wide a pillar prints, where the bead runs.
 
-* review F2 / T08: a section is a strut only when its one drop lands on it (the centroid is material) and covers at
+* a section is a strut only when its one drop lands on it (the centroid is material) and covers at
   least STRUT_DROP_COVER_MIN of it (a leaning strut the tilt correction accepts keeps its STRUT_DROP WARN instead);
   a thin tube prints as one closed wall path, not as one drop in its hole.
-* D1 (Mike 2026-11-10): a strut of designed width W takes ArcR = d/2 + (W − line)/2 (it prints W by the drop model,
+* D1: a strut of designed width W takes ArcR = d/2 + (W − line)/2 (it prints W by the drop model,
   M1); W at or under one line keeps ArcR = d/2 (one line wide, and says so); one Arc up to the widest width it prints
-  to size, stroke + 2 droplets at ArcR 3d/2 (v1.6 D1, Mike 2026-11-10 11:49: "if the solid post was solid in the
-  original stl then it should remain a solid filled pillar") — a wider compact post up to the pillar limit prints
+  to size, stroke + 2 droplets at ArcR 3d/2 (v1.6 D1: a post that is solid in the
+  original STL stays a solid filled pillar) — a wider compact post up to the pillar limit prints
   traced, outline + fill with the bead inside.
 * D2: in ``edge="auto"`` every body's outline bead runs inside the outline (no flat-pad exception); *Full coverage*
   (``edge="contour"``) stays the user's choice and prints one line wider.
 * D3: thick-wall rings start half the line width inside the contour; a feature under one line prints one line wide.
-* ``stack.meta["no_strut"]`` (WP-E's hook): a section whose centroid lies in one of its layer's polygons is never a
+* ``stack.meta["no_strut"]`` (the hook): a section whose centroid lies in one of its layer's polygons is never a
   strut.
 
 Every rule at presets 300 (40°, 2 µm), 300-LFP (55°) and 300-NMC (69.1°, 3.59 µm) (M3), on SYNTHETIC shapes only.
 Widths are measured on layer 0, where the preview's bead is one line wide at every preset (300-LFP / 300-NMC widen it
 with the stack's height, `line_width_by_layers`). Numbers are ours.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import importlib
@@ -44,7 +45,7 @@ PRESETS = ("300", "300-LFP", "300-NMC")
 
 def _prof(name: str) -> ProcessProfile:
     if name == "300":
-        return ProcessProfile.from_nozzle(300, droplet_um=30, layer_height_um=2, critical_angle_deg=40)
+        return ProcessProfile.from_nozzle(300, arc_diameter_um=30, layer_height_um=2, critical_angle_deg=40)
     return ProcessProfile.from_nozzle(name)
 
 
@@ -69,7 +70,7 @@ def _stack(secs, p, meta=None):
 def test_one_arc_prints_to_size_up_to_one_line_and_two_droplets():
     """The widest strut one Arc prints to size inside the clamp [d/2, 3d/2]: the stroke (one line) + 2 droplets — 115 µm
     at preset 300, 116.3 µm at 300-LFP / 300-NMC (56.3 µm line) — under the 120 µm pillar limit, so that is the strut
-    limit; a lower pillar limit wins (v1.6 D1, Mike 2026-11-10 11:49; was one line + 0.25 droplet, 62.5 / 63.8 µm, by
+    limit; a lower pillar limit wins (v1.6 D1; was one line + 0.25 droplet, 62.5 / 63.8 µm, by
     the pins' open-core rule, which no longer applies to struts)."""
     from dataclasses import replace
     for name, want in (("300", 115.0), ("300-LFP", 116.3), ("300-NMC", 116.3)):
@@ -90,7 +91,7 @@ def test_one_arc_prints_to_size_up_to_one_line_and_two_droplets():
 
 
 # --------------------------------------------------------------------------- #
-# review T08 / F2: a thin tube is a wall, not a drop in its hole
+# a thin tube is a wall, not a drop in its hole
 # --------------------------------------------------------------------------- #
 TUBES = ((200, 4), (200, 10), (200, 20), (200, 29), (200, 31), (200, 40), (400, 4), (400, 10), (1000, 4), (1000, 10))
 
@@ -116,7 +117,7 @@ def test_t08_ten_tubes_print_as_one_closed_wall_path(name):
 @pytest.mark.parametrize("name", PRESETS)
 @pytest.mark.parametrize("stl", ["SYNTH_v160_tube200_10.stl", "SYNTH_v160_tube400_4.stl"])
 def test_the_review_counts_no_drop_off_the_material_on_the_thin_tubes(name, stl):
-    """`ajslice review` on the v1.6 thin-tube fixtures (1.5.0 / WP-0: 20 of 20 drops off the material, deposit ÷ design
+    """`ajslice review` on the v1.6 thin-tube fixtures (1.5.0 /: 20 of 20 drops off the material, deposit ÷ design
     161–172 %): no drop, nothing off the material, no WARN."""
     res = slice_stl(str(SYNTH / stl), _prof(name), scale=1.0, cal_box_mm=None, workers=1)
     rv = review(res)
@@ -141,7 +142,7 @@ def test_a_section_whose_drop_covers_too_little_is_not_a_strut():
 
 
 # --------------------------------------------------------------------------- #
-# review T05 / F5, D1–D3: what prints is the model's width
+# what prints is the model's width
 # --------------------------------------------------------------------------- #
 WALLS = (30, 40, 55, 60, 70, 82, 90, 100, 110, 130, 150, 165, 180, 220, 300)
 POSTS = (30, 45, 55, 60, 77, 90, 100, 110, 120, 125, 140, 180)
@@ -157,7 +158,7 @@ def _outside_um(dep, design) -> float:
 
 def test_t05_walls_print_at_their_designed_width(prof):
     """`docs/qa/repro/t05_wall_width.py` as a test (walls): 55–300 µm walls print within 5 µm of the design and inside
-    it (1.5.0 / WP-0: +25 µm for 70–110, +55 µm for 130–300); narrower walls print one line wide, centred, and the slice
+    it (1.5.0 /: +25 µm for 70–110, +55 µm for 130–300); narrower walls print one line wide, centred, and the slice
     says so (an INFO naming them)."""
     L = prof.line_width_um
     for t in WALLS:
@@ -181,11 +182,11 @@ def test_t05_walls_print_at_their_designed_width(prof):
 
 
 def test_t05_posts_print_at_their_designed_width(prof):
-    """T05 (posts): 55–180 µm posts print within 5 µm of the design (1.5.0 / WP-0: +25 µm for 30–90 µm columns,
+    """T05 (posts): 55–180 µm posts print within 5 µm of the design (1.5.0 /: +25 µm for 30–90 µm columns,
     +55 µm for 125–180 µm fills); a post up to one line + 2 droplets wide (115 / 116.3 µm) is one drop column with the
-    D1 radius (v1.6 D1, Mike 2026-11-10 11:49), a wider one prints traced or as a fill (outline + fill, inside its
+    D1 radius (v1.6 D1), a wider one prints traced or as a fill (outline + fill, inside its
     outline, solid); a post narrower than one line prints one line wide and its STRUT_WIDTH INFO says so."""
-    L, d = prof.line_width_um, prof.droplet_um
+    L, d = prof.line_width_um, prof.arc_diameter_um
     for D in POSTS:
         g = Point(0, 0).buffer(D / 2000, quad_segs=24)
         r = _slice(trimesh.creation.cylinder(radius=D / 2000, height=0.008, sections=96).apply_translation(
@@ -234,7 +235,7 @@ def test_a_thick_wall_ring_starts_half_a_line_in():
 
 
 # --------------------------------------------------------------------------- #
-# work-package's hook: stack.meta["no_strut"]
+# The hook: stack.meta["no_strut"]
 # --------------------------------------------------------------------------- #
 @pytest.mark.parametrize("form", ["list", "dict", "polygon"])
 def test_no_strut_regions_print_as_wall_or_fill(form):
@@ -256,8 +257,8 @@ def test_no_strut_regions_print_as_wall_or_fill(form):
     res = slice_sections(_stack([post.union(far)] * n, p, meta={"no_strut": ns}), p, cal_box_mm=None, workers=1)
     plan = res.plan
     on = {k for c in plan.columns for (k, x, _) in c.centers if abs(x - 0.1) < 1e-6}
-    # 2026-11-11 (work-package fix 1; was `on == {0, 1, 5, 6}`): above the region the post's drop (one line, 55 µm) would stand
-    # on layer 4's 40 µm section — SUPPORT (work-package) counts that section, a 7.5 µm flat jut (FAIL at 300, ours) — and the
+    # 2026-11-11 (fix 1; was `on == {0, 1, 5, 6}`): above the region the post's drop (one line, 55 µm) would stand
+    # on layer 4's 40 µm section — SUPPORT counts that section, a 7.5 µm flat jut (FAIL at 300, ours) — and the
     # section itself does not jut, so layers 5–6 print traced too; below the region the post stays a column
     assert on == {0, 1}
     assert {k for c in plan.columns for (k, x, _) in c.centers if abs(x - 0.6) < 1e-6} == set(range(n))

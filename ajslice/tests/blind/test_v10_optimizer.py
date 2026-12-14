@@ -1,12 +1,12 @@
 """
 Blind QA (v1.0) — the shape optimizer on every SYNTHETIC optimizer fixture (fixtures/optimizer/synthetic, MANIFEST),
-through the command line a user runs (`ajslice optimize … --out`), at Mike's envelope (≈ 500 µm tall, ≤ 8 mm wide,
+through the command line a user runs (`ajslice optimize … --out`), at the envelope (≈ 500 µm tall, ≤ 8 mm wide,
 300-LFP — docs/PLAN_v1.0.md §2, §5):
 
 * the best candidate prints: 0 FAIL layers (and the exit code says so);
 * no design element is deleted: bodies, openings and symmetry are kept, or coarsened by a STATED factor; in the
-  "preserve" intent the recommended candidate keeps the bodies (Mike: "preserving design elements (… articulated
-  bodies, etc.)");
+  "preserve" intent the recommended candidate keeps the bodies (the design elements preserved, articulated
+  bodies included);
 * the scores are shown (volume IoU, silhouette IoU top / front / side) in the summary and the printed table;
 * both lattice variants of a hole pattern are offered;
 * the two-body link gets an articulated candidate whose bodies never touch on any layer (checked here on the saved
@@ -37,7 +37,7 @@ CASES = [("SYNTH_mushroom.stl", "solid"), ("SYNTH_mushroom.stl", "preserve"),
          ("SYNTH_hex_lattice_disc.stl", "solid"), ("SYNTH_hex_lattice_disc.stl", "preserve"),
          ("SYNTH_link_pair.stl", "preserve")]
 _RUNS: dict = {}
-_TRUSS_KNOWN = ("v1.1 G (parent, 2026-11-04): the truss tower's preserve redesign holds only as this app prints it (its "
+_TRUSS_KNOWN = ("v1.1 G (2026-11-04): the truss tower's preserve redesign holds only as this app prints it (its "
           "leaning struts as columns); reopened as an STL it fails layers 77–93 at 300-LFP, so the STL gate does not "
           "offer it and no redesign tried passes. Known limit of 1.1.0 (README).")
 
@@ -81,13 +81,13 @@ def _el(c, name):
     return (None, None) if v is None else (v[0], v[1])
 
 
-# 2026-11-14, work-package: every test that runs the command line's optimizer (the module's `run`) is in `nightly` — the brief's
-# item 3, "command-line optimizer runs → nightly" (process rule, design rule, T-b: full-size runs overnight); their
+# 2026-11-14: every test that runs the command line's optimizer (the module's `run`) is in `nightly` — the brief's
+# "command-line optimizer runs → nightly" (full-size runs overnight); their
 # assertions are unchanged.
 @pytest.mark.nightly
 @pytest.mark.parametrize("fixture,intent", CASES)
 def test_optimize_finishes_in_reasonable_time(root, fixture, intent):
-    # 2026-11-14, T-c (process rule, design rule: seconds become counts of work; seconds are reported): was
+    # 2026-11-14, (seconds become counts of work; seconds are reported): was
     # `assert not rec["timed_out"] and rec["secs"] <= RUN_CAP_S`.  The 15 min cap stays as the harness's timeout of the
     # child process (a run that hangs ends there and fails here); asserted now: the run ended by itself, and every
     # design it wrote carries the work its slice did — one layer prepared, classified and rule-checked per layer of
@@ -107,7 +107,7 @@ def test_optimize_finishes_in_reasonable_time(root, fixture, intent):
         assert 0 <= w["layers_support_checked"] <= cs["layers"], (c["name"], w)
 
 
-@pytest.mark.nightly                                   # 2026-11-14, work-package: a command-line optimizer run (above)
+@pytest.mark.nightly                                   # 2026-11-14: a command-line optimizer run (above)
 @pytest.mark.parametrize("fixture,intent", CASES)
 def test_best_candidate_prints_with_zero_fail_layers(root, fixture, intent, request):
     _truss_known(request, fixture, intent)
@@ -118,7 +118,7 @@ def test_best_candidate_prints_with_zero_fail_layers(root, fixture, intent, requ
     assert rec["rc"] == 0
 
 
-@pytest.mark.nightly                                   # 2026-11-14, work-package: a command-line optimizer run (above)
+@pytest.mark.nightly                                   # 2026-11-14: a command-line optimizer run (above)
 @pytest.mark.parametrize("fixture,intent", CASES)
 def test_scores_are_shown(root, fixture, intent, request):
     _truss_known(request, fixture, intent)
@@ -134,7 +134,7 @@ def test_scores_are_shown(root, fixture, intent, request):
         assert {p.suffix for p in folder.iterdir()} >= {".stl", ".lsp", ".json"}
 
 
-@pytest.mark.nightly                                   # 2026-11-14, work-package: a command-line optimizer run (above)
+@pytest.mark.nightly                                   # 2026-11-14: a command-line optimizer run (above)
 @pytest.mark.parametrize("fixture,intent", CASES)
 def test_no_design_element_is_deleted(root, fixture, intent):
     """Openings: an original with holes keeps at least one (coarsening is a stated factor). Bodies: kept, except where
@@ -148,20 +148,26 @@ def test_no_design_element_is_deleted(root, fixture, intent):
         h0, h1 = _el(c, "holes_top")
         # v1.4 (gate check, 2026-11-08, dated edit): an opening the original JOINT made (the link pair's bridge window,
         # a pin part's loop) may close when the Jointed report states that the original joint's loop, knob or bridge
-        # was cut away — maintainer 09:06 (the pin design): "we no longer need to keep the circular loop geometry of the
-        # original joint"; 09:08: "can even change the original models a bit".  Any other closing still fails.
+        # was cut away — with pins the circular loop geometry of the
+        # original joint need not be kept, and the original models may change a little.  Any other closing still fails.
         if h0 and not h1 and "the original joint's" not in text:
             bad.append((c["name"], "every opening closed", h0, h1))
         b0, b1 = _el(c, "bodies")
         if b0 and b1 is not None and b1 < b0 and not any(w in text for w in ("joined", "fused", "fuse")):
             bad.append((c["name"], "bodies merged without saying so", b0, b1))
         s0, s1 = _el(c, "symmetry")
-        if s0 and s0 >= 3 and s1 != s0 and not any(o["op"] in ("contour_harmonics", "lattice_coarsen") for o in ops):
+        # 2026-12-13 (1.9): a thin-bar network's design that replaces the pattern (the solid shape, the coarser
+        # pattern) states a change of symmetry in its own report, as the lattice operator states its count: the
+        # orders before / after in its element counts, which must be the ones measured here.  Any other change fails.
+        stated = any(o["op"] in ("contour_harmonics", "lattice_coarsen") for o in ops) or any(
+            o["op"] in ("network_solid", "network_coarsen") and (o.get("elements_before") or {}).get("symmetry") == s0
+            and (o.get("elements_after") or {}).get("symmetry") == s1 for o in ops)
+        if s0 and s0 >= 3 and s1 != s0 and not stated:
             bad.append((c["name"], "symmetry changed by an operator that does not state it", s0, s1))
     assert not bad, bad
 
 
-@pytest.mark.nightly                                   # 2026-11-14, work-package: a command-line optimizer run (above)
+@pytest.mark.nightly                                   # 2026-11-14: a command-line optimizer run (above)
 @pytest.mark.parametrize("fixture", ["SYNTH_link_pair.stl"])
 def test_preserve_recommendation_keeps_articulated_bodies(root, fixture):
     s = _summary(run(fixture, "preserve", root))
@@ -170,7 +176,7 @@ def test_preserve_recommendation_keeps_articulated_bodies(root, fixture):
     assert b1 == b0 == OPT_MANIFEST[fixture]["bodies"], (best["name"], b0, b1)
 
 
-@pytest.mark.nightly                                   # 2026-11-14, work-package: a command-line optimizer run (above)
+@pytest.mark.nightly                                   # 2026-11-14: a command-line optimizer run (above)
 def test_link_pair_has_an_articulated_candidate_whose_bodies_never_touch(root):
     import shapely
     import trimesh
@@ -201,10 +207,10 @@ def test_link_pair_has_an_articulated_candidate_whose_bodies_never_touch(root):
     assert worst * 1000.0 >= preset("300-LFP").clearance_um, f"{worst * 1000:.1f} µm"
 
 
-@pytest.mark.nightly                                   # 2026-11-14, work-package: a command-line optimizer run (above)
+@pytest.mark.nightly                                   # 2026-11-14: a command-line optimizer run (above)
 def test_hole_pattern_offers_both_lattice_variants(root):
-    """Mike: "fewer unit cells and higher thickness (IE max infills for high electrode utilization)" and "smaller unit
-    cells, and a greater number (if printing at scale)" — both offered as candidates."""
+    """Fewer unit cells with a higher thickness (maximum infill for high electrode utilization), and smaller unit
+    cells, more of them (when printing at scale) — both offered as candidates."""
     names = []
     for intent in ("solid", "preserve"):
         s = _summary(run("SYNTH_hex_lattice_disc.stl", intent, root))
@@ -215,7 +221,7 @@ def test_hole_pattern_offers_both_lattice_variants(root):
     assert {"utilization", "fine"} <= set(names), names
 
 
-@pytest.mark.nightly                                   # 2026-11-14, work-package: a command-line optimizer run (above)
+@pytest.mark.nightly                                   # 2026-11-14: a command-line optimizer run (above)
 def test_scalloped_cup_keeps_visible_scallops(root):
     """F1: fewer, larger scallops that stay visible — the rim stays scalloped (symmetry ≥ 3), never a plain cylinder."""
     s = _summary(run("SYNTH_scalloped_cup.stl", "preserve", root))
@@ -225,7 +231,7 @@ def test_scalloped_cup_keeps_visible_scallops(root):
     assert s1 is not None and s1 >= 3, ("the scallops were smoothed away", s0, s1)
 
 
-@pytest.mark.nightly                                   # 2026-11-14, work-package: a command-line optimizer run (above)
+@pytest.mark.nightly                                   # 2026-11-14: a command-line optimizer run (above)
 @pytest.mark.xfail(reason=_TRUSS_KNOWN, strict=False)
 def test_truss_tower_keeps_its_legs(root):
     """G3: "solid legs at θc + a tapered pillar spire; no leg deleted" (MANIFEST) — the recommended preserve candidate
@@ -243,7 +249,7 @@ def test_truss_tower_keeps_its_legs(root):
 
 def _rotational_coaster_mesh():
     """A GENERATED coaster: a hexagon 120 mm across, 4 mm thick, with 3-fold rotational slots (6 per sector, three
-    rings) — the kind of pattern Mike's coasters have (no third-party data)."""
+    rings) — the kind of pattern the coasters have (no third-party data)."""
     import math
     import shapely
     from shapely.affinity import rotate, translate
@@ -263,8 +269,8 @@ def _rotational_coaster_mesh():
 
 @pytest.mark.parametrize("intent", ["solid", "preserve"])
 def test_rotational_coaster_pattern_gets_both_lattice_variants(tmp_path, intent):
-    """Mike: offer "fewer unit cells and higher thickness" AND "smaller unit cells, and a greater number (if printing at
-    scale)" for the coasters. On a rotational slot pattern each variant must change the cell count in its own
+    """Both "fewer unit cells and higher thickness" AND "smaller unit cells, and a greater number (if printing at
+    scale)" are offered for the coasters. On a rotational slot pattern each variant must change the cell count in its own
     direction (fewer / more openings)."""
     from ajslice.model import ProcessProfile
     from ajslice.optimize import pattern  # noqa: F401  (registers the operators)

@@ -1,5 +1,5 @@
 """
-v1.1 G (QA3 defect 2 and check 4): the optimizer offers only designs Export can write, and the export check is fast.
+v1.1 G (and check 4): the optimizer offers only designs Export can write, and the export check is fast.
 
 * THE OFFER GATE (`candidates.stl_gate`): a candidate that reaches 0 FAIL in its own slice is sliced once more as its STL
   reopens (`stack.plain_stack`: its plain sections, no strut the slicer is told about).  A new FAIL there: one cheap
@@ -12,6 +12,7 @@ v1.1 G (QA3 defect 2 and check 4): the optimizer offers only designs Export can 
 SYNTHETIC designs only: built here in code, or the committed fixtures/optimizer/synthetic files (MANIFEST.json).  Nothing
 here reads or refers to a third-party model.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import importlib
@@ -41,7 +42,7 @@ from ._extrude import extrude  # noqa: E402
 C = importlib.import_module("ajslice.slicer.classify")      # (the package re-exports the function `classify`)
 REPO = Path(__file__).resolve().parents[2]
 OPT_SYN = REPO / "fixtures" / "optimizer" / "synthetic"
-PROFILES = {"300@40": lambda: H.build_profile(300, {"critical_angle_deg": 40.0, "droplet_um": 30.0,
+PROFILES = {"300@40": lambda: H.build_profile(300, {"critical_angle_deg": 40.0, "arc_diameter_um": 30.0,
                                                     "layer_height_um": 2.0}),
             "300-LFP@55": lambda: H.build_profile("300-LFP", {})}
 
@@ -205,7 +206,7 @@ def test_a_design_that_holds_as_sections_passes_the_gate_unchanged(pillar):
 
 @pytest.fixture(scope="module")
 def truss_lfp():
-    """SYNTH_truss_tower at preserve, the CLI's default profile (300-LFP) and size — QA3's / the parent's case: its
+    """SYNTH_truss_tower at preserve, the CLI's default profile (300-LFP) and size — — the case: its
     design passed its own slice only because the slicer is told its leaning struts are struts."""
     from ajslice.io.stl import load_mesh
     from ajslice.optimize.candidates import optimize
@@ -218,7 +219,7 @@ def test_a_design_held_only_by_its_struts_is_not_offered_or_is_redesigned(truss_
     struts hold only in this app's own slice is either redesigned (no strut left the STL cannot carry) or not offered,
     with the note: the layers, in plain words.
 
-    v1.6 WP-D (D4, Mike 2026-11-10: a design is written when its plan reopens, the STL is not the test): "not offered"
+    v1.6 (D4: a design is written when its plan reopens, the STL is not the test): "not offered"
     becomes offered and written WITHOUT its STL, its plan reopened with 0 FAIL, and the same plain words (the layers)
     as the reason its STL is not written — or, when the design is dropped for itself (a FAIL, an element it closes:
     the STL gate no longer hides that), its record keeps the same words (`skipped[…]["stl_refused"]`)."""
@@ -236,12 +237,18 @@ def test_a_design_held_only_by_its_struts_is_not_offered_or_is_redesigned(truss_
         if gate["layers"]:
             assert gate["redesigned"] and not c.stack.pillars
             assert any("so the STL reopens like the design" in r.summary for r in c.ops)
+    # 2026-12-13 (1.9): the truss is also a thin-bar network, and its solid shape (no struts) is offered without its
+    # STL too; its reason names the layers and no struts. An offered design's gate record counts its struts: the
+    # strut words are asserted exactly when it has struts (and absent when it has none); a dropped design's record,
+    # which has no count, keeps the strut words as before
     gated = [dict(layers=(c.stack.meta.get("stl_gate") or {})["layers"],
-                  text=(c.stack.meta.get("stl_gate") or {})["stl_refused"]) for c in cands
+                  text=(c.stack.meta.get("stl_gate") or {})["stl_refused"],
+                  struts=int((c.stack.meta.get("stl_gate") or {})["struts"])) for c in cands
              if (c.stack.meta.get("stl_gate") or {}).get("stl_refused")]
-    gated += [dict(layers=s["layers"], text=s["stl_refused"]) for s in cands.skipped if s.get("stl_refused")]
+    gated += [dict(layers=s["layers"], text=s["stl_refused"], struts=None) for s in cands.skipped
+              if s.get("stl_refused")]
     redesigned = [c for c in cands if (c.stack.meta.get("stl_gate") or {}).get("redesigned")]
-    # v1.6 work-package (2026-11-11; user/process rule "an optimized design never FAILs in the program's own slice", fix 1): a strut
+    # v1.6 (2026-11-11; the rule "an optimized design never FAILs in the program's own slice", fix 1): a strut
     # section whose drop would jut past the layer below prints traced, and G3 seats its struts by their printed drop,
     # so a design may now also print as its STL reopens with nothing to gate — then every offered design is printable
     # both ways (the loop above: plain sections 0 FAIL, the gate found no layer).  Was: `assert gated or redesigned`
@@ -250,7 +257,11 @@ def test_a_design_held_only_by_its_struts_is_not_offered_or_is_redesigned(truss_
     assert not [s for s in cands.skipped if s.get("reason") == "stl"]        # D4: none dropped for its STL
     for s in gated:
         assert s["layers"] and s["layers"] == sorted(s["layers"])
-        assert "the struts hold only as printed by this app; reopened as an STL, layer" in s["text"], s["text"]
+        strut_words = "the struts hold only as printed by this app; "
+        if s["struts"] is None or s["struts"] > 0:
+            assert strut_words + "reopened as an STL, layer" in s["text"], s["text"]
+        else:
+            assert s["text"].startswith("reopened as an STL, layer") and strut_words not in s["text"], s["text"]
         assert (f"{s['layers'][0]}–{s['layers'][-1]} would fail" if len(s["layers"]) > 1 else
                 f"layer {s['layers'][0]} would fail") in s["text"], s["text"]
         assert "ANGLE" not in s["text"] and "SUPPORT" not in s["text"]       # plain words, no flag codes
@@ -291,7 +302,7 @@ def _tm(man):
 
 
 def test_the_export_note_counts_the_bodies_the_design_counts():
-    """QA3: FlyinProp's Jointed at 300 said "7 bodies" where the design counts 6 (the seventh a separate piece of
+    """FlyinProp's Jointed at 300 said "7 bodies" where the design counts 6 (the seventh a separate piece of
     0.94 % of the largest body, a sliver to `metrics.bodies`).  With the design's count the note agrees with it and
     still names the piece; without it, every closed shell is a body as before (F3)."""
     import manifold3d as m3

@@ -212,7 +212,7 @@ def concentric_fill(poly: Polygon, bead_mm: float, pitch_mm: float, tol_mm: floa
     """Thick-wall deposit: contour-parallel rings chained into polylines.
 
     Ring j is the boundary of ``poly.buffer(-(bead/2 + j·pitch))``, `bead_mm` = the printed width of one bead (v1.6
-    D3, process rule: the line width; it was the droplet while a bead was one droplet wide — a 55 µm bead then stood
+    D3: the line width; it was the droplet while a bead was one droplet wide — a 55 µm bead then stood
     12.5 µm outside the contour on each side): the outermost bead's edge sits on the design contour and
     neighbouring rings are one fill pitch apart (same spacing as `raster_fill`).
     Rings are chained greedily: after a full loop the nozzle steps to the NEAREST vertex of the nearest

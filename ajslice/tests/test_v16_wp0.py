@@ -1,5 +1,6 @@
-"""v1.6 WP-0: the review counters (`ajslice review`), the assumptions registry, and the packages a fresh install
+"""v1.6: the review counters (`ajslice review`), the assumptions registry, and the packages a fresh install
 needs. Synthetic meshes built here (ours); no third-party model is read."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import importlib
@@ -15,7 +16,7 @@ from ajslice.review import review, review_line
 
 
 def _p300():
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 def _cyl(r_um, h_um, z0_um=0.0, sections=48):
@@ -35,7 +36,7 @@ def test_a_straight_post_has_no_review_defects():
 
 
 def test_a_nail_head_is_a_wider_column_start():
-    """Review F1: a Ø30 µm stem under a Ø90 µm head.  v1.6 (2026-11-10, after WP-B's D1 and M1): the stem prints one
+    """Review F1: a Ø30 µm stem under a Ø90 µm head.  v1.6 (2026-11-10, after D1 and M1): the stem prints one
     line wide (printed radius 27.5 µm), the head one Arc printing r 45 µm — 17.5 µm past the stem in one layer, more
     than the flat limit (3 steps, 7.1 µm at 2 µm and 40°).  (The 1.5 fixture's Ø60 µm head now prints only 2.5 µm
     wider than its one-line stem, inside D5's WARN band.)"""
@@ -50,7 +51,7 @@ def test_a_thin_tube_is_counted_as_drops_off_the_material():
     inner = _cyl(90, 44, z0_um=-2, sections=96)
     tube = outer.difference(inner)
     r = review(_slice(tube))
-    if r["columns"]:                 # 1.5.0 prints it as a drop; a fixed classifier prints a wall (work-package)
+    if r["columns"]:                 # 1.5.0 prints it as a drop; a fixed classifier prints a wall
         assert r["drops_off"] == r["drops"]
     else:
         assert r["drops_off"] == 0

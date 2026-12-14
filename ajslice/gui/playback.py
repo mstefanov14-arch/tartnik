@@ -1,10 +1,10 @@
 """
-ajslice.gui.playback — the layer "print" playback, Qt-free (v1.0, module; design specification).
+ajslice.gui.playback — the layer "print" playback, Qt-free (v1.0; docs/PLAN_v1.0.md §3 B).
 
-process rule: "keep the speed a uniform constant, its not a physics simulation."
+The speed is one uniform constant: this is not a physics simulation.
 
 * `sequence(plan, k, ...)` — the layer's features in print order with the travel between them:
-  `preview.coverage.deposition_sequence(plan, k)` (module: bead widths per layer count, reversed / rotated paths,
+  `preview.coverage.deposition_sequence(plan, k)` (bead widths per layer count, reversed / rotated paths,
   repeats, extra / left-out drops).  A build without it (the function raises NotImplementedError) gets the order the
   .lsp writes (`lisp.order.layer_entities`, the 2D view's print-order overlay), beads at the profile's printed line
   width and drops as their printed disc, Ø 2·(stroke / 2 + ArcR − droplet / 2) (v1.5 E2) — said in `source` ("approximate widths").
@@ -96,11 +96,25 @@ def from_strokes(strokes: Sequence[Any]) -> list[PStroke]:
     return out
 
 
+def _fallback_bead_um(pd: Any, pf: Any, k: int, lw_um: float) -> float:
+    """The bead width µm of path `pf` on layer k for the fallback order: the bead at the stack height under it
+    (`coverage.bead_layers`) when the profile has a width table, else (or when that cannot be read) the line width."""
+    if pf is None or not pd.profile.width_table():
+        return lw_um
+    try:
+        from ..model import bead_width_at_mm
+        from ..preview.coverage import bead_layers
+        return float(bead_width_at_mm(pd.profile, bead_layers(pd.plan, pf, k))) * 1000.0
+    except Exception:                              # the fallback must draw even when the coverage module cannot
+        return lw_um
+
+
 def fallback_strokes(pd: Any, k: int) -> list[PStroke]:
     """The .lsp print order of layer k (`viewdata.PlanData.order` → `lisp.order.layer_entities`, the head carried from
     layer k − 1) as strokes: travel to each entity, paths expanded (bulges sampled), Arcs as drops of Ø 2·(stroke / 2 + ArcR − droplet / 2)
     (v1.5 E2); bead
-    width = the profile's printed line width (the per-layer-count width needs preview.coverage)."""
+    width = the bead at the stack height under each path (`coverage.bead_layers`) with a width table, else the
+    profile's printed line width."""
     from ..preview.frames import bulge_arc_points
     o = pd.order(k)
     lw = float(pd.profile.line_width_mm) * 1000.0
@@ -128,7 +142,7 @@ def fallback_strokes(pd: Any, k: int) -> list[PStroke]:
             arc = bulge_arc_points(verts[i], verts[j], float(bul[i] if i < len(bul) else 0.0))
             pieces.append(arc if not pieces else arc[1:])
         pts = (np.vstack(pieces) if pieces else np.asarray(verts, dtype=float).reshape(-1, 2)) * 1000.0
-        out.append(PStroke(len(out), "path", fid, pts, lw))
+        out.append(PStroke(len(out), "path", fid, pts, _fallback_bead_um(pd, getattr(e, "path", None), k, lw)))
         cur = pts[-1] if len(pts) else st
     return out
 

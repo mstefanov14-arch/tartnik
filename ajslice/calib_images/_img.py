@@ -11,7 +11,7 @@ _SMOOTH_CACHE: dict = {}
 
 
 def smooth(a: np.ndarray, sigma: float) -> np.ndarray:
-    """Gaussian smoothing.  v1.2 (item 7): a LARGE READ-ONLY array (a whole-coupon image's cached grey layer) is
+    """Gaussian smoothing.  v1.2: a LARGE READ-ONLY array (a whole-coupon image's cached grey layer) is
     smoothed once per sigma and kept (a few entries), because the measures ask for the same smoothing 100+ times;
     writable arrays are never cached (they may change)."""
     from scipy import ndimage as ndi

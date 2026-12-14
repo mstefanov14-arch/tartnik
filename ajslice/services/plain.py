@@ -1,8 +1,8 @@
 """
-ajslice.services.plain — the plain-language table (module; design specification).
+ajslice.services.plain — the plain-language table (docs/PLAN_v1.0.md §3 A).
 
-process rule: "Critical language is fail or warning layers, and a brief non-technical explanation of why. With the
-full rationale in a dropdown. Said dropdown should also be formatted for legibility instead of a wall of text."
+The critical words are the fail or warning layers, with a brief non-technical explanation of why, and the full
+rationale in a dropdown — formatted for reading, not a wall of text.
 
 One table so the wording stays consistent everywhere (the desktop inspector, the optimizer prompt, the playback chip):
 
@@ -58,9 +58,14 @@ CODE_PLAIN: dict[str, tuple[str, str]] = {
     "SKELETON": ("a wall prints as its outline only", "a wall prints as its outline only"),
     "SHUTTER": ("the arc settings differ from the group standard", "the arc settings differ from the group standard"),
     "FILLET": ("a rounded edge prints as a sharp edge", "a rounded edge prints as a sharp edge"),
-    # v1.1 (process rule, design specification item 31): a WARN only — never a FAIL
+    # v1.1 (PLAN_v1.1 §4): a WARN only — never a FAIL
     "STRUT_DROP": ("a strut printed as one drop covers only part of its section — slow the print speed well down here",
                    "a strut printed as one drop covers only part of its section — slow the print speed well down here"),
+    "REFSET": ("the reference pillar and wall sit too close to the part, so the spray may join them",
+               "the reference pillar and wall sit close to the part"),
+    # 1.9: a WARN only — never a FAIL
+    "SHORT": ("a short line printed on many layers builds up as a cone, not a wall",
+              "a short line printed on many layers builds up as a cone, not a wall"),
 }
 #: v1.1 (S2): the strut-drop WARN (`slicer.classify.STRUT_DROP_CODE`) is told on its own, one sentence per run of layers
 #: with its numbers (`strut_drop_runs`), never as another range's reason nor hidden behind one
@@ -68,7 +73,7 @@ STRUT_DROP = "STRUT_DROP"
 #: the order in which a range's codes are told (the first one present is "the" reason of the range); STRUT_DROP last:
 #: a layer's reason only when it is the layer's only one (its own sentence says it either way)
 CODE_PRIORITY = ("SUPPORT", "ANGLE", "STEP", "DROPPED", "GAP", "OPEN_MESH", "OVERHANG", "CONVERGE", "CLEARANCE",
-                 "OVERLAP", "FILL_GAP", "SUBTRACE", "SKELETON", "FILLET", "SHUTTER", "STRUT_DROP")
+                 "SHORT", "OVERLAP", "FILL_GAP", "SUBTRACE", "SKELETON", "FILLET", "SHUTTER", "STRUT_DROP")
 #: information-only codes: never a reason
 INFO_CODES = ("LAYER", "CLASSIFY", "DRIFT", "STRUT_WIDTH", "GROWTH")
 #: "what helps" — one plain line per code family, the dropdown's last bullet
@@ -85,8 +90,10 @@ CODE_HELP: dict[str, str] = {
     "OVERLAP": "Lean the column less per layer.",
     "FILL_GAP": "Use a denser fill (a smaller pitch).",
     "OPEN_MESH": "Repair the mesh in CAD and export it again.",
+    "REFSET": "Turn the reference pillar and wall off in Settings, or measure the print without them.",
     "STRUT_DROP": "Slow the print speed well down at these layers. The print-time estimate does not include this "
                   "slowdown — its factor is not known yet.",
+    "SHORT": "Make the line longer — a few bead widths at least — or expect a cone there.",
 }
 #: the optimizer prompt — the reason in ONE short plain sentence (what a redesign does is the Optimize button's tooltip)
 OPT_REASON: dict[str, str] = {
@@ -113,12 +120,12 @@ OPT_ACTION: dict[str, str] = {
     "PATTERN": "The optimizer redraws the pattern with fewer, larger repeats, or thickens its lines.",
     "DETAIL": "The optimizer redraws the edge with fewer, larger scallops that print — never smoothed away.",
 }
-OPT_ACTION_DEFAULT = "The optimizer redesigns the shape so it prints — thicker, re-angled or coarser, never removed."
+OPT_ACTION_DEFAULT = "The optimizer redesigns the shape so it prints — thicker, re-angled or coarser."
 
 
-#: v1.1 fix round (F2): CLI flags → the app's own control, for optimizer text shown in the app (QA: "allowing removal
-#: of material (--allow-removal)" on the sheet; the sentence itself is module's, `candidates.no_candidate_reason`)
-APP_CONTROL_FOR_FLAG = {"--allow-removal": "the “Allow removing material” box", "--height": "the envelope's Height",
+#: v1.1 fix round (F2): CLI flags → the app's own control, for optimizer text shown in the app ("allowing removal
+#: of material (--allow-removal)" was on the sheet; the sentence itself is, `candidates.no_candidate_reason`)
+APP_CONTROL_FOR_FLAG = {"--allow-removal": "the “Also offer a trimmed design” box", "--height": "the envelope's Height",
                         "--max-width": "the envelope's Max width", "--intent": "the Intent", "--preset": "the preset",
                         "--crit": "the critical angle", "--layer": "the layer height", "--droplet": "the droplet",
                         "--no-time-limit": "the “Run it without the time limit” button"}
@@ -126,7 +133,7 @@ APP_CONTROL_FOR_FLAG = {"--allow-removal": "the “Allow removing material” bo
 
 def app_text(text: str) -> str:
     """Optimizer / core text as the app shows it: a CLI flag in parentheses becomes the control's name ("allowing
-    removal of material (the “Allow removing material” box)"); any other "--flag" is dropped with its parentheses."""
+    removal of material (the “Also offer a trimmed design” box)"); any other "--flag" is dropped with its parentheses."""
     s = str(text or "")
     if "--" not in s:
         return s
@@ -139,7 +146,7 @@ def app_text(text: str) -> str:
     return re.sub(r"\s{2,}", " ", s).strip()
 
 
-#: v1.1 fix round 2 (F4, QA2 defect 13): a "—" standing in for a missing VALUE ("struts — → ≥ — µm", "of — µm"), not
+#: v1.1 fix round 2 (F4): a "—" standing in for a missing VALUE ("struts — → ≥ — µm", "of — µm"), not
 #: the dash between two clauses ("stopped — over its budget")
 _PLACEHOLDER_RE = re.compile(r"(?:^|(?<=[\s(]))—(?=\s*(?:→|µm|mm|%|°|\)|,|;|\.|$))|(?:→|≥)\s*—")
 _UNIT = r"(?:\s?(?:µm²|µm|mm³|mm²|mm|%|°))?"
@@ -161,14 +168,14 @@ def _num_eq(a: str, b: str) -> bool:
 
 
 def honest_text(text: str) -> str:
-    """A line of optimizer text as the app shows it (v1.1 fix round 2, F4 — QA2 defect 13: Benchy's "What changed"
+    """A line of optimizer text as the app shows it (v1.1 fix round 2, F4 — Benchy's "What changed"
     read "struts — → ≥ — µm (measured min — µm); holes — → — µm", "a solid border of — µm", "cell um 52.5 → 52.5"):
     every clause ("; ") that holds a "—" placeholder is left out; an unchanged "a → a" is said once ("8 openings,
     unchanged"), and a clause that is nothing but a label and an unchanged "a → a" ("symmetry order 1 → 1") is left
     out.  "" when nothing real is left — the caller then leaves the line out."""
     s = re.sub(r"\bLayers (\d[\d,]*)–\1\b", r"Layer \1", str(text or ""))       # "Layers 233–233" → "Layer 233"
-    s = _NEG_ZERO_RE.sub("0", s)                       # v1.1 F9 (QA3 10): "(-58, -0)" → "(-58, 0)"
-    # v1.1 F9 (QA3 10): the low-poly body's "volume kept 95 %" is the volume match (IoU) — beside "Material ×1.05 ·
+    s = _NEG_ZERO_RE.sub("0", s)                       # v1.1 F9 (10): "(-58, -0)" → "(-58, 0)"
+    # v1.1 F9 (10): the low-poly body's "volume kept 95 %" is the volume match (IoU) — beside "Material ×1.05 ·
     # nothing removed" it read as a 5 % loss; said as what it measures
     s = _VOLUME_KEPT_RE.sub(lambda m: f"volume match {m.group(1)} % (IoU: shared ÷ combined volume)", s)
     if "—" not in s and "→" not in s:
@@ -244,7 +251,89 @@ def range_sentence(codes: Iterable[str], runs: Sequence[tuple[int, int]], severi
 
 
 # --------------------------------------------------------------------------- #
-# v1.1 (S2, process rule, design specification item 31): a strut printed as one drop that covers only part of its section
+# 1.9: a warning that stands for a run of layers — a short line (SHORT, one warning per run) and a run of the same gaps
+# (GAP: one warning on the run's first layer, the other layers INFO) — is told with the run's layers
+# --------------------------------------------------------------------------- #
+#: the codes whose warning can stand for a run of layers
+RUN_CODES = ("SHORT", "GAP")
+_RUN_RE = re.compile(r"\bon layers (\d[\d,]*)–(\d[\d,]*)\b")
+_RUN_INFO_RE = re.compile(r"\(layers (\d[\d,]*)–(\d[\d,]*): one warning, on layer \d[\d,]*\)")
+
+
+def message_run(code: str, severity: Any, message: str) -> Optional[tuple[int, int]]:
+    """(k0, k1) of the run a SHORT warning, a folded GAP run's warning or one of its INFO lines names in its own words,
+    else None."""
+    code, msg = str(code), str(message or "")
+    if code not in RUN_CODES:
+        return None
+    m = _RUN_RE.search(msg) if (code == "SHORT" or _sev(severity) == "warn") else _RUN_INFO_RE.search(msg)
+    if m is None:
+        return None
+    return int(m.group(1).replace(",", "")), int(m.group(2).replace(",", ""))
+
+
+def flag_run(f: Any) -> Optional[tuple[int, int]]:
+    """(k0, k1) of the run a flag stands for or belongs to: the facts it carries (``ajslice_short_run``,
+    ``ajslice_gap_run``), else its own words (`message_run`); None for any other flag."""
+    if str(getattr(f, "code", "")) not in RUN_CODES:
+        return None
+    for attr in ("ajslice_short_run", "ajslice_gap_run"):
+        r = getattr(f, attr, None)
+        if r is not None:
+            return int(r[0]), int(r[1])
+    return message_run(getattr(f, "code", ""), getattr(f, "severity", ""), getattr(f, "message", ""))
+
+
+def said_runs(code: str, severity: str, runs: Sequence[tuple[int, int]], flags: Sequence = ()) -> list:
+    """`runs` (a group's layers) as a sentence names them: a layer whose `code` warning stands for a run of layers
+    reaches to the run's last layer ('Layer 8' → 'Layers 8–149'); overlapping runs merge."""
+    ends: dict[int, int] = {}
+    for f in flags or ():
+        if str(getattr(f, "code", "")) != code or _sev(getattr(f, "severity", "")) != severity:
+            continue
+        r = flag_run(f)
+        if r is not None and getattr(f, "k", None) is not None and int(f.k) == r[0]:
+            ends[r[0]] = max(ends.get(r[0], r[0]), r[1])
+    runs = [(int(a), int(b)) for a, b in runs]
+    if not any(a <= k <= b and e > b for a, b in runs for k, e in ends.items()):
+        return runs                                        # no run reaches past its layers: as they are
+    out: list = []
+    for a, b in sorted(runs):
+        b = max([b] + [e for k, e in ends.items() if a <= k <= b])
+        if out and a <= out[-1][1] + 1:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    return out
+
+
+def run_layer_note(flags: Sequence, k: int) -> Optional[str]:
+    """The layer panel's words on a run of layers that layer k is part of: on the run's first layer 'One warning for
+    layers 8–149.'; on its other layers 'Part of the warning on layer 8 (layers 8–149): a short line printed on many
+    layers builds up as a cone, not a wall.'  None when no such run reaches layer k."""
+    k = int(k)
+    best = None
+    for f in flags or ():
+        if str(getattr(f, "code", "")) not in RUN_CODES:
+            continue
+        r = flag_run(f)
+        if r is None or not r[0] <= k <= r[1] or r[1] == r[0]:
+            continue
+        if _sev(getattr(f, "severity", "")) != "warn" or getattr(f, "k", None) is None or int(f.k) != r[0]:
+            continue
+        key = (RUN_CODES.index(str(f.code)), r)
+        if best is None or key < best[0]:
+            best = (key, str(f.code), r)
+    if best is None:
+        return None
+    _, code, (k0, k1) = best
+    if k == k0:
+        return f"One warning for layers {k0:,}–{k1:,}."
+    return f"Part of the warning on layer {k0:,} (layers {k0:,}–{k1:,}): {code_sentence(code, 'warn')}."
+
+
+# --------------------------------------------------------------------------- #
+# v1.1 (S2, PLAN_v1.1 §4): a strut printed as one drop that covers only part of its section
 # --------------------------------------------------------------------------- #
 #: the numbers of a STRUT_DROP flag's message (`slicer.classify._strut_drop_flags`)
 _STRUT_COVER_RE = re.compile(r"covers only (\d+(?:\.\d+)?) % of its")
@@ -330,7 +419,7 @@ def strut_drop_layer_sentence(flags: Sequence, k: int) -> Optional[str]:
 
 
 def strut_drop_time_note(flags: Sequence = ()) -> Optional[str]:
-    """Said once where the print-time estimate is shown, when the plan has STRUT_DROP layers (maintainer: the slowdown's
+    """Said once where the print-time estimate is shown, when the plan has STRUT_DROP layers (the slowdown's
     factor is not known yet, so the estimate leaves it out); None otherwise."""
     ks = {int(f.k) for f in flags or () if str(getattr(f, "code", "")) == STRUT_DROP and getattr(f, "k", None) is not None}
     if not ks:
@@ -368,7 +457,7 @@ def no_layers_sentence() -> str:
     return "Nothing to print — this size gives no layers."
 
 
-#: v1.1 fix round (F2, QA defect 4: optimized Benchy's inspector said "some parts … are left out" for 38 slivers, 9 µm²
+#: v1.1 fix round (F2: optimized Benchy's inspector said "some parts … are left out" for 38 slivers, 9 µm²
 #: in total): a contour the min-trace filter dropped is slicing noise, not a lost part, when its area is below this
 #: share of one trace's area — a square one printed line on a side (3.0 µm² at 300, 3.2 µm² at 300-LFP) [ASSUMED]
 SLIVER_TRACE_SHARE = 1e-3
@@ -537,23 +626,73 @@ def _runs_text(runs: Sequence[tuple[int, int]], show: int = 4) -> str:
     return ", ".join(parts) + (f" (+{more:,} more)" if more > 0 else "")
 
 
+#: the words a check's message ends with when it judged a lean at a fitted preset's growth (`ProcessProfile.
+#: lean_growth_text`): "judged at …", up to the end of its clause (a "(typical 3.6)" kept)
+_GROWTH_RE = re.compile(r"judged at (?:[^;()]|\(typical [\d.]+\))*")
+
+
+def growth_phrase(message: str) -> str:
+    """The growth a flag's message says its lean was judged at ("judged at the low end of the preset's measured pillar
+    growth, 2.9 µm per layer (typical 3.6)"), or "" when it names none (the layer height, as before)."""
+    m = _GROWTH_RE.search(str(message or ""))
+    return m.group(0).strip().rstrip(",;. ") if m else ""
+
+
+def growth_assumed(profile: Any, kind: Optional[str] = "pillar") -> Optional[str]:
+    """In plain words, the growth per layer the leans of `kind` are judged at when it is not the layer height (a fitted
+    preset's growth range, or a growth margin): "2.9 µm per layer: the low end of the measured growth (typical 3.6 µm)".
+    None at the layer height (every shipped preset without a margin).  `kind` None: a layer's section (the lowest)."""
+    try:
+        f = float(profile.lean_growth_factor(kind))
+    except Exception:
+        return None
+    if f == 1.0:
+        return None
+    h = float(profile.layer_height_um)
+    m = float(getattr(profile, "growth_margin", 0.0) or 0.0)
+    kinds = ["pillar", "wall", "pad"] if kind is None else ["pad" if kind == "fill" else kind]
+    lows = [le for le in (profile.growth_low_end(k) for k in kinds) if le is not None and le[0] < le[1]]
+    less = f" less {m * 100:g} %" if m else ""
+    if lows:
+        low, typ = min(lows, key=lambda t: t[0] / t[1])
+        return f"{h * f:.3g} µm per layer: the low end of the measured growth (typical {typ:.3g} µm){less}"
+    return f"{h * f:.3g} µm per layer: the layer height{less}"
+
+
 def allowed_step_um(profile: Any) -> Optional[float]:
-    """The per-layer step the critical angle allows: layer height / tan(critical) (µm, ours)."""
+    """The per-layer step the critical angle allows: layer height / tan(critical) (µm, ours) — with a fitted growth
+    range, at the growth the checks judge it at (`ProcessProfile.lean_dz_mm`)."""
     try:
         dz = float(profile.layer_height_um)
+        if hasattr(profile, "lean_dz_mm"):
+            dz = float(profile.lean_dz_mm(dz, None))
         th = math.radians(float(profile.critical_angle_deg))
         return dz / math.tan(th) if th > 0 else None
     except Exception:
         return None
 
 
+def clearance_limit(profile: Any, stack_layers: Optional[int] = None) -> str:
+    """The clearance every CLEARANCE and CONVERGE check uses, in the flags' own words: the measured clearance grown with
+    the stack's height, c(n) at the plan's `stack_layers` (`ProcessProfile.clearance_at_um`), with its layer count when
+    it differs from the plain clearance — "133 µm clearance (at 120 layers)"; "75 µm clearance" otherwise or when the
+    layer count is not given."""
+    c0 = float(profile.clearance_um)
+    if stack_layers is None or not hasattr(profile, "clearance_at_um"):
+        return f"{c0:g} µm clearance"
+    n = max(1, int(stack_layers))
+    c = float(profile.clearance_at_um(n))
+    return f"{c0:g} µm clearance" if abs(c - c0) < 1e-6 else f"{c:.0f} µm clearance (at {n} layers)"
+
+
 def range_rationale(codes: Sequence[str], runs: Sequence[tuple[int, int]], severity: str, *, profile: Any = None,
                     flags: Sequence = (), z_um: Optional[tuple[float, float]] = None, n_layers: Optional[int] = None,
-                    code_meaning: Optional[dict] = None) -> Rationale:
+                    code_meaning: Optional[dict] = None, stack_layers: Optional[int] = None) -> Rationale:
     """The "Why ▾" dropdown of a range (or a group of ranges told by the same reason).
 
     `flags` = the plan's WARN / FAIL flags on those layers (their numbers fill the rows; their messages, split short,
-    are the Basis); `code_meaning` = {code: meaning} (H.CODE_INFO) for the bullets."""
+    are the Basis); `code_meaning` = {code: meaning} (H.CODE_INFO) for the bullets; `stack_layers` = the plan's layer
+    count, for the clearance the checks use (`clearance_limit`)."""
     sev = str(severity).lower()
     code = primary_code(codes) or ""
     lay = runs_label(runs)
@@ -606,15 +745,22 @@ def range_rationale(codes: Sequence[str], runs: Sequence[tuple[int, int]], sever
             rows.append(("Drop", f"ArcR {a[0]:g} µm, a {a[1]:g} µm disc" if a == b else
                          f"ArcR {a[0]:g}–{b[0]:g} µm, {a[1]:g}–{b[1]:g} µm discs"))
     # the limit that applies
+    kind = "pillar" if code == "ANGLE" else None        # a column's lean: the pillars' growth; a section: the lowest
+    grown = growth_assumed(profile, kind) if profile is not None else None
+    if grown and dz is not None and crit is not None and 0 < float(crit) < 90:
+        step = float(profile.lean_dz_mm(float(dz), kind)) / math.tan(math.radians(float(crit)))
     if code in ("ANGLE", "SUPPORT", "OVERHANG") and crit is not None:
         lim = f"{float(crit):g}° from the substrate"
         if step is not None and dz is not None and code != "OVERHANG":
-            lim += f" = {step:.2f} µm per {float(dz):g} µm layer"
+            lim += (f" = {step:.2f} µm per {float(dz):g} µm layer" if not grown else
+                    f" = {step:.2f} µm per layer at the growth below")
         rows.append(("Limit", lim))
+        if grown and code != "OVERHANG":                 # a fitted growth range (or a margin): which growth, in words
+            rows.append(("Growth", grown))
     elif code == "STEP" and getattr(profile, "max_lean_step_um", None):
         rows.append(("Limit", f"{float(profile.max_lean_step_um):g} µm per drop (measured)"))
     elif code == "CLEARANCE" and profile is not None and getattr(profile, "clearance_um", None) is not None:
-        rows.append(("Limit", f"{float(profile.clearance_um):g} µm clearance"))
+        rows.append(("Limit", clearance_limit(profile, stack_layers)))
     elif code in ("DROPPED", "GAP", "SUBTRACE") and profile is not None:
         rows.append(("Limit", f"{float(profile.min_trace_um):g} µm min trace"))
     elif code == STRUT_DROP:
@@ -693,6 +839,7 @@ class RangeGroup:
     n_layers: int = 0
     cover: Optional[tuple] = None  # v1.1 (S2) STRUT_DROP: (least, most) % of a section its drop covers on the run
     plural: bool = False           # v1.1 (S2) STRUT_DROP: some layer of the run has two or more such struts
+    said: Optional[list] = None    # 1.9: the layers the sentence names, when a warning stands for a run (`said_runs`)
 
     @property
     def k0(self) -> int:
@@ -702,7 +849,7 @@ class RangeGroup:
         if self.code == STRUT_DROP:
             lo, hi = self.cover or (None, None)
             return strut_drop_sentence(self.runs, lo, hi, plural=self.plural)
-        return range_sentence([self.code], self.runs, self.severity)
+        return range_sentence([self.code], self.said or self.runs, self.severity)
 
 
 def group_ranges(ranges: Sequence, flags: Sequence = (), *, max_groups: int = 8,
@@ -711,7 +858,7 @@ def group_ranges(ranges: Sequence, flags: Sequence = (), *, max_groups: int = 8,
     in layer order.  A range's reason is the primary code of ITS severity's flags on its layers (a FAIL layer's WARN
     codes — e.g. the per-layer OVERHANG — are not why it fails), else of its status codes.
 
-    With `statuses` (QA v1.0 m1), every range is first split by each layer's OWN status: a FAIL sentence names FAIL
+    With `statuses` (v1.0), every range is first split by each layer's OWN status: a FAIL sentence names FAIL
     layers only, and the WARN layers inside a FAIL range get their own WARN sentence ("Layer 0: the surface faces down
     too steeply here.").  It is also split by each layer's own primary code (v1.1): a sentence names only the layers
     its reason is true of.
@@ -815,6 +962,11 @@ def group_ranges(ranges: Sequence, flags: Sequence = (), *, max_groups: int = 8,
                               z_um=(z0, z1) if z0 is not None and z1 is not None else None,
                               n_layers=r.k1 - r.k0 + 1, cover=(r.lo, r.hi) if r.lo is not None else None,
                               plural=r.plural))
+    for g in out:                                          # 1.9: a warning that stands for a run names its layers
+        if g.code in RUN_CODES and flags:
+            said = said_runs(g.code, g.severity, g.runs, flags)
+            if said != [tuple(r) for r in g.runs]:
+                g.said = said
     out.sort(key=lambda g: (0 if g.severity == "fail" else 1, g.k0))
     return out[:max_groups] if max_groups else out
 
@@ -826,7 +978,7 @@ _OPT_STRUT_RE = re.compile(r"\b(Layers? \d[\d,]*(?:–\d[\d,]*)?): strut_drop pr
 
 
 def fix_layers(text: str) -> str:
-    """"Layers 167: …" → "Layer 167: …" for a single layer in a sentence written elsewhere (QA v1.0 p5); v1.1 (S2): the
+    """"Layers 167: …" → "Layer 167: …" for a single layer in a sentence written elsewhere (v1.0); v1.1 (S2): the
     optimizer's fallback "Layers 44–51: strut_drop problem." → "Layers 44–51: a strut printed as one drop covers only
     part of its section — slow the print speed well down here."."""
     s = _OPT_STRUT_RE.sub(lambda m: f"{m.group(1)}: {CODE_PLAIN[STRUT_DROP][1]}.", str(text or ""))
@@ -876,7 +1028,7 @@ def detail_rationale(detail: Optional[dict], k0: int, k1: int) -> Rationale:
 
 
 # --------------------------------------------------------------------------- #
-# v1.1 Phase 2 (module): a lattice value the generator refuses, in plain words
+# v1.1 Phase 2: a lattice value the generator refuses, in plain words
 # --------------------------------------------------------------------------- #
 @dataclass
 class LimitText:
@@ -935,7 +1087,7 @@ _LIMIT_NAMES = {"cell_um": "The cell", "nx": "Cells in x", "ny": "Cells in y", "
 
 def lattice_limit_text(message: str) -> LimitText:
     """`lattice()` / `lattice_limits()` refused a value (their ValueError text): one plain sentence + the nearest valid
-    value the generator names (maintainer: never clamp silently — the card shows this and Generate waits)."""
+    value the generator names (never clamp silently — the card shows this and Generate waits)."""
     raw = str(message or "").strip()
     head, nearest = raw, None
     m = re.search(r"\s+—\s+nearest valid:\s*(.+)$", raw)
@@ -955,7 +1107,7 @@ def lattice_limit_text(message: str) -> LimitText:
                 g[0] = _LIMIT_NAMES.get(g[0], g[0])
             s1 = "" if len(g) > 1 and g[1] == "1" else "s"
             return LimitText(text=text.format(*g, s1=s1) + tail, nearest=nearest, field=fld, raw=raw)
-    head = re.sub(r"\s*\(maintainer [^)]*\)", "", head).strip().rstrip(".")
+    head = re.sub(r"\s*\(Mike [^)]*\)", "", head).strip().rstrip(".")
     head = head[:1].upper() + head[1:]
     return LimitText(text=(head + ".") if head else "This value cannot be built.", nearest=nearest, raw=raw)
 

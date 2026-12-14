@@ -11,7 +11,7 @@ cylinder: steps fail for k 51–99, faces below 40° span z 100–200 µm → sl
 bowl:     steps fail for k 51–74, faces below 40° span z 100–150 µm → slabs 50–74 → band 50–74.
 Then: `layer_status()` / `failure_ranges()` (in memory and through an STL file + the CLI, the user's path),
 the strip image, the frame marks.  2026-11-30 (1.8.1): Previous / Next failure in the retired browser app
-(AppTest) was removed (D-166 item 2; docs/v1.8/RETIRED_TESTS.md).
+(AppTest) was removed (docs/v1.8/RETIRED_TESTS.md).
 """
 from __future__ import annotations
 
@@ -42,14 +42,14 @@ def _r_out(case, k):
 
 
 def _deposit_fail(case):
-    """parent edit (v0.4.2, 2026-10-25): Mike 2026-10-25 — an angled build is judged by its triangle over the last 5
+    """Edit (v0.4.2, 2026-10-25): — an angled build is judged by its triangle over the last 5
     layers.  For the bowl (SUPPORT) the first failing layer is the first k of the per-step band whose OUTER radius grew
     by more than w × dz / tan 40° over the last w = min(5, k) layers, measured here on the mesh's own cross-sections
     (k + ½)·dz (≈ 70° up to k = 50, then 30°: 3 × 3.46 + 2 × 0.73 ≈ 11.84 µm vs 11.92 µm — the boundary is within the
     tessellation, hence measured, not hand-computed).  The cylinder is a column (ANGLE, judged per step): unchanged."""
     d0, d1 = case.deposit_fail
     if not ("SUPPORT" in case.deposit_codes and "ANGLE" not in case.deposit_codes):
-        # 2026-12-04 (1.8 F2, design rule triage item 4; found by the wave 3 gate's full test run): a column's step past the
+        # 2026-12-04 (1.8 F2; found by a full test run): a column's step past the
         # allowed step L is judged by the same band as the bowl's jut — a WARN under 3 L while some run of 2 … 5
         # layers of the column below stays within the angle, a FAIL after.  Measured here on the mesh's own sections
         # (the section's centre at (k + ½)·dz; the pillar's radius does not change): the lean starts half a step into
@@ -106,7 +106,7 @@ def test_layer_status_marks_exactly_the_failing_band(sliced):
         if d0 <= s.k <= d1:
             assert dep and s.severity == "fail", (s.k, s)
         elif dep:
-            # v1.6 D5 (process rule; work-package): a one-layer jut past one allowed step L (and under 3 L) whose window
+            # v1.6 D5: a one-layer jut past one allowed step L (and under 3 L) whose window
             # stays within the angle is a SUPPORT WARN, never a FAIL — the bowl's first 30° layers, where the 5-layer
             # triangle still passes; measured here on the mesh's own sections, as above
             assert s.severity == "warn", (s.k, s)
@@ -126,7 +126,7 @@ def test_layer_status_marks_exactly_the_failing_band(sliced):
     s = res.summary()
     assert s["failure_ranges"] == [{"k0": lo, "k1": hi, "z0_um": C.z_mid_um(lo), "z1_um": C.z_mid_um(hi),
                                     "n_layers": hi - lo + 1, "severity": "fail", "codes": list(fr[0].codes)}]
-    # parent edit (v0.4.1, 2026-10-25): the mesh OVERHANG check marks a layer amber at most (pipeline.OVERHANG_LAYER_MAX_RANK);
+    # edit (v0.4.1, 2026-10-25): the mesh OVERHANG check marks a layer amber at most (pipeline.OVERHANG_LAYER_MAX_RANK);
     # the band layers that only the mesh faces enter (no deposit step) are WARN, the deposit layers FAIL
     n_dep = d1 - d0 + 1
     assert s["layer_status_counts"] == {"ok": case.n_layers - (hi - lo + 1), "info": 0, "warn": hi - lo + 1 - n_dep,
@@ -169,7 +169,7 @@ def test_status_strip_shows_the_band(sliced):
     green = tuple(int(STATUS_COLOR["ok"][i:i + 2], 16) for i in (1, 3, 5))
     amber = tuple(int(STATUS_COLOR["warn"][i:i + 2], 16) for i in (1, 3, 5))
     lo, hi = case.band
-    d0, d1 = _deposit_fail(case)                          # parent edit (v0.4.1/v0.4.2, 2026-10-25): red = deposit layers, amber = mesh-only
+    d0, d1 = _deposit_fail(case)                          # edit (v0.4.1/v0.4.2, 2026-10-25): red = deposit layers, amber = mesh-only
     assert [k for k, c in enumerate(cells) if c == red] == list(range(d0, d1 + 1))
     assert [k for k, c in enumerate(cells) if c == amber] == [k for k in range(lo, hi + 1) if not d0 <= k <= d1]
     assert all(c == green for k, c in enumerate(cells) if not lo <= k <= hi)
@@ -239,5 +239,5 @@ def test_plan_3d_view_marks_the_failing_layers(sliced):
 
 
 # 2026-11-30 (1.8.1): `test_app_failure_list_and_previous_next_failure` drove the retired
-# browser app (design rule item 2) and was removed; docs/v1.8/RETIRED_TESTS.md says what it checked and what covers it
+# browser app and was removed; docs/v1.8/RETIRED_TESTS.md says what it checked and what covers it
 # in the desktop app now.

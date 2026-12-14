@@ -1,4 +1,4 @@
-"""v1.1 follow-ups after the Phase 3-4 merges (parent), in the window: a project naming a preset this computer does
+"""v1.1 follow-ups after the Phase 3-4 merges, in the window: a project naming a preset this computer does
 not have says so.  SYNTHETIC fixtures only; xvfb."""
 from __future__ import annotations
 

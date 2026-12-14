@@ -1,5 +1,5 @@
 """
-ajslice.gui.help — the user guide in the app (v1.1 D6, module): `docs/USER_GUIDE.md` in an offline help window
+ajslice.gui.help — the user guide in the app (v1.1 D6): `docs/USER_GUIDE.md` in an offline help window
 (Qt's own Markdown reader in a QTextBrowser — no new dependency, no network).
 
 * **F1** opens the guide at the section for what is on screen (the open sheet, the panel with the focus, the source);
@@ -7,7 +7,7 @@ ajslice.gui.help — the user guide in the app (v1.1 D6, module): `docs/USER_GUI
 * Section anchors are GitHub's heading slugs ("## 7. Presets and inks" → `7-presets-and-inks`), so the same links
   work on GitHub and in the app (`slug`, `sections`).
 * `python -m ajslice.gui.help --pdf USER_GUIDE.pdf` writes the guide as a PDF with the same Qt writer as the print
-  report (the installer's docs step can call it — packaging is module's; the parent wires it).
+  report (the installer's docs step can call it).
 """
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ SHEET_SECTIONS = {"ExportSheet": "export", "OptimizerSheet": "optimize", "CalibI
                   "ShortcutsSheet": "shortcuts", "AboutSheet": "troubleshooting", "WhatsNewSheet": "quick-start",
                   "SaveSheet": "library", "ImageSheet": "coupons", "DiagnosticsSheet": "troubleshooting",
                   "ProjectNotesSheet": "projects", "CommandPaletteSheet": "shortcuts",
-                  "MultiMaterialSheet": "multi"}
+                  "MultiMaterialSheet": "multi", "ComparePrintSheet": "calibration", "SettingsSheet": "profile"}
 
 
 def slug(title: str) -> str:
@@ -308,7 +308,7 @@ def guide_pdf(out: Path, path: Path = GUIDE) -> int:
 
     Each picture is read from disk and added to the document as a resource (as the print report does): the copy
     `QTextDocument.print_` lays out does not load files from the base URL, so without it every picture printed as a
-    16 px placeholder (parent, v1.1 follow-up).  A picture the guide names but that is missing is an error."""
+    16 px placeholder (v1.1 follow-up).  A picture the guide names but that is missing is an error."""
     from PySide6.QtGui import QImage
     from .report import print_pdf
     base = Path(path).parent

@@ -18,7 +18,7 @@ def _fin_and_pillar():
 
 
 def test_subtrace_feature_dropped_and_counted():
-    # v0.6 (parent): dropping is now thin="drop"; the default widens the fin to one trace (process rule,
+    # v0.6: dropping is now thin="drop"; the default widens the fin to one trace (
     # tests/test_v060.py::test_fin_is_widened_and_counted)
     res = _bt.run_pipeline(_fin_and_pillar(), thin="drop")
     s = res.summary()
@@ -57,7 +57,7 @@ def test_cli_tells_the_user_about_drops(tmp_path):
 
 
 def test_lsp_header_records_drops(tmp_path):
-    """The .lsp is the product; its header carries the counts and markers (CLI guide: 'its header
+    """The .lsp is the product; its header carries the counts and markers (cowork doc: 'its header
     already carries the counts').  The dropped sub-trace count should be among them."""
     stl = _bt.write_mesh(_fin_and_pillar(), tmp_path / "BT_SYNTH_fin.stl")
     _bt.cli("slice", stl, "--droplet", 30, "--layer", 2, "--crit", 40, "--out", tmp_path / "o")

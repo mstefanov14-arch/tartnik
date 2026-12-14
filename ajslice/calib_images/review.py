@@ -2,9 +2,11 @@
 ajslice.calib_images.review — the review table and the outputs.
 
 `review_table` turns measurements into rows of the coupon's measurement sheet (`calibration.SHEET_COLUMNS`, or the
-joint coupon's `joint_coupon.SHEET_COLUMNS`) with `notes` = "from <file> (<method>, confidence <c>)".  Only ACCEPTED
-measurements fill `measured` (auto: confidence ≥ 0.5; the review can accept / edit / reject each); a measurement below
-0.5 is shown in the notes ("not accepted …") with `measured` left blank, so `calibrate-fit` never uses it silently.
+joint coupon's `joint_coupon.SHEET_COLUMNS`) with `notes` = "from <file> (<method>, confidence <c>)" and `source` =
+what the value was read from.  Only ACCEPTED measurements fill `measured` (auto: confidence ≥ 0.5 and no
+"tip under-read" flag; the review can accept / edit / reject each); a measurement below 0.5, or a flagged one, is
+shown in the notes ("not accepted …", "left out of the fit …") with `measured` left blank, so `calibrate-fit` never
+uses it silently.
 `write_outputs` writes measurements.csv (`calibrate-fit DIR/measurements.csv` works unchanged), overlays/*.png and
 provenance.json (image SHA-256, scale source, anchors, versions) into the output folder — never next to raw images
 unless the user chose that folder.
@@ -19,7 +21,8 @@ from typing import Optional, Sequence, Union
 
 import numpy as np
 
-from .types import ACCEPT_CONFIDENCE, SHEET_MEASURE, FeatureMap, Image, Measurement, Overlay
+from .types import ACCEPT_CONFIDENCE, SHEET_MEASURE, TIP_UNDER_READ, FeatureMap, Image, Measurement, Overlay
+from ..calibration import HEIGHT_SOURCE_RANK, SOURCE_RANKED_MEASURES
 
 #: extra columns after the sheet's own (calibrate-fit ignores them)
 EXTRA_COLUMNS = ["confidence", "accepted", "auto_value", "source_image"]
@@ -48,7 +51,9 @@ def _fmt(v, unit: str) -> str:
 
 
 def _note(m: Measurement, accepted: bool) -> str:
-    tag = "" if accepted else ("NOT ACCEPTED (confidence below 0.5) — " if m.confidence < ACCEPT_CONFIDENCE
+    tag = "" if accepted else (f"LEFT OUT OF THE FIT ({TIP_UNDER_READ}) — " if m.accepted is None and TIP_UNDER_READ
+                               in m.flags else
+                               "NOT ACCEPTED (confidence below 0.5) — " if m.confidence < ACCEPT_CONFIDENCE
                                else "REJECTED in review — ")
     val = _fmt(m.value, m.unit)
     extra = f"; {'; '.join(m.notes)}" if m.notes else ""
@@ -118,18 +123,29 @@ def review_table(measurements: Sequence[Measurement], *, feature_map: Optional[F
     return out
 
 
+def _rank(m: Measurement) -> tuple:
+    """The order in which readings of one sheet row win: a height or a lean from a better-ranked source first
+    (exported height data, then a tilt view, a side view, a screenshot: `calibration.HEIGHT_SOURCE_RANK`), then the
+    higher confidence.  Other measures: the confidence alone, as before."""
+    if m.measure in SOURCE_RANKED_MEASURES:
+        return (HEIGHT_SOURCE_RANK.get(m.source, len(HEIGHT_SOURCE_RANK)), -m.confidence)
+    return (0, -m.confidence)
+
+
 def _fill(row: dict, ms: list, base_note: str) -> None:
     acc = [m for m in ms if m.is_accepted and m.final_value is not None]
-    pool = sorted(acc or ms, key=lambda m: -m.confidence)
+    pool = sorted(acc or ms, key=_rank)
     best = pool[0]
     accepted = bool(acc)
     row["measured"] = _fmt(best.final_value, best.unit) if accepted else ""
+    row["source"] = best.source
     parts = [_note(best, accepted)]
-    for m in sorted(ms, key=lambda m: -m.confidence):
+    for m in sorted(ms, key=_rank):
         if m is best:
             continue
-        parts.append(f"also {m.image}: {_fmt(m.final_value, m.unit)} {m.unit} (confidence {m.confidence:.2f}"
-                     f"{'' if m.is_accepted else ', not accepted'})")
+        tip = f", {TIP_UNDER_READ}" if TIP_UNDER_READ in m.flags else ""
+        parts.append(f"also {m.image}{f' ({m.source}{tip})' if m.source else ''}: {_fmt(m.final_value, m.unit)} "
+                     f"{m.unit} (confidence {m.confidence:.2f}{'' if m.is_accepted else ', not accepted'})")
     if best.edited_value is not None:
         parts.insert(0, f"edited in review (auto {_fmt(best.value, best.unit)})")
     if base_note:

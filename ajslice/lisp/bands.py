@@ -14,9 +14,9 @@ radius tapers).  `emit_lisp(band=...)` enforces that; this module only decides
 where the cuts go and writes the operator's run sheet.
 
 Z-raise = k_start × layer height, read as an ABSOLUTE offset from the band-1
-datum (checkpoint 1 item 5 — stays [VERIFY] on the machine).  The run-sheet checklist
-wording is the `BAND_CHECKLIST` constant (checkpoint 1 item 6, confirmed as used
-recorded date) — reuse it, do not retype it.
+datum (checkpoint 1 — stays [VERIFY] on the machine).  The run-sheet checklist
+wording is the `BAND_CHECKLIST` constant (checkpoint 1, confirmed as used
+2026-10-23 19:57) — reuse it, do not retype it.
 """
 from __future__ import annotations
 
@@ -25,30 +25,30 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator, Optional, Sequence, Union
 
-from ..model import BandSpec, BuildPlan
-from .emit import (ARC_R_RULE, BAND_CHECKLIST, BAND_CHECKLIST_MARKER, CAL_BOX_LINE, CAL_BOX_MARKERS, CHECKPOINT1_SRC,
-                   LAB_ROUTE, NO_CAL_BOX_LINE, Z_RAISE_DATUM, EmitResult, check_lines, drawn_arc_radii, emit_lisp,
-                   format_arc_r, format_band_checklist, new_drawing_line, slice_report_lines)
+from ..model import BandSpec, BuildPlan, deposit_reads_bead_width, record_names
+from .emit import (ARC_R_RULE, ARC_R_RULE_NAMED, BAND_CHECKLIST, BAND_CHECKLIST_MARKER, CAL_BOX_LINE, CAL_BOX_MARKERS,
+                   CHECKPOINT1_SRC, LAB_ROUTE, NO_CAL_BOX_LINE, Z_RAISE_DATUM, EmitResult, bead_width_text, check_lines,
+                   drawn_arc_radii, emit_lisp, format_arc_r, format_band_checklist, new_drawing_line,
+                   slice_report_lines)
 
 log = logging.getLogger(__name__)
 
 ScalarOrList = Union[None, float, str, Sequence]
 
-#: v1.6 work-package (M7, process rule: "the calibration box prints, but the text does not"): the run sheet's count line for
+#: v1.6 (M7: the calibration box prints, but the text does not): the run sheet's count line for
 #: a file with the calibration box — it replaces the 2026-10-23 convention of freezing CALIB_BOX before VMTools
 #: (Tartnik 1.7a A10) the sentence's first clause; one band adds ONE_BAND_CAL_BOX_TAIL (the 1.6 line, unchanged), several
 #: bands add MARK_ONCE_TAIL
 CAL_BOX_PRINTS_LINE = "the calibration box prints as one more feature and its text does not"
-ONE_BAND_CAL_BOX_TAIL = ", so each band's .prg holds the predicted count + 1 (process rule)."
-#: Tartnik 1.7a A10 (process rule: the calibration mark "should only be printed once on the first layer of the
-#: entire print body"): with several files (bands, multi-material segments or runs) only file 1 draws the mark
-MARK_ONCE_TAIL = (" (process rule); it is drawn only in file 1 (process rule: printed once, on the first layer "
+ONE_BAND_CAL_BOX_TAIL = ", so each band's .prg holds the predicted count + 1."
+#: Tartnik 1.7a A10 (the calibration mark is printed once, on the first layer of the whole print): with several files (bands, multi-material segments or runs) only file 1 draws the mark
+MARK_ONCE_TAIL = ("; it is drawn only in file 1 (printed once, on the first layer "
                   "of the print), so file 1's .prg holds the predicted count + 1 and every later file's .prg holds the "
                   "predicted count; XY of every later file is found on the mark file 1 printed.")
 #: The words of a later file: its header (`later_file_plan`) and the step before it on the run sheet
 MARK_FIND_XY = "find XY on the calibration mark printed by file 1"
 MARK_LATER_HEADER = ("CALIBRATION MARK: not drawn in this file - it was printed once, by file 1 ({first}), and XY is "
-                     "found on it: " + MARK_FIND_XY + " (process rule)")
+                     "found on it: " + MARK_FIND_XY)
 
 __all__ = ["BAND_CHECKLIST", "BandEmit", "emit_bands", "format_band_checklist", "later_file_plan", "make_bands",
            "run_sheet", "split_by_feature_budget", "validate_bands"]
@@ -71,7 +71,7 @@ def _expand(label: str, value: ScalarOrList, n: int, default) -> list:
 
 def later_file_plan(plan: BuildPlan, first_file: str) -> BuildPlan:
     """The plan a LATER file of a print (band 2…, multi-material file 2…) is written from: the same plan without the
-    calibration mark (process rule: printed once, on the first layer of the print) and with a header line that
+    calibration mark (printed once, on the first layer of the print) and with a header line that
     names file 1 as where XY is found.  A plan with no mark is returned as it is (there is nothing to find XY on)."""
     import copy
     if not plan.cal_box_mm:
@@ -94,14 +94,14 @@ def _specs_from_bounds(plan: BuildPlan, bounds: list[tuple[int, int]], speeds: S
     p = plan.profile
     n = len(bounds)
     speeds_l = [float(s) for s in _expand("speeds", speeds, n, p.scan_speed_mm_s)]
-    drops_l = [float(d) for d in _expand("droplets_um", droplets_um, n, p.droplet_um)]
+    drops_l = [float(d) for d in _expand("droplets_um", droplets_um, n, p.arc_diameter_um)]
     notes_l = [str(x) for x in _expand("notes", notes, n, "")]
     for i, (s, d) in enumerate(zip(speeds_l, drops_l)):
         if s <= 0 or d <= 0:
             raise ValueError(f"band {i + 1}: speed and droplet must be > 0 (got {s}, {d})")
     out: list[BandSpec] = []
     for i, (k0, k1) in enumerate(bounds):
-        out.append(BandSpec(index=i + 1, k_start=k0, k_end=k1, droplet_um=drops_l[i],
+        out.append(BandSpec(index=i + 1, k_start=k0, k_end=k1, arc_diameter_um=drops_l[i],
                             scan_speed_mm_s=speeds_l[i],
                             z_raise_um=(k0 * p.layer_height_um) if z_raise else 0.0,
                             note=notes_l[i]))
@@ -263,14 +263,14 @@ def emit_bands(plan: BuildPlan, out_dir: Union[Path, str], bands: Sequence[BandS
 
 
 def z_step_text(bands: Sequence[BandSpec], i: int) -> str:
-    """v1.6 work-package (M8): band i's Z raise less the band before's, "+67" (µm, ours); "datum" for the first band."""
+    """v1.6 (M8): band i's Z raise less the band before's, "+67" (µm, ours); "datum" for the first band."""
     if i <= 0:
         return "datum"
     return f"+{bands[i].z_raise_um - bands[i - 1].z_raise_um:g}"
 
 
 def prg_count_step(predicted: int, cal_box: bool) -> str:
-    """v1.6 work-package (M7, process rule: "the calibration box prints, but the text does not"): step 3 of a band's
+    """v1.6 (M7: the calibration box prints, but the text does not): step 3 of a band's
     checklist — the features its .prg should hold, and the two ways to check them (the app's Export sheet, the CLI)."""
     n = int(predicted)
     if cal_box:
@@ -307,7 +307,8 @@ def run_sheet(plan: BuildPlan, bands: Sequence[BandSpec], results: Sequence[Emit
     L.append("")
     L.append(f"**Checklist** {BAND_CHECKLIST_MARKER}: {format_band_checklist(name, n)}")
     L.append("")
-    L.append(f"**New drawing per band file:** {new_drawing_line(plan.passes)}.")
+    from .order import drawn_passes                    # alternate starts draw copy passes out: no copy in AutoCAD
+    L.append(f"**New drawing per band file:** {new_drawing_line(1 if drawn_passes(plan) else plan.passes)}.")
     L.append("")
     L.append("**Run bands IN ORDER B1 → B%d.  *** ABSOLUTE ORIGIN PRESERVED *** all bands share XY 0,0 "
              "and GLOBAL k: never re-centre the drawing, never move the substrate between bands. "
@@ -317,29 +318,37 @@ def run_sheet(plan: BuildPlan, bands: Sequence[BandSpec], results: Sequence[Emit
              + ((CAL_BOX_PRINTS_LINE + (ONE_BAND_CAL_BOX_TAIL if n == 1 else MARK_ONCE_TAIL)) if plan.cal_box_mm
                 else NO_CAL_BOX_LINE + "."))
     L.append("")
+    if getattr(plan, "reference_set", None) is not None:     # one reference set per band file (ajslice.refset)
+        from ..refset import REF_LAYER, REF_PILLAR_ID, REF_WALL_ID
+        L.append(f"**Reference set:** every band file carries its own {REF_PILLAR_ID} (pillar) and {REF_WALL_ID} "
+                 f"(wall) on layer {REF_LAYER}, on its own layers, band i in slot i beside the part; they are counted "
+                 f"in each band's predicted features (ours). Measure them in `{name}_reference.csv`.")
+        L.append("")
     L.append("**Process values and provenance** (critical angle "
              f"{p.critical_angle_deg:g}° from the substrate"
              + ("" if "critical_angle_deg" in p.user_supplied else " [ASSUMED: default, not user-supplied]")
-             + f"; droplet {p.droplet_um:g} µm"
-             + (" user-supplied" if "droplet_um" in p.user_supplied else " from the preset")
-             + f"; user-supplied: {', '.join(p.user_supplied) if p.user_supplied else 'none'}):")
+             + f"; arc diameter {p.arc_diameter_um:g} µm"
+             + (" user-supplied" if "arc_diameter_um" in p.user_supplied else " from the preset")
+             + f"; {bead_width_text(p)}"
+             + ("; the deposit sizes read the bead width" if deposit_reads_bead_width(p) else "")
+             + f"; user-supplied: {', '.join(record_names(p.user_supplied)) if p.user_supplied else 'none'}):")
     L.append("")
-    for ln in p.provenance_lines():
+    for ln in p.provenance_lines(named=True):
         L.append(f"- {ln}")
     L.append("")
-    # v1.6 work-package (M8, process rule "use your best judgement"): each band gives its height above the band-1 datum (the
+    # v1.6 (M8): each band gives its height above the band-1 datum (the
     # absolute one, first) and its step from the band before
-    L.append(f"| band | file | layers (k) | height µm (est., ours) | droplet µm | ArcR mm (drawn) | speed mm/s | "
+    L.append(f"| band | file | layers (k) | height µm (est., ours) | arc diameter µm | ArcR mm (drawn) | speed mm/s | "
              f"RAISE Z µm (ours; {Z_RAISE_DATUM}) | step from the band before µm (ours) | predicted features (ours) |")
     L.append("|---|---|---|---|---|---|---|---|---|---|")
     for i, (b, r) in enumerate(zip(bands, results)):
         L.append(f"| {b.index} | {r.path.name} | {b.k_start}–{b.k_end - 1} | "
-                 f"{b.k_start * lh:g}–{b.k_end * lh:g} | {b.droplet_um:g} | {format_arc_r(drawn_arc_radii(plan, b))} | "
+                 f"{b.k_start * lh:g}–{b.k_end * lh:g} | {b.arc_diameter_um:g} | {format_arc_r(drawn_arc_radii(plan, b))} | "
                  f"{b.scan_speed_mm_s:g} | +{b.z_raise_um:g} | {z_step_text(bands, i)} | {r.predicted_features} |")
     L.append("")
     L.append("ArcR = the arc radius each band file draws (min–max over its pillar columns; n/a = no pillar Arcs): "
-             + (f"{ARC_R_RULE}" if plan.layers else "parametric radius as generated (default droplet/2)")
-             + ", scaled by band droplet / droplet in a tapered band; per-column dx is the same in every band. "
+             + (f"{ARC_R_RULE_NAMED}" if plan.layers else "parametric radius as generated (default arc diameter / 2)")
+             + ", scaled by band arc diameter / arc diameter in a tapered band; per-column dx is the same in every band. "
              f"Z raise (ours) = k_start × the {lh:g} µm layer-height estimate [ASSUMED].")
     L.append("")
     rep = slice_report_lines(plan, None, slice_report)

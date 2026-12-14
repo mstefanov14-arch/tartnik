@@ -1,5 +1,5 @@
 """
-v1.1 Phase 1, builder C (core-3D) — docs/PLAN_v1.1.md §2:
+v1.1 Phase 1, (core-3D) — docs/PLAN_v1.1.md §2:
 
 * A3 — the 0-FAIL guarantee: `optimize` never returns a candidate with a FAIL layer in its own slice; `repair` adds
   material (a cone / chamfer at ≥ the ACTIVE critical angle, a straight strut under a thin rim, a filled hollow under a
@@ -10,9 +10,10 @@ v1.1 Phase 1, builder C (core-3D) — docs/PLAN_v1.1.md §2:
 * A7 — every body its own shell: the exported STL of a two-body candidate reloads as two bodies kept apart by at least
   the joint gap on every layer; an articulated design gets the two named outputs.
 
-SYNTHETIC geometry only (hand-built section stacks, fixtures/optimizer/synthetic) — never Mike's models.  Both
-profiles: Mike's app profile (preset 300, droplet 30 µm, layer 2 µm, critical 40°) and 300-LFP (55°).
+SYNTHETIC geometry only (hand-built section stacks, fixtures/optimizer/synthetic) — never the models.  Both
+profiles: the app profile (preset 300, droplet 30 µm, layer 2 µm, critical 40°) and 300-LFP (55°).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import json
@@ -36,16 +37,16 @@ OPT = FIX / "optimizer" / "synthetic"
 H = 0.002
 
 
-def mike() -> ProcessProfile:
-    """Mike's app profile (v1.0.0 test, 2026-11-01): preset 300, droplet 30 µm, layer 2 µm, critical 40°."""
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+def app_profile() -> ProcessProfile:
+    """The app profile (v1.0.0 test, 2026-11-01): preset 300, droplet 30 µm, layer 2 µm, critical 40°."""
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 def lfp() -> ProcessProfile:
     return ProcessProfile.from_nozzle("300-LFP")
 
 
-PROFILES = {"mike": mike, "lfp": lfp}
+PROFILES = {"p300": app_profile, "lfp": lfp}
 
 
 def _stack(secs, name: str) -> SectionStack:
@@ -64,10 +65,10 @@ def _ring(x, y, r0, r1):
 CASES = {
     # a flat cap on a stem (the mushroom): a 40 µm jut in one layer
     "mushroom_cap": lambda: _stack([_disc(0, 0, 0.06)] * 40 + [_disc(0, 0, 0.10)] * 20, "mushroom_cap"),
-    # Benchy's chimney (maintainer note 2): a 60 µm tube whose cap is a 72 µm ring — a 6 µm flat jut at 55°
+    # Benchy's chimney (note 2): a 60 µm tube whose cap is a 72 µm ring — a 6 µm flat jut at 55°
     "chimney_cap": lambda: _stack([_disc(0, 0, 0.15)] * 20 + [_ring(0, 0, 0.012, 0.030)] * 30
                                   + [_ring(0, 0, 0.012, 0.036)] * 10, "chimney_cap"),
-    # v1.3 (2026-11-07, design rule): the tube above is one drop column printed 45 µm wide (r 30 + droplet / 2), which holds
+    # v1.3 (2026-11-07): the tube above is one drop column printed 45 µm wide (r 30 + droplet / 2), which holds
     # the 36 µm cap at both angles; a 50 µm cap juts 20 µm past the tube's section, 5 µm past its printed drops
     "chimney_wide_cap": lambda: _stack([_disc(0, 0, 0.15)] * 20 + [_ring(0, 0, 0.012, 0.030)] * 30
                                        + [_ring(0, 0, 0.012, 0.050)] * 10, "chimney_wide_cap"),
@@ -109,12 +110,12 @@ def test_repair_reaches_zero_fail_and_never_removes(case, prof):
     st = CASES[case]()
     r0 = slice_sections(st, p, name="t")
     f0 = _fail_layers(r0)
-    if case == "chimney_cap" and prof == "mike":
+    if case == "chimney_cap" and prof == "p300":
         # at 40° the 6 µm cap jut is within the 5-layer window (v1.6 D5: a WARN, under 3 × 2.38 µm)
         assert not f0, f0
         return
-    # (chimney_cap at 55°, v1.3 2026-11-07, design rule: held, the tube one drop column printed 45 µm wide.  v1.6 D1 + M1,
-    # process rule; work-package 2026-11-11: the 60 µm tube's drop prints its 60 µm design width (ArcR 16.8 µm, printed
+    # (chimney_cap at 55°, v1.3 2026-11-07: held, the tube one drop column printed 45 µm wide.  v1.6 D1 + M1,
+    # 2026-11-11: the 60 µm tube's drop prints its 60 µm design width (ArcR 16.8 µm, printed
     # r 30 µm, ours), so the 72 µm cap juts 6 µm past it in one layer, ≥ 3 × the 1.40 µm step: it fails as built, like
     # chimney_wide_cap, and the repair must take it to 0 FAIL — the checks below)
     assert f0, f"{case} must fail before the repair ({prof})"
@@ -135,15 +136,15 @@ def test_repair_reaches_zero_fail_and_never_removes(case, prof):
 
 
 def test_repair_supports_the_chimney_cap_with_a_chamfer_down_to_the_tube():
-    """Mike note 2: "a 2D Circle larger than the chimney below it" — at 55° the cap's jut gets a chamfer at ≥ the
+    """Note 2: a 2D circle larger than the chimney below it — at 55° the cap's jut gets a chamfer at ≥ the
     critical angle down to the tube (a few layers), never a column down to the substrate; the bore stays open.
-    v1.3 (2026-11-07, D-114): the 36 µm cap is held by the tube's printed drops (nothing to repair); the 50 µm cap juts
+    v1.3 (2026-11-07): the 36 µm cap is held by the tube's printed drops (nothing to repair); the 50 µm cap juts
     5 µm past them and gets the chamfer under its whole 20 µm jut, inside the cap's outline (no ring of struts outside
     the design: 1.3 before this fix reached 62 µm and roofed the bore over on layer 49)."""
     from ajslice.optimize.repair import repair_until_printable
     p = lfp()
-    # v1.6 D1 + M1 (process rule; work-package 2026-11-11): the tube's drop prints its 60 µm width (was 45 µm per side
-    # over it, design rule), so the 36 µm cap's 6 µm jut is a flat FAIL at 55° now — repaired like the wide cap
+    # v1.6 D1 + M1 (2026-11-11): the tube's drop prints its 60 µm width (was 45 µm per side
+    # over it), so the 36 µm cap's 6 µm jut is a flat FAIL at 55° now — repaired like the wide cap
     # (test_repair_reaches_zero_fail_and_never_removes[chimney_cap-lfp]); was `== []`
     assert _fail_layers(slice_sections(CASES["chimney_cap"](), p, name="t")) == [50]
     st = CASES["chimney_wide_cap"]()
@@ -170,7 +171,7 @@ def test_repair_keeps_out_of_the_joint_open_space():
     """`stack.meta["keep_open"]` (G5's open space): the repair never adds material there — a jut whose support would
     have to fill it stays failing (and the optimizer then drops the design, below)."""
     from ajslice.optimize.repair import repair_until_printable
-    p = mike()
+    p = app_profile()
     st = CASES["mushroom_cap"]()
     keep = [_ring(0, 0, 0.06, 0.12) if k < 40 else None for k in range(st.n_layers)]
     st.meta["keep_open"] = keep
@@ -186,7 +187,7 @@ def test_repair_keeps_other_bodies_a_joint_gap_away():
     every layer — the repair never joins bodies."""
     from ajslice.optimize.metrics import bodies
     from ajslice.optimize.repair import KeepOut, repair_until_printable
-    p = mike()
+    p = app_profile()
     a = [_disc(0, 0, 0.06)] * 40 + [_disc(0, 0, 0.10)] * 20
     b = [box(0.25, -0.05, 0.35, 0.05)] * 60
     st = _stack([shapely.union_all([x, y]) for x, y in zip(a, b)], "two")
@@ -229,7 +230,7 @@ def test_optimize_never_returns_a_candidate_with_fail_layers(monkeypatch, case, 
     assert cands, (cands.why, cands.notes)
     for c in cands:
         assert c.metrics.fail_layers == 0 and c.result.layer_status_counts()["fail"] == 0
-        # 2026-12-04 (1.8 E6, design rule; found by the wave 3 gate's full test run): a hollow whose ceiling is a bridge is
+        # 2026-12-04 (1.8 E6; found by a full test run): a hollow whose ceiling is a bridge is
         # now kept with a pointed top by the redesign every chain starts from (`point_hollows`), before the fake
         # operator and with no repair needed — the cavity case comes back as "Hollow kept, pointed ceiling added
         # inside", 0 FAIL, at both presets (was: only the repair could make it print)
@@ -242,7 +243,7 @@ def test_optimize_drops_what_repair_cannot_fix_and_says_why(monkeypatch):
     """A design whose only support would fill a kept-open space: dropped; the empty result names why in one sentence and
     what would work (a size, the other intent, allowing removal)."""
     from ajslice.optimize.candidates import optimize
-    p = mike()
+    p = app_profile()
     st = CASES["mushroom_cap"]()
     keep = [_ring(0, 0, 0.06, 0.12) if k < 40 else None for k in range(st.n_layers)]
 
@@ -255,27 +256,30 @@ def test_optimize_drops_what_repair_cannot_fix_and_says_why(monkeypatch):
     assert list(cands) == []
     assert cands.why and cands.why == cands.notes[0] and cands.reasons == [cands.why]     # G's sheet reads .reasons
     assert "still failed after repair" in cands.why and "What could work" in cands.why
-    # v1.1 F9 (QA3 defect 7): a size is named only with the height computed for it — none is computed here
+    # v1.1 F9: a size is named only with the height computed for it — none is computed here
     assert not any("larger size" in s for s in cands.suggestions) and any("Solid" in s for s in cands.suggestions)
-    assert any("removal" in s for s in cands.suggestions)
+    # 2026-12-13 (1.9): the removal option is named for what it does ("Also offer a trimmed design"): the suggestion
+    # names that box word for word, in the app's wording (was: the word "removal", which the new name no longer has)
+    from ajslice.optimize.candidates import REMOVAL_APP
+    assert any(REMOVAL_APP in s for s in cands.suggestions)
     assert any("not offered" in n for n in cands.notes)
 
 
 # --------------------------------------------------------------------------- #
 # A2 — one active profile
 # --------------------------------------------------------------------------- #
-# 2026-11-14, T-b (process rule, design rule: a test of optimizer logic uses a cut-down run — one operator, one
+# 2026-11-14, (a test of optimizer logic uses a cut-down run — one operator, one
 # candidate, about 50 layers — and keeps one full-size twin in nightly): `cut` is the mushroom at 100 µm (50 layers of
 # 2 µm) with `max_candidates=1`; `full` (nightly) is the 1.6.0 run (the default 500 µm, up to 3 candidates).  The
 # operator was already one (widen_below); the assertions are the same in both.
 @pytest.mark.parametrize("size", [pytest.param("cut", id="cut"),
                                   pytest.param("full", id="full", marks=pytest.mark.nightly)])
 def test_optimize_uses_only_the_profile_it_is_given(monkeypatch, size):
-    """Mike runs preset 300 at 40°: the optimizer's slices, its support angle and its repair all use 40°, and no code
+    """Preset 300 at 40°: the optimizer's slices, its support angle and its repair all use 40°, and no code
     path builds a second profile from defaults (ProcessProfile.from_nozzle is never called inside optimize)."""
     import ajslice.model as M
     from ajslice.optimize.candidates import optimize
-    p = mike()
+    p = app_profile()
     calls = []
     real = M.ProcessProfile.from_nozzle
 
@@ -310,9 +314,10 @@ def test_cli_optimize_prints_the_active_profile(tmp_path, monkeypatch, capsys):
                "--layer", "2", "--droplet", "30", "--out", str(tmp_path / "o")])
     assert rc == 1
     err = capsys.readouterr().err
-    assert "profile: preset 300" in err and "critical 40°" in err and "droplet 30 µm" in err and "layer 2 µm" in err
+    # 2026-12-11 (1.9): the droplet is called the arc diameter wherever the user meets it
+    assert "profile: preset 300" in err and "critical 40°" in err and "arc diameter 30 µm" in err and "layer 2 µm" in err
     assert "no candidate: No redesign prints." in err
-    assert seen["prof"].critical_angle_deg == 40.0 and seen["prof"].droplet_um == 30.0
+    assert seen["prof"].critical_angle_deg == 40.0 and seen["prof"].arc_diameter_um == 30.0
     summ = json.loads((tmp_path / "o" / "optimize_summary.json").read_text(encoding="utf-8"))
     assert summ["profile"]["critical_angle_deg"] == 40.0 and summ["why"] == "No redesign prints."
     assert summ["suggestions"] == ["a larger size"]
@@ -352,7 +357,7 @@ def _min_gap_per_layer(st) -> float:
 def link_pair_jointed():
     from ajslice.tests.cachekit import cached_optimize
     p = lfp()
-    # 2026-11-14, T-d (process rule, design rule: a shared cached run): through the test cache, the same mesh, profile
+    # 2026-11-14, (a shared cached run): through the test cache, the same mesh, profile
     # and options as before (was `optimize(…)` here)
     return p, cached_optimize(trimesh.load(str(OPT / "SYNTH_link_pair.stl")), p, intent="preserve",
                               operators=("articulate_chevron",))
@@ -360,18 +365,18 @@ def link_pair_jointed():
 
 @pytest.fixture(scope="module")
 def pin_hinge_jointed():
-    # 2026-11-13, design rule (process rule: 'Separate, not articulated'): SYNTH_link_pair's original holds neither part, so it is one
+    # 2026-11-13 (separate, not articulated): SYNTH_link_pair's original holds neither part, so it is one
     # design of separate parts; the Jointed machinery is tested on SYNTH_pin_hinge (the original holds 2 of 2)
     from ajslice.tests.cachekit import cached_optimize
     p = lfp()
-    # 2026-11-14, T-d (process rule, design rule: a shared cached run): through the test cache, the same mesh, profile
+    # 2026-11-14, (a shared cached run): through the test cache, the same mesh, profile
     # and options as before (was `optimize(…)` here)
     return p, cached_optimize(trimesh.load(str(OPT / "SYNTH_pin_hinge.stl")), p, intent="preserve",
                               operators=("articulate_chevron",))
 
 
 def test_articulated_jointed_candidate_is_named_and_prints(pin_hinge_jointed):
-    # 2026-11-13, design rule (process rule: 'Separate, not articulated'): on SYNTH_pin_hinge (was SYNTH_link_pair, now separate parts)
+    # 2026-11-13 (separate, not articulated): on SYNTH_pin_hinge (was SYNTH_link_pair, now separate parts)
     p, cands = pin_hinge_jointed
     assert 1 <= len(cands) <= 2
     names = [c.name for c in cands]
@@ -385,13 +390,13 @@ def test_articulated_jointed_candidate_is_named_and_prints(pin_hinge_jointed):
 
 
 def test_exported_stl_keeps_the_bodies_and_the_joint_gap(link_pair_jointed, tmp_path):
-    """Mike note 7: export → reload the STL → cut it again at the same scale → the same bodies, the gap between them
+    """Note 7: export → reload the STL → cut it again at the same scale → the same bodies, the gap between them
     at least the joint target on every layer (it never closes in the STL)."""
     from ajslice.optimize.candidates import save_candidate
     from ajslice.optimize.joints import joint_gap_mm
     from ajslice.optimize.metrics import bodies
     p, cands = link_pair_jointed
-    # 2026-11-13, design rule (process rule: 'Separate, not articulated'): the link pair's design is "Separate parts" (one design, its two
+    # 2026-11-13 (separate, not articulated): the link pair's design is "Separate parts" (one design, its two
     # bodies kept apart by G5), was the "Jointed" half — the same export check on it
     c = next(c for c in cands if c.name == "Separate parts")
     paths = save_candidate(c, tmp_path / "j")
@@ -412,7 +417,7 @@ def test_articulated_names_and_the_empty_sentence():
     assert articulated_name([g5], "x") == "Jointed (2 of 5 links move)"
     g5j = OpReport(op="articulate_chevron", params={"jointed_label": "Jointed (5 of 5 links move)", "links": [{}] * 5},
                    elements_after={"joints": 5, "links": 5, "fused_links": 0})
-    assert articulated_name([g5j], "x") == "Jointed (5 of 5 links move)"      # module's own label
+    assert articulated_name([g5j], "x") == "Jointed (5 of 5 links move)"      # its own label
     # v1.2 (B2, 2026-11-05): the low-poly remake is the Solid body's fallback, "Solid body (low-poly)"; the bridged
     # Solid body is "Solid body (N links bridged)" (was "Solid body (links fused)")
     assert articulated_name([OpReport(op="lowpoly_rigid")], "x") == "Solid body (low-poly)"
@@ -444,7 +449,7 @@ def test_pick_offers_both_articulated_outputs_in_preserve():
 @pytest.mark.parametrize("fixture,intent", [("SYNTH_hull", "preserve"), ("SYNTH_mushroom", "solid")])
 def test_fixtures_every_candidate_prints(fixture, intent, prof):
     """The SYNTHETIC fixtures through the real optimizer (G1 only, to keep it short): every candidate — not just the best
-    — has 0 FAIL layers in its own slice, at Mike's app profile and at 300-LFP."""
+    — has 0 FAIL layers in its own slice, at the app profile and at 300-LFP."""
     from ajslice.optimize.candidates import optimize
     p = PROFILES[prof]()
     cands = optimize(trimesh.load(str(OPT / f"{fixture}.stl")), p, intent=intent, operators=("widen_below",))
@@ -455,7 +460,7 @@ def test_fixtures_every_candidate_prints(fixture, intent, prof):
 
 
 def test_empty_result_on_a_printable_design_with_a_lost_detail_names_the_size():
-    """300-LFP trashbin at 500 µm (Mike note 6): it prints, but its scallops print smooth and F1 cannot keep them at this
+    """300-LFP trashbin at 500 µm (note 6): it prints, but its scallops print smooth and F1 cannot keep them at this
     size — the sentence says so and names the height, never "no redesign was needed"."""
     from ajslice.optimize.candidates import no_candidate_reason
     from ajslice.optimize.contracts import Diagnosis, Reason
@@ -478,17 +483,17 @@ def test_a_repair_that_cannot_run_drops_the_design_never_the_run(monkeypatch):
         raise shapely.errors.GEOSException("TopologyException: unable to assign free hole to a shell")
     _fake_ops(monkeypatch, _leave_failing)
     monkeypatch.setattr(R, "repair_until_printable", boom)
-    cands = optimize(CASES["mushroom_cap"](), mike(), intent="solid")
+    cands = optimize(CASES["mushroom_cap"](), app_profile(), intent="solid")
     assert list(cands) == [] and any("repair could not run" in n for n in cands.notes), cands.notes
 
 
-def test_link_pair_at_mikes_profile_offers_both_outputs_each_at_zero_fail():
-    """Builder G2 (master, preset 300 / 40°): the SYNTHETIC link pair at 500 µm got only the Jointed candidate — G4's
-    Solid body sliced with FAIL 4 and was dropped.  Mike 2026-11-02 16:20: "both options should be offered".  Here the
+def test_link_pair_at_the_app_profile_offers_both_outputs_each_at_zero_fail():
+    """(master, preset 300 / 40°): the SYNTHETIC link pair at 500 µm got only the Jointed candidate — G4's
+    Solid body sliced with FAIL 4 and was dropped.  Both options are always offered.  Here the
     repair brings the Solid body to 0 FAIL, so both are returned; if one ever cannot be, its reason is in the notes."""
     from ajslice.optimize.candidates import is_solid_name, optimize
-    p = mike()
-    # 2026-11-13, design rule (process rule: 'Separate, not articulated'): the two outputs are tested on SYNTH_pin_hinge (the original
+    p = app_profile()
+    # 2026-11-13 (separate, not articulated): the two outputs are tested on SYNTH_pin_hinge (the original
     # holds 2 of 2); SYNTH_link_pair's original holds neither part, so it gives one design of separate parts (below)
     cands = optimize(trimesh.load(str(OPT / "SYNTH_pin_hinge.stl")), p, intent="preserve",
                      operators=("lowpoly_rigid", "articulate_chevron"))
@@ -506,7 +511,7 @@ def test_link_pair_at_mikes_profile_offers_both_outputs_each_at_zero_fail():
     assert (solid[0].metrics.elements or {}).get("bodies") == (2, 1) or list((solid[0].metrics.elements or {})
                                                                               .get("bodies")) == [2, 1]
     assert list((jointed[0].metrics.elements or {}).get("bodies")) == [2, 2]
-    # (design rule) the link pair itself: one design of separate parts, both bodies kept, nothing fused, 0 FAIL
+    # the link pair itself: one design of separate parts, both bodies kept, nothing fused, 0 FAIL
     sep = optimize(trimesh.load(str(OPT / "SYNTH_link_pair.stl")), p, intent="preserve",
                    operators=("lowpoly_rigid", "articulate_chevron"))
     assert [c.name for c in sep] == ["Separate parts"] and sep.separate and not sep.not_offered, [c.name for c in sep]

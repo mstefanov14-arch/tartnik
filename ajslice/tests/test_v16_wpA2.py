@@ -1,17 +1,18 @@
-"""v1.6 WP-A2: Tartnik's own generators step within the overhang rule (WP-A's check of what prints; Mike's D2, D5, M1).
+"""v1.6: Tartnik's own generators step within the overhang rule (the check of what prints; the D2, D5, M1).
 
 * `lattice._cap`: the cap grows from what the lattice's top PRINTS (its drops' printed discs, one line wide at least),
   clipped to the hull of what the body prints; every region holds a loop from its first layer, a core drop goes only
   where its printed disc fits inside its region (D2), and a region narrower than one line gets one drop one line wide
   only where the layer below holds it (the agreed one-line exception), else it is left out of that layer.  The capped
   pillar-strut lattice of the brief (cell 300, 2 x 2, base pad, cap) raised on 132 / 293 / 196 SUPPORT FAILs after
-  WP-A (ours); it builds with 0 FAIL at 300, 300-LFP and 300-NMC.
-* (`optimize.infill` is not changed here: its closing under the top cannot meet the rule under M1 + D1 — WP-A2's
-  return to the orchestrator says why.)
+  (ours); it builds with 0 FAIL at 300, 300-LFP and 300-NMC.
+* (`optimize.infill` is not changed here: its closing under the top cannot meet the rule under M1 + D1 —
+  its report says why.)
 * `optimize.posts`: a steadied post's section is as wide as its widest drop prints, up to the widest one Arc prints.
 
 Every rule at presets 300 (40°, 2 µm), 300-LFP (55°) and 300-NMC (69.1°, 3.59 µm) (M3); geometry built here (ours).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import math
@@ -28,7 +29,7 @@ PRESETS = ("300", "300-LFP", "300-NMC")
 
 def _prof(name: str) -> ProcessProfile:
     if name == "300":
-        return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+        return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
     return ProcessProfile.from_nozzle(name)
 
 
@@ -68,7 +69,7 @@ def _capped(pre: str, shape: str):
 @pytest.mark.parametrize("shape", ["ps", "truss"])
 @pytest.mark.parametrize("pre", PRESETS)
 def test_a_capped_lattice_builds_with_0_fail(pre, shape):
-    """lattice() raises on a FAIL of its own check (`check_lattice`, WP-A's rule); a SUPPORT WARN may only be D5's
+    """lattice() raises on a FAIL of its own check (`check_lattice`, the rule); a SUPPORT WARN may only be D5's
     band (a one-layer jut named as such)."""
     plan = _capped(pre, shape)
     assert not [f for f in plan.flags if f.severity == Severity.FAIL]

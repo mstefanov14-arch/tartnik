@@ -1,4 +1,4 @@
-"""v1.6 WP-E: supports that make sense; a repair that adds the least (Mike's Q4, 2026-11-10: "we shouldnt have supports
+"""v1.6: supports that make sense; a repair that adds the least (2026-11-10: "we shouldnt have supports
 in the traditional removed way, and the ones we do have should make sense to the print (a printed wall, or angled strut
 to make an overhang possible for instance.)").
 
@@ -15,8 +15,9 @@ to make an overhang possible for instance.)").
 
 Every rule runs at presets 300 (40°, 2 µm), 300-LFP (55°) and 300-NMC (69.1°, 3.59 µm) (M3) on SYNTHETIC shapes made
 here (a square post with an arm, a round post with a diagonal arm, a cap on a stem, a slab on two posts, a stepped
-post) — none of Mike's samples, no third-party model.  Numbers "(ours)".
+post) — none of the maintainer's samples, no third-party model.  Numbers "(ours)".
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import json
@@ -37,7 +38,7 @@ PRESETS = ("300", "300-LFP", "300-NMC")
 
 def _prof(name: str) -> ProcessProfile:
     if name == "300":
-        return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+        return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
     return ProcessProfile.from_nozzle(name)
 
 
@@ -88,7 +89,7 @@ def _arm_frame(name):
 
 
 # --------------------------------------------------------------------------- #
-# item 3: a wall under a slender ledge (G1)
+# A wall under a slender ledge (G1)
 # --------------------------------------------------------------------------- #
 @pytest.mark.parametrize("preset", PRESETS)
 @pytest.mark.parametrize("name,secs,width_um", [("L_ARM", L_ARM, 60.0), ("DIAG_ARM", DIAG_ARM, 50.0)])
@@ -132,7 +133,7 @@ def test_a_cantilever_after_g1_prints_with_no_fail_and_its_support_is_no_drop_co
                                                     if f.severity == Severity.FAIL][:6])
     ns = w.meta.get("no_strut")
     assert ns is not None and sum(g is not None for g in ns) >= 10
-    # no drop column stands in a layer's support part (item 2: support prints as a wall or a fill)
+    # no drop column stands in a layer's support part (support prints as a wall or a fill)
     for c in res.plan.columns:
         for (k, x, y) in c.centers:
             if ns[k] is not None:
@@ -164,7 +165,7 @@ def test_only_a_cantilever_from_one_side_is_a_ledge_for_a_wall(preset):
 
 @pytest.mark.parametrize("preset", PRESETS)
 def test_a_wall_is_named_for_what_it_is(preset):
-    # coordinator 2026-11-11: plain app text — the bracket-like arm's support is "Wall under the overhang", not
+    # 2026-11-11: plain app text — the bracket-like arm's support is "Wall under the overhang", not
     # "Hollow support"; a cap's slope keeps its name
     from ajslice.optimize.candidates import candidate_name
     from ajslice.optimize.contracts import OpReport
@@ -253,7 +254,7 @@ SHELF = [box(-0.1, -0.02, 0.1, 0.02)] * 30 + [box(-0.1, -0.02, 0.25, 0.02)] * 6
 
 @pytest.mark.parametrize("preset", PRESETS)
 def test_a_needed_round_over_the_cap_stands_when_nothing_lighter_holds_it(preset):
-    # coordinator 2026-11-11 (maintainer: "nothing in 1.6 may lose a 1.5 capability"): the cap is tentative — the round is
+    # 2026-11-11 (nothing in 1.6 may lose a 1.5 capability): the cap is tentative — the round is
     # set aside, the lighter strategy tried; when nothing lighter reaches 0 FAIL the set-aside round stands, and the
     # design's line says it added more than the cap, with the share
     from ajslice.optimize.repair import REPAIR_ROUND_MAX_SHARE
@@ -295,7 +296,7 @@ def test_the_plan_of_a_design_with_a_wall_reopens_to_the_same_build(preset):
 
 
 # --------------------------------------------------------------------------- #
-# the coordinator's hand-over: G1's drops — printed where they hold, Arc radius where they are the design
+# the hand-over: G1's drops — printed where they hold, Arc radius where they are the design
 # --------------------------------------------------------------------------- #
 @pytest.mark.parametrize("preset", PRESETS)
 def test_g1_counts_a_drop_by_its_printed_disc_where_it_holds_the_layer_above(preset):

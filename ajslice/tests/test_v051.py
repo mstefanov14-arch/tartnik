@@ -1,11 +1,12 @@
 """
-v0.5.1 (parent, 2026-10-26) — from Mike's four troubleshooting models (trashbin, FlyinProp, articulated manta,
+v0.5.1 (2026-10-26) — from the four troubleshooting models (trashbin, FlyinProp, articulated manta,
 cup coasters):
   * outlines only, no infill (vase mode) in the app → the pipeline's fill="none" (the CLI's --fill none);
   * the verdict summarises many squared-off fillets in one line (the FlyinProp listed 198, one by one);
   * fillet regions narrower than droplet / 30 are mesh noise, not edge rounds (the manta's 372 of 373).
-Synthetic meshes only (SYNTH_ prefix, built here); Mike's third-party models are never in the repository.
+Synthetic meshes only (SYNTH_ prefix, built here); the third-party models are never in the repository.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import math
@@ -22,7 +23,7 @@ from ajslice.ui import _helpers as H
 
 @pytest.fixture
 def prof():
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 def _solid_wavy_bin(r=0.5, amp=0.02, n_waves=24, h=0.02, n=240) -> trimesh.Trimesh:
@@ -122,5 +123,5 @@ def test_short_wide_chamfer_is_still_a_fillet():
 
 
 # 2026-11-30 (1.8.1): `test_app_has_the_outline_only_option_off_by_default` drove the retired
-# browser app (design rule item 2) and was removed; docs/v1.8/RETIRED_TESTS.md says what it checked and what covers it
+# browser app and was removed; docs/v1.8/RETIRED_TESTS.md says what it checked and what covers it
 # in the desktop app now.

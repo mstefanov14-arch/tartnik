@@ -1,4 +1,4 @@
-"""v1.6 WP-A: the overhang check measures what prints (review F1 and F7; Mike's D5 of 2026-11-10).
+"""v1.6: the overhang check measures what prints (2026-11-10).
 
 * The three sections of the SUPPORT check — layer k, layer k−1 and the triangle's base — are the same kind: the
   design polygons ∪ the PRINTED disc of each drop (`model.printed_arc_radius_for`).  A pillar head whose drop prints
@@ -9,9 +9,10 @@
   critical on average does not FAIL (the triangle may be any run of 2 … ANGLE_WINDOW_LAYERS layers, F7).
 
 Every case runs at presets 300 (40°, 2 µm), 300-LFP (55°) and 300-NMC (69.1°, 3.59 µm) (M3) and is written so it
-holds for any Arc radius the classifier picks (WP-B changes it under D1).  Geometry: discs and section stacks built
+holds for any Arc radius the classifier picks (changes it under D1).  Geometry: discs and section stacks built
 here and the SYNTHETIC fixtures `fixtures/synthetic_v160/SYNTH_v160_nail*` / `_tee` (ours); no third-party model.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import math
@@ -35,7 +36,7 @@ PRESETS = ("300", "300-LFP", "300-NMC")
 
 def _prof(name: str) -> ProcessProfile:
     if name == "300":
-        return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+        return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
     return ProcessProfile.from_nozzle(name)
 
 
@@ -65,7 +66,7 @@ def _arc_r_today(p: ProcessProfile, w_mm: float) -> float:
 
 
 def _arc_r_d1(p: ProcessProfile, w_mm: float) -> float:
-    """D1 (WP-B's brief): ArcR = droplet / 2 + (W − line) / 2, within the same clamp (one line wide or less: d / 2)."""
+    """D1 (the brief): ArcR = droplet / 2 + (W − line) / 2, within the same clamp (one line wide or less: d / 2)."""
     d = p.droplet_mm
     return min(max(d / 2.0 + (w_mm - p.arc_stroke_mm) / 2.0, d / 2.0), 1.5 * d)
 
@@ -245,7 +246,7 @@ def _check_smooth_slope(pre, n_slope, slicer):
             assert not _sup(res.plan.flags), [f.message for f in _sup(res.plan.flags)][:2]
 
 
-# T-a / T-d (process rule, design rule; changed 2026-11-14): the slope is 20 layers (5 vertical + 15 sloped; same
+# (changed 2026-11-14): the slope is 20 layers (5 vertical + 15 sloped; same
 # angles and layer height) instead of 35 (5 + 30), sliced through the test cache; the 1.6.0 body at 35 layers is the
 # `nightly` twin `..._full_height`.
 @pytest.mark.parametrize("pre", PRESETS)
@@ -258,7 +259,7 @@ def test_a_smooth_slope_just_steeper_than_critical_gets_no_flag(pre):
 @pytest.mark.nightly
 @pytest.mark.parametrize("pre", PRESETS)
 def test_a_smooth_slope_just_steeper_than_critical_gets_no_flag_full_height(pre):
-    """The 1.6.0 test at 35 layers (T-a's nightly twin)."""
+    """The 1.6.0 test at 35 layers (the nightly twin)."""
     _check_smooth_slope(pre, 30, slice_sections)
 
 
@@ -281,7 +282,7 @@ def test_only_a_drop_that_repeats_the_one_below_is_exempt(pre):
     assert vertical.n_checked == 0 and not vertical.flags          # layer 0 is on the substrate; the rest repeat it
     steep = SUP.check_support(BuildPlan("s", p, layers=layers, columns=[col("S", 0.0, p.critical_angle_deg + 1.0)]))
     assert steep.n_checked == 11 and not steep.flags
-    # 2026-11-11 (work-package fix 3, one cause one verdict): a lean below critical FAILs ANGLE on every step, so SUPPORT does
+    # 2026-11-11 (fix 3, one cause one verdict): a lean below critical FAILs ANGLE on every step, so SUPPORT does
     # not repeat it (was: `low.n_fail >= 1 and {f.feature_id for f in low.flags} == {"Lo"}`); the column still FAILs —
     # as ANGLE.  A moving drop whose step ANGLE passes stays SUPPORT's (test_v16_wpA4)
     plan_low = BuildPlan("l", p, layers=layers, columns=[col("Lo", 0.0, p.critical_angle_deg - 10.0)])

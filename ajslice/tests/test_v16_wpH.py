@@ -1,13 +1,13 @@
 """
-v1.6 WP-H — closeness is the deviation of what PRINTS from the model's skin (Mike 2026-11-10, Q2: "i think deviation.
-Take the skin of the original STL scaled, and map what printed material just out from that ghost"; review F9, F16).
+v1.6 — closeness is the deviation of what PRINTS from the model's skin (the original STL's skin,
+scaled, and what printed outside that ghost mapped).
 
 * `optimize.metrics.deviation`: per sampled layer, the deposit (`review.deposit`, the one deposit model, M1) against
   the model's section — the largest and 95th-percentile jut (µm), the share of the model's area printed outside it,
   the share left unprinted (ours);
 * `metrics.compare` carries it (`deviation_of`) when it has the candidate's own slice; `deviation_rank` is the key
-  that leads the ranking (wired in `candidates._rank_key` by the orchestrator: that file is WP-E's this wave);
-* *Find a size*: 1.5's rule decides a pass (`find_size.shape_passes`; orchestrator 2026-11-11, Mike's rule of 14:08:
+  that leads the ranking (wired in `candidates._rank_key`);
+* *Find a size*: 1.5's rule decides a pass (`find_size.shape_passes`; 2026-11-11, the rule of 14:08:
   "nothing in 1.6 may lose a 1.5 capability"); the deviation warns past `OUTSIDE_MAX` / `UNPRINTED_MAX` [ASSUMED
   warning limits] and *Use this size* prefers the pass that prints least outside (`SizeSearch.pick`);
 * the compare cards' line and the build-up view's map (`viewdata.OutsideMap`; the GL test needs xvfb).
@@ -196,7 +196,7 @@ def test_the_new_bars_are_in_the_registry():
 
 
 # --------------------------------------------------------------------------- #
-# Find a size: 1.5's rule passes, the deviation warns and ranks the passes (coordinator 2026-11-11)
+# Find a size: 1.5's rule passes, the deviation warns and ranks the passes (2026-11-11)
 # --------------------------------------------------------------------------- #
 def _cands(stack, res, name="Solid support"):
     from ajslice.optimize.candidates import Candidates
@@ -307,7 +307,9 @@ def test_the_compare_card_shows_the_two_numbers_in_plain_words():
     m.deviation = {"largest_jut_um": 41.0, "p95_jut_um": 18.0, "printed_outside": 0.123, "left_unprinted": 0.031,
                    "match": 0.86, "heights": 24}
     lines = [t for _, t in OPT.score_lines(m)]
-    assert lines[1] == "Prints outside 12 % · unprinted 3 % (est.)"     # right after Printable: it leads
+    # 2026-12-13 (1.9): the first number is the share of what prints that lies outside (0.123 / (0.123 + 1 − 0.031)
+    # = 11 %, at most 100 %); it was the area outside ÷ the model's area (12 %), which passed 100 % on thickened designs
+    assert lines[1] == "Prints outside 11 % · unprinted 3 % (est.)"     # right after Printable: it leads
     from .test_v13_ui_text import words
     assert words(lines[1]) <= 6
     tip = OPT.deviation_tip(m)
@@ -375,7 +377,8 @@ def test_the_build_up_view_draws_the_map_with_the_ghost():
     bv.set_layer(k)
     assert bv.outside.drawn() == bv.omap.count(k) > 0
     assert any(e[0] == "ramp" and "printed outside the ghost" in e[2] for e in bv.legend.entries)
-    assert "prints outside it" in bv.caption.text() and "(est." in bv.caption.text()
+    # 2026-12-13 (1.9): the caption gives the share of the print outside the model (at most 100 %), in new words
+    assert "of the print lies outside the model" in bv.caption.text() and "(est." in bv.caption.text()
     bv.set_ghost(False)
     assert not bv.outside.visible() and not any(e[0] == "ramp" for e in bv.legend.entries)
     bv.close()

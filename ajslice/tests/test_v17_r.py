@@ -1,16 +1,17 @@
 """
-v1.7 WP-R — the support repair's vertex flood (`repair._support`, the struts it carries down: `curtain`).
+v1.7 — the support repair's vertex flood (`repair._support`, the struts it carries down: `curtain`).
 
 The tilted bore (fixtures/synthetic_v170/SYNTH_v170_tilted_bore.stl) at preset 300 / 439 µm, laid apart, has one
 failing layer; its support walks ~180 layers down.  The struts it carries sit in the bore against its wall, whose
 outline is the same chords on every layer with the points between the corners at other places along them; each
 layer's difference against that wall added those points to the struts (collinear within 6e-17 mm): ×1.17 a layer,
-138 → 550,000 coordinates over 50 layers, +1.3 GB, the chain stopped by the memory budget (ours, WP-R).  The struts now
+138 → 550,000 coordinates over 50 layers, +1.3 GB, the chain stopped by the memory budget (ours).  The struts now
 drop their collinear points once they hold more than CURTAIN_FLOOD_FACTOR × the coordinates of their shape
 (`repair._carried`); below that the walk is the old one, bit for bit.
 
-SYNTHETIC geometry only (hand-built sections) — never Mike's models.
+SYNTHETIC geometry only (hand-built sections) — never the models.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import math
@@ -28,8 +29,8 @@ from ajslice.pipeline import slice_sections
 H = 0.002
 
 
-def mike() -> ProcessProfile:
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+def app_profile() -> ProcessProfile:
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 def _bore_wall(j: int, n: int = 24, r: float = 0.1):
@@ -56,7 +57,7 @@ class _NoKeepOut:
 def _walk(n: int, *, old: bool, monkeypatch):
     """`_support` under a 15 µm tab that juts 20 µm wide into the bore on layer n: a strut walks down the bore's wall
     to the plate.  Returns (layers walked, the largest strut set carried (coordinates), the work)."""
-    p = mike()
+    p = app_profile()
     views = [_bore_wall(j) for j in range(n)]
     tab = box(0.1 - 0.015, -0.01, 0.105, 0.01)
     views.append(shapely.union(_bore_wall(n), tab))
@@ -139,7 +140,7 @@ def _stack(secs, name):
 UNCHANGED = {
     "thin_ledge": (lambda: _stack([box(-.1, -.02, .1, .02)] * 30
                                   + [box(-.1, -.02, .1, .02).union(box(.1, -.02, .25, -.012))] * 6, "thin_ledge"),
-                   mike),
+                   app_profile),
     "tall_thin_pillar": (lambda: _stack([box(-.1, -.1, .1, .1)] * 5
                                         + [Point(-0.03 + 0.0025 * i, 0).buffer(0.018, quad_segs=32)
                                            for i in range(25)], "tall_thin_pillar"),

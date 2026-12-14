@@ -181,7 +181,7 @@ def blender_command(rest: Sequence[str], blender: Optional[str] = None) -> list[
     found = shutil.which("blender")
     if found:
         return [found, "--factory-startup", "-b", "-P", str(BUILD_SCRIPT), "--", *rest]
-    raise FileNotFoundError("no Blender found: pass --blender PATH (e.g. blender), set AJSLICE_BLENDER, "
+    raise FileNotFoundError("no Blender found: pass --blender PATH (the blender executable), set AJSLICE_BLENDER, "
                             "or pip install bpy==5.2.2 into this Python")
 
 

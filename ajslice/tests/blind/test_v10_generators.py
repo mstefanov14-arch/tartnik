@@ -1,8 +1,7 @@
 """
 Blind QA (v1.0) — dense pads, the group pitch, wavy walls trimmed at the circle (docs/PLAN_v1.0.md §3 C, D).
 
-Mike 2026-10-31: battery pads "should end up a fully 2D Dense circle"; wavy walls: "Cut at the circle, like the trim
-function in AutoCAD."  Coverage is measured with our own geometry (test_v10_common), not preview.coverage.
+Battery pads end up a fully dense 2D circle; wavy walls are cut at the circle, like AutoCAD's trim.  Coverage is measured with our own geometry (test_v10_common), not preview.coverage.
 """
 from __future__ import annotations
 
@@ -54,7 +53,7 @@ def test_group_pitch_reproduces_the_reference_spiral(tmp_path):
 
 
 def test_group_pad_leaves_the_sem_gaps():
-    """The group style is NOT dense at 1 layer (Mike's SEM: ~40-45 µm open between turns) — the coverage model must
+    """The group style is NOT dense at 1 layer (the SEM: ~40-45 µm open between turns) — the coverage model must
     say so, or the dense default proves nothing."""
     from shapely.geometry import Point
     from ajslice.generators import pad_2d

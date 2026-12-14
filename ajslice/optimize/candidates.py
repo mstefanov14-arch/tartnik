@@ -1,13 +1,13 @@
 """
-ajslice.optimize.candidates — "Slice as is, or optimize?" (v1.0, module; design specification, H).
+ajslice.optimize.candidates — "Slice as is, or optimize?" (v1.0; docs/PLAN_v1.0.md §3 E, H).
 
 `diagnose(result)` groups the FAIL / WARN layers of a slice by flag code into `Reason`s (layer range, the numbers for
 the rationale dropdown, a plain sentence, the operators that address it).
 
 `optimize(source, profile, *, intent, …)` makes 2–3 redesigned candidates of an unprintable design and ranks them:
 
-* the source (a mesh, a `pipeline.SliceResult` or a `SectionStack`) is scaled to the target envelope (maintainer
-  2026-10-31: ~500 µm tall, ≤ 8 mm wide — the user decides) and cut into sections (`stack.stack_from_mesh`);
+* the source (a mesh, a `pipeline.SliceResult` or a `SectionStack`) is scaled to the target envelope
+  (~500 µm tall, ≤ 8 mm wide — the user decides) and cut into sections (`stack.stack_from_mesh`);
 * the original is sliced (`pipeline.slice_sections` with its mesh: the same verdict as a normal slice) and diagnosed;
 * operator chains run per intent, each only with the operators registered in this build (`registry.load_all()`; a
   missing one is skipped with a note in ``Candidate.ops[0].warnings`` / the log):
@@ -15,9 +15,9 @@ the rationale dropdown, a plain sentence, the operators that address it).
       steeper-support variant (+5°: the 55° of 300-LFP is [ASSUMED]) and lowpoly_rigid when it is there;
     - "preserve" (keep the look): 2D "fine" / scallops → abstract_members → widen_below(shell), plus the solid
       support, lowpoly_rigid / articulate_chevron when they apply;
-    - both lattice variants appear when the lattice operator changes the design (maintainer: offer both for the coasters);
-    - trim_unsupported only with ``allow_removal=True`` (maintainer: no detail removal by default);
-* every candidate is sliced with `slice_sections`; v1.1 (process rule: "Any optimized geometry should not FAIL"):
+    - both lattice variants appear when the lattice operator changes the design (both are offered for the coasters);
+    - trim_unsupported only with ``allow_removal=True`` (no detail removal by default);
+* every candidate is sliced with `slice_sections`; v1.1 (no optimized geometry may FAIL):
   what still FAILs is repaired locally (`repair.repair_until_printable`: cones / chamfers at ≥ the active critical
   angle, straight struts, filled hollows, re-angled drop columns — never removing material, never closing a joint gap
   or a kept opening), inside the chain's budget; a design still failing is dropped with its reason in ``notes``, and
@@ -25,7 +25,7 @@ the rationale dropdown, a plain sentence, the operators that address it).
   ``why`` says so in one sentence and names what would work;
 * every candidate is scored with `metrics.compare`; the ranking is printability (0 FAIL layers first), then volume IoU
   ("the overall volume is key"), then silhouette IoU, then print time;
-* an articulated design (linked bodies) gets exactly two outputs (process rule): "Solid body (links fused)" (G4)
+* an articulated design (linked bodies) gets exactly two outputs: "Solid body (links fused)" (G4)
   and "Jointed (N of M links move)" (G5); one profile — the one passed in — is used everywhere (v1.1 A2);
 * ``progress`` gets `progress.ProgressEvent`s (stage, message, overall fraction) and ``cancel`` (a
   `progress.CancelToken` or a callable returning True) stops it with `progress.Cancelled`, as `services.jobs.SliceJob`
@@ -34,7 +34,7 @@ the rationale dropdown, a plain sentence, the operators that address it).
 
 `save_candidate(candidate, folder)` writes the STL (`stack.stack_to_mesh`, every body its own shell), the plan.json, the .lsp and the
 summary.json, each with an "optimized: …" provenance line (operators + parameters).  The source file is never
-written.  v1.6 work-package (D4): the plan holds the design and is checked to reopen to the same build first; the STL comes
+written.  v1.6 (D4): the plan holds the design and is checked to reopen to the same build first; the STL comes
 last, and a refused one leaves the other three files with the reason ("stl_refused").
 """
 from __future__ import annotations
@@ -75,7 +75,7 @@ OP_ORDER = ("contour_harmonics", "lattice_coarsen", "thicken_strokes", "abstract
 TRUSS_MIN_COLUMNS = 3
 TRUSS_MIN_WIDENED = 10
 
-#: one plain, non-technical sentence per code (maintainer: "a brief non-technical explanation"); B1's services/plain.py may
+#: one plain, non-technical sentence per code (a brief non-technical explanation); services/plain.py may
 #: reword — the numbers are in Reason.detail
 PLAIN = {
     "SUPPORT": "Layers {r}: part of the shape sticks out too far over the layer below to be built.",
@@ -93,7 +93,7 @@ PLAIN = {
 
 def _plain_fallback(code: str, severity: str) -> str:
     """A code with no sentence in PLAIN (STRUT_DROP, SUBTRACE, FILL_GAP, SKELETON, SHUTTER, FILLET, …): the app's own
-    plain sentence (`services.plain.code_sentence`), never the code itself (QA2's rule; parent, v1.1)."""
+    plain sentence (`services.plain.code_sentence`), never the code itself (v1.1)."""
     from ..services.plain import code_sentence
     return code_sentence(code, severity).replace("{", "{{").replace("}", "}}")
 
@@ -186,7 +186,7 @@ def _n_bodies(result) -> int:
 
 
 def detail_reasons(stack: SectionStack, profile) -> list:
-    """The DETAIL reasons (an edge detail finer than one printed line) — module's `contour.detail_reasons`, which
+    """The DETAIL reasons (an edge detail finer than one printed line) — `contour.detail_reasons`, which
     decides the printable scallop count with the SAME rule F1 rebuilds with (v1.1 A6: `contour.printable_scallops`
     when that build has it), at the given (active) profile; [] when the contour module is not in this build."""
     try:
@@ -221,7 +221,7 @@ def diagnose(result, stack: Optional[SectionStack] = None) -> Diagnosis:
                                           or det["widened_in_range"] >= TRUSS_MIN_WIDENED):
                 ops.insert(1, "abstract_members")           # thin trusses → G3 first, then the support
             if code == "STRUT_DROP":
-                # v1.1 F9 (QA3 defect 6): the share the drop covers, as the slicer's own sentence says it ("covers only
+                # v1.1 F9: the share the drop covers, as the slicer's own sentence says it ("covers only
                 # 49–50 % of its section — slow the print speed well down at these layers")
                 det["plain"] = _strut_drop_plain(result, k, j)
             else:
@@ -339,7 +339,7 @@ def _changed(a: SectionStack, b: SectionStack, rep: Optional[OpReport]) -> bool:
 
 #: the pattern operators the element guard checks: they must COARSEN (fewer, larger repeats), never delete.  The 3D
 #: operators fill voids by design (a cavity under a flat roof cannot print; G3 turns a truss into a solid that keeps
-#: the outline — maintainer: "merged into a solid that keeps the outline"), and G4 fuses links on purpose ("joined instead
+#: the outline — merged into a solid that keeps the outline), and G4 fuses links on purpose ("joined instead
 #: of linked"), so they are not checked here; their reports say what they merged.
 GUARDED_OPS = ("contour_harmonics", "lattice_coarsen", "thicken_strokes")
 
@@ -379,7 +379,7 @@ def _same_stack(a: SectionStack, b: SectionStack) -> bool:
 #: another body (a joint socket, or the clearance gap around a link's tongue, is not a pattern) (ours)
 OWN_PATTERN_HOLES = 3
 #: G3 runs only on a truss: at least this many brace paths in the slice graph (`skeleton._brace_paths`; the truss
-#: tower has 24, user/process manta 2 — its wings are plates, and G3 there grew 0.47 mm spikes) (ours)
+#: tower has 24, the manta 2 — its wings are plates, and G3 there grew 0.47 mm spikes) (ours)
 TRUSS_MIN_BRACES = 3
 
 
@@ -397,7 +397,7 @@ class BodyInfo:
 
     @property
     def separate(self) -> bool:
-        """Linked bodies the original holds none of: "separate parts, not articulated" (process rule)."""
+        """Linked bodies the original holds none of: separate parts, not articulated."""
         return self.articulated and self.held == 0
 
     def __repr__(self) -> str:
@@ -408,7 +408,7 @@ class BodyInfo:
 def body_info(stack: SectionStack, profile) -> BodyInfo:
     """Which bodies are LINKED — an articulated design — by G5's own test (`joints._find_links`): two bodies whose top
     views come within the joint gap g and overlap there (one passes over / through the other) or come closer than g on
-    a layer (user/process manta: 6 bodies, 5 links).  Bodies farther apart (user/process 9 coasters) are separate designs.  For a
+    a layer (the manta: 6 bodies, 5 links).  Bodies farther apart (the 9 coasters) are separate designs.  For a
     linked design, also whether a body has its own pattern of empty openings (`OWN_PATTERN_HOLES`)."""
     import shapely
     from .envelope import label_bodies
@@ -489,16 +489,16 @@ def original_held(stack: SectionStack, profile, cancel=None) -> int:
     """How many of the design's parts the ORIGINAL holds to another part: the hold check (`hold.hold_check`, every
     straight way out of each part against the others) on the joint code's parts as modelled — the check G5 starts
     from; a part counts when one of its pairs is locked (`hold.original_holds`).  0: no pair is locked, so two parts
-    that only come close, or that only hook (one way off), are separate parts, not a link (process rule:
-    "Separate, not articulated"; recorded date on a part that can leave one way: "separate parts")."""
+    that only come close, or that only hook (one way off), are separate parts, not a link
+    (separate, not articulated; a part that can leave one way is a separate part)."""
     from .hold import hold_check, original_holds
     from .joints import _body_sections
     from .skeleton import sanitize_stack, section_bodies
     st = sanitize_stack(stack)
     r = hold_check(_body_sections(st, section_bodies(st.sections)), float(profile.layer_height_mm), cancel=cancel)
-    # a part counts as held when the original holds it to another part: their pair is locked.  v1.7 work-package (maintainer
-    # recorded date, "separate parts"): a hooked pair (it comes away one way, up or down) no longer counts — wave 1
-    # counted it (plan change 14), so that SYNTH_v170_hooked kept its pin; maintainer decided Separate parts knowing that
+    # a part counts as held when the original holds it to another part: their pair is locked.  v1.7: a hooked
+    # pair (it comes away one way, up or down) no longer counts — earlier it counted, so that SYNTH_v170_hooked kept
+    # its pin; Separate parts was chosen knowing that
     held = {x for (a, b), rec in (r.pairs or {}).items() if original_holds(rec) for x in (a, b)}
     return len(held)
 
@@ -614,7 +614,7 @@ PATTERN_MIN_BODIES = 3
 
 
 def static_pattern(stack: SectionStack) -> Optional[dict]:
-    """A static pattern of like separate bodies (process rule, "a similar design case as our coasters"), read
+    """A static pattern of like separate bodies (a design case like the coasters), read
     from the model alone — no preset value, no angle [VERIFY: maintainer]: at least PATTERN_MIN_BODIES bodies; every body
     congruent to the first (its top-view width, depth and height, and its volume) within tol = half the smallest
     top-view gap between two bodies; their centres on a regular grid (the x and the y values each evenly spaced, within
@@ -675,7 +675,7 @@ def static_pattern(stack: SectionStack) -> Optional[dict]:
 
 def cut_shares(reps, stack: SectionStack) -> None:
     """A Separate parts design that cuts a part in place: each cut link's record gets ``cut_share`` (the share of the
-    giving part, as modelled, that the cut removes; blind QA of wave 3, L-2) where the operator did not set it.  The
+    giving part, as modelled, that the cut removes) where the operator did not set it.  The
     giving part is the one the link's own text names ("part N gives way")."""
     import re
     from .joints import _body_sections
@@ -697,9 +697,9 @@ def cut_shares(reps, stack: SectionStack) -> None:
 
 
 def apart_support(reps, orig: SectionStack, design: SectionStack) -> None:
-    """A part laid apart ("printed apart, whole") that stands on support the operator added under it (FOLLOWUPS_v1.7a
-    row F, blind QA of wave 4: `held_hooked`'s floating cup stood on the plate on material more than modelled — 5,118,083
-    µm³ in the developer's run of 2026-11-23 — and its line said only where it prints): its link's record gets
+    """A part laid apart ("printed apart, whole") that stands on support the operator added under it
+    (`held_hooked`'s floating cup stood on the plate on material more than modelled — 5,118,083
+    µm³ in a run of 2026-11-23 — and its line said only where it prints): its link's record gets
     ``apart_support_um3`` (the part as printed less the part as modelled), ``apart_support_part`` and a clause in its
     ``text`` — "part 3 stands on N µm³ of added support, from the plate up to its base (H µm up as
     modelled)".  The part is the body nearest the point the
@@ -759,7 +759,7 @@ def apart_support(reps, orig: SectionStack, design: SectionStack) -> None:
 
 
 def repair_broke_hold(st_pre: SectionStack, reps_pre: list, reps: list, profile, cancel=None) -> str:
-    """FOLLOWUPS_v1.7a row I (scorecard `tilt45` × 1.5 at preset 300; A4's trace): a Jointed design whose links held as
+    """1.7a (scorecard `tilt45` × 1.5 at preset 300): a Jointed design whose links held as
     it came out of its operator — the hold gate passed — and do not once the repair has stood support under its failing
     layers (the support falls in the room the other part takes once assembled).  The words that say so, with the
     repair's volume, for the end of the hold gate's note ('' when the repair did not run, or the links did not hold
@@ -795,7 +795,7 @@ def cut_words(reps) -> str:
 
 
 def separate_summary(rep) -> str:
-    """v1.7 (work-package, process rule, "sure"): the Separate parts design's detail text begins "Separate parts · 2
+    """v1.7: the Separate parts design's detail text begins "Separate parts · 2
     parts", not with G5's Jointed title ("Jointed · 2 separate parts")."""
     text = str(getattr(rep, "summary", "") or "")
     p = getattr(rep, "params", None) or {}
@@ -820,8 +820,8 @@ def _chains(intent: str, diag: Diagnosis, ops: dict, crit: float, allow_removal:
 
     def pre2d(variant: str) -> list:
         # always tried: they change nothing on a design without scallops / a hole pattern, and the lattice variants
-        # are a redesign choice even for a pattern that prints (maintainer: "fewer unit cells and higher thickness (IE max
-        # infills for high electrode utilization)" vs "smaller unit cells, and a greater number")
+        # are a redesign choice even for a pattern that prints (fewer unit cells and
+        # higher thickness — maximum infill for high electrode utilization — or smaller unit cells, and more of them)
         if not pattern_ok:
             return []
         out = [("contour_harmonics", {}), ("lattice_coarsen", {"variant": variant})]
@@ -832,10 +832,9 @@ def _chains(intent: str, diag: Diagnosis, ops: dict, crit: float, allow_removal:
     g3 = [("abstract_members", {})] if truss else []
     steep = min(89.0, crit + 5.0)
     if info.separate:
-        # process rule ("Separate, not articulated"): the original holds none of its parts — one design of
-        # separate parts, no Jointed / Solid body pair.  v1.7 work-package (process rule, "separate parts"): G5
-        # reads a link the original only hooks as separate parts too (``join_hooked`` False), as `original_held` does.
-        # process rule, answer 2 ("correct."; blind QA of wave 3, L-2): every part keeps its whole shape —
+        # Separate, not articulated: the original holds none of its parts — one design of separate parts, no
+        # Jointed / Solid body pair.  v1.7: G5 reads a link the original only hooks as separate parts too
+        # (``join_hooked`` False), as `original_held` does.  Every part keeps its whole shape —
         # where it is when it already prints apart there, else laid apart on the plate (``separate_apart``).  Only
         # when that gives no design (SEPARATE_CUT_LAST, B-14): the parts cut apart in place, as 1.6 made them (G5's
         # pin design, every link separate), then cut in place where that leaves no overhang (the Loose parts design)
@@ -847,24 +846,24 @@ def _chains(intent: str, diag: Diagnosis, ops: dict, crit: float, allow_removal:
                                                                           "separate_apart": False})])]
         return chains
     if info.articulated:
-        # process rule, the manta: exactly two options — the links joined into one rigid low-poly body, or kept
+        # The manta: exactly two options — the links joined into one rigid low-poly body, or kept
         # articulated with chevron joints.  A support alone cannot build next to the other bodies (manta: FAIL
         # 106 of 128), so it is not offered; "solid" fuses first.
         # G4 and G5 end with their own support pass (skeleton.make_printable: slopes toward the material below that
         # keep the joint gaps and the carved openings open); a G1 pass after them filled Benchy's cabin door
         # (holes 7 → 1) and left a 4.9 µm ledge at a manta joint (FAIL 1, B4 final round) — so no G1 after them
         mode = "solid" if intent == "solid" else "shell"
-        # v1.2 B2 (process rule / 02:54: "join the outer edges … a fillet", "filling links is fine"): the
+        # v1.2 B2 (the outer edges joined with a fillet; filling links is fine): the
         # Solid body is the design with its links BRIDGED; the low-poly remake (G4) runs only when the bridged design
         # gives no candidate (SOLID_FALLBACK_CHAIN), and its details say why
         g4b = (SOLID_BRIDGE_CHAIN, [("lowpoly_rigid", {"mode": "bridge"})])
         g4 = (SOLID_FALLBACK_CHAIN, [("lowpoly_rigid", {})])
-        # v1.3.1 (process rule–09:14): the Jointed design is pin-and-hole joints on every link
+        # v1.3.1: the Jointed design is pin-and-hole joints on every link
         # (`pins.articulate_pins`) — no chevron, hook, bayonet, dovetail or C-socket hinge any more
-        # v1.7 work-package (process rule): in a model with a locked link, a link the original only hooks is
+        # v1.7: in a model with a locked link, a link the original only hooks is
         # separate parts (``join_hooked`` False): its part prints apart, the locked links keep their joints
         g5 = (JOINTED_PINS_CHAIN, [("articulate_chevron", {"joints": "pins", "join_hooked": False})])
-        # v1.3 (item 1): the Jointed half's fallback — every link loose parts — runs only when the joints give no
+        # v1.3: the Jointed half's fallback — every link loose parts — runs only when the joints give no
         # printable design ("A Jointed design that is all loose parts is still offered, named honestly")
         g5f = (JOINTED_FALLBACK_CHAIN, [("articulate_chevron", {"loose_only": True, "join_hooked": False})])
         # the pin design with its loose links cut apart in place, as 1.6.0 made it — last, only when neither the pin
@@ -873,8 +872,8 @@ def _chains(intent: str, diag: Diagnosis, ops: dict, crit: float, allow_removal:
                                                                 "join_hooked": False})])
         chains = [g4b, g4, g5, g5f, g5c] if intent == "solid" else [g5, g5f, g5c, g4b, g4]
         # (no "own pattern" variant: on the manta F2 turned its 8 gill slits into 2–4, still below the opening width,
-        # and that variant displaced the plain options in the ranking — maintainer asked for exactly these two; and no trim
-        # chain either, v1.1: "2 potential outputs", process rule)
+        # and that variant displaced the plain options in the ranking — exactly these two are asked for; and no trim
+        # chain either, v1.1: two outputs)
         # v1.2 B2 (COMMON rule: "Articulated STLs get exactly two outputs, Jointed and Solid body, every time"): no
         # support-only last resort any more — a half that cannot be made is returned as a "not offered" entry
         # (`Candidates.not_offered`) that says why
@@ -905,7 +904,7 @@ def _chains(intent: str, diag: Diagnosis, ops: dict, crit: float, allow_removal:
             chains.append(("Low-poly body", [("lowpoly_rigid", {})]))
             chains.append(("Low-poly body + hollow support", [("lowpoly_rigid", {}), ("widen_below", {"mode": "shell"})]))
     if three_d and STRUT_OP in ops:
-        # v1.6 work-package (user/process Q4, 2026-11-10; recorded date "nothing may lose a 1.5 capability"): one more way to hold
+        # v1.6 (2026-11-10; nothing may lose a 1.5 capability): one more way to hold
         # a ceiling — angled drop struts, each ending in a cone — tried last, so every chain before it runs as in 1.5,
         # and offered BESIDE the designs the others give (`_pick_keeping_socket`), never in place of one
         chains.append((STRUT_CHAIN, [(STRUT_OP, {})]))
@@ -1015,7 +1014,7 @@ def _run_chain(stack: SectionStack, profile, intent: str, chain: list, ops: dict
             cache[key] = (cur, None)
             continue
         if not _changed(cur, new, rep):
-            # v1.6.0 (blind QA Q2-09): the operator's own reason when it gives one, not its code name
+            # v1.6.0: the operator's own reason when it gives one, not its code name
             why = (getattr(rep, "summary", "") or "").strip() if rep is not None else ""
             if not why.lower().startswith(("nothing", "no ")):     # only a summary that says why nothing changed
                 why = ""
@@ -1025,7 +1024,7 @@ def _run_chain(stack: SectionStack, profile, intent: str, chain: list, ops: dict
             continue
         lost = lost_elements(cur, new, name, profile)
         if lost:
-            notes.append(f"{name} would {lost} — not used (maintainer: no design element may be deleted)")
+            notes.append(f"{name} would {lost} — not used (no design element may be deleted)")
             log.info("optimize: %s rejected: it would %s", name, lost)
             cache[key] = (cur, None)
             continue
@@ -1070,7 +1069,7 @@ def optimized_line(stack: SectionStack, intent: str, reports: Optional[list] = N
                 ops.append(str(o))
     src = meta.get("source") or "the design"
     sc = meta.get("scale")
-    zs = meta.get("z_scale")                           # v1.3 (item 6): the height scaled separately (a box)
+    zs = meta.get("z_scale")                           # v1.3: the height scaled separately (a box)
     return (f"optimized: {' -> '.join(ops) if ops else 'no change'} | intent {intent} "
             f"({INTENT_LABELS.get(intent, intent)}) | from {src}" + (f" x{float(sc):.6g}" if sc else "")
             + (f" (z x{float(zs):.6g})" if zs else "")
@@ -1078,7 +1077,7 @@ def optimized_line(stack: SectionStack, intent: str, reports: Optional[list] = N
 
 
 #: a G1 support that adds less than this share of the design's volume is a touch-up, left out of the candidate's
-#: name (it is still listed in "What changed") — the flat coasters got "+ solid support" for +0.01 % (parent, v1.0)
+#: name (it is still listed in "What changed") — the flat coasters got "+ solid support" for +0.01 % (v1.0)
 MINOR_SUPPORT_RATIO = 0.01
 
 
@@ -1143,7 +1142,7 @@ def candidate_name(reps: list, profile, *, kept_openings: Optional[int] = None) 
                 quiet.append(r)           # a touch-up (< 1 % of the volume): in "What changed", not in the name
                 continue
             ang = float(p.get("angle_deg", crit))
-            if p.get("built") == "wall":               # v1.6 work-package: a wall under the overhang, said as such
+            if p.get("built") == "wall":               # v1.6: a wall under the overhang, said as such
                 bits.append("wall under the overhang" + (f", rising at {ang:g}°" if abs(ang - crit) > 1e-9 else ""))
                 continue
             bits.append(("hollow support" if p.get("mode") == "shell" else "solid support")
@@ -1160,7 +1159,7 @@ def candidate_name(reps: list, profile, *, kept_openings: Optional[int] = None) 
             else:
                 bits.append("more, smaller cells" if p.get("variant") == "fine" else "fewer, larger cells")
         else:
-            if r.op == STRUT_OP:                       # v1.6 work-package
+            if r.op == STRUT_OP:                       # v1.6
                 bits.append("upright struts" if float(p.get("lean_deg", 0.0) or 0.0) >= 89.0 else "angled struts")
                 continue
             bits.append({"contour_harmonics": "fewer, larger scallops", "thicken_strokes": "thicker strokes",
@@ -1169,11 +1168,18 @@ def candidate_name(reps: list, profile, *, kept_openings: Optional[int] = None) 
                          "articulate_chevron": ("pin joints, loose parts cut in place" if p.get("loose_in_place")
                                                 else "pin joints") if str(p.get("joints") or "").startswith("pins")
                          else "loose parts" if p.get("loose_only") else "chevron joints",
-                         "trim_unsupported": "trimmed to what can be built"}.get(r.op, r.op))
-    if not bits:                                       # v1.1 fix round 2 (F4, QA2 defect 12): never "No change" for a
+                         "trim_unsupported": "trimmed to what can be built"}.get(r.op)
+                        or _network_name_bit(r.op))
+    if not bits:                                       # v1.1 fix round 2 (F4): never "No change" for a
         bits = quiet_name_bits(quiet)                  # changed design — then the quiet changes name it
     out = " + ".join(bits) if bits else "no change"
     return out[:1].upper() + out[1:]
+
+
+def _network_name_bit(op: str) -> str:
+    """1.9 (rows D1d, D1b, D1g): a thin-bar network's design in plain words (`networks.NAME_BITS`)."""
+    from .networks import NAME_BITS
+    return NAME_BITS.get(op, op)
 
 
 def quiet_name_bits(reps: list) -> list[str]:
@@ -1192,7 +1198,7 @@ def quiet_name_bits(reps: list) -> list[str]:
             n = int(p.get("holes") or 1)
             bits.append("hole opened" if n == 1 else f"{n} holes opened")
         elif r.op == "support_spaces":
-            if p.get("column"):                        # the column version of a clear socket (item 30)
+            if p.get("column"):                        # the column version of a clear socket
                 n = int(p.get("sockets") or 1)
                 bits.append("socket on a column" if n == 1 else f"{n} sockets on columns")
                 continue
@@ -1204,7 +1210,7 @@ def quiet_name_bits(reps: list) -> list[str]:
             if ns:
                 bits.append("socket on a column" if ns == 1 else f"{ns} sockets on columns")
             if n > 0:
-                # v1.1 F9 (QA3 10): the room has one name everywhere ("Room under a roof" on the pane)
+                # v1.1 F9 (10): the room has one name everywhere ("Room under a roof" on the pane)
                 bits.append("room kept open" if n == 1 else f"{n} rooms kept open")
         elif r.op == "point_hollows":                  # 1.8 (E6 stage B): a hollow kept with a pointed top
             nc, na = int(p.get("cut") or 0), int(p.get("add") or 0)
@@ -1224,19 +1230,19 @@ def quiet_name_bits(reps: list) -> list[str]:
 #: v1.1 fix round 3 (E1): the element redesign every chain starts from (`openings.redesign`) — in "What changed", in
 #: a name only when nothing else names the candidate
 KEEP_OPS = ("widen_bores", "widen_holes", "support_spaces", "point_hollows")   # (1.8 E6: point_hollows)
-#: v1.6 work-package: the angled-strut operator, its chain, and the meta key of its design (`optimize.strut_support`)
+#: v1.6: the angled-strut operator, its chain, and the meta key of its design (`optimize.strut_support`)
 STRUT_OP = "strut_support"
 STRUT_CHAIN = "Struts under the roof"      # v1.6.0 (UI review UI-10): the family; a design is "Upright / Angled struts"
 STRUT_META = "strut_support"
 
 
 def is_strut_design(c) -> bool:
-    """v1.6 work-package: the design of the Angled struts chain (offered beside the others, never in place of one)."""
+    """v1.6: the design of the Angled struts chain (offered beside the others, never in place of one)."""
     st = getattr(c, "stack", None)
     return bool(((getattr(st, "meta", None) or {}).get(STRUT_META)))
 #: the chain of the element redesign alone (no operator after it)
 REDESIGN_CHAIN = "Element redesign"
-#: process rule (PLAN §4 item 30): beside a socket kept clear, the same redesign with a column in it
+#: beside a socket kept clear, the same redesign with a column in it
 SOCKET_COLUMN_CHAIN = "Element redesign, a column in the socket"
 
 
@@ -1253,7 +1259,12 @@ class _Restart(Exception):
 
 
 def _retiled_kinds(reps) -> tuple:
-    """The kinds `elements.judge` leaves out for a chain's reports (a pattern operator re-tiled the holes)."""
+    """The kinds `elements.judge` leaves out for a chain's reports (a pattern operator re-tiled the holes; 1.9: a
+    thin-bar network's design re-tiles its own holes, `networks.skip_kinds`)."""
+    from .networks import skip_kinds as _net_kinds
+    net = _net_kinds(reps)
+    if net:
+        return net
     return ("hole",) if any(r.op == "lattice_coarsen" and (r.params or {}).get("kind") != "art" for r in reps) else ()
 #: the element redesign of the last design and profile (`openings.redesign`: one slice), for the other intent
 _KEEP_CACHE: dict = {}
@@ -1272,7 +1283,7 @@ LAST_RESORT = "Support only (fallback)"
 #: gave no candidate
 SOLID_BRIDGE_CHAIN = "Solid body (bridged)"
 SOLID_FALLBACK_CHAIN = "Low-poly body"
-#: v1.3 (item 1): the Jointed half's fallback chain — G5 with every link loose parts — when the joints give no design
+#: v1.3: the Jointed half's fallback chain — G5 with every link loose parts — when the joints give no design
 JOINTED_FALLBACK_CHAIN = "Loose parts"
 #: v1.3.1: the Jointed chain's name (1.0–1.3: "Chevron joints")
 JOINTED_PINS_CHAIN = "Pin joints"
@@ -1285,9 +1296,9 @@ SEPARATE_CHAIN = "Separate parts"
 #: in place only where it leaves no overhang (else laid apart)
 SEPARATE_CUT_CHAIN = "Separate parts, cut in place"
 SEPARATE_FALLBACK_CHAIN = "Separate parts, cut in place where it leaves no overhang"
-#: whether a Separate parts design may still cut a part in place when laying it apart gives no design.  Off: maintainer
-#: recorded date — "for loose parts and designs, (such as the manta) yes, you can just split and spread a bit more.
-#: But it depends on whether the stl has a collection of distinct gaps to separate bodies, or not."  A Separate parts
+#: whether a Separate parts design may still cut a part in place when laying it apart gives no design.  Off: loose
+#: parts and designs such as the manta may be split and spread a bit more, when the STL has distinct gaps between
+#: separate bodies.  A Separate parts
 #: model is an STL of distinct bodies: they are spread, never cut; one that cannot be laid apart gets no design and
 #: says why.  True brings back 1.6's cut as the last fallback (B-14) [VERIFY: maintainer — the reading of "split and spread"]
 SEPARATE_CUT_LAST = False
@@ -1295,24 +1306,24 @@ SEPARATE_CUT_LAST = False
 #: openings and symmetry are a stated factor, not a loss (docs/V10_QA_REPORT.md M4, the blind element test)
 STATING_OPS = ("contour_harmonics", "lattice_coarsen")
 #: "preserve": a candidate that loses an opening, a hole, its symmetry or a detail in print counts this many FAIL
-#: layers worse — it ranks below one that keeps them when that one is within 2 FAIL layers (QA M2, M3)
+#: layers worse — it ranks below one that keeps them when that one is within 2 FAIL layers
 LOSS_PENALTY = 2.5
 #: an optimize run (one intent) aims at this many seconds (v1.1: not counting the repairs): once over it, no new chain
 #: starts if a candidate is in hand;
-#: one chain may take CHAIN_BUDGET_S and the process MEM_BUDGET_MB, or that chain is stopped and the others go on (QA
-#: B2: the manta, the Eiffel and FlyinProp ran 10–19 min and 2–4.9 GB)
+#: one chain may take CHAIN_BUDGET_S and the process MEM_BUDGET_MB, or that chain is stopped and the others go on (the
+#: manta, the Eiffel and FlyinProp ran 10–19 min and 2–4.9 GB)
 TIME_BUDGET_S = 180.0
 #: v1.1: at most this much of the repairs' time is left out of the run's aim (a run then aims at ≤ 2 × TIME_BUDGET_S)
 REPAIR_TIME_CREDIT_S = 180.0
-#: v1.6.0 (coordinator, 2026-11-12; process rule "nothing … should revert functionality of 1.5"): at most this
+#: v1.6.0 (2026-11-12; nothing may revert a function of 1.5): at most this
 #: much of the scoring's time (the volume match on the voxel grid, the deviation) is left out of the run's aim too.  The
 #: 1.5-regression gate: on the sand-dune pot 1.6 spent its 180 s on one design (scoring 113 s, the new slender-ledge
 #: walls 29 s) and never tried the 45° hollow support 1.5 offered (×1.60 against ×3.38); on Benchy the 1.5 route
 #: offered one design where 1.5 offered two.  A run then aims at ≤ TIME_BUDGET_S + both credits (ours).
 SCORE_TIME_CREDIT_S = 180.0
-CHAIN_BUDGET_S = 240.0                   # process rule: "240 is fine" (PLAN §4 item 29; was 180)
-#: v1.1 F1: the two articulated chains (Jointed, Solid body) get their own time budget [ASSUMED] — process rule
-#: 16:20: "both options should be offered"; the manta's Jointed output at 300-LFP took 267 s of CPU (blind QA, a
+CHAIN_BUDGET_S = 240.0                   # since 2026-11-04 (was 180)
+#: v1.1 F1: the two articulated chains (Jointed, Solid body) get their own time budget [ASSUMED] —
+#: both options are offered; the manta's Jointed output at 300-LFP took 267 s of CPU (a blind test, a
 #: scratch run) and was dropped at 180 s.  The optimizer runs in its own process (`worker.py`), so the app's safety no
 #: longer rests on this watchdog; the memory budget is unchanged
 ARTICULATED_CHAIN_BUDGET_S = 600.0
@@ -1321,7 +1332,7 @@ ARTICULATED_CHAIN_BUDGET_S = 600.0
 #: without the time limit"); the memory budget always holds
 CHAIN_BUDGET_AUTO = "auto"
 MEM_BUDGET_MB = 1300.0
-#: two candidates with the same FAIL layers and at least this volume IoU between them are one design (QA m8: three
+#: two candidates with the same FAIL layers and at least this volume IoU between them are one design (three
 #: manta candidates at IoU 0.9987 with the same 106 FAIL layers)
 SAME_DESIGN_IOU = 0.995
 
@@ -1345,7 +1356,7 @@ _ELEMENT_KIND = {"front": "openings", "side": "openings", "hole": "holes", "bore
 
 
 def element_losses(c: Candidate) -> list[tuple[str, str]]:
-    """[(kind, plain sentence)] for every design element `c` loses against the original (QA M4; v1.1 F1 per element):
+    """[(kind, plain sentence)] for every design element `c` loses against the original (v1.1 F1 per element):
     "bodies" joined; "openings" (front / side see-through openings), "holes" and "bores" closed in the candidate's
     own slice while the original's own slice prints them (`elements.judge`, kept in ``stack.meta["elements_judged"]``
     by `optimize`); "symmetry" lost.  A stating operator (F1 scallops, F2 cells) covers only what it states — the
@@ -1360,8 +1371,7 @@ def element_losses(c: Candidate) -> list[tuple[str, str]]:
             return None, None
         return int(v[0]), int(v[1])
     out: list[tuple[str, str]] = []
-    # v1.6.0 (blind QA Q2-03; process rule: "the number of bodies you detect should be the number of final bodies
-    # made, unless fused together"): an offered Jointed design never fuses a link (`jointed_fused_links`, the gate
+    # v1.6.0 (the bodies detected are the bodies made, unless fused together): an offered Jointed design never fuses a link (`jointed_fused_links`, the gate
     # in `optimize`), so the element count's merge (its loose parts as they sit together) is not said as a loss
     if merges_bodies(c) and not (_kind_of(c) == "jointed" and not jointed_fused_links(c)):
         b0, b1 = pair("bodies")
@@ -1397,11 +1407,11 @@ def _detail_lost(c: Candidate) -> bool:
 
 
 def _rank_key(c: Candidate):
-    """The ranking (QA B1, M2, M3, M4).  "solid": printable first (0 FAIL layers, then fewer), then elements kept, volume
+    """The ranking.  "solid": printable first (0 FAIL layers, then fewer), then elements kept, volume
     IoU, silhouette IoU, print time — fusing the links into one printable body beats a support that cannot build
     between them.  "preserve": bodies kept first (articulation is a design element: a candidate that joins bodies never
     ranks above one that keeps them), then FAIL layers with LOSS_PENALTY for an opening, hole, symmetry or detail lost
-    in print, then the same scores.  v1.6 work-package (process rule, Q2: "i think deviation"): the scores start with how
+    in print, then the same scores.  v1.6 (the deviation first): the scores start with how
     close what the candidate PRINTS lies to the original's skin (`metrics.deviation_rank`: the as-printed match, ties
     within `metrics.DEVIATION_TIE` go on to the volume match)."""
     from .metrics import deviation_rank, silhouette_mean
@@ -1412,14 +1422,14 @@ def _rank_key(c: Candidate):
     losses = element_losses(c)
     n_loss = len(losses) + (1 if _detail_lost(c) else 0)
     viou, sil = -round(float(m.volume_iou), 4), -round(silhouette_mean(m), 4)
-    dev = deviation_rank(m)[0]                         # v1.6 work-package (Q2): the deviation first
+    dev = deviation_rank(m)[0]                         # v1.6: the deviation first
     fail = float(m.fail_layers)
     if c.intent == "solid":
-        # v1.1 fix round 2 (F4, QA2 defect 11): the Solid / max infill intent lists an articulated design's Solid body
+        # v1.1 fix round 2 (F4): the Solid / max infill intent lists an articulated design's Solid body
         # (G4, links fused) before its Jointed version — its fused links are the point, never a loss that ranks it down
         solid_body = 0 if _key_op(c) == "lowpoly_rigid" else 1
-        # FOLLOWUPS_v1.7a row P (process rule): a design that sets no joint ranks below any that keeps one —
-        # row W: in the same place as under "preserve", before the FAIL terms (it came after the FAIL count here, so a
+        # 1.7a: a design that sets no joint ranks below any that keeps one —
+        # in the same place as under "preserve", before the FAIL terms (it came after the FAIL count here, so a
         # design with no joint and 0 FAIL ranked above a Jointed one with a FAIL layer)
         return (False, 0, no_joint(c), fail > 0, fail, solid_body, n_loss, dev, viou, sil, pt)
     joins = any(k == "bodies" for k, _ in losses)
@@ -1432,26 +1442,39 @@ def _rank_key(c: Candidate):
         joined = 0
     other = any(k != "bodies" for k, _ in losses) or _detail_lost(c)
     eff = fail + (LOSS_PENALTY if other else 0.0)
-    # process rule (item 30): a socket with a column in it no longer takes a pin — the clear one first
+    # A socket with a column in it no longer takes a pin — the clear one first
     n_loss += sum(1 for j in ((c.stack.meta or {}).get("elements_judged") or [])
                   if j.get("socket") and j.get("status") == "supported")
-    # FOLLOWUPS_v1.7a row P (process rule, "yes"): a Jointed design that sets no joint (every link loose)
+    # 1.7a: a Jointed design that sets no joint (every link loose)
     # ranks below any design that keeps a joint; a design that joins bodies (the Solid body) still ranks below both
     return (joins, joined, no_joint(c), eff > 0, eff, n_loss, dev, viou, sil, pt)
 
 
 def _pick_keeping_socket(out: list, n: int, **kw) -> list:
-    """`_pick`, but the column version of a socket kept clear is always offered beside it (process rule, item 30:
-    "offer the column print anyway"), last.  v1.6 work-package (process rule, "nothing may lose a 1.5 capability"):
+    """`_pick`, but the column version of a socket kept clear is always offered beside it
+    (the column print is offered anyway), last.  v1.6 (nothing may lose a 1.5 capability):
     the Angled struts design is picked BESIDE the others — they are picked from the rest exactly as before, in the same
     order — and goes in at its rank (first when it keeps the model closer); it is left out in "preserve" when it loses
     an element while a picked design keeps them all (as `_pick` does)."""
     extra = [c for c in out if is_strut_design(c)][:1]
-    rest = [c for c in out if not any(c is e for e in extra)]
+    # 1.9 (rows D1d, D1b, D1g): a thin-bar network's designs are offered BESIDE the others, one of each kind, in their
+    # rank — the others are picked from the rest exactly as before
+    from .networks import network_op as _net_op
+    net: dict = {}
+    for c in out:
+        if _net_op(c.ops) and not is_strut_design(c):
+            net.setdefault(_net_op(c.ops), c)
+    rest = [c for c in out if not any(c is e for e in extra) and not any(c is e for e in net.values())]
     col = [c for c in rest if (c.stack.meta or {}).get("socket_column")]
     picked = _pick(rest, n, **kw)
     if col and not any(c is col[0] for c in picked):
         picked = (picked[:max(0, n - 1)] if len(picked) >= n else list(picked)) + [col[0]]
+    if net:
+        picked = list(picked)
+        for e in sorted(net.values(), key=_rank_key):
+            ke = _rank_key(e)
+            pos = sum(1 for c in picked if not (col and c is col[0]) and _rank_key(c) <= ke)
+            picked.insert(pos, e)
     if extra:
         e = extra[0]
         if not (e.intent != "solid" and not kw.get("articulated") and not keeps_everything(e)
@@ -1474,17 +1497,16 @@ def lattice_variant(c: Candidate) -> Optional[str]:
     for r in c.ops:
         if r.op == "lattice_coarsen":
             if (r.params or {}).get("kind") == "art":   # free-form art: both variants only open its gaps — no cell
-                return None                            # choice to offer twice (QA m8: Benchy's "(2)" pairs)
+                return None                            # choice to offer twice (Benchy's "(2)" pairs)
             return str(r.params.get("variant") or "") or None
     return None
 
 
 def _pick(ranked: list[Candidate], n: int, *, articulated: bool = False) -> list[Candidate]:
     """The best `n` in rank order — but when the lattice operator changed the design, the best candidate of EACH
-    variant is kept (process rule: offer both "fewer unit cells and higher thickness" and "smaller unit cells, and
-    a greater number").  In "preserve", a candidate that loses an element is shown only when no candidate that keeps
-    them all prints (QA M4) — except on an articulated design, whose two outputs (the solid body joins the links by
-    design) are always both offered (process rule)."""
+    variant is kept (both fewer unit cells with a higher thickness, and smaller unit cells, more of them).  In
+    "preserve", a candidate that loses an element is shown only when no candidate that keeps them all prints — except
+    on an articulated design, whose two outputs (the solid body joins the links by design) are always both offered."""
     if ranked and ranked[0].intent != "solid" and not articulated and any(
             keeps_everything(c) and c.metrics is not None and c.metrics.fail_layers == 0 for c in ranked):
         ranked = [c for c in ranked if keeps_everything(c)]
@@ -1534,7 +1556,7 @@ class Candidates(list):
     """optimize()'s result: the candidates, best first (a plain list), plus `diagnosis` (why the original does not print
     — its DETAIL reasons too), `original` (FAIL / WARN layers and the reasons' plain sentences), `notes` (chains
     stopped by the time / memory budget, chains whose design still failed after repair, …), and for an empty result
-    `why` (one plain sentence) and `suggestions` (what would work) — so a caller can explain it (QA M5, v1.1 A3)."""
+    `why` (one plain sentence) and `suggestions` (what would work) — so a caller can explain it (v1.1 A3)."""
 
     def __init__(self, items=(), *, diagnosis: Optional[Diagnosis] = None, original: Optional[dict] = None,
                  notes: Optional[list] = None, why: str = "", suggestions: Optional[list] = None,
@@ -1543,11 +1565,11 @@ class Candidates(list):
         self.diagnosis = diagnosis
         self.original = original or {}
         self.notes = list(notes or [])
-        #: v1.1: when empty, the plain sentence why (maintainer: "the app says why in one sentence") and what would work
+        #: v1.1: when empty, the plain sentence why (one sentence) and what would work
         #: (a larger size, the other intent, allowing removal) — also the first of `notes`
         self.why = why
         self.suggestions = list(suggestions or [])
-        #: the same sentence as a list — module's sheet reads `run.reasons` (gui.optimizer.NoCandidate)
+        #: the same sentence as a list — the sheet reads `run.reasons` (gui.optimizer.NoCandidate)
         self.reasons = [why] if why else []
         #: v1.1 F1: every chain that did not give a candidate, as plain dicts (they pickle through the worker):
         #: {"output": "jointed" | "solid_body" | None, "chain": name, "reason": "time" | "memory" | "fails" |
@@ -1561,12 +1583,12 @@ class Candidates(list):
         self.outcome: dict = {}
         #: v1.2 B2: True for an articulated design (its two halves, Jointed and Solid body, are always accounted for)
         self.articulated = False
-        #: linked bodies the original holds none of: one design of separate parts (process rule)
+        #: linked bodies the original holds none of: one design of separate parts
         self.separate = False
         #: v1.2 B2: for an articulated design, one entry per half that is NOT in the list (`not_offered_entries`):
         #: {"output", "name", "reason", "why", "time", "height_um"?} — len(self) of those halves + len(not_offered) == 2
         self.not_offered: list = []
-        #: v1.3 (item 8): a size probe with no printable design — the closest attempt (fewest FAIL layers), NEVER
+        #: v1.3: a size probe with no printable design — the closest attempt (fewest FAIL layers), NEVER
         #: offered, written or exported: shown read-only, marked not printable (`_closest_candidate`); else None
         self.closest: Optional[Candidate] = None
         #: design routes that raised (a defect of the program, not a reason about the design), each
@@ -1583,6 +1605,11 @@ class Candidates(list):
         self.work: dict = {}
         #: True when the user stopped the run and these are the designs scored by then (ranking not final)
         self.stopped_early = False
+        #: 1.9 (D1a): True when no printable design kept every element and these designs print but lose some — each
+        #: names them (``stack.meta["elements_lost"]``, `lost_lines`)
+        self.lost_offered = False
+        #: 1.9 (row D1d): the thin-bar network found in the model (`networks.BarNetwork.as_dict`), {} when none
+        self.network: dict = {}
 
 
 def _rss_mb() -> float:
@@ -1621,8 +1648,8 @@ def _rss_mb() -> float:
 
 
 class _Budget(_Cancel):
-    """The cancel a chain's operators and slice see: the user's cancel, plus the chain's time and memory budget (QA
-    B2).  When the budget is spent it reports cancelled, and `why` says which.  An operator that polls rarely (G4 / G5
+    """The cancel a chain's operators and slice see: the user's cancel, plus the chain's time and memory budget.
+    When the budget is spent it reports cancelled, and `why` says which.  An operator that polls rarely (G4 / G5
     on FlyinProp: 268 s on a 180 s budget, 2.2 GB) is stopped by a watchdog thread that raises `Cancelled` in the
     optimizer's thread at its next Python step (CPython's async exception); `close()` ends the watch and settles a
     pending stop, so a stop never lands after the chain."""
@@ -1638,7 +1665,7 @@ class _Budget(_Cancel):
         self.seconds = None if seconds is None else float(seconds)
         #: v1.1 F1: the budget counts this process's CPU time [ASSUMED] (`time.process_time`, every thread): on a busy
         #: machine a chain is no longer stopped for the time other programs took (the shared 2-CPU build box ran at a
-        #: load of 5–7 while the blind QA's 180 s stopped Benchy's chains; the manta's Jointed output needs ≈ 270 s of
+        #: load of 5–7 while a blind test's 180 s stopped Benchy's chains; the manta's Jointed output needs ≈ 270 s of
         #: CPU, ours) — on an idle laptop it is the same as the wall clock
         #: under optimize(budget="work") the clock is the run's work meter (`workmeter.work_seconds`, the
         #: same on every machine) and the watchdog thread looks at the memory only — the work is judged where the run
@@ -1782,7 +1809,7 @@ def _profile_key(profile) -> tuple:
 
 
 def _source_stack(source, profile, target_height_mm, max_width_mm, name, box_mm=None, separate_z=False):
-    """(original stack, the mesh for the original's slice or None, original result or None).  v1.3 (item 6): with
+    """(original stack, the mesh for the original's slice or None, original result or None).  v1.3: with
     ``box_mm`` the mesh is fitted into that box (`stack.prepare_source`); a stack is used as it is."""
     from .stack import prepare_source, stack_from_plan, stack_from_prepared
     if isinstance(source, SectionStack):
@@ -1950,7 +1977,7 @@ def _pillar_size_um(res, profile, height_um: float) -> Optional[float]:
 #: a drop column wider than this × the pillar size prints as a wall (ours [ASSUMED])
 PILLAR_SIZE_MARGIN = 1.1
 
-#: v1.1 fix round 2 (F4, QA2 defect 15): what a FAIL code means, in a few plain words for the why texts (the codes stay
+#: v1.1 fix round 2 (F4): what a FAIL code means, in a few plain words for the why texts (the codes stay
 #: in the slice's own flags and its Why details) — (one layer, several layers)
 FAIL_WORDS = {
     "SUPPORT": ("part of the shape sticks out too far over the layer below",
@@ -1978,14 +2005,17 @@ def fail_words(codes, n_layers: int = 2) -> str:
 
 
 def _repaired(st: SectionStack, reps: list, res, profile, intent: str, allow_removal: bool, bud, cand_name: str,
-              pr, frac: float, label: str, always: bool = False, hints: Optional[list] = None):
+              pr, frac: float, label: str, always: bool = False, hints: Optional[list] = None,
+              inside_body: bool = False, info: Optional[dict] = None):
     """(stack, reports, result, skip): a chain's design with its FAIL layers repaired (`repair.repair_until_printable`,
     inside the chain's budget), or `skip` = the plain reason it is not offered (it still fails).  `hints` (v1.1 F1)
-    gets the height that would let what still fails print, when there is one (`_pillar_size_um`)."""
+    gets the height that would let what still fails print, when there is one (`_pillar_size_um`).  ``inside_body``
+    (1.9, D1e): the repair may close a gap inside one body when the rounds that keep every gap open leave a FAIL;
+    ``info`` gets the repair's own record of that (`repair.repair_until_printable`)."""
     from ..pipeline import slice_sections
     from .repair import MAX_ROUNDS, fail_layers, fails_of, ledge_layers, repair_until_printable
     bad = fail_layers(res)
-    if not bad and not ledge_layers(res):              # v1.6 work-package (item 5): a ledge WARN is repaired like a FAIL
+    if not bad and not ledge_layers(res):              # v1.6: a ledge WARN is repaired like a FAIL
         st, reps, res = steadied(st, reps, res, profile, bud, cand_name)
         return st, reps, res, None
     if not always and len(bad) > REPAIR_MAX_FAIL_SHARE * max(1, st.n_layers) and len(bad) > REPAIR_MAX_FAIL_LAYERS:
@@ -1995,9 +2025,10 @@ def _repaired(st: SectionStack, reps: list, res, profile, intent: str, allow_rem
             f"{label}: holding its ledges (a wall under each)", frac)
     from ..progress import Cancelled
     try:
+        kw_in = {"close_inside_body": True, "info": info} if inside_body else {}   # (1.9, D1e: only when asked)
         st2, rreps, res2 = repair_until_printable(
             st, profile, res, intent=intent, max_rounds=MAX_ROUNDS, cancel=bud, allow_removal=allow_removal,
-            slice_fn=lambda s_: slice_sections(s_, profile, name=cand_name, cancel=bud))
+            slice_fn=lambda s_: slice_sections(s_, profile, name=cand_name, cancel=bud), **kw_in)
     except Cancelled:
         raise
     except Exception as exc:                           # a geometry the repair cannot handle: the design is not
@@ -2012,9 +2043,14 @@ def _repaired(st: SectionStack, reps: list, res, profile, intent: str, allow_rem
             if h is not None:
                 hints.append(h)
         blocked = any("would close a joint gap or an opening" in str(d) for r in rreps for d in (r.details or []))
-        # v1.1 fix round 2 (F4, QA2 defect 15): plain words, no flag codes ("ANGLE at layer 138–139"), in the why
+        # v1.1 fix round 2 (F4): plain words, no flag codes ("ANGLE at layer 138–139"), in the why
         n = len(left)
         at = f"layer {left[0]}" if n == 1 else f"layers {left[0]}–{left[-1]}"
+        if inside_body and info is not None and "inside_body_s" in info:
+            # 1.9 (D1e): the rounds that may close a gap inside one body ran too — never "which a repair never does"
+            return st, reps, res, (f"it still fails on {n} layer{'s' if n != 1 else ''} after {MAX_ROUNDS} repair "
+                                   f"rounds ({fail_words(what, n)} at {at}), also with a support allowed to close a "
+                                   "gap inside one body")
         return st, reps, res, (f"it still fails on {n} layer{'s' if n != 1 else ''} after {MAX_ROUNDS} repair rounds "
                                f"({fail_words(what, n)} at {at})"
                                + ("; the support there would have to close the gap to another body or an "
@@ -2061,7 +2097,7 @@ def steadied(st: SectionStack, reps: list, res, profile, cancel, cand_name: str)
         return st, reps, res
 
 
-#: v1.1 G (QA3 defect 2): the reason a candidate the offer gate drops is recorded under (`Candidates.skipped`)
+#: v1.1 G: the reason a candidate the offer gate drops is recorded under (`Candidates.skipped`)
 STL_GATE = "stl"
 #: … and the repair rounds of the one cheap redesign it tries first: at most this many more slices [ASSUMED]
 STL_GATE_REPAIR_ROUNDS = 2
@@ -2074,7 +2110,7 @@ def _layers_text(ks: Sequence[int]) -> str:
 
 def stl_gate(st: SectionStack, reps: list, res, profile, *, intent: str = "preserve", allow_removal: bool = False,
              cancel=None, name: Optional[str] = None, info: Optional[dict] = None):
-    """THE OFFER GATE (v1.1 G, QA3 defect 2: FlyinProp's Jointed at 300-LFP was offered, then Export refused its STL
+    """THE OFFER GATE (v1.1 G: FlyinProp's Jointed at 300-LFP was offered, then Export refused its STL
     after 23 minutes; SYNTH_truss_tower at preserve passed its own slice only because the slicer is told its struts are
     struts).  (stack, reports, result, skip) of a candidate whose own slice has 0 FAIL layers.
 
@@ -2086,7 +2122,7 @@ def stl_gate(st: SectionStack, reps: list, res, profile, *, intent: str = "prese
     sections only, so its STL reopens like it.  Else ``skip``: why, in plain words, with the layers.  ``info`` gets
     {"layers": the reopen's new FAIL layers, "redesigned": bool, "seconds": CPU time} (ours).
 
-    v1.6 work-package (D4, process rule): the STL no longer decides what is offered — the design's own plan does
+    v1.6 (D4): the STL no longer decides what is offered — the design's own plan does
     (`plan_reopen_check`, run on the designs offered).  When neither the design nor that one redesign reopens as an STL
     without a new FAIL, the design is still offered and written WITHOUT its STL: ``info["stl_refused"]`` = why (plain
     words, the layers), kept as the design's STL verdict (``meta["stl_check"]``), which the CLI's save and the app's
@@ -2102,7 +2138,7 @@ def stl_gate(st: SectionStack, reps: list, res, profile, *, intent: str = "prese
     _keep_open_for_plan(st)
     own = set(fail_layers(res))
     flat = S.plain_stack(st, profile)
-    # v1.6 work-package (coordinator 2026-11-11, maintainer: an optimized design's STL reopens without a FAIL): an STL cannot carry
+    # v1.6 (2026-11-11: an optimized design's STL reopens without a FAIL): an STL cannot carry
     # which parts are support (``meta["no_strut"]``) — the reopen is judged without it, as a user's reopen is
     flat.meta.pop("no_strut", None)
     res_f = slice_sections(flat, profile, name=name, cancel=cancel)
@@ -2110,6 +2146,7 @@ def stl_gate(st: SectionStack, reps: list, res, profile, *, intent: str = "prese
     info.update(layers=list(new), redesigned=False, struts=len(st.pillars or []))
     if not new:
         info["seconds"] = round(time.process_time() - t0, 1)
+        keep_gate_slice(st, flat, profile, fail_layers(res_f))
         return st, reps, res, None
     codes = sorted({f.code for f in fails_of(res_f) if f.k in set(new)})
     why = ("the struts hold only as printed by this app; " if st.pillars else "") + \
@@ -2121,7 +2158,7 @@ def stl_gate(st: SectionStack, reps: list, res, profile, *, intent: str = "prese
                 flat, profile, res_f, intent=intent, max_rounds=STL_GATE_REPAIR_ROUNDS, cancel=cancel,
                 allow_removal=allow_removal, slice_fn=lambda s_: slice_sections(_no_support_hint(s_), profile,
                                                                                name=name, cancel=cancel))
-            st2.meta.pop("no_strut", None)             # (v1.6 work-package: offered as its STL holds it — no support hint)
+            st2.meta.pop("no_strut", None)             # (v1.6: offered as its STL holds it — no support hint)
             left = fail_layers(res2)
     except Exception as exc:                           # never fatal: the design is then not offered, with why
         from ..progress import Cancelled
@@ -2155,8 +2192,20 @@ def stl_gate(st: SectionStack, reps: list, res, profile, *, intent: str = "prese
     return st, reps, res, None
 
 
+def keep_gate_slice(st: SectionStack, flat: SectionStack, profile, fails) -> None:
+    """1.9 (W22): keep, on the design offered as it is (in memory, never in its meta), the offer gate's slice of its
+    plain stack: (`stack.slice_input_key` of what was sliced, its FAIL layers).  The STL check uses it instead of
+    slicing the mesh's re-cut again ONLY when that re-cut is exactly the same input (`stack.known_fail_layers`); any
+    other re-cut is sliced as always."""
+    from . import stack as S
+    try:
+        st._gate_slice = (S.slice_input_key(flat, profile), tuple(sorted(int(k) for k in fails)))
+    except Exception:                                  # no key: nothing kept (the check slices as always)
+        log.warning("stl_gate: no content key", exc_info=True)
+
+
 def _no_support_hint(st: SectionStack) -> SectionStack:
-    """v1.6 work-package: `st` as its STL reopens — without ``meta["no_strut"]`` (the slicer finds walls and drop columns in the
+    """v1.6: `st` as its STL reopens — without ``meta["no_strut"]`` (the slicer finds walls and drop columns in the
     sections by itself)."""
     if not (st.meta or {}).get("no_strut"):
         return st
@@ -2198,9 +2247,8 @@ def _design_key(st: SectionStack, profile) -> str:
     return h.hexdigest()
 
 
-#: process rule (articulated STLs): "there should be 2 potential outputs, a solid bodied version of the print instead
-#: of the joints, and then a version where joints are POSSIBLE" — the two names (GUI brief A7).  v1.2 B2 (maintainer
-#: recorded date): the Solid body is the links bridged, "Solid body (5 links bridged)" (`lowpoly.solid_label`); the
+#: articulated STLs get two outputs: a solid-bodied version of the print instead of the joints, and a version where
+#: joints are POSSIBLE — the two names (GUI brief A7).  v1.2 B2: the Solid body is the links bridged, "Solid body (5 links bridged)" (`lowpoly.solid_label`); the
 #: low-poly remake, only as the fallback, is "Solid body (low-poly)" (SOLID_BODY_NAME, was "Solid body (links fused)")
 SOLID_PREFIX = "Solid body"
 SOLID_BODY_NAME = "Solid body (low-poly)"
@@ -2224,7 +2272,7 @@ def articulated_name(reps: list, fallback: str) -> str:
         ea, pa = (r.elements_after or {}), (r.params or {})
         label = pa.get("jointed_label")                # G5's own label (v1.1.1: `joints.jointed_label`)
         if isinstance(label, str) and label.startswith("Jointed"):
-            m_ = _LOOSE_TITLE.match(label)             # FOLLOWUPS_v1.7a row P: no joint set — named for what it is
+            m_ = _LOOSE_TITLE.match(label)             # 1.7a: no joint set — named for what it is
             return NO_JOINT_NAME.format(n=m_.group(1)) if m_ else label
         try:
             nj = int(ea.get("moving_links", ea.get("joints", 0)) or 0)
@@ -2246,12 +2294,13 @@ def articulated_name(reps: list, fallback: str) -> str:
     return fallback
 
 
-#: the app's name for the removal option (maintainer: app text names the checkbox, the CLI text names the flag)
-REMOVAL_APP = 'allowing removal of material (the "Allow removing material" box)'
+#: the app's name for the removal option (app text names the checkbox, the CLI text names the flag); 1.9: the
+#: box is named for what it does (`gui.optimizer.TRIM_LABEL`) — the command line's wording is unchanged
+REMOVAL_APP = 'a design trimmed to what can be built (the "Also offer a trimmed design" box)'
 REMOVAL_CLI = "allowing removal of material (--allow-removal)"
 
 
-#: v1.1 fix round 2 (F4, QA2 defect 10): when the cause is the time budget, what would work is no time limit — the
+#: v1.1 fix round 2 (F4): when the cause is the time budget, what would work is no time limit — the
 #: app's button / the command line's flag
 UNLIMITED_APP = 'running it without the time limit (the "Run it without the time limit" button)'
 UNLIMITED_CLI = "running it without the time limit (--no-time-limit)"
@@ -2259,7 +2308,7 @@ UNLIMITED_CLI = "running it without the time limit (--no-time-limit)"
 
 def cli_text(text: str) -> str:
     """`text` (the optimizer's app wording) as the command line says it: the checkbox / button named by its flag.
-    v1.1 F9 (QA3 defect 7): every control the sentence names, by the command line's own flag — the size ("a larger
+    v1.1 F9: every control the sentence names, by the command line's own flag — the size ("a larger
     size, about 580 µm tall (--height 580)"), the other intent (--intent), the preset (--preset 300), removal
     (--allow-removal), no time limit (--no-time-limit)."""
     s = str(text or "").replace(REMOVAL_APP, REMOVAL_CLI).replace(UNLIMITED_APP, UNLIMITED_CLI)
@@ -2327,14 +2376,14 @@ def no_candidate_reason(diag, original: dict, dropped: list, notes: list, intent
                         profile=None, wording: str = "cli", other_failed: Optional[str] = None,
                         closed: Sequence = (), stopped: Sequence = (), fused: Sequence = (),
                         pattern_joined: str = "") -> tuple[str, list[str]]:
-    """(one plain sentence, [what would work]) for an empty result (maintainer: "the app says why in one sentence and names
-    what would work: a size, a looser intent, or allowing removal").  v1.1 F1: never circular — the other intent is
+    """(one plain sentence, [what would work]) for an empty result (the app says why in one sentence and names
+    what would work: a size, a looser intent, or allowing removal).  v1.1 F1: never circular — the other intent is
     named only when its chains could help (`other_helps`: an operator this run's chains do not have) and it has not
     already failed the same way (`both_failed`: that reason, said once); removal only when a trim chain would run
     (`removal_helps`); every suggestion carries its number where there is one (`size_um`: a height that would keep
     what failed; the DETAIL heights; the profile's critical angle).  ``wording`` "cli" names the flag
-    (--allow-removal), "app" the checkbox ("Allow removing material"); `optimize` writes the app's (`why`) and the
-    command line's (`why_cli`).  v1.1 fix round 2 (F4, QA2 defects 10 / 15): every design made is counted — `dropped`
+    (--allow-removal), "app" the checkbox ("Also offer a trimmed design"); `optimize` writes the app's (`why`) and the
+    command line's (`why_cli`).  v1.1 fix round 2 (F4, defects 10 / 15): every design made is counted — `dropped`
     (still failed after repair) and `closed` (closes a viable element: v1.1 fix round 3), each group with its reason; the
     chains a budget `stopped` (`result.skipped` records, reason "time" / "memory") are named; when the budget is the
     only cause the sentence says so and offers no time limit, never "a larger size" (it only takes longer).
@@ -2361,7 +2410,7 @@ def no_candidate_reason(diag, original: dict, dropped: list, notes: list, intent
     if size_um is not None and math.isfinite(size_um) and size_um > 0:
         hs.append(float(size_um))
     size_sug = None
-    if hs:                                             # v1.1 F9 (QA3 defect 7): a size only with its number — a height
+    if hs:                                             # v1.1 F9: a size only with its number — a height
         size_sug = f"a larger size (about {min(hs):.0f} µm tall)"   # nobody computed is not said to work
         sug.append(size_sug)                           # (v1.8 E5c: kept as itself, never found again by its words)
     if other_helps and not both_failed and other_failed is None:
@@ -2389,7 +2438,7 @@ def no_candidate_reason(diag, original: dict, dropped: list, notes: list, intent
     elif budget_only:
         kind = "time" if n_time == len(stops) else ("memory" if not n_time else "time / memory")
         why = f"No redesign finished within the {kind} budget at this size: {_stopped_sentence(stops)}."
-        # the cause is the budget, not the size: a larger size only takes longer (QA2 defect 10)
+        # the cause is the budget, not the size: a larger size only takes longer
         sug = [s_ for s_ in sug if s_ is not size_sug]
         if n_time:
             sug = [unlimited] + ([] if n_time == len(stops) else sug)
@@ -2400,17 +2449,17 @@ def no_candidate_reason(diag, original: dict, dropped: list, notes: list, intent
     elif original.get("fail_layers", 0) == 0 and det:
         # it prints, but a detail prints smooth and no rebuild keeps it at this size (300-LFP trashbin at 500 µm):
         # say so and name the size that keeps it (J's shared scallop rule, the DETAIL heights) — never "no redesign
-        # was needed" (maintainer note 6)
+        # was needed"
         why = ("The design prints at this size (no failing layer), but no redesign keeps its edge detail here: "
                + str(det[0].detail.get("plain") or "").strip())
         sug = [s_ for s_ in sug if s_ is size_sug]
     elif fused:
-        # v1.7 work-package (process rule, "correct."): never "no redesign was needed" of a model whose parts would
+        # v1.7: never "no redesign was needed" of a model whose parts would
         # print as one piece — no design kept them apart
         why = "No design keeps the parts apart at this size: " + str(fused[0]) + "."
     elif pattern_joined:
-        # v1.7 work-package (work-package's finding; wave 1: never "no redesign was needed" of a model whose parts would fuse): a
-        # static pattern of separate units closer than the print gap (`static_pattern`, process rule)
+        # v1.7 (never "no redesign was needed" of a model whose parts would fuse): a
+        # static pattern of separate units closer than the print gap (`static_pattern`)
         why = ("The units of this pattern come closer than the print gap, so they would print joined at this size; a "
                "redesign of such a pattern is not built yet.")
         sug = []
@@ -2419,7 +2468,7 @@ def no_candidate_reason(diag, original: dict, dropped: list, notes: list, intent
         sug = []
     else:
         why = "No operator in this build could change this design into one that prints at this size."
-    if stops and not budget_only:                      # every design is counted: the stopped ones too (QA2 defect 15)
+    if stops and not budget_only:                      # every design is counted: the stopped ones too
         s_ = _stopped_sentence(stops)
         why += " " + s_[:1].upper() + s_[1:] + "."
         if n_time:
@@ -2503,7 +2552,7 @@ _OUTCOMES: dict = {}
 
 
 def _output_kind(chain: list, articulated: bool) -> Optional[str]:
-    """"jointed" / "solid_body" for the two articulated chains (process rule), else None."""
+    """"jointed" / "solid_body" for the two articulated chains, else None."""
     if not articulated or not chain:
         return None
     return {"articulate_chevron": "jointed", "lowpoly_rigid": "solid_body"}.get(chain[0][0])
@@ -2568,10 +2617,10 @@ def _art_openings_kept(chain: list, cache: dict, start: SectionStack, final_view
     return sum(1 for e in opened if open_share(e, final_views) >= KEEP_SHARE)
 
 
-#: v1.3 (item 6): the settings column's slice options that reach every slice of a run (`pipeline.slice_sections`'
+#: v1.3: the settings column's slice options that reach every slice of a run (`pipeline.slice_sections`'
 #: keywords: fill edges, print order, widen thin features, growth matching)
 SLICE_OPTION_KEYS = ("edge", "order", "thin", "growth")
-#: v1.3 (item 8): a *Find a size* probe's chain budget (CPU seconds) [ASSUMED]
+#: v1.3: a *Find a size* probe's chain budget (CPU seconds) [ASSUMED]
 PROBE_CHAIN_BUDGET_S = 120.0
 
 
@@ -2590,7 +2639,7 @@ def clean_slice_options(opts: Optional[dict]) -> dict:
 
 
 def slice_options_applied(opts: Optional[dict]):
-    """v1.3 (item 6): a block in which every `pipeline.slice_sections` call made on THIS thread (the original's slice,
+    """v1.3: a block in which every `pipeline.slice_sections` call made on THIS thread (the original's slice,
     each chain's, the repairs', the gates' — they all import it at call time) gets ``opts`` as its default keywords —
     the settings column's fill edges, print order, widen and growth.  A keyword a caller passes itself wins.  Other
     threads are not touched; the module function is put back at the end."""
@@ -2624,7 +2673,7 @@ def slice_options_applied(opts: Optional[dict]):
 
 
 def assembled_stack(stack: SectionStack, reps: Sequence) -> Optional[SectionStack]:
-    """v1.3 (item 6, module note): a Jointed design whose parts print laid apart on the plate, in its ASSEMBLED
+    """v1.3: a Jointed design whose parts print laid apart on the plate, in its ASSEMBLED
     pose — every part that prints away from its place (G5's ``params["assembly"]["bodies"]``: each part's point as
     assembled and its offset) moved back by its offset, with the crumbs and drop columns inside its footprint; the
     other parts as they are.  None when no part prints apart (nothing to move).  Used for the scores only: the shown
@@ -2728,7 +2777,7 @@ def assembled_stack(stack: SectionStack, reps: Sequence) -> Optional[SectionStac
 
 
 def slotted_links(c) -> int:
-    """v1.7 work-package: how many links of a Jointed candidate are slotted loops (its G5 report's ``links_slotted``)."""
+    """v1.7: how many links of a Jointed candidate are slotted loops (its G5 report's ``links_slotted``)."""
     rep = next((r for r in (getattr(c, "ops", None) or []) if getattr(r, "op", None) == "articulate_chevron"), None)
     try:
         return int(((getattr(rep, "params", None) or {}).get("links_slotted")) or 0) if rep is not None else 0
@@ -2737,7 +2786,7 @@ def slotted_links(c) -> int:
 
 
 def turned_in_assembly(reps: Sequence) -> list[int]:
-    """v1.7 work-package round 2: the parts (1-based) a design prints turned (G5's ``params["poses"]``) when the design also
+    """v1.7 round 2: the parts (1-based) a design prints turned (G5's ``params["poses"]``) when the design also
     assembles (a pin): `assembled_stack` moves a part back by its offset only, so a turned part is scored where and
     as it prints, not turned back — the case is reported (a run note), not hidden.  [] otherwise."""
     if not assembles(reps):
@@ -2786,7 +2835,7 @@ def optimize(source, profile, *, intent: str, target_height_mm: Optional[float] 
              chain_budget_s: Any = CHAIN_BUDGET_AUTO, other_outcome: Optional[dict] = None,
              infill: Any = None, box_mm: Optional[Sequence] = None, separate_z: bool = False,
              slice_options: Optional[dict] = None, probe: bool = False, budget: str = "time",
-             on_design: Optional[Callable] = None) -> list[Candidate]:
+             on_design: Optional[Callable] = None, allow_loss: bool = True) -> list[Candidate]:
     """2–3 redesigned, sliced and scored candidates, best first (module doc; contract).  The list is a `Candidates`:
     its `diagnosis`, `original`, `notes` and `skipped` explain an empty result.  ``chain_budget_s`` (v1.1 F1): the
     time budget of every chain — CHAIN_BUDGET_AUTO (default: CHAIN_BUDGET_S, ARTICULATED_CHAIN_BUDGET_S for the two
@@ -2795,12 +2844,11 @@ def optimize(source, profile, *, intent: str, target_height_mm: Optional[float] 
     profile when it ran in another process (the app's worker) — so an empty result says once that both intents fail
     the same way instead of naming the other intent back (in one process this is remembered by itself).
 
-    v1.3 (item 6, process rule: "If i set a box bound … when i optimize for AJ these settings should carry
-    over"): ``box_mm`` = (x, y, z) mm — the Size step's *Fit in a box* (None on an axis = no limit); the target height
+    v1.3 (a box set on the Size step carries over to *Optimize for AJ*): ``box_mm`` = (x, y, z) mm — the Size step's *Fit in a box* (None on an axis = no limit); the target height
     and max width are then not used; ``separate_z`` = its *Scale height separately* (X / Y one factor, Z its own —
     `sizing.fit_box`).  ``slice_options`` = the settings column's {"edge", "order", "thin", "growth"}: every slice of
     the run uses them (`slice_options_applied`).
-    v1.3 (item 8): ``probe=True`` is one height of *Find a size*: the run stops at the first printable design (no 3D
+    v1.3: ``probe=True`` is one height of *Find a size*: the run stops at the first printable design (no 3D
     mesh or heat map is made), and when none prints `result.closest` holds the closest attempt — the redesign with the
     fewest FAIL layers, never offered (its stack and metrics; ``stack.meta["closest_attempt"]`` its failing layers
     and what fails there).
@@ -2812,7 +2860,16 @@ def optimize(source, profile, *, intent: str, target_height_mm: Optional[float] 
     cancels after a design was scored returns those designs, ranked as far as they are (`stopped_early_result`: the
     note "stopped early: N designs scored, the ranking is not final", ``result.stopped_early`` True) instead of
     raising; a run that finishes is the same as without these.  ``result.failed_routes`` lists the design routes that
-    raised (a defect, not a reason about the design) and ``result.work`` the run's work counts (ours)."""
+    raised (a defect, not a reason about the design) and ``result.work`` the run's work counts (ours).
+
+    1.9 (D1a, D1e) ``allow_loss`` — the app's *Allow elements that cannot print to be lost* (on by default): a design
+    that prints (0 FAIL) but closes an element is no longer only withheld.  When no printable design keeps every
+    element, the printable designs whose lost elements are fewest — no other printable design loses only a part of
+    what they lose — are offered, ranked below any design that keeps them, each naming every element it loses (its
+    kind, size and layers).  An element counts as "completely unprintable at this size" when no printable design of the
+    run keeps it.  The repair may then also add a support that closes a gap inside one body (never between bodies;
+    `repair.repair_until_printable`'s ``close_inside_body``).  ``result.lost_offered`` is True when the designs offered
+    are such designs.  Off: every design that closes an element is withheld, as before.  Not used by a size probe."""
     from ..progress import Cancelled, stop_scope
     from ..workmeter import metering
     if budget not in ("time", "work"):
@@ -2826,7 +2883,7 @@ def optimize(source, profile, *, intent: str, target_height_mm: Optional[float] 
                                         cancel=cancel, max_candidates=max_candidates, name=name, operators=operators,
                                         chain_budget_s=chain_budget_s, other_outcome=other_outcome, infill=infill,
                                         box_mm=box_mm, separate_z=separate_z, slice_options=slice_options,
-                                        probe=probe, sink=sink)
+                                        probe=probe, sink=sink, allow_loss=allow_loss)
         except Cancelled as exc:
             if sink is None or not sink.n_scored or not _Cancel(cancel).cancelled:
                 if sink is not None:                   # (the work done so far, for a caller that reports it)
@@ -2840,21 +2897,30 @@ def optimize(source, profile, *, intent: str, target_height_mm: Optional[float] 
 def _optimize_passes(source, profile, *, slice_options, sink, **kw0) -> list[Candidate]:
     """`optimize`'s two passes (its doc)."""
     from ..slicepair import without_print_time
-    # no slice of the run makes the print-time estimate its notes never read (work-package, `slicepair.without_print_time`);
+    # no slice of the run makes the print-time estimate its notes never read (`slicepair.without_print_time`);
     # every print time the run SHOWS is computed from the plan when asked (`metrics._from_result`, the table, the app)
     with without_print_time(), slice_options_applied(slice_options) as opts:
         kw = dict(kw0, slice_opts=opts, sink=sink)
+        memo: dict = {}
+
         def fallback():
+            if "alt" in memo:                          # 1.9 (D1a): its answer of designs that lose elements, kept
+                return memo["alt"]                     # for the comparison after a restart (never run twice)
             log.info("optimize: no design keeps the room(s) held open on columns — trying the rooms as they are (1.5)")
-            return _optimize(source, profile, keep_rooms=False, **kw)
+            r_ = _optimize(source, profile, keep_rooms=False, **kw)
+            if _lost_offered(r_):
+                memo["alt"] = r_
+            return r_
         try:
             res = _optimize(source, profile, fallback=fallback, **kw)
-        except _Restart:                               # (docs/v1.8/PASS_PRESCREEN.md) its answer is shown after all:
+        except _Restart:                               # (docs/explanation/optimizer.md) its answer is shown after all:
             res = _optimize(source, profile, **kw)     # the first pass again, nothing held — as it ran before
         alt = getattr(res, "alt", None)               # (the 1.5 route already ran from inside the first pass)
-        if alt is None and (len(res) or not getattr(res, "rooms_supported", False)):
+        # 1.9 (D1a): designs that lose elements are no answer that ends the search: the 1.5 route is still tried, as
+        # when this pass offered nothing
+        if alt is None and ((len(res) and not _lost_offered(res)) or not getattr(res, "rooms_supported", False)):
             return res
-        # v1.6 (process rule: "nothing about what ive specified should revert functionality of 1.5"): the
+        # v1.6 (nothing may revert a function of 1.5): the
         # element redesign now holds a room under a roof open on columns (the drops measured as they print); when
         # every design built on it fails or closes another opening, the 1.5 route is tried — the rooms as they are,
         # the support filling what it needs (each design says where; the Benchy at 470 µm, preset 300: 1.5.0 offered
@@ -2864,10 +2930,140 @@ def _optimize_passes(source, profile, *, slice_options, sink, **kw0) -> list[Can
         _carry_run_records(res, alt)                   # both passes' failed routes and work, on the one returned
         if not len(alt):
             return res
+        if _lost_offered(alt) and len(res) and _fewest_lost(res) <= _fewest_lost(alt):
+            return res                                 # (1.9, D1a: both lose elements — the one that loses fewer;
+            #                                            the rooms held open on a tie)
         alt.notes.insert(0, "Holding the room under the roof open on columns gave no design that prints and keeps the "
                             "other openings at this size, so these designs let the support fill part of the room (as "
                             "1.5 did) — each design's warnings say how much of the room stays open.")
         return alt
+
+
+def _lost_offered(res) -> bool:
+    """1.9 (D1a): a result whose designs each lose an element no printable design of the run kept."""
+    return bool(len(res) and getattr(res, "lost_offered", False))
+
+
+def _fewest_lost(res) -> int:
+    """1.9 (D1a): the fewest elements a design of `res` loses (0 for an empty result)."""
+    return min((len(element_losses(c)) for c in res), default=0)
+
+
+def _loss_key(j: dict) -> tuple:
+    """1.9 (D1a): one element of the original as its judgement names it — the same element in every design's
+    judgement (they all judge the one list of the original's elements)."""
+    return (str(j.get("kind")), int(j.get("k0", 0)), int(j.get("k1", 0)), tuple(j.get("where_um") or ()),
+            float(j.get("width_um") or 0.0))
+
+
+def lost_set(c: Candidate) -> frozenset:
+    """1.9 (D1a): the elements design `c` loses (its judgement's "lost" records), as `_loss_key`s."""
+    js = ((c.stack.meta or {}).get("elements_judged") or []) if c.stack is not None else []
+    return frozenset(_loss_key(j) for j in js if j.get("status") == "lost")
+
+
+def least_lost(cands: Sequence[Candidate]) -> list[Candidate]:
+    """1.9 (D1a): the designs no other design dominates — one whose lost elements include all of another's and more
+    is dropped (it deletes an element that design keeps, and keeps nothing that one loses).  Order kept."""
+    sets = [lost_set(c) for c in cands]
+    return [c for c, s in zip(cands, sets) if not any(o < s for o in sets)]
+
+
+#: 1.9 (D1a): the run's sentence when the designs offered lose elements (first of its notes)
+LOST_OFFERED_NOTE = ("No design that keeps every element prints at this size, so the designs that print and lose the "
+                     "fewest are offered; each names what it loses.")
+#: 1.9 (D1e): … and when they keep every element but print only with a support that closes a gap inside one body
+INSIDE_BODY_NOTE = ("No design that keeps every gap open prints at this size, so in the designs offered a support "
+                    "closes a gap inside one body (never one between two bodies); each says where.")
+
+
+def inside_words(reps: Sequence) -> str:
+    """1.9 (D1e): where a design's repair closed a gap inside one body — "layers 18–20" (from its report)."""
+    ks: list = []
+    for r in reps or []:
+        if getattr(r, "op", "") == "repair":
+            ks += list((getattr(r, "params", None) or {}).get("closed_inside_body") or [])
+    if not ks:
+        return "where its last failing layer was"
+    ks = sorted(set(int(k) for k in ks))
+    return (f"layer {ks[0]}" if len(ks) == 1 else f"layers {ks[0]}–{ks[-1]}")
+
+
+def keep_lossy(lossy: list, rec: dict, cap: int) -> None:
+    """1.9 (D1a): keep one printable design that loses elements aside (`_optimize`): never one another design
+    dominates (`least_lost`'s rule), one design under two names once (the better-ranked), at most `cap` (the
+    best-ranked: the fewest lost first)."""
+    c = rec["cand"]
+    s_new = lost_set(c)
+    if any(lost_set(r["cand"]) < s_new for r in lossy):
+        return                                         # it deletes more than a design that already prints
+    lossy[:] = [r for r in lossy if not s_new < lost_set(r["cand"])]
+    dup = next((r for r in lossy if _near_same(r["cand"], c)), None)
+    if dup is not None:
+        if _rank_key(c) < _rank_key(dup["cand"]):
+            lossy.remove(dup)
+        else:
+            return
+    lossy.append(rec)
+    if len(lossy) > cap:
+        lossy.sort(key=lambda r: _rank_key(r["cand"]))
+        del lossy[cap:]
+
+
+def lost_records(c: Candidate, others: Sequence[Candidate]) -> list[dict]:
+    """1.9 (D1a): every element design `c` loses — {"kind", "k0", "k1", "width_um", "text", "unprintable"}:
+    "unprintable" is True when no other design that prints keeps it (completely unprintable at this size, as far
+    as this run's designs show), False when one does (it then loses another element instead)."""
+    js = ((c.stack.meta or {}).get("elements_judged") or []) if c.stack is not None else []
+    sets = [lost_set(o) for o in others if o is not c]
+    return [{"kind": j.get("kind"), "k0": j.get("k0"), "k1": j.get("k1"), "width_um": j.get("width_um"),
+             "text": j.get("text"), "unprintable": not any(_loss_key(j) not in s_ for s_ in sets)}
+            for j in js if j.get("status") == "lost"]
+
+
+def offer_lossy(lossy: list, out: list, run_notes: list, skipped: list, closed: list, chain_of: dict) -> bool:
+    """1.9 (D1a): put the designs of `lossy` no other one dominates into `out`, their "not offered" note, record and
+    closing taken back, each with its lost elements (``stack.meta["elements_lost"]``).  True when one was put."""
+    cands = [r["cand"] for r in lossy]
+    keep = least_lost(cands)
+    n = 0
+    for r in lossy:
+        c = r["cand"]
+        if not any(c is k for k in keep):
+            continue
+        txt, rec, cl = r["said"]
+        if txt in run_notes:
+            run_notes.remove(txt)
+        skipped[:] = [x for x in skipped if x is not rec]
+        if cl in closed:
+            closed.remove(cl)
+        run_notes.extend(r.get("notes") or [])
+        c.stack.meta["elements_lost"] = lost_records(c, cands)
+        c.stack.meta["offered_lossy"] = True
+        out.append(c)
+        chain_of[id(c)] = r["chain"]
+        n += 1
+    return n > 0
+
+
+def lost_label(text: str) -> str:
+    """1.9 (D1a): the element's own words from its judgement's sentence — "the bore near (-115, -3) µm at layers 0–5
+    (59 µm across)" from "closes the bore … (59 µm across) (11 % open in the original's print, …)"."""
+    import re
+    t = str(text or "")
+    t = t[len("closes "):] if t.startswith("closes ") else t
+    return re.sub(r" \(\d+ % open in the original's print.*$", "", t)
+
+
+def lost_lines(c: Candidate) -> list[str]:
+    """1.9 (D1a): one plain line per element design `c` loses (an empty list when it keeps them all): what it is, how
+    big, on which layers, and whether any design that prints kept it."""
+    out = []
+    for e in (getattr(getattr(c, "stack", None), "meta", None) or {}).get("elements_lost") or []:
+        why = ("no design that prints keeps it at this size" if e.get("unprintable") else
+               "the design that keeps it loses another element")
+        out.append(f"Loses {lost_label(e.get('text'))}: {why}")
+    return out
 
 
 def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float], max_width_mm: Optional[float],
@@ -2875,7 +3071,7 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
               operators: Optional[Sequence[str]], chain_budget_s: Any, other_outcome: Optional[dict], infill: Any,
               box_mm: Optional[Sequence], separate_z: bool, slice_opts: dict, probe: bool,
               keep_rooms: bool = True, sink: Optional["_Handover"] = None,
-              fallback: Optional[Callable] = None) -> list[Candidate]:
+              fallback: Optional[Callable] = None, allow_loss: bool = False) -> list[Candidate]:
     """`optimize`'s run (its doc), inside the slice options' block.  ``keep_rooms=False`` (v1.6, the 1.5 route —
     `optimize`'s fallback): the element redesign holds no room under a roof open on columns; every other element is
     redesigned as before, and a room is judged as 1.5 judged one it could not keep (a support may fill it, said)."""
@@ -2931,6 +3127,8 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
     pr.emit("load", "scaling the design to the target size and cutting its layers", 0.0)
     orig, mesh, _ = _source_stack(source, profile, target_height_mm, max_width_mm, name, box_mm=box_mm,
                                   separate_z=separate_z)
+    from . import networks as NW                       # 1.9 (rows D1d, D1b, D1g): thin-bar networks
+    net_genus = NW.mesh_genus(mesh)                    # (the mesh's own loop count, before the mesh is let go)
     base = safe_command_name(name or orig.name or "Optimized")
     orig.meta.setdefault("intent", intent)
     height_um = float(orig.n_layers) * float(profile.layer_height_um)
@@ -2950,7 +3148,7 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
         elem_err = None                                # v1.8 (E5): the element check that could not run (text)
         try:                                           # v1.1 F1: the design elements, judged in the original's print
             elems = EL.find_elements(orig, profile)
-            EL.classify_hollows(elems, orig, profile)  # v1.1 fix round 3 (E1): a recess or a space (maintainer item 16)
+            EL.classify_hollows(elems, orig, profile)  # v1.1 fix round 3 (E1): a recess or a space
             elems = EL.with_print_shares(elems, res0, profile)
             if any(e.is_space for e in elems):         # E1: the slicer's view (thin parts widened), for the room supports
                 from .repair import _views_of
@@ -2966,7 +3164,7 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
         _DIAG_CACHE.clear()
         _DIAG_CACHE[dkey] = (diag, counts0, elems, elem_err)
     if sink is not None and elem_err is not None:      # v1.8 (E5c): no design can then be scored, so a user's stop
-        sink.elements_unchecked = elem_err             # always comes before one: the stop says why (`optimize`)
+        sink.unchecked(elem_err)                       # always comes before one: the stop says why (`optimize`)
     if dkey not in _OUTCOMES:
         _OUTCOMES.clear()
         _OUTCOMES[dkey] = {}
@@ -2994,9 +3192,8 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
     pattern_note = ""
     pattern_joined = False                             # v1.8 (E5c): the pattern's units print joined (a fact)
     if info.separate:
-        # process rule on a static arrangement of like bodies closer than the print gap: "that sounds like it
-        # falls into a similar design case as our coasters no? Adjust the geometry, or maintaining the unit cell
-        # count, and designing accordingly?" — a pattern, not loose parts to spread (`static_pattern`, [VERIFY: maintainer])
+        # a static arrangement of like bodies closer than the print gap is a design case like the coasters: the
+        # geometry is adjusted, keeping the unit cell count — a pattern, not loose parts to spread (`static_pattern`, [VERIFY: maintainer])
         try:
             pat = static_pattern(orig)
         except Exception as exc:                       # never fatal: separate parts, as before
@@ -3005,7 +3202,7 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
             pat = None
         if pat is not None:
             info = BodyInfo(info.bodies)
-            # v1.7 work-package (work-package's finding): whether the units print joined is said plainly, against the print gap
+            # v1.7: whether the units print joined is said plainly, against the print gap
             from .joints import joint_gap_mm
             g_pat, _ = joint_gap_mm(profile, "ceramic", n_layers=orig.n_layers)
             joined = float(pat["gap_um"]) < g_pat * 1000.0 - 1e-6
@@ -3023,9 +3220,24 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
     log.info("optimize: %r, truss %s", info, truss)
     crit = float(profile.critical_angle_deg)
     chains = _chains(intent, diag, ops, crit, allow_removal, info, truss=truss)
+    # 1.9 (row D1d): a thin-bar network (a cage, a Voronoi shell, a lattice skin) is recognised; its three designs —
+    # the bars thickened, the solid shape, a coarser pattern — are tried after every other chain, beside them
+    net_find = None
+    net_reps: dict = {}                                # the network operators' reports of this run, by kind
+    if orig.n_layers and not info.articulated and not info.separate:
+        try:
+            net_find = NW.find_bar_network(orig, profile, cancel=can, genus=net_genus)
+        except Cancelled:
+            raise
+        except Exception as exc:                       # never fatal: no network designs, said
+            log.warning("optimize: the bar-network check failed", exc_info=True)
+            failed_route("the thin-bar network check", exc)
+            net_find = None
+        if net_find is not None and net_find.found and all(o in ops for o in NW.NETWORK_OPS):
+            chains = list(chains) + NW.chains(intent)
     env = silhouette_envelope(orig, profile)
     has_detail = any(r.code == "DETAIL" for r in diag.reasons)
-    # v1.1 fix round 3 (E1, process rule items 16–18): every chain starts from the redesign that keeps the design
+    # v1.1 fix round 3 (E1, items 16–18): every chain starts from the redesign that keeps the design
     # elements — a bore or a hole the original prints mostly closed widened with a wall, a space (a room an opening
     # looks into, …) held open on a column with corbelled capitals — and one slice of it decides each element's
     # viability (`openings.redesign`; F1's `widen_bores` is its first step).  Cached for the other intent.
@@ -3086,7 +3298,7 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
     t_redesign = clk() - t_rd
     if keep_reps and not info.articulated:            # the redesign alone is a candidate too (it keeps the most of the
         chains = [(REDESIGN_CHAIN, [])] + list(chains)  # elements; a support on top of it can fill part of a room)
-        if alt_start is not None:                      # a socket kept clear: its column version too (item 30)
+        if alt_start is not None:                      # a socket kept clear: its column version too
             chains.insert(1, (SOCKET_COLUMN_CHAIN, []))
     out: list[Candidate] = []
     run_notes: list[str] = []
@@ -3098,12 +3310,17 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
     skipped: list[dict] = []
     dropped: list = []                                 # (chain, why) — chains whose design still failed after repair
     closed: list = []                                  # (chain, why) — chains whose design closes an element
+    # 1.9 (D1a): the designs that print but close an element, scored aside — offered only when no printable design
+    # keeps every element (`least_lost` of them); each {"cand", "said": its "not offered" note and record, "chain",
+    # "notes"}.  Their scoring is left out of the run's aim (`t_lossy`): the chains tried are the ones tried before
+    lossy: list = []
+    t_lossy = [0.0]
     size_hints: list = []                              # heights (µm) that would let a dropped design print
-    closest: dict = {}                                 # v1.3 (item 8): a probe's best failing redesign (`_keep_closest`)
+    closest: dict = {}                                 # v1.3: a probe's best failing redesign (`_keep_closest`)
     t_repair = [0.0]                                   # seconds spent in repairs (left out of the run's aim)
     t_score = [0.0]                                    # v1.6.0: seconds spent scoring (left out, up to its credit)
     t_gate = [0.0]                                     # v1.1 G: seconds spent in the offer gate (left out too)
-    # v1.6.0 (the 1.5-regression gate, process rule): two more shares left out, so a run tries at least the
+    # v1.6.0 (the 1.5-regression gate): two more shares left out, so a run tries at least the
     # chains 1.5.0 tried — the walls under ledges the support operator now adds (new in 1.6: `envelope.gusset_seconds`)
     # and the element redesign's own design (REDESIGN_CHAIN / SOCKET_COLUMN_CHAIN), whole: 1.6's repair now often
     # makes it print, and once it did, it alone held the run's aim (Benchy at 470 µm, the 1.5 route: its repair took
@@ -3120,21 +3337,21 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
         """The element redesign's own chain is over: all of its time left out, none of its shares counted."""
         if alone_snap[0] is None:
             return
-        c0, r0, g0, s0, n0, h0 = alone_snap[0]
+        c0, r0, g0, s0, n0, h0, l0 = alone_snap[0]
         alone_snap[0] = None
         t_alone[0] += clk() - c0
-        t_repair[0], t_gate[0], t_score[0], t_new[0], t_hand[0] = r0, g0, s0, n0, h0
+        t_repair[0], t_gate[0], t_score[0], t_new[0], t_hand[0], t_lossy[0] = r0, g0, s0, n0, h0, l0
     cache: dict = {}
     guarded: dict = {}                                 # operators the silhouette guard rejected on the original
     seen: set = set()                                  # fingerprints of every design scored (also the dropped ones)
     pins_small = None                                  # v1.6.0: the pin chain's "too small for pins" record (below)
     pins_apart = False                                 # the pin chain laid a loose part apart (its in-place fallback)
-    pin_runs: dict = {}                                # FOLLOWUPS_v1.7a row C: each pin chain's links and fate
+    pin_runs: dict = {}                                # 1.7a: each pin chain's links and fate
     chain_of: dict = {}                                # id(candidate) → the chain that made it
     n_keep = max(1, int(max_candidates))
-    if info.separate:                                  # one design of separate parts (process rule)
+    if info.separate:                                  # one design of separate parts
         n_keep = 1
-    elif info.articulated:                             # process rule: "both options should be offered"
+    elif info.articulated:                             # both options are always offered
         n_keep = max(n_keep, 2)
     if sink is not None:                               # what a stopped-early result needs to rank its designs
         sink.ctx = dict(n_keep=n_keep, articulated=bool(info.articulated), base=base, diagnosis=diag,
@@ -3157,7 +3374,7 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
             skipped[-1]["height_um"] = float(height_um)    # failed (`_pillar_size_um`, ours) — a way forward
 
     def defect(exc: Exception, cname_: str, chain_: str, kind_: Optional[str], bud_) -> None:
-        """FOLLOWUPS_v1.7a row D: a design whose making raised (GEOS's TopologyException in its slice, …) is not
+        """1.7a: a design whose making raised (GEOS's TopologyException in its slice, …) is not
         offered, and the run goes on: one note and one skipped record name it a defect, in plain words."""
         nonlocal solid_why, jointed_why, separate_why
         from shapely.errors import GEOSException
@@ -3196,7 +3413,7 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
             pin_runs.setdefault(chain_, {"links": []})["why"] = why_d
         if info.separate and chain_ == SEPARATE_CHAIN:
             separate_why = why_d
-    # Chains held back (docs/v1.8/PASS_PRESCREEN.md).  In this pass a room is held open on columns and, when it offers
+    # Chains held back (docs/explanation/optimizer.md).  In this pass a room is held open on columns and, when it offers
     # nothing, the 1.5 route runs instead (`fallback`) and this pass's answer is not shown.  A chain whose design
     # already closes an element the gate keeps (`elements.lost_in_design`) is never offered, so its slice, repair and
     # gate are held back while the pass has no design.  When the 1.5 route answers, they are never done.  When this
@@ -3229,8 +3446,8 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
             cache.clear()
             _release_memory()
             alt = fallback()
-            if not len(alt):
-                restart()
+            if not len(alt) or _lost_offered(alt):     # (1.9, D1a: designs that lose elements — this pass is run
+                restart()                              #  again too, and the one that loses fewer is shown)
             alt_box[0] = alt
     for i, (cname, chain) in queue():
         settle_alone()
@@ -3248,7 +3465,7 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
             continue
         if info.separate and i and any(_prints(c) and not jointed_fused_links(c) for c in out):
             continue                                   # (the parts print whole: no cut is tried)
-            #                                            v1.7 work-package (process rule, "correct."): a design
+            #                                            v1.7: a design
             #                                            whose parts print as one piece where they are is no answer
         if info.articulated and cname == SOLID_FALLBACK_CHAIN and any(_kind_of(c) == "solid_body" for c in out):
             continue                                   # v1.2 B2: the bridged Solid body is in hand — no remake
@@ -3256,20 +3473,26 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
             continue                                   # (nothing was laid apart: the same design as the pin chain's)
         if info.articulated and cname in (JOINTED_FALLBACK_CHAIN, JOINTED_INPLACE_CHAIN) and any(
                 _kind_of(c) == "jointed" and _prints(c) and not jointed_fused_links(c)
-                # v1.7 work-package (process rule, chain3: "3 separate rings, or 3 slotted rings, would be the
-                # options offered"): beside a design with slotted loops the loose parts are offered as their own design
+                # v1.7 (chain3: three separate rings, or three slotted rings, are the
+                # options offered): beside a design with slotted loops the loose parts are offered as their own design
                 and not (cname == JOINTED_FALLBACK_CHAIN and slotted_links(c)) for c in out):
             continue                                   # v1.3: the joints gave a Jointed design — no loose fallback
-            #                                            (v1.6 work-package, item 6: only one that will be offered — a Jointed
+            #                                            (v1.6: only one that will be offered — a Jointed
             #                                            design dropped later for a FAIL or a fused link leaves Loose
             #                                            parts to be attempted)
+        if cname == NW.SOLID_CHAIN and any(NW.network_op(c.ops) == "network_thicken" for c in out):
+            txt = f"{cname}: not tried — the thickened bars keep the pattern"     # 1.9 (row D1b): only instead of them
+            run_notes.append(txt)
+            skip_rec(None, cname, "network", txt)
+            continue
         # the run's aim leaves out the time the repairs took (v1.1): every candidate now pays for its own 0-FAIL
         # repair, and without this the second chain hardly ever started on Benchy (the chain budget still counts it)
         key_chain = info.articulated and bool(chain) and chain[0][0] in KEY_OPS
         okind = _output_kind(chain, info.articulated)
-        if (any(id(c) not in alone_ids for c in out) and not key_chain and not no_limit
+        if (any(id(c) not in alone_ids for c in out) and not key_chain and not no_limit and cname not in NW.CHAINS
                 and clk() - t_start - min(t_repair[0], REPAIR_TIME_CREDIT_S) - t_redesign - t_gate[0]
-                - min(t_score[0], SCORE_TIME_CREDIT_S) - t_new[0] - t_alone[0] - t_hand[0] > TIME_BUDGET_S):
+                - min(t_score[0], SCORE_TIME_CREDIT_S) - t_new[0] - t_alone[0] - t_hand[0] - t_lossy[0]
+                > TIME_BUDGET_S):
             txt = (f"{cname}: not tried — the run is past its work budget ({TIME_BUDGET_S:.0f} s of work at the "
                    "reference speed)" if by_work() else
                    f"{cname}: not tried — the run is past its {TIME_BUDGET_S:.0f} s budget")
@@ -3279,12 +3502,14 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
             continue
         alone_chain = chain_name in (REDESIGN_CHAIN, SOCKET_COLUMN_CHAIN) and not key_chain
         if alone_chain:                                # (its time is left out when the next chain starts)
-            alone_snap[0] = (clk(), t_repair[0], t_gate[0], t_score[0], t_new[0], t_hand[0])
+            alone_snap[0] = (clk(), t_repair[0], t_gate[0], t_score[0], t_new[0], t_hand[0], t_lossy[0])
         pr.emit("operators", f"candidate {i + 1}/{len(chains)} ({cname}): redesigning", lo)
         # (the element redesign alone gets the articulated chains' budget: its repair works on the whole design)
         bud = _Budget(can, budget_of(key_chain or cname == REDESIGN_CHAIN), MEM_BUDGET_MB)
         skip = None
         skip_reason = None
+        lossy_now = False                              # 1.9 (D1a): it prints but closes an element (scored aside)
+        inside_used = False                            # 1.9 (D1e): its repair closed a gap inside one body
         chain_h = None
         gate: dict = {}
         st = reps = res = None
@@ -3292,7 +3517,14 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
             col = chain_name == SOCKET_COLUMN_CHAIN
             g_0 = gusset_seconds()
             try:
-                st, reps, notes = _run_chain(alt_start if col else start, profile, intent, chain, ops, bud, cache,
+                chain_run = chain
+                if chain_name in NW.CHAINS:            # 1.9: a network design's verdict before its support is built
+                    _s0, r0, n0 = _run_chain(start, profile, intent, chain[:1], ops, bud, cache, env, guarded,
+                                             exempt=GUARD_EXEMPT)
+                    if NW.chain_verdict(chain_name, r0, n0, dict(net_reps), None):
+                        chain_run = chain[:1]          # (not offered: no support for it — the reason is said below)
+                    _s0 = None
+                st, reps, notes = _run_chain(alt_start if col else start, profile, intent, chain_run, ops, bud, cache,
                                              env, guarded, exempt=KEY_OPS if info.articulated else GUARD_EXEMPT)
             finally:                                   # v1.6.0: the walls under ledges, left out of the run's aim
                 t_new[0] += gusset_seconds() - g_0
@@ -3311,6 +3543,7 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
             if col and st is not None:
                 st.meta["socket_column"] = True
             lost_key = [o for o, _ in chain if o in KEY_OPS and o not in {r.op for r in (reps or [])}]
+            net_skip = NW.chain_verdict(chain_name, reps, notes, net_reps, st) if chain_name in NW.CHAINS else None
             # v1.1 fix round 3 (E1): a chain that changes nothing on the element redesign gives the redesign itself
             # (it is a change: a hole widened, a room held open) — once, the next ones are the same design
             base_only = not reps and bool(keep_reps)
@@ -3320,6 +3553,9 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
             elif lost_key:                             # the chain's point did not apply: no support-only stand-in
                 skip = f"{', '.join(lost_key)} did not apply ({'; '.join(notes)})"
                 skip_reason = "not_applied"
+            elif net_skip:                             # 1.9 (rows D1b, D1g): too much merges / no more of the look
+                skip = net_skip
+                skip_reason = "network"
             elif any(_same_stack(st, c.stack) for c in out) or (fp in seen and not any(_fingerprint(c.stack) == fp
                                                                                         for c in out)):
                 skip = "same design as an earlier candidate"
@@ -3332,8 +3568,8 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
                 st.meta["intent"] = intent
                 st.meta["candidate"] = cname
                 cand_name = safe_command_name(f"{base}_opt{len(out) + 1}")   # renamed by rank below
-                if can_hold and not out and not key_chain and not col and EL.lost_in_design(
-                        elems, st, profile, skip_kinds=_retiled_kinds(reps)):
+                if can_hold and not out and not key_chain and not col and not NW.losses_said(reps) \
+                        and EL.lost_in_design(elems, st, profile, skip_kinds=_retiled_kinds(reps)):
                     held.append(cname)                 # never offered: no slice, repair or gate while held
                     raise _HeldBack()
                 res = slice_sections(st, profile, name=cand_name, progress=pr.sub(lo + 0.3 * span, lo + 0.5 * span,
@@ -3356,12 +3592,24 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
                         skip_reason = "base_only"
                         raise _BaseOnly()
                 st_pre, reps_pre = st, list(reps or [])   # (1.7a row I: the design before its repair, for the note)
+                # 1.9 (D1e): a support may close a gap inside one body — for a design of one piece (not a linked or
+                # separate design, not a key chain), and only while no design that prints is in hand (else such a
+                # design could not be offered: the repair is then as before)
+                inside_ok = bool(allow_loss and not probe and not key_chain and not info.articulated
+                                 and not info.separate and not any(
+                                     _prints(c) and not (_kind_of(c) == "jointed" and jointed_fused_links(c))
+                                     for c in out))
+                rinfo: dict = {}
                 try:
                     st, reps, res, skip = _repaired(st, reps, res, profile, intent, allow_removal, bud, cand_name, pr,
                                                     lo + 0.5 * span, f"candidate {i + 1}/{len(chains)} ({cname})",
-                                                    always=key_chain, hints=size_hints)
-                finally:
-                    t_repair[0] += clk() - t_r
+                                                    always=key_chain, hints=size_hints, inside_body=inside_ok,
+                                                    info=rinfo)
+                finally:                               # (the rounds that may close a gap: left out of the aim, as
+                    t_in = float(rinfo.get("inside_body_s", 0.0))   # the designs they make are scored aside)
+                    t_repair[0] += clk() - t_r - t_in
+                    t_lossy[0] += t_in
+                inside_used = bool(rinfo.get("inside_body")) and skip is None
                 chain_h = size_hints[-1] if len(size_hints) > n_hints else None
                 if skip is None:                       # v1.1 G: THE OFFER GATE — only a design its STL can carry
                     t_g = clk()          # (the run's cancel only: its slice never stops a chain)
@@ -3400,7 +3648,7 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
                 elif skip is not None:
                     dropped.append((cname, skip))
                     skip_reason = STL_GATE if gate else "fails"
-                    if probe:                          # v1.3 (item 8): the closest attempt (fewest FAIL layers)
+                    if probe:                          # v1.3: the closest attempt (fewest FAIL layers)
                         _keep_closest(closest, st, reps, res, cname, gate, skip)
                 elif elems:
                     # v1.1 F1: every element of the original, judged in this candidate's own slice (the .lsp's paths)
@@ -3408,21 +3656,32 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
                         dv = EL.design_views(st)
                         pv = EL.printed_views(res, profile)
                         retiled = any(r.op == "lattice_coarsen" and (r.params or {}).get("kind") != "art" for r in reps)
+                        # (1.9: a thin-bar network's design leaves its pattern's holes to its own report)
                         judged = EL.judge(elems, st, res, profile, height_um=height_um,
-                                          skip_kinds=("hole",) if retiled else (), views=(dv, pv), socket_column=col)
+                                          skip_kinds=NW.skip_kinds(reps) or (("hole",) if retiled else ()),
+                                          views=(dv, pv), socket_column=col)
                         st.meta["elements_judged"] = judged
                         st.meta["art_openings_kept"] = _art_openings_kept(chain, cache, start, pv, profile)
                         lost = [j for j in judged if j["status"] == "lost"]
-                        if lost and not key_chain:     # THE GATE: never shown silently — not offered, with why
+                        # (1.9: the solid shape and the coarser pattern replace a network's pattern: an element they
+                        #  close is said with the design, by name, and ranks it down — never a veto)
+                        if lost and not key_chain and not NW.losses_said(reps):     # THE GATE: never shown silently
                             skip = "it closes " + "; ".join(j["text"].replace("closes ", "", 1) for j in lost[:3])
                             skip_reason = "elements"
                             closed.append((cname, skip))
+                            # 1.9 (D1a): it prints — kept aside, scored, and offered when no design keeps them all
+                            lossy_now = bool(allow_loss and not probe)
                     except Exception as exc:           # v1.8 (E5): the element gate that could not judge never lets
                         if isinstance(exc, Cancelled):  # the design through: a defect of this design, not offered
                             raise
                         log.warning("optimize: element judging failed on %s", cname, exc_info=True)
                         raise _check_error_of(_check_error_text("element check (holes, bores, rooms kept)", exc),
                                               "element check (holes, bores, rooms kept)", _error_said(exc)) from exc
+                if skip is None and inside_used:       # 1.9 (D1e): it prints only with a support in a gap of its
+                    skip = ("it prints only with a support that closes a gap inside one body ("   # body — offered
+                            + inside_words(reps) + ")")                       # only when no other design prints
+                    skip_reason = "inside_body"
+                    lossy_now = True
                 if skip is None:
                     _raise_check_error(res)            # v1.8 (E5): the slice it would be offered with
                     if elem_err is not None:           # (the element check could not run on the original)
@@ -3455,7 +3714,7 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
             st = reps = res = None
             _release_memory()
             continue
-        except Exception as exc:                       # FOLLOWUPS_v1.7a row D: one design's error (GEOS's
+        except Exception as exc:                       # 1.7a: one design's error (GEOS's
             bud.close(settle=False)                    # TopologyException in its slice) never ends the run — a defect
             defect(exc, cname, chain_name, okind, bud)     # of this design, said; the designs already made are kept
             st = reps = res = None
@@ -3468,8 +3727,8 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
             log.info("optimize: %s — %s", cname, skip)
             if skip_reason is None:
                 # v1.2 B2 ("both options every time"): an articulated half is never dropped without a record — "same
-                # design as an earlier candidate" / "no operator changed the design" were silent before.  v1.6 work-package
-                # (item 6, review F8): every chain tried and not offered leaves one note, articulated or not
+                # design as an earlier candidate" / "no operator changed the design" were silent before.  v1.6
+                # every chain tried and not offered leaves one note, articulated or not
                 skip_reason = "not_offered"
             if info.articulated and chain_name == SOLID_BRIDGE_CHAIN:
                 solid_why = str(skip)
@@ -3486,15 +3745,27 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
                 if skip_reason == STL_GATE:            # v1.1 G: the layers its STL would fail on, and what it cost
                     skipped[-1].update(layers=list(gate.get("layers") or []),
                                        gate_seconds=gate.get("seconds"))
-                elif gate.get("stl_refused"):          # v1.6 work-package (D4): dropped for itself — its STL verdict kept too
+                elif gate.get("stl_refused"):          # v1.6 (D4): dropped for itself — its STL verdict kept too
                     skipped[-1].update(layers=list(gate.get("layers") or []), stl_refused=gate["stl_refused"],
                                        gate_seconds=gate.get("seconds"))
-            st = reps = res = None
-            _release_memory()
-            continue
+            if lossy_now and (any(_prints(c) and not (_kind_of(c) == "jointed" and jointed_fused_links(c))
+                                  for c in out)
+                              or any(lost_set(r["cand"]) < frozenset(
+                                  _loss_key(j) for j in (st.meta.get("elements_judged") or [])
+                                  if j.get("status") == "lost") for r in lossy)):
+                lossy_now = False                      # (it could not be offered: a design that prints is in hand, or
+                #                                        one that loses less — not scored, as before)
+            if not lossy_now or check_errors(res):     # (a check that raised: a defect — never offered, as before)
+                st = reps = res = None
+                _release_memory()
+                continue
+            # 1.9 (D1a): said as not offered (as before); taken back if it is offered after all (`lossy`)
+            lossy_said = (txt, skipped[-1], (cname, skip))
+            lossy_notes: list = []
+            t_l0, ts_0 = clk(), t_score[0]
         st.meta.pop("keep_open_elements", None)       # (the repair's keep-out: not carried with a shown candidate)
         st.meta.pop("keep_open", None)                # (v1.2 B1: G5's room for the assembled parts, the same)
-        if info.separate:                              # "Separate, not articulated" (process rule)
+        if info.separate:                              # "Separate, not articulated"
             import dataclasses
             cname = SEPARATE_CHAIN                     # (G5's own label too: the card and the summary say the same)
             reps = [dataclasses.replace(r, params={**(r.params or {}), "jointed_label": SEPARATE_CHAIN,
@@ -3502,7 +3773,7 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
                     if getattr(r, "op", "") == "articulate_chevron" else r for r in reps]
             if chain_name != SEPARATE_CHAIN:           # (a cut: each link says how much of its part it removes)
                 cut_shares(reps, start)
-        elif info.articulated:                         # process rule: exactly two outputs, named for what they are
+        elif info.articulated:                         # Exactly two outputs, named for what they are
             cname = articulated_name(reps, cname)
         else:
             cname = candidate_name(reps, profile, kept_openings=st.meta.get("art_openings_kept"))
@@ -3516,12 +3787,12 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
         st.meta["chain_seconds"] = round(float(bud.elapsed()), 1)     # v1.1 F1: what each output took (ours)
         res.plan.extra_header.append(optimized_line(st, intent, reps))
         pr.emit("score", f"candidate {i + 1}/{len(chains)} ({cname}): scoring against the original", lo + 0.8 * span)
-        # v1.3 (item 6, module note): a Jointed design whose parts print laid apart is scored AS ASSEMBLED (each
+        # v1.3: a Jointed design whose parts print laid apart is scored AS ASSEMBLED (each
         # moved part back by its offset) — the laid-apart plate against the original read as a worse match than it is
         # — but a design of loose parts only is scored and counted AS IT PRINTS (laid apart): nothing assembles it
         st_score = None
         # (a Separate parts design laid apart is scored with each part back in its place: moving a whole part is no
-        #  change to the part — process rule, answer 2; what prints, and its slice, stay the laid-apart one)
+        #  change to the part; what prints, and its slice, stay the laid-apart one)
         if okind == "jointed" and (assembles(reps) or info.separate):
             try:
                 st_score = assembled_stack(st, reps)
@@ -3533,16 +3804,21 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
         except Exception as exc:                       # (row D: its scoring too — a defect of this design, not the
             if isinstance(exc, Cancelled):             #  run's end)
                 raise
-            defect(exc, cname, chain_name, okind, bud)
+            if lossy_now:                              # (1.9, D1a: already said as not offered — left so)
+                log.warning("optimize: %s (it closes an element) could not be scored", cname, exc_info=True)
+                t_lossy[0] += clk() - t_l0
+                t_score[0] = ts_0
+            else:
+                defect(exc, cname, chain_name, okind, bud)
             st_score = st = reps = res = None
             _release_memory()
             continue
         finally:
             t_score[0] += clk() - t_s
         tp = turned_in_assembly(reps) if okind == "jointed" else []
-        if tp:                                         # (v1.7 work-package round 2: said, never hidden)
+        if tp:                                         # (v1.7 round 2: said, never hidden)
             st.meta["scored_turned_as_printed"] = tp
-            run_notes.append(f"{cname}: part{'s' if len(tp) != 1 else ''} {', '.join(map(str, tp))} print"
+            (lossy_notes if lossy_now else run_notes).append(f"{cname}: part{'s' if len(tp) != 1 else ''} {', '.join(map(str, tp))} print"
                              f"{'' if len(tp) != 1 else 's'} turned; its scores leave "
                              f"{'them' if len(tp) != 1 else 'it'} where and as {'they print' if len(tp) != 1 else 'it prints'}"
                              " (the other parts as assembled)")
@@ -3554,7 +3830,7 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
             joint_bodies(m, reps, st)
         st_score = None
         cand = Candidate(name=cname, intent=intent, ops=reps, stack=st, metrics=m, result=res)
-        if has_detail:                                 # QA M3: does the candidate still lose a detail in print?
+        if has_detail:                                 # does the candidate still lose a detail in print?
             try:
                 st.meta["detail_lost"] = bool(detail_reasons(st, profile))
             except Exception as exc:                   # v1.8 (E5): said with the design, never a silent "kept"
@@ -3571,6 +3847,10 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
         if st.meta.get("detail_check_error"):         # v1.8 (E5)
             extra.append(st.meta["detail_check_error"])
         extra += [f"this candidate: {t}" for t in (st.meta.get("posts_left") or [])]       # v1.5 (B1)
+        if inside_used:                                # 1.9 (D1e)
+            extra.append(f"this candidate: a support closes a gap inside one body ({inside_words(reps)})")
+        if st.meta.get("network_why"):                # 1.9 (rows D1d, D1b, D1g): why this network design
+            extra.append(str(st.meta["network_why"]))
         if info.articulated and is_solid_name(cname) and solid_why:      # v1.2 B2: why the low-poly remake
             extra.append(f"the links bridged (the Solid body's first choice) did not give a design: {solid_why}")
         if st.meta.get("scored_as") == "assembled" and getattr(m, "deviation", None) is None:
@@ -3586,13 +3866,23 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
         if info.articulated and chain_name == JOINTED_FALLBACK_CHAIN and jointed_why:   # v1.3: why loose parts
             extra.append(f"the joints (the Jointed design's first choice) did not give a printable design: {jointed_why}")
         if info.articulated and is_solid_name(cname) and _is_lfp(profile):
-            extra.append("LFP may fracture even after drying or sintering (process rule): here the links are fused "
+            extra.append("LFP may fracture even after drying or sintering: here the links are fused "
                          "into one body, so nothing has to move")
-        cand.ops = _with_warnings(reps, extra)
+        # (1.9: a network design that replaces the pattern says a change of its symmetry in its own report, as the
+        #  lattice operator does — the loss above is still named and ranked)
+        cand.ops = _with_warnings(NW.symmetry_said(reps, (m.elements or {}).get("symmetry")), extra)
+        if lossy_now:                                  # 1.9 (D1a): aside — offered at the end only when no design
+            keep_lossy(lossy, {"cand": cand, "said": lossy_said, "chain": chain_name, "notes": lossy_notes},
+                       n_keep + 1)                     # that keeps every element prints
+            t_lossy[0] += clk() - t_l0
+            t_score[0] = ts_0                          # (its scoring is in `t_lossy`, left out of the aim once)
+            cand = res = st = None
+            _release_memory()
+            continue
         dup = next((c for c in out if _near_same(c, cand)
                     and not (info.articulated and _key_op(c) != _key_op(cand))), None)
-        if dup is not None:                            # QA m8: one design, two names — the better-ranked one stays
-            if _rank_key(cand) < _rank_key(dup) and not is_strut_design(cand):   # (v1.6 work-package: never in place of one)
+        if dup is not None:                            # One design, two names — the better-ranked one stays
+            if _rank_key(cand) < _rank_key(dup) and not is_strut_design(cand):   # (v1.6: never in place of one)
                 out.remove(dup)
             else:
                 log.info("optimize: %s — the same design as %s", cname, dup.name)
@@ -3622,7 +3912,7 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
         _release_memory()
         if probe and any(_prints(c) and not (_kind_of(c) == "jointed" and jointed_fused_links(c)) for c in out):
             log.info("optimize: size probe — a printable design is in hand (%s); no further chain", out[0].name)
-            break                                      # v1.3 (item 8): one printable design answers the probe
+            break                                      # v1.3: one printable design answers the probe
     if alt_box[0] is not None:                         # the 1.5 route answered: this pass's answer is not shown
         first = Candidates([], diagnosis=diag, original=original, notes=[], why="", suggestions=[], skipped=[])
         first.rooms_supported = True
@@ -3632,11 +3922,21 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
         return first
     mark("final checks, ranking, 3D views")
     cache.clear()
-    # THE GUARANTEE (process rule: "Any optimized geometry should not FAIL"): a candidate with any FAIL layer in its
+    # 1.9 (D1a): no design that prints keeps every element — the designs that print and lose the fewest are offered
+    # (`least_lost`: no other printable design loses only a part of what one of them loses), each naming every element
+    # it loses; their "not offered" notes are taken back.  Ranked below any design that keeps them all (there is none)
+    # (merge of D1a with D1b / D1g: a network design that replaces the pattern — the solid shape, the coarser
+    # pattern — closes elements on purpose and says so; it is not a design that keeps them all, so it never hides
+    # the designs that lose fewer)
+    lost_offered = False
+    if lossy and not any(_prints(c) and not (_kind_of(c) == "jointed" and jointed_fused_links(c))
+                         and (c.stack.meta.get("network_op") not in NW.LOSSES_SAID) for c in out):
+        lost_offered = offer_lossy(lossy, out, run_notes, skipped, closed, chain_of)
+    # THE GUARANTEE (no optimized geometry may FAIL): a candidate with any FAIL layer in its
     # own slice is never returned (repair ran on every chain; what still failed was dropped above)
     for c in [c for c in out if not _prints(c)]:
         out.remove(c)
-        try:                                           # v1.6 work-package (item 6): the note names the layer that fails
+        try:                                           # v1.6: the note names the layer that fails
             from .repair import fail_layers as _fl
             _bad = _fl(c.result) if c.result is not None else []
         except Exception:
@@ -3646,11 +3946,11 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
         run_notes.append(txt)
         skip_rec(None, c.name, "fails", txt)
     assert all(_prints(c) for c in out), "optimize must never return a candidate with FAIL layers"
-    # v1.3 (item 1, COMMON): THE JOINTED DESIGN NEVER FUSES A LINK — only the Solid body does.  A Jointed candidate
+    # v1.3 (COMMON): THE JOINTED DESIGN NEVER FUSES A LINK — only the Solid body does.  A Jointed candidate
     # with a fused link, or with fewer parts than the original (two printing as one piece), is never offered
     for c in [c for c in out if _kind_of(c) == "jointed" and jointed_fused_links(c)]:
         out.remove(c)
-        # v1.6.0 (blind QA Q2-03): when a second Jointed try with the same title is offered, the note says which
+        # v1.6.0: when a second Jointed try with the same title is offered, the note says which
         twin = any(o.name == c.name and _kind_of(o) == "jointed" and not jointed_fused_links(o) for o in out)
         txt = (f"{c.name}" + (" (a first try)" if twin else "") + f": not offered — {jointed_fused_links(c)} link(s) "
                f"print as one piece (only the Solid body fuses)"
@@ -3662,9 +3962,9 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
         "optimize must never return a Jointed design with a fused link"
     out.sort(key=_rank_key)
     out = _pick_keeping_socket(out, n_keep, articulated=info.articulated)
-    if infill and not info.articulated:                # v1.2 (module, A2): one EXTRA candidate, Fill with lattice
+    if infill and not info.articulated:                # v1.2 (A2): one EXTRA candidate, Fill with lattice
         from .infill import infill_candidate               # on the best printable design (or the original if it
-        out_i = [c for c in out if not is_strut_design(c)]  # (v1.6 work-package: on the design it was built on in 1.5)
+        out_i = [c for c in out if not is_strut_design(c)]  # (v1.6: on the design it was built on in 1.5)
         base_i = out_i[0].stack if out_i else (orig if not original.get("fail_layers") else None)   # prints as it is)
         if base_i is not None:
             try:
@@ -3692,7 +3992,7 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
                 run_notes.append(why_i)
                 skip_rec(None, "Lattice infill", "infill", why_i)
     if not probe:
-        # v1.6 work-package (D4): THE TEST OF A DESIGN — its own plan, written, read back and checked again, shows the same
+        # v1.6 (D4): THE TEST OF A DESIGN — its own plan, written, read back and checked again, shows the same
         # build with 0 FAIL (`plan_reopen_check`, after `settle_flags`: the build as offered); else it is not offered
         for j, c in enumerate(list(out)):
             pr.emit("score", f"candidate {j + 1}/{len(out)} ({c.name}): its plan read back and checked again", 0.91)
@@ -3706,16 +4006,16 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
                 skip_rec(_kind_of(c), c.name, "plan", txt)
                 log.warning("optimize: %s", txt)
     _name_apart(out)                                    # v1.1 F1: what differs, never "(2)"
-    if info.articulated and not info.separate:          # FOLLOWUPS_v1.7a rows C, P: what each loose link's line says
+    if info.articulated and not info.separate:          # 1.7a: what each loose link's line says
         quote_pin_design(out, pin_runs, chain_of, skipped)
         say_no_joint(out)
-    from .pins import pin_size_note                     # v1.6 (process rule): loops too small for a pin
+    from .pins import pin_size_note                     # v1.6: loops too small for a pin
     carry_pin_size(out, pins_small)
     run_notes += [t for t in (pin_size_note(c) for c in out) if t]
     for i, c in enumerate(out, 1):                      # plan names follow the final rank (_opt1 = the best)
         c.result.plan.name = safe_command_name(f"{base}_opt{i}")
         c.stack.meta["original_result_summary"] = original
-        if probe:                                      # v1.3 (item 8): a size probe's design is never shown
+        if probe:                                      # v1.3: a size probe's design is never shown
             continue
         pr.emit("score", f"candidate {i}/{len(out)} ({c.name}): 3D view and heat map", 0.92 + 0.07 * (i - 1) / len(out))
         try:                                           # only for the candidates shown (the 3D view, STL, heat map)
@@ -3726,6 +4026,8 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
         except Exception as exc:                       # the 3D view only; never fatal
             log.warning("optimize: mesh / heat map failed for %s: %s", c.name, exc)
         _release_memory()
+    if net_find is not None and net_find.found:       # 1.9 (row D1d): what was found, and how much of it merges
+        run_notes.insert(0, NW.run_note(net_find, net_reps))
     for n in run_notes:
         log.info("optimize: %s", n)
     why, suggest = ("", [])
@@ -3778,13 +4080,16 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
             why = check_defect_sentence(defects, all_lost=False) + " " + why   # reason above: both, each once
         if rd_stop:                                    # one plain line: the elements were judged without it
             why += " " + rd_stop[:1].upper() + rd_stop[1:] + "."
-        if info.separate and not SEPARATE_CUT_LAST:    # (process rule: separate bodies are spread, not cut)
+        if info.separate and not SEPARATE_CUT_LAST:    # (separate bodies are spread, not cut)
             why = ("The parts are separate bodies: laid apart on the plate, whole, they did not give a printable "
                    "design" + (f" ({separate_why})" if separate_why else "") + ", and a separate part is never cut "
                    "apart in place. " + why)
         run_notes.insert(0, why)
     elif rd_stop:
         run_notes.insert(0, rd_stop[:1].upper() + rd_stop[1:] + ".")
+    lost_offered = bool(lost_offered and any(c.stack.meta.get("offered_lossy") for c in out))
+    if lost_offered:                                   # 1.9 (D1a): the run's one sentence about them, first
+        run_notes.insert(0, LOST_OFFERED_NOTE if any(element_losses(c) for c in out) else INSIDE_BODY_NOTE)
     if unchecked_txt and unchecked_txt not in run_notes:   # (E5b: a design offered after all, or none was made)
         run_notes.insert(0, unchecked_txt)
     if defects and out:                                # v1.8 (E5c): designs offered, others lost to a defect: said once
@@ -3800,11 +4105,14 @@ def _optimize(source, profile, *, intent: str, target_height_mm: Optional[float]
     res_.outcome = {"intent": intent, "candidates": len(out), "reason": rkey, "design": repr(dkey[0][:2])}
     res_.articulated = bool(info.articulated and not info.separate)
     res_.separate = bool(info.separate)
+    if net_find is not None and net_find.found:
+        res_.network = dict(net_find.as_dict(), merge=NW.merge_record(net_reps))
     res_.not_offered = not_offered
     # v1.6: the element redesign held a room under a roof open on columns — every chain started from it (`optimize`
     # tries the 1.5 route when this run offers nothing)
     res_.rooms_supported = bool(keep_rooms and any(getattr(r, "op", "") == "support_spaces" for r in keep_reps))
-    if probe and not out and closest:                  # v1.3 (item 8): the closest attempt — read-only, never offered
+    res_.lost_offered = lost_offered                   # 1.9 (D1a): its designs lose elements no printable one kept
+    if probe and not out and closest:                  # v1.3: the closest attempt — read-only, never offered
         try:
             res_.closest = _closest_candidate(closest, orig, profile, intent)
         except Exception:
@@ -3856,6 +4164,19 @@ class _Handover:
 
     def keep(self, out: list) -> None:
         self.kept = list(out)
+
+    def unchecked(self, text: str) -> None:
+        """The run's sentence when the model's holes, bores and rooms could not be found (no design can then be
+        scored): kept for a stop (`optimize` puts it on the `Cancelled`), and told to the caller at once when its
+        `on_design` has an ``elements_unchecked(text)`` method — a caller that cannot wait for the stop (the app's
+        worker process, ended at once on a cancel) has it before."""
+        self.elements_unchecked = text
+        tell = getattr(self.cb, "elements_unchecked", None)
+        if callable(tell):
+            try:
+                tell(text)
+            except Exception:                          # telling it never stops the run
+                log.warning("optimize: telling the caller the elements' sentence failed", exc_info=True)
 
 
 def stopped_early_result(sink: _Handover) -> "Candidates":
@@ -3939,7 +4260,7 @@ def failed_routes_text(routes: Sequence[dict]) -> str:
 
 
 def settle_flags(st: SectionStack, res, profile) -> dict:
-    """v1.5 (B1, process rule "as close to the 3D body as possible"): an offered design's own slice, its
+    """v1.5 (B1: as close to the 3D body as possible): an offered design's own slice, its
     warnings that need no action said once — the CLEARANCE WARNs other checks made (the thin-wall traces') for two
     features that touch or join by design become INFO (`rules.constraints.settle_clearance`; the rule's own CLEARANCE
     lines are judged as it finds them), and the GAP flags of a bore or hole the redesign widened fold into that
@@ -3960,7 +4281,7 @@ def settle_flags(st: SectionStack, res, profile) -> dict:
 
 
 def _keep_closest(holder: dict, st, reps, res, cname: str, gate: dict, why: str) -> None:
-    """v1.3 (item 8): a probe keeps the failing redesign with the fewest FAIL layers — in its own slice, or, for one the
+    """v1.3: a probe keeps the failing redesign with the fewest FAIL layers — in its own slice, or, for one the
     STL gate refused, the layers its STL fails on — with what fails there (`find_size.fail_features`)."""
     from .repair import fail_layers
     if st is None or res is None:
@@ -4003,7 +4324,7 @@ def _kind_of(c: Candidate) -> Optional[str]:
 
 
 def carry_pin_size(out: list, rec: Optional[dict]) -> int:
-    """v1.6.0 (coordinator, 2026-11-12; user/process manta at 220 µm, recorded date): when the pin chain's design was
+    """v1.6.0 (2026-11-12; the manta at 220 µm): when the pin chain's design was
     dropped and the Loose parts fallback is offered, that design carries the pin chain's "too small for pins" record
     (`pins.pins_too_small`), so its card and the run say how tall the model must be for pins — the fallback never
     fits a pin, so it never measures one.  Only a Jointed design whose links are all loose, without a record of its
@@ -4030,7 +4351,7 @@ def _g5(c):
 
 
 def no_joint(c) -> bool:
-    """FOLLOWUPS_v1.7a row P (process rule): a Jointed design that sets no joint — every link loose or
+    """1.7a: a Jointed design that sets no joint — every link loose or
     separate, at least one loose (a link the original holds, now with nothing holding it).  A Separate parts design
     (every link separate, as in the original) is not one."""
     if _kind_of(c) != "jointed":
@@ -4042,8 +4363,8 @@ def no_joint(c) -> bool:
     return bool(links) and kinds <= {"loose", "separate"} and "loose" in kinds
 
 
-#: FOLLOWUPS_v1.7a row P: the name of a Jointed design that sets no joint (process rule: plain words for lab-mates,
-#: "for example "Loose parts · 6, no joint"")
+#: 1.7a: the name of a Jointed design that sets no joint (plain words for lab-mates,
+#: for example "Loose parts · 6, no joint")
 NO_JOINT_NAME = "Loose parts · {n}, no joint"
 _LOOSE_TITLE = re.compile(r"^Jointed · (\d+) loose parts?$")
 
@@ -4055,7 +4376,7 @@ def _captive(e: dict) -> bool:
 
 
 def say_no_joint(out: Sequence[Candidate]) -> int:
-    """FOLLOWUPS_v1.7a row P: in a design that sets no joint, each loose link the model holds captive says that its
+    """1.7a: in a design that sets no joint, each loose link the model holds captive says that its
     parts cannot be put together after printing (``no_assembly``; `joints.link_line` leads with it), and so does the
     design's own summary.  The reports are replaced, never changed in place (they are shared).  Returns how many
     designs said so."""
@@ -4107,7 +4428,7 @@ def _pin_link_words(e: dict) -> str:
 
 
 def quote_pin_design(out: Sequence[Candidate], pin_runs: dict, chain_of: dict, skipped: Sequence[dict]) -> int:
-    """FOLLOWUPS_v1.7a row C: a loose link whose hole takes a pin as designed (``pin_takes``, `joints._pin_why`) says
+    """1.7a: a loose link whose hole takes a pin as designed (``pin_takes``, `joints._pin_why`) says
     what the design with pins did with that link — offered beside it and how (its pin, a slotted form instead and why,
     or loose and why), or not offered and why (its own "not offered" reason) — never a pointer to a design that is not
     there.  The pin chain's own links are matched by the parts they join.  Reports are replaced, never changed in
@@ -4180,7 +4501,7 @@ def quote_pin_design(out: Sequence[Candidate], pin_runs: dict, chain_of: dict, s
 
 
 def jointed_fused_links(c) -> int:
-    """v1.3 (item 1): how many links of a Jointed design print fused — its G5 report's links said "fused", or parts
+    """v1.3: how many links of a Jointed design print fused — its G5 report's links said "fused", or parts
     of the original that print as one piece in the candidate's own stack (fewer parts than G5 started from).  0 for
     any other candidate.  The invariant: an offered Jointed design has 0."""
     rep = next((r for r in (getattr(c, "ops", None) or []) if getattr(r, "op", "") == "articulate_chevron"), None)
@@ -4208,8 +4529,8 @@ ARTICULATED_KINDS = (("jointed", JOINTED_PREFIX), ("solid_body", SOLID_PREFIX))
 
 
 def not_offered_entries(out: Sequence[Candidate], skipped: Sequence[dict]) -> list[dict]:
-    """v1.2 B2 (process rule: only Jointed appeared for the manta; COMMON: "exactly two outputs, Jointed and
-    Solid body, every time. If one cannot be made, its pane still appears and says why"): one entry per half of an
+    """v1.2 B2 (only Jointed appeared for the manta; the rule: exactly two outputs, Jointed and Solid body, every
+    time — if one cannot be made, its pane still appears and says why): one entry per half of an
     articulated result that `out` does not hold — {"output": "jointed" | "solid_body", "name": "Jointed" | "Solid
     body", "reason": the last chain's reason key ("time", "memory", "fails", "stl", "hold", "not_applied",
     "not_offered", "not_made"), "why": one plain sentence (each chain's own reason, the bridged Solid body's and the
@@ -4260,8 +4581,17 @@ def candidate_record(c: Candidate) -> dict:
     from ..services.plain import honest_text
     from .metrics import metrics_dict
 
-    def said(lines) -> list:                           # v1.1 F9 (QA2 13 / QA3 10): the pane's rule — no "a → a",
+    def said(lines) -> list:                           # v1.1 F9 (13 / 10): the pane's rule — no "a → a",
         return [t for t in (honest_text(str(x)) for x in lines or ()) if t]   # no "—" placeholder, no "-0"
+    rec = _candidate_record(c, said, honest_text, metrics_dict)
+    lost = (c.stack.meta or {}).get("elements_lost") if c.stack is not None else None
+    if lost:                                           # 1.9 (D1a): only on a design offered with lost elements
+        rec["elements_lost"] = [dict(e) for e in lost]
+        rec["lost_lines"] = lost_lines(c)
+    return rec
+
+
+def _candidate_record(c: Candidate, said, honest_text, metrics_dict) -> dict:
     return {"name": c.name, "intent": c.intent, "intent_label": intent_label(c)[0] or c.intent,
             "optimized": optimized_line(c.stack, c.intent, c.ops),
             "ops": [{"op": r.op, "params": r.params, "summary": honest_text(str(r.summary or "")),
@@ -4269,7 +4599,7 @@ def candidate_record(c: Candidate) -> dict:
                      "elements_before": r.elements_before, "elements_after": r.elements_after,
                      "warnings": said(r.warnings)} for r in c.ops],
             "metrics": metrics_dict(c.metrics) if c.metrics is not None else None,
-            # plain labels (QA M1): the IoU is a MATCH, not the share of the volume kept — added material lowers it
+            # plain labels: the IoU is a MATCH, not the share of the volume kept — added material lowers it
             "labels": score_labels(c.metrics),
             "element_losses": [t for _, t in element_losses(c)],
             "detail_lost": bool((c.stack.meta or {}).get("detail_lost")),
@@ -4279,7 +4609,7 @@ def candidate_record(c: Candidate) -> dict:
 
 def score_labels(m) -> dict:
     """{"volume_match": "Volume match 56 % (IoU)", "material": "material ×1.78"} — the volume IoU and the volume ratio
-    as separate plain labels (QA M1: "Volume kept 56 %" read as a loss when material was only added)."""
+    as separate plain labels ("Volume kept 56 %" read as a loss when material was only added)."""
     if m is None:
         return {}
     return {"volume_match": f"Volume match {100 * float(m.volume_iou):.0f} % (IoU)",
@@ -4287,8 +4617,8 @@ def score_labels(m) -> dict:
 
 
 # --------------------------------------------------------------------------- #
-# v1.6 work-package (D4, process rule: "If it cant be opened or evaluated then no, the whole point of the software is to give
-# the print users a method of seeing how their prgs will build"): a written design always reopens — the test is the
+# v1.6 (D4: a design that cannot be opened or evaluated is no answer — the point of the software is to show the
+# print users how their prgs will build): a written design always reopens — the test is the
 # design's own plan, written, read back and checked again, not its STL
 # --------------------------------------------------------------------------- #
 #: the "design" block of <name>_plan.json: the design itself (its layer sections and drop columns, what its slice reads
@@ -4339,7 +4669,7 @@ def _with_grid(g, tree):
 
 def _wkb_table(geoms) -> dict:
     """{"wkb": [base64 WKB of each distinct geometry, once], "layer": [its index per layer, −1 = None]} — WKB holds
-    every coordinate as the same 64-bit float, so the geometry reads back bit for bit.  work-package: and "grid" (only when
+    every coordinate as the same 64-bit float, so the geometry reads back bit for bit. : and "grid" (only when
     a geometry carries one: `_grid_tree` per entry of "wkb", null = none) — the precision grids the design's slice
     used, which WKB drops; read back by `_wkb_untable` (held_and_hooked 300-NMC / 225: without them its Jointed plan
     reopened as another build, paths 1352 → 1384, ours)."""
@@ -4379,11 +4709,16 @@ def _wkb_untable(t: dict) -> list:
 
 def _profile_doc(profile) -> dict:
     """Every field of the profile; a dict field as [key, value] pairs, so a key keeps its type (JSON makes every key a
-    string: a width table {10: 58.0} would read back as {"10": 58.0} and look up nothing)."""
+    string: a width table {10: 58.0} would read back as {"10": 58.0} and look up nothing).  A field of
+    `model.QUIET_DEFAULTS` holding its default is left out (it reads back as that default)."""
     import dataclasses
+
+    from ..model import QUIET_DEFAULTS
     out = {}
     for f in dataclasses.fields(profile):
         v = getattr(profile, f.name)
+        if f.name in QUIET_DEFAULTS and v == QUIET_DEFAULTS[f.name]:
+            continue
         if isinstance(v, dict):
             v = {"__pairs__": [[k, x] for k, x in v.items()]}
         elif isinstance(v, tuple):
@@ -4392,13 +4727,23 @@ def _profile_doc(profile) -> dict:
     return out
 
 
+def _profile_record(profile) -> dict:
+    """`_profile_doc` as a written plan carries it: the record's keys (`model.record_dict`), the notes' pairs too."""
+    from ..model import record_dict, record_key
+    doc = record_dict(_profile_doc(profile))
+    notes = doc.get("preset_notes")
+    if isinstance(notes, dict) and isinstance(notes.get("__pairs__"), list):
+        doc["preset_notes"] = {"__pairs__": [[record_key(k), x] for k, x in notes["__pairs__"]]}
+    return doc
+
+
 def _profile_from_doc(d: dict):
     import dataclasses
 
-    from ..model import ProcessProfile
+    from ..model import ProcessProfile, read_old_names
     names = {f.name: f for f in dataclasses.fields(ProcessProfile)}
     kw = {}
-    for k, v in (d or {}).items():
+    for k, v in read_old_names(d or {}, "The design's plan").items():   # a written plan's key: its field
         if k not in names:
             continue
         if isinstance(v, dict) and "__pairs__" in v:
@@ -4436,7 +4781,7 @@ def design_plan_doc(stack: SectionStack, profile, result=None) -> dict:
                         "centers": [None if c is None else [float(c[0]), float(c[1])] for c in p.centers]}
                        for p in stack.pillars or []],
            "meta": {k: _jsonable(meta[k]) for k in _PLAN_META_KEYS if k in meta},
-           "profile": _profile_doc(profile)}
+           "profile": _profile_record(profile)}
     ko = meta.get("keep_open")
     if ko is not None:                                 # classify takes a list by layer or {k: geometry}
         if isinstance(ko, dict):
@@ -4444,7 +4789,7 @@ def design_plan_doc(stack: SectionStack, profile, result=None) -> dict:
         doc["keep_open"] = _wkb_table(list(ko))
     elif meta.get("plan_keep_open") is not None:      # (an offered design: kept by the gate, `_keep_open_for_plan`)
         doc["keep_open"] = meta["plan_keep_open"]
-    if meta.get("no_strut") is not None:              # v1.6 work-package: the support's parts print as walls / fills
+    if meta.get("no_strut") is not None:              # v1.6: the support's parts print as walls / fills
         from .envelope import no_strut_list
         doc["no_strut"] = _wkb_table(no_strut_list(meta, stack.n_layers))
     if result is not None:
@@ -4460,7 +4805,7 @@ def design_plan_stack(doc: dict) -> tuple:
     meta = dict(doc.get("meta") or {})
     if doc.get("keep_open") is not None:
         meta["keep_open"] = _wkb_untable(doc["keep_open"])
-    if doc.get("no_strut") is not None:               # v1.6 work-package
+    if doc.get("no_strut") is not None:               # v1.6
         meta["no_strut"] = _wkb_untable(doc["no_strut"])
     pillars = [PillarSpec(id=str(p["id"]), k0=int(p["k0"]), radius_mm=float(p["radius_mm"]),
                           centers=[None if c is None else (float(c[0]), float(c[1])) for c in p.get("centers") or []])
@@ -4616,7 +4961,7 @@ def pass_stl_verdict(src: Candidate, dst: Candidate) -> bool:
 def verified_candidate_mesh(candidate: Candidate, mesh, *, log_cb=None):
     """`stack.verified_mesh` of the candidate's design (its own profile, its own FAIL layers allowed) — THE export
     check, once per design: the verdict (the mesh, or `stack.ExportRefused`) is kept on the candidate, so the CLI's
-    `save_candidate` and the app's Export (`gui.design._verified`) never check it twice nor disagree (v1.6 work-package, F3).
+    `save_candidate` and the app's Export (`gui.design._verified`) never check it twice nor disagree (v1.6, F3).
     A check that cannot run is a refusal with its reason: nothing is written on a guess.
 
     The verdict is also kept in the design's meta (``meta["stl_check"]`` {"key": `_design_key`, "ok", "reason"}; the
@@ -4659,7 +5004,8 @@ def verified_candidate_mesh(candidate: Candidate, mesh, *, log_cb=None):
         if not reused:
             try:
                 fails = S.fail_layers_of_statuses(H.layer_status_for(res)["statuses"])
-                out = S.verified_mesh(st, profile, mesh, design_fails=fails, log_cb=log_cb)
+                out = S.verified_mesh(st, profile, mesh, design_fails=fails, log_cb=log_cb,
+                                      known=getattr(st, "_gate_slice", None))     # 1.9 (W22): same input only
             except S.ExportRefused as exc:
                 out = exc
             except Exception as exc:
@@ -4693,7 +5039,7 @@ def save_candidate(candidate: Candidate, folder, *, overwrite: bool = False) -> 
     keys "stl", "plan_json", "lsp", "summary_json").  Refuses to write the source file or (without `overwrite`) any
     existing file.
 
-    v1.6 work-package (D4): the plan is checked first (`plan_reopen_check`: written, read back, sliced again — the same build,
+    v1.6 (D4): the plan is checked first (`plan_reopen_check`: written, read back, sliced again — the same build,
     0 FAIL; else `PlanReopenRefused` and nothing is written) and holds the design itself (its "design" block,
     `reopen_design_plan`).  The .lsp, the plan and the summary are written first and the STL last: when its check
     refuses it (`stack.ExportRefused`), the three files stay, the plan and the summary say why ("stl_refused", also in
@@ -4717,7 +5063,7 @@ def save_candidate(candidate: Candidate, folder, *, overwrite: bool = False) -> 
             raise ValueError(f"refusing to overwrite the source file {src}")
         if p.exists() and not overwrite:
             raise FileExistsError(f"{p} exists (pass overwrite=True to replace it)")
-    # v1.6 work-package (D4): the design is its plan — checked to reopen to the same build with 0 FAIL BEFORE anything is
+    # v1.6 (D4): the design is its plan — checked to reopen to the same build with 0 FAIL BEFORE anything is
     # written (the optimizer already checked this very text: its hash is in the stack's meta)
     st = candidate.stack
     doc = design_plan_doc(st, plan.profile, res)

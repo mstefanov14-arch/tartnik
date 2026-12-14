@@ -1,8 +1,9 @@
 """
-Blind QA (v0.8 desktop app) — "no fake controls" (Mike's brief §6, §8 phase 5: "No controls are merely decorative")
+Blind QA (v0.8 desktop app) — "no fake controls" (the GUI brief §6, §8 phase 5: "No controls are merely decorative")
 and "clear visual feedback for every user interaction" (§5.1): a control is enabled only when it can work, and what
 it does is visible.  Shortcuts and the settings search / reset (README *The desktop app*, docs/GUI.md §5).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import pytest
@@ -15,7 +16,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 from ajslice.tests.blind.test_v08_gui_common import (TILT30, click_slice, load, press, pump, settle, toasts,  # noqa
                                                      wait, win)  # noqa: F401  (fixture)
 
-#: work-package (2026-11-14; brief work-package, T-d, maintainer "Keep the plan" recorded date): one window for this module, reset
+#: (2026-11-14): one window for this module, reset
 #: between tests, and the app's slices shared (test_v08_gui_common.win, ajslice/tests/test_v17_t4.py)
 SHARED_WINDOW = True
 
@@ -79,7 +80,7 @@ def test_save_view_as_png_gives_feedback(win, tmp_path, monkeypatch):
 
 
 def test_disabled_controls_say_why(win):
-    """Empty window: whatever is disabled carries a tooltip with the reason (builders' own rule, docs/GUI.md §3.1)."""
+    """Empty window: whatever is disabled carries a tooltip with the reason (the GUI's own rule, docs/GUI.md §3.1)."""
     pump(0.1)
     silent = []
     for b in (win.header.export_btn, win.header.save_btn, win.inspector.action.primary):
@@ -160,7 +161,7 @@ def test_settings_search_and_reset(win):
     pump(0.05)
     shown = {getattr(r, "key", None) for rows in s._group_rows.values() for r in rows if r.isVisible()}
     assert {"clearance_um", "leaning_clearance_um"} <= shown
-    assert "droplet_um" not in shown
+    assert "arc_diameter_um" not in shown
     s.search.setText("")
     row = s.rows()["clearance_um"]
     type_into(row.field, "75")

@@ -1,5 +1,5 @@
 """
-ajslice.gui.inspector — the right panel (v0.8, module; desktop GUI design notes).
+ajslice.gui.inspector — the right panel (v0.8; docs/GUI.md §2).
 
 Tabs *Inspect · Flags · Lean · Notes* over a fixed **action bar** (estimate + the primary Slice / Generate; the
 progress card while slicing; the inline large-slice confirmation).  *Inspect* is a vertical split: the summary
@@ -98,17 +98,17 @@ class OpenCard(Card):
 
 
 # --------------------------------------------------------------------------- #
-# verdict (v1.0: critical information only by default — design specification)
+# verdict (v1.0: critical information only by default — docs/PLAN_v1.0.md §3 A)
 # --------------------------------------------------------------------------- #
 #: range sentences shown before "N more"
 MAX_LINES = 3
 
 # --------------------------------------------------------------------------- #
-# v1.6 work-package (Q6, process rule "yes"): under a verdict whose layer height or critical angle is not measured, what fails
+# v1.6: under a verdict whose layer height or critical angle is not measured, what fails
 # if they are off — "Layer 1.7–2.3 µm, angle 35–45° (est.): strict 0 fail · as set 0 · lenient 12" — from two
 # background re-slices of the same mesh at the same size (cancellable; the app never waits for them; numbers ours)
 # --------------------------------------------------------------------------- #
-#: the layer height is tried this share lower and higher, the critical angle this many degrees (work-package brief: ±15 %, ±5°)
+#: the layer height is tried this share lower and higher, the critical angle this many degrees (brief: ±15 %, ±5°)
 SENS_LAYER_SHARE = 0.15
 SENS_ANGLE_DEG = 5.0
 #: the re-slices start this long after the verdict shows (ms): a verdict replaced at once never starts them
@@ -183,15 +183,19 @@ def sensitivity_results(mesh: Any, profile: Any, *, as_set: int, as_set_layers: 
     the mesh the slice cut (already scaled) sliced again with the layer height and the critical angle changed
     (`sensitivity_cases`), one worker, `cancel` checked between layers (`progress.CancelToken`). `cancel_token`
     (the background job's own token, `tasks.CancelToken`) is checked before each case, so a stopped or superseded
-    job slices no further case; None checks nothing."""
+    job slices no further case; 1.9: it is checked between the layers of a case too (`tasks.SliceStop`), so a job
+    stopped without the inspector's own token (a newer request, the window's close) ends within a layer.  None checks
+    nothing."""
     import dataclasses
     from ..pipeline import slice_mesh_obj
+    from .tasks import SliceStop
+    stop = SliceStop(cancel, cancel_token) if cancel_token is not None else cancel
     out = []
     for h, c in sensitivity_cases(profile):
         if cancel_token is not None:
             cancel_token.check()
         p = dataclasses.replace(profile, layer_height_um=float(h), critical_angle_deg=float(c))
-        res = slice_mesh_obj(mesh.copy(), p, scale=1.0, workers=1, cancel=cancel, **(opts or {}))
+        res = slice_mesh_obj(mesh.copy(), p, scale=1.0, workers=1, cancel=stop, **(opts or {}))
         out.append((int(res.layer_status_counts().get("fail", 0)), int(res.plan.n_layers)))
     return [out[0], (int(as_set), None if as_set_layers is None else int(as_set_layers)), out[1]]
 
@@ -256,7 +260,7 @@ class PlainLineView(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(2)
         full = A.ui_marks(line.sentence)
-        shown, rest = split_line(full)                  # v1.3 (item 3): one line ≤ 100 characters; the rest: tooltip
+        shown, rest = split_line(full)                  # v1.3: one line ≤ 100 characters; the rest: tooltip
         html = A.esc(shown)
         if line.k0 is not None and ":" in shown:
             head, tail = shown.split(":", 1)
@@ -328,7 +332,7 @@ class VerdictView(QWidget):
         self.chips_row = QWidget()
         self.chips_row.setLayout(crow)
         self.card.body.addWidget(self.chips_row)
-        # v1.6 work-package: what fails if the layer height / critical angle are off (an unmeasured preset only)
+        # v1.6: what fails if the layer height / critical angle are off (an unmeasured preset only)
         self.sens = SensitivityLine()
         self.sens.hide()
         self.sens.stopRequested.connect(self.stop_sensitivity)
@@ -358,7 +362,7 @@ class VerdictView(QWidget):
                                       "first above the layer / time limits).")
         self.min_btn.clicked.connect(lambda: self.minSizeRequested.emit(float(self._min_h or 0.0)))
         self.card.body.addWidget(self.min_btn, 0, Qt.AlignmentFlag.AlignLeft)
-        # the "Slice as is / Optimize for AJ…" prompt (design specification E)
+        # the "Slice as is / Optimize for AJ…" prompt (PLAN_v1.0 §3 E)
         self.prompt = QFrame()
         self.prompt.setProperty("role", "prompt")
         self.prompt.setProperty("status", "fail")
@@ -374,8 +378,8 @@ class VerdictView(QWidget):
                                       "the ⋯ menu.")
         self.b_as_is.clicked.connect(self.sliceAsIsRequested)
         self.b_opt = Button("Optimize for AJ…", "primary", icon_name="scaling",
-                            tooltip="Redesign the shape so it prints: thicker, re-angled or coarser — never by removing "
-                                    "a part. Shows 2–3 candidates side by side; the original stays untouched.")
+                            tooltip="Redesign the shape so it prints: thicker, re-angled or coarser. Shows 2–3 "
+                                    "candidates side by side; the original stays untouched.")
         self.b_opt.clicked.connect(self.optimizeRequested)
         prow.addWidget(self.b_as_is)
         prow.addWidget(self.b_opt)
@@ -392,7 +396,7 @@ class VerdictView(QWidget):
         lay.addLayout(grid)
         # the v0.8 detail, collapsed (Engineering detail opens it)
         self.details = CollapsibleSection("Details", expanded=DETAIL["on"], key="details")
-        self.details.content.setProperty("uiText", "detail")      # v1.3 (item 3): the longer text lives here
+        self.details.content.setProperty("uiText", "detail")      # v1.3: the longer text lives here
         dl = self.details.body
         self.why = CollapsibleSection("Why", expanded=True)
         dl.addWidget(self.why)
@@ -504,7 +508,7 @@ class VerdictView(QWidget):
                 t.hide()
         # detail (collapsed)
         clear_layout(self.why.body)
-        for r in v.reasons:                            # v1.3 (item 3): core lines say "(est.)", no decision IDs
+        for r in v.reasons:                            # v1.3: core lines say "(est.)", no decision IDs
             self.why.body.addWidget(StatusLine(sev if sev != "ok" else "info", A.ui_marks(r), small=True))
         if v.min_size_none:
             self.why.body.addWidget(StatusLine("info", A.esc(v.min_size_none), small=True))
@@ -521,7 +525,7 @@ class VerdictView(QWidget):
             self.info_banner.setToolTip(info_detail or "")
         self._auto_sensitivity(v)
 
-    # ------------------------------------------------------------------ v1.6 work-package: the sensitivity line
+    # ------------------------------------------------------------------ v1.6: the sensitivity line
     def _auto_sensitivity(self, v: A.Verdict) -> None:
         """The window's current STL slice (its `ps`: the mesh it cut, the plan's profile) → `start_sensitivity`; any
         other plan (a generated structure, nothing to print) hides the line."""
@@ -629,7 +633,7 @@ def plain_text(html_text: str) -> str:
 # --------------------------------------------------------------------------- #
 # the layer inspector
 # --------------------------------------------------------------------------- #
-#: v1.6 work-package: the columns in words — "Layers", not "layers k"; the kinds in words, not code names
+#: v1.6: the columns in words — "Layers", not "layers k"; the kinds in words, not code names
 RANGE_COLUMNS = [("severity", "", "sev"), ("k", "Layers", "mono"), ("n", "How many", "int"), ("z", "Height (µm)", "mono"),
                  ("codes", "Kind", "text")]
 
@@ -696,7 +700,7 @@ class LayerPanel(QWidget):
             self.why.add_basis(w)
         self.body.addSpacing(6)
         self.ranges_sec = CollapsibleSection("All ranges", expanded=DETAIL["on"], key="ranges")
-        self.ranges_sec.content.setProperty("uiText", "detail")    # v1.3 (item 3): a collapsed Details section
+        self.ranges_sec.content.setProperty("uiText", "detail")    # v1.3: a collapsed Details section
         rl = self.ranges_sec.body
         self.ranges_head = overline("Failure ranges")
         rl.addWidget(self.ranges_head)
@@ -749,7 +753,7 @@ class LayerPanel(QWidget):
             self.chip.show()
         else:
             self.chip.hide()
-        # v1.6 work-package: one caption line (≤ 100 characters) — a layer with two reasons (a FAIL and a strut's one-drop
+        # v1.6: one caption line (≤ 100 characters) — a layer with two reasons (a FAIL and a strut's one-drop
         # WARN) says its first here and the rest leads its Why dropdown; the whole sentence is the line's tooltip
         full = A.ui_marks(lv.sentence or "")
         head, rest = split_line(full)
@@ -780,13 +784,13 @@ class LayerPanel(QWidget):
         self.question.setText(f"<b>{A.esc(lv.question or '')}</b>")
         self.question.setToolTip((lv.q_sev or "").upper() + (f" · {lv.q_codes}" if lv.q_codes else ""))
         rat = lv.rationale
-        if rest and rat is not None:                  # v1.6 work-package: the caption's rest leads the Why
+        if rest and rat is not None:                  # v1.6: the caption's rest leads the Why
             import dataclasses
             rat = dataclasses.replace(rat, bullets=[rest] + list(getattr(rat, "bullets", None) or []))
         self.why.set_rationale(rat)
         self.disagree.set("warn", A.esc(lv.disagree or ""))
         self.disagree.setVisible(bool(lv.disagree))
-        text = A.ui_marks(lv.text or "")              # v1.6 work-package: plain code names, no decision leftovers
+        text = A.ui_marks(lv.text or "")              # v1.6: plain code names, no decision leftovers
         if rest and rat is None:
             text = f"{rest}\n\n{text}" if text else rest
         self.text.setText(text)
@@ -794,7 +798,7 @@ class LayerPanel(QWidget):
         for o in lv.other:
             m = __import__("re").match(r"[A-Z_]+ \((FAIL|WARN|INFO)\):", o)
             s = m.group(1).lower() if m else "info"
-            # v1.6 (wave-1 suite, 2026-11-11): one flag's line can run past 40 words (the mesh OVERHANG note): shown
+            # v1.6 (2026-11-11): one flag's line can run past 40 words (the mesh OVERHANG note): shown
             # as short paragraphs (`ui.plain.split_para`), as every other dropdown text is
             paras = split_para(A.ui_marks(o)) or [""]
             html = A.esc(paras[0]) if len(paras) == 1 else "".join(
@@ -846,7 +850,7 @@ class LayerPanel(QWidget):
 # --------------------------------------------------------------------------- #
 #: v1.4 (R14): one row per run of layers (`adapters.group_flag_rows`), plain column names; the details before the
 #: coordinates (what a narrow panel must show)
-#: v1.6 work-package (review G3): "What" is the Inspect tab's plain sentence; "Details" the rule's own string
+#: v1.6: "What" is the Inspect tab's plain sentence; "Details" the rule's own string
 FLAG_COLUMNS = [("severity", "Severity", "sev"), ("sentence", "What", "text"), ("layers", "Layers", "mono"),
                 ("message", "Details", "text"), ("x_um", "x (µm)", "num"), ("y_um", "y (µm)", "num"),
                 ("features", "Part", "mono"), ("n", "Flags", "int"), ("lead", "Run", "text")]
@@ -856,7 +860,7 @@ SEV_RANK = {"fail": 0, "warn": 1, "info": 2, "ok": 3}
 
 
 def flag_rank(row: dict) -> float:
-    """FAIL first, then WARN, INFO; within one severity whole-model flags (no k) first, then by k (QA #13)."""
+    """FAIL first, then WARN, INFO; within one severity whole-model flags (no k) first, then by k."""
     k = row.get("k")
     return SEV_RANK.get(str(row.get("severity") or "").lower(), 4) * 1e9 + (0 if k is None else float(k) + 1)
 
@@ -894,7 +898,7 @@ class FlagsTab(QWidget):
         self.count = label("", "caption")
         lay.addWidget(self.count)
         self.legend = CollapsibleSection("What each kind means", expanded=False)
-        self.legend.content.setProperty("uiText", "detail")       # v1.3 (item 3): a collapsed Details section
+        self.legend.content.setProperty("uiText", "detail")       # v1.3: a collapsed Details section
         self.legend_text = label("", "caption", wrap=True)
         self.legend.body.addWidget(self.legend_text)
         lay.addWidget(self.legend)
@@ -907,7 +911,7 @@ class FlagsTab(QWidget):
                                          "n": "Flags in the row — one per layer"})
         # the message takes the remaining width (full text in its tooltip); in a narrow inspector (< 560 px) the code
         # joins the message ("CODE · message", two lines per row) and the coordinates give way — widen the inspector
-        # to see them as columns (QA #13, round 2).  v1.6 work-package (G3): narrow, a row is "Layers 1–199 · <the plain
+        # to see them as columns (round 2).  v1.6 (G3): narrow, a row is "Layers 1–199 · <the plain
         # sentence>" alone (the rule's string: its tooltip, under "Details"), with no header row over it
         self.table = DataTable(self.model, stretch_col=3, initial_sort=(0, Qt.SortOrder.AscendingOrder),
                                narrow=(560, (1, 2, 4, 5, 6, 7)), two_line_col=3,
@@ -932,7 +936,7 @@ class FlagsTab(QWidget):
         a_none.triggered.connect(lambda: self._set_all(False))
         self.codes_menu.addSeparator()
         for c in self._codes:
-            a = self.codes_menu.addAction(H.code_short(c).capitalize())     # v1.4 (R14) / v1.6 work-package: words only
+            a = self.codes_menu.addAction(H.code_short(c).capitalize())     # v1.4 (R14) / v1.6: words only
             a.setCheckable(True)
             a.setChecked(True)
             a.setToolTip(A.ui_marks(H.CODE_INFO.get(c, ("", ""))[1]))
@@ -973,7 +977,7 @@ class FlagsTab(QWidget):
         groups = A.group_flag_rows(rows)                # v1.4 (R14): one row per run of layers
         self.model.set_rows(groups)
         self.table.setColumnHidden(FLAG_LEAD_COL, True)
-        # v1.6 work-package (G3): one count — the rows, as the tab says (one row per run of layers)
+        # v1.6 (G3): one count — the rows, as the tab says (one row per run of layers)
         self.count.setText(f"{len(groups):,} row{'s' if len(groups) != 1 else ''}, one per run of layers — hover a "
                            "row for its details")
         self.empty.setVisible(not rows)
@@ -994,6 +998,10 @@ class LeanTab(QWidget):
         lay.setSpacing(8)
         self.basis = label("", "caption", wrap=True)
         lay.addWidget(self.basis)
+        # a fitted preset's growth range (or a growth margin): the growth the leans were judged at, in words
+        self.growth = label("", "caption", wrap=True)
+        self.growth.hide()
+        lay.addWidget(self.growth)
         self.empty = Banner("info", "No pillar columns in this plan.")
         lay.addWidget(self.empty)
         self.model = RowsModel(row_fail_key="below_critical")
@@ -1001,12 +1009,16 @@ class LeanTab(QWidget):
         self.table.setToolTip("Rows in the fail colour lean below the critical angle.")
         lay.addWidget(self.table, 1)
 
-    def set_lean(self, rows: list[dict], basis: str) -> None:
+    def set_lean(self, rows: list[dict], basis: str, growth: Optional[str] = None) -> None:
         # v1.4 (R14): one plain line; the basis and the formula are its tooltip; the columns in words
         self.basis.setText("How far each column leans from flat (90° = vertical). Red rows lean below the critical "
                            "angle.")
         self.basis.setToolTip(A.plain_marks(basis[:1].upper() + basis[1:]) + ". Lean = atan(layer height / the "
                               "column's sideways step per layer).")
+        # `growth` (services.plain.growth_assumed): the leans were judged at a growth other than the layer height
+        self.growth.setText(f"Judged at {growth}." if growth else "")
+        self.growth.setToolTip(A.plain_marks(basis[:1].upper() + basis[1:]) + "." if growth else "")
+        self.growth.setVisible(bool(growth))
         self.empty.setVisible(not rows)
         self.table.setVisible(bool(rows))
         if rows:
@@ -1218,7 +1230,7 @@ class ProgressCard(QWidget):
             self.thumb.setPixmap(pm.scaled(70, 70, Qt.AspectRatioMode.KeepAspectRatio,
                                            Qt.TransformationMode.SmoothTransformation))
         seq = snap.get("preview_seq", 0)
-        # QA v1.0 p7: the caption is the layer only; what the thumbnail is (and which stage drew it) is the tooltip
+        # v1.0: the caption is the layer only; what the thumbnail is (and which stage drew it) is the tooltip
         k = snap.get("preview_k")
         self.thumb_cap.setText((f"Layer {int(k)}" if k is not None else "Latest layer") if seq else "")
         self.thumb_cap.setVisible(bool(seq))
@@ -1231,6 +1243,8 @@ class ProgressCard(QWidget):
 
 
 class ConfirmCard(Banner):
+    """The large-slice confirm: Continue / Cancel.  1.9 (B2): no *Suggested size* button — the confirm asks about
+    the time, never for another height (`suggestedRequested` is kept for the window's connection; nothing emits it)."""
     continueRequested = Signal()
     suggestedRequested = Signal()
     cancelRequested = Signal()
@@ -1239,16 +1253,13 @@ class ConfirmCard(Banner):
         super().__init__("warn", "", title="Confirm a large slice", parent=parent)
         self.b_go = Button("Continue", "primary")
         self.b_go.clicked.connect(self.continueRequested)
-        self.b_sug = Button("Suggested size", "secondary")
-        self.b_sug.clicked.connect(self.suggestedRequested)
         self.b_no = Button("Cancel", "ghost")
         self.b_no.clicked.connect(self.cancelRequested)
         self.add_action(self.b_go)
-        self.add_action(self.b_sug)
         self.add_action(self.b_no)
         self.finish_actions()
-        for b in (self.b_go, self.b_sug, self.b_no):
-            b.setAutoDefault(True)              # Enter clicks the focused button (Continue has the focus — QA #4)
+        for b in (self.b_go, self.b_no):
+            b.setAutoDefault(True)              # Enter clicks the focused button (Continue has the focus)
 
     def keyPressEvent(self, ev) -> None:
         if ev.key() == Qt.Key.Key_Escape:
@@ -1259,19 +1270,13 @@ class ConfirmCard(Banner):
             return
         super().keyPressEvent(ev)
 
-    def set_body(self, html: str, suggested_enabled: bool, suggested_tip: str = "", method: str = "") -> None:
-        """v1.3 (item 3): the first line on the card; the suggestion and the caption ("Asked above … · Enter =
-        Continue, Esc = Cancel") in its tooltip — the suggestion also on *Suggested size*'s."""
+    def set_body(self, html: str, suggested_enabled: bool = False, suggested_tip: str = "", method: str = "") -> None:
+        """v1.3: the first line on the card; the caption ("Asked above … · Enter = Continue, Esc = Cancel")
+        in its tooltip.  1.9 (B2): the suggestion arguments are ignored (no *Suggested size* button)."""
         lines = [x for x in str(html or "").split("<br>") if x.strip()]
         self.set("warn", lines[0] if lines else "")
         rest = [plain_text(x) for x in lines[1:]]
         self.setToolTip("\n".join(rest))
-        sug = next((x for x in rest if x.startswith("The suggested scale")), "")
-        self.b_sug.setEnabled(suggested_enabled)
-        self.b_sug.setToolTip(suggested_tip if not suggested_enabled else
-                              (sug + "\n\n" if sug else "")
-                              + "Slices at the suggestion's exact scale factor (asks again if that is still above the "
-                              "limits)." + (f"\n\nHow it is found: {method}" if method else ""))
 
 
 class ActionBar(QFrame):
@@ -1281,6 +1286,7 @@ class ActionBar(QFrame):
     reviewValues = Signal()
     cancelRequested = Signal()            # v1.1 (G2): the idle page's Cancel (a lattice Generate)
     confirmToggled = Signal(bool)         # v1.4 (R06): "These are my values", ticked beside Slice
+    secondaryClicked = Signal()           # 1.9 (B7): the button beside the primary one (Regenerate beside Export…)
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -1298,7 +1304,7 @@ class ActionBar(QFrame):
         il.addWidget(self.estimate)
         self.gate = StatusLine("warn", "", small=True)
         il.addWidget(self.gate)
-        # v1.4 (R06, maintainer: "options being enabled AFTER the steps that are required of them"): the step Slice waits
+        # v1.4 (R06: options are enabled only after the steps they need): the step Slice waits
         # for sits right above it — a check box whose label IS the three values ("Droplet 30 µm · layer 2 µm · angle
         # 40°"): ticking it ticks *These are my values* (Settings › Process); *Change…* opens them there
         self.mine_w = QWidget()
@@ -1306,12 +1312,13 @@ class ActionBar(QFrame):
         mrow.setContentsMargins(0, 0, 0, 0)
         mrow.setSpacing(8)
         self.mine = QCheckBox("")
-        self.mine.setToolTip("These are my values: records droplet, layer height and critical angle as yours (the same "
+        self.mine.setToolTip("These are my values: records arc diameter, layer height and critical angle as yours (the "
+                             "same "
                              "box as Settings › Process). Slice waits for it — the values are never assumed.")
         self.mine.toggled.connect(self.confirmToggled)
         mrow.addWidget(self.mine, 0)
         mrow.addStretch(1)
-        self.gate_link = Button("Change…", "link", tooltip="Settings › Process: droplet, layer height and "
+        self.gate_link = Button("Change…", "link", tooltip="Settings › Process: arc diameter, layer height and "
                                                            "critical angle")
         self.gate_link.clicked.connect(self.reviewValues)
         mrow.addWidget(self.gate_link, 0)
@@ -1319,7 +1326,7 @@ class ActionBar(QFrame):
         self.mine_w.hide()
         self.note = StatusLine("info", "", small=True)
         il.addWidget(self.note)
-        self.est_bar = ProgressBar()                   # v1.3 (item 5): the estimate's progress (hidden otherwise)
+        self.est_bar = ProgressBar()                   # v1.3: the estimate's progress (hidden otherwise)
         il.addWidget(self.est_bar)
         brow = QHBoxLayout()
         brow.setSpacing(8)
@@ -1327,6 +1334,11 @@ class ActionBar(QFrame):
         self.primary.clicked.connect(self.primaryClicked)
         self.primary.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         brow.addWidget(self.primary, 1)
+        # 1.9 (B7): a second action beside the primary one, shown only when a page asks for it (Regenerate)
+        self.second = Button("Regenerate", "secondary", icon_name="refresh-cw", large=True)
+        self.second.clicked.connect(self.secondaryClicked)
+        self.second.hide()
+        brow.addWidget(self.second, 0)
         self.cancel = Button("Cancel", "danger", icon_name="octagon-x", large=True,
                              tooltip="Stops the work in the background — nothing is made (Esc).")
         self.cancel.clicked.connect(self.cancelRequested)
@@ -1351,9 +1363,14 @@ class ActionBar(QFrame):
     def set_idle(self, text: str, *, enabled: bool, estimate: str = "", gate: Optional[tuple[str, str]] = None,
                  review_link: bool = False, note: Optional[str] = None, icon_name: str = "play",
                  tooltip: str = "", cancel: Optional[str] = None, estimate_tip: str = "",
-                 confirm_values: str = "", role: str = "primary") -> None:
+                 confirm_values: str = "", role: str = "primary", second: Optional[str] = None,
+                 second_tip: str = "") -> None:
         self.stack.setCurrentIndex(0)
         self.primary.setText(text)
+        self.second.setVisible(bool(second) and not cancel)    # 1.9 (B7): e.g. Regenerate beside Export…
+        if second:
+            self.second.setText(second)
+            self.second.setToolTip(second_tip)
         if self.primary.property("role") != role:       # v1.4 (R24): Export… after a failing slice is secondary —
             self.primary.set_role(role)                 # Optimize for AJ… above is the main way on
         self.primary.set_icon_name(icon_name)
@@ -1372,7 +1389,7 @@ class ActionBar(QFrame):
         self.gate.setVisible(bool(gate))
         if gate:
             self.gate.set(gate[0], gate[1])
-        self.gate.setToolTip(tooltip if gate else "")     # v1.3 (item 3): the gate's longer story
+        self.gate.setToolTip(tooltip if gate else "")     # v1.3: the gate's longer story
         self.gate_link.setVisible(review_link)
         self.mine_w.setVisible(review_link)              # v1.4 (R06): the box beside Slice while it waits for it
         self.mine.setText(confirm_values or "These are my values")
@@ -1482,7 +1499,7 @@ class Inspector(QFrame):
             self.tabs.setCurrentIndex(0)
         self.verdict.setVisible(on)
         if not on:
-            self.verdict.stop_sensitivity(hide=True)          # v1.6 work-package: no plan, no re-slices
+            self.verdict.stop_sensitivity(hide=True)          # v1.6: no plan, no re-slices
             self.electrode.hide()
         self.layer.setVisible(on)
         if on and not self._split_set:
@@ -1493,7 +1510,7 @@ class Inspector(QFrame):
         if on:
             self.fit_split()
 
-    # ------------------------------------------------------------------ the summary / layer split (QA #17, #24)
+    # ------------------------------------------------------------------ the summary / layer split (#24)
     LAYER_MIN = 150                     # v1.0: the decluttered layer panel (title, one sentence, its Why) needs less
 
     def fit_split(self) -> None:
@@ -1594,5 +1611,5 @@ class Inspector(QFrame):
         return bool(DETAIL["on"])
 
     def set_flag_count(self, n_fail_warn: int) -> None:
-        """v1.6 work-package (G3): `n_fail_warn` = the FAIL / WARN rows (runs of layers) the tab lists — the caption's count."""
+        """v1.6 (G3): `n_fail_warn` = the FAIL / WARN rows (runs of layers) the tab lists — the caption's count."""
         self.tabs.setTabText(1, f"Flags · {n_fail_warn:,}" if n_fail_warn else "Flags")

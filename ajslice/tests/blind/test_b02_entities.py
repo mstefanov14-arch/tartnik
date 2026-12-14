@@ -171,10 +171,6 @@ def test_prg_check_on_reference_r15_array():
     prg = _bt.REPO / "fixtures" / "reference_prg" / "Pillar_arrary_4mm_x_4_mm_R15.prg"
     if not prg.exists():
         pytest.skip("Lab reference .prg fixtures excluded from public repository")
-    if not prg.exists():
-        pytest.skip("Lab reference .prg fixtures excluded from public repository")
-    if not prg.exists():
-        pytest.skip("Lab reference .prg fixtures excluded from public repository")
     r = _bt.cli("prg-check", prg, "--expect", 2430)
     assert r.rc == 0 and "2430" in r.out and "0.0150" in r.out
     assert _bt.cli("prg-check", prg, "--expect", 2429).rc == 1

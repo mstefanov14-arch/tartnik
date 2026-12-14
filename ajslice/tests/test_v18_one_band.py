@@ -1,4 +1,4 @@
-"""1.8 wave 3, package F2 (D-170, triage items 3 and 4; docs/v1.8/ONE_BAND.md): the two rules brought in line with
+"""1.8 F2 (triage items 3 and 4; docs/v1.8/ONE_BAND.md): the two rules brought in line with
 their written form.
 
 * Item 4 — a drop column gets the warning band of RULES P-4, as any section: a step whose printed drop juts past the
@@ -7,10 +7,11 @@ their written form.
 * Item 3 — one clearance for every pair of printed edges, the one grown with the stack height (pillar–pillar and
   converging columns included).
 
-Every shape is SYNTHETIC, built in code, at presets 300 (Mike's values: 30 µm droplet, 2 µm layer, 40°) and 300-LFP.
+Every shape is SYNTHETIC, built in code, at presets 300 (the values: 30 µm droplet, 2 µm layer, 40°) and 300-LFP.
 Each column verdict is also measured with the rule module (`rules.morph`: printed discs and `reaches_beyond`), which
 does not use the changed code.  Numbers are ours.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import math
@@ -28,7 +29,7 @@ PRESETS = ("300", "300-LFP")
 
 def _prof(preset: str) -> ProcessProfile:
     if preset == "300":
-        return ProcessProfile.from_nozzle(300, droplet_um=30, layer_height_um=2, critical_angle_deg=40)
+        return ProcessProfile.from_nozzle(300, arc_diameter_um=30, layer_height_um=2, critical_angle_deg=40)
     return ProcessProfile.from_nozzle("300-LFP")
 
 
@@ -77,7 +78,7 @@ def _plan(p, *cols, paths=()):
     return BuildPlan(name="SYNTH_one_band", profile=p, columns=list(cols), paths=list(paths), cal_box_mm=None)
 
 
-# ----------------------------------------------------------------------------------------------- item 4
+# -----------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("preset", PRESETS)
 def test_step_under_one_delta_passes(preset):
     p = _prof(preset)
@@ -170,7 +171,7 @@ def test_a_drop_that_shrinks_within_the_step_passes(preset):
 @pytest.mark.parametrize("preset", PRESETS)
 def test_a_drop_that_grows_with_its_centre_within_the_step_is_supports(preset):
     """Centre step 0.5 δ and the ArcR grows 1 δ: ANGLE does not judge it (its centre is within the angle) — a drop
-    whose size changes is SUPPORT's, judged against everything printed below (v1.6 WP-A3), as before this package."""
+    whose size changes is SUPPORT's, judged against everything printed below (v1.6), as before this package."""
     p = _prof(preset)
     d = _delta(p)
     radii = {k: p.arc_r_mm + d for k in range(10, 16)}
@@ -202,7 +203,7 @@ def test_a_measured_step_limit_keeps_its_fail():
     assert ("ANGLE", "warn") in got and ("STEP", "fail") in got
 
 
-# ----------------------------------------------------------------------------------------------- item 3
+# -----------------------------------------------------------------------------------------------
 def _two_pillars(p, gap_mm, n=50):
     r = printed_arc_radius_for(p, p.arc_r_mm)
     a = Column(id="A", centers=[(k, 0.0, 0.0) for k in range(n)], radius_mm=p.arc_r_mm, layer_name="PILLAR_A")

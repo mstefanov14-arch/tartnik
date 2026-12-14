@@ -1,5 +1,5 @@
 """
-ajslice.gui.view2d — the 2D layer view of the workspace (v0.8, module): pyqtgraph, equal aspect, µm axes.
+ajslice.gui.view2d — the 2D layer view of the workspace (v0.8): pyqtgraph, equal aspect, µm axes.
 
 The native version of `preview.frames.LayerSweep.frame` (+ the overlays of `preview.explain_view.explain_png`):
 
@@ -15,7 +15,8 @@ The native version of `preview.frames.LayerSweep.frame` (+ the overlays of `prev
 * "nothing printed on this layer" in the middle when that is the case.
 
 View options (toolbar toggles): layer k − 1 · removed contours · bead width (paths stroked at the printed line width
-`profile.line_width_mm`, pillar Arcs as their Ø 2·ArcR discs) · print order (`lisp.order.layer_entities`: travel dashed,
+`profile.line_width_mm` — with a width table at the bead width of the stack under each path,
+`coverage.bead_layers` — pillar Arcs as the discs they print, `model.printed_arc_radius_for`) · print order (`lisp.order.layer_entities`: travel dashed,
 the visiting order numbered) · ruler (drag to measure, µm) · cursor read-out (x, y µm).
 
 The frame is the whole plan's (`frames.plan_bounds`, 6 % margin): scrubbing never jumps or rescales.  Mouse: left drag
@@ -318,7 +319,7 @@ class ScreenLayer(pg.GraphicsObject):
                 r = QRectF(q.x() + 8, q.y() + 4, tw, th)
             if not vr.adjusted(-40, -40, 40, 40).contains(q):
                 continue
-            # inside the plot: flip to the other side of the point rather than clip at an edge (QA #17)
+            # inside the plot: flip to the other side of the point rather than clip at an edge
             inner = vr.adjusted(3, 3, -3, -3)
             if r.right() > inner.right():
                 r.moveRight(min(inner.right(), q.x() - 8))
@@ -516,7 +517,7 @@ class LayerView(QtWidgets.QWidget):
         self.caption.set_palette(pal, self.colors)
         self.ruler_item.setPen(_pen(self.colors["measure"], 1.6))
         # pyqtgraph's GraphicsView caches its background (CacheBackground): drop the cached fade, or the old theme's
-        # background stays until the next resize (QA #1)
+        # background stays until the next resize
         self.canvas.resetCachedContent()
         self.canvas.viewport().update()
         self.redraw()
@@ -540,6 +541,20 @@ class LayerView(QtWidgets.QWidget):
             if sc is not None:
                 sc.removeItem(ch)
 
+    def ink_colors(self, k: int) -> dict:
+        """The colours layer k's deposits are drawn in: the view's own, or (1.9, rows C2 / C3: a plan of several
+        inks, `inkplan.InkPlanData`) its printable deposits in the colour of the ink that prints the layer — flagged
+        deposits keep their WARN / FAIL colours.  A single-ink plan gets `self.colors` itself (drawn as before)."""
+        ink = getattr(self.pd, "ink", None) if self.pd is not None else None
+        col = ink.color_at(k, self.colors) if ink is not None else None
+        if col is None:
+            return self.colors
+        c = dict(self.colors)
+        c["ok"] = c["wall"] = c["outline"] = c["deposit"] = col
+        c["fill"] = VD.mix(col, self.colors["viewport_bottom"], 0.25)
+        c["frame"] = VD.mix(col, self.colors["viewport_bottom"], 0.45)
+        return c
+
     def redraw(self):
         import time
         t0 = time.perf_counter()
@@ -554,7 +569,7 @@ class LayerView(QtWidgets.QWidget):
             return
         k = pd.clamp(self.k)
         g = pd.layer(k)
-        c = self.colors
+        c = self.ink_colors(k)
         lw_um = float(pd.profile.line_width_mm) * 1000.0
         # calibration square (clipped by the view when the structure is small)
         cb = pd.cal_box_um()
@@ -576,18 +591,34 @@ class LayerView(QtWidgets.QWidget):
             gb = pd.layer(k - 1)
             lines = gb.lines()
             if lines:
-                self._add(self.group, lines_path(lines), _pen(c["layer_below"], 1.0, alpha=0.85, dash=(3, 2)), z=6)
+                cb = c["layer_below"]
+                if getattr(pd, "ink", None) is not None:      # 1.9 (C2): in its own ink's colour, dimmed
+                    cb = VD.mix(self.ink_colors(k - 1)["deposit"], self.colors["layer_below"], 0.4)
+                self._add(self.group, lines_path(lines), _pen(cb, 1.0, alpha=0.85, dash=(3, 2)), z=6)
         # bead width (printed footprint) under the centrelines
         if self.opts["bead"]:
             for key, lines in g.paths.items():
                 col = c[key] if key in c else c["wall"]
-                pen = _pen(col, lw_um, alpha=0.30, cosmetic=False)
-                self._add(self.group, lines_path(lines), pen, z=8)
+                # each bead at its own width (the stack height under it); one group per width, in drawing order
+                ws = g.path_w.get(key) or [lw_um] * len(lines)
+                by_w: dict = {}
+                for ln, w in zip(lines, ws):
+                    by_w.setdefault(w, []).append(ln)
+                for w, group in by_w.items():
+                    pen = _pen(col, w, alpha=0.30, cosmetic=False)
+                    self._add(self.group, lines_path(group), pen, z=8)
             by_st: dict = {}
             for (x, y, r, st) in g.discs:
                 by_st.setdefault(st, QtGui.QPainterPath()).addEllipse(QPointF(x, y), r, r)
             for st, path in by_st.items():
                 self._add(self.group, path, None, QtGui.QBrush(_qc(c[st], 0.28)), z=8)
+            if g.ref:                               # the reference set's drop and wall at their printed size
+                rp = QtGui.QPainterPath()
+                for (x, y, r) in g.ref_discs:
+                    rp.addEllipse(QPointF(x, y), r, r)
+                self._add(self.group, rp, None, QtGui.QBrush(_qc(c["ref_set"], 0.28)), z=8)
+                self._add(self.group, lines_path(g.ref[1:]),
+                          _pen(c["ref_set"], g.ref_wall_w or lw_um, alpha=0.30, cosmetic=False), z=8)
         # left-out drops (growth matching): not printed
         if g.left_out:
             self._add(self.group, lines_path(g.left_out), _pen(c["dropped"], 1.0, dash=(2, 2)), z=9)
@@ -598,6 +629,8 @@ class LayerView(QtWidgets.QWidget):
         for key, lines in g.paths.items():
             col = c[key] if key in c else c["wall"]
             self._add(self.group, lines_path(lines), _pen(col, 2.0 if key in ("warn", "fail") else 1.3, alpha=da), z=10)
+        if g.ref:                                   # the reference pillar and wall beside the part, in their colour
+            self._add(self.group, lines_path(g.ref), _pen(c["ref_set"], 1.4, alpha=da), z=10)
         for (x, y, n) in g.extra:
             self._labels.append(dict(x=x, y=y, text=f"×{n}", role="extra", prio=6))
         # flags of the layer
@@ -605,7 +638,7 @@ class LayerView(QtWidgets.QWidget):
         for i, m in enumerate(marks):
             self._marks.append(dict(x=m["x"], y=m["y"], kind="x", sev=m["sev"]))
             if i < MAX_CODE_LABELS:
-                # v1.6 work-package: the kind in words ("column lean"), not the code's name
+                # v1.6: the kind in words ("column lean"), not the code's name
                 self._labels.append(dict(x=m["x"], y=m["y"], text=", ".join(VD.code_words(m["codes"])), role="code",
                                          sev=m["sev"], prio=2))
         self._draw_order()
@@ -738,7 +771,7 @@ class LayerView(QtWidgets.QWidget):
             self.layout_hud()
             return
         if pd.n == 0:
-            # a plan with no layers (a zero-height mesh): an empty state, never an exception (QA #2)
+            # a plan with no layers (a zero-height mesh): an empty state, never an exception
             self.caption.set_lines([[("No layers", "title"), (" — nothing to print", "body")]])
             self.legend.set_entries([])
             self._message("Nothing to print", "the plan has no layers (a zero-height model has none to slice)")
@@ -753,12 +786,22 @@ class LayerView(QtWidgets.QWidget):
                 bits.append(f"{g.n_arcs:,} pillar centres")
         if g.n_paths:
             bits.append(f"{g.n_paths:,} path{'s' if g.n_paths != 1 else ''}")
+        if g.ref:
+            bits.append("+ reference set")
         if g.n_dropped:
             bits.append(f"not printed: {g.n_dropped:,} contour{'s' if g.n_dropped != 1 else ''}")
         n_flag = len(self._marks)
         if n_flag:
             bits.append(f"{n_flag:,} flagged spot{'s' if n_flag != 1 else ''} (×)")
         lines = [[(f"Layer {k:,}", "title")] + ([(" · " + " · ".join(bits), "body")] if bits else [])]
+        ink = getattr(pd, "ink", None)
+        if ink is not None:                         # 1.9 (C2 / C3): which ink prints this layer, the order in words
+            rl = ink.run_line(k)
+            if rl:
+                lines.append([(rl, "accent")])
+            ol = ink.order_line()
+            if ol:
+                lines.append([(ol, "body")])
         exd = self.ex
         if exd and isinstance(exd, dict) and exd.get("ex") is not None:
             ex = exd["ex"]
@@ -785,8 +828,14 @@ class LayerView(QtWidgets.QWidget):
                            "travel")])
         if self.opts["bead"]:
             lw = float(pd.profile.line_width_mm) * 1000.0
-            lines.append([(f"bead width: paths at the {VD.fmt_um(lw, 1)} printed line, pillar Arcs as their "
-                           "Ø 2·ArcR disc", "body")])
+            ws = sorted({w for v in g.path_w.values() for w in v}) if pd.profile.width_table() else []
+            if not ws or (len(ws) == 1 and ws[0] == lw):
+                lines.append([(f"bead width: paths at the {VD.fmt_um(lw, 1)} printed line, pillar Arcs as the "
+                               "disc they print", "body")])
+            else:                                       # the bead at the stack height under it (width table)
+                bw = VD.fmt_um(ws[0], 1) if len(ws) == 1 else f"{VD.fmt_num(ws[0], 1)}–{VD.fmt_um(ws[-1], 1)}"
+                lines.append([(f"bead width: paths at {bw} by stack height, pillar Arcs as the disc they print",
+                               "body")])
         if self.print_on and self._print_caption:
             lines[0] = list(lines[0]) + [(" · ", "body")] + list(self._print_caption)
         self.caption.set_lines(lines)
@@ -807,19 +856,27 @@ class LayerView(QtWidgets.QWidget):
         pd = self.pd
         k = g.k
         out = []
+        ink = getattr(pd, "ink", None)
+        if ink is not None:                         # 1.9 (C2 / C3): the inks, this layer's marked
+            out += ink.legend(c, k)
         for st, word in (("ok", "✓ ok"), ("warn", "▲ WARN"), ("fail", "✕ FAIL")):
-            if g.arcs.get(st):
+            if g.arcs.get(st) and not (ink is not None and st == "ok"):
                 out.append(("ring", c[st], f"pillar Arc {word}"))
         for kind in ("wall", "outline", "fill", "frame"):
-            if g.paths.get(kind):
+            if g.paths.get(kind) and ink is None:
                 out.append(("line", c[kind], f"{kind} path"))
         for st, word in (("warn", "▲ WARN"), ("fail", "✕ FAIL")):
             if g.paths.get(st):
                 out.append(("thick", c[st], f"path {word} (flagged)"))
+        if g.ref:
+            out.append(("ring", c["ref_set"], "reference set"))
         if g.left_out:
             out.append(("dash", c["dropped"], "drop left out (growth matching)"))
         if self.opts["below"] and k > 0 and pd.layer(k - 1).lines():
-            out.append(("dash", c["layer_below"], f"layer {k - 1:,} (below)"))
+            cb = c["layer_below"]
+            if ink is not None:
+                cb = VD.mix(self.ink_colors(k - 1)["deposit"], c["layer_below"], 0.4)
+            out.append(("dash", cb, f"layer {k - 1:,} (below)"))
         if g.section:
             out.append(("dot", c["section"], "slice section (design)"))
         if self.opts["removed"] and g.dropped:
@@ -835,14 +892,15 @@ class LayerView(QtWidgets.QWidget):
                 out.append(("dash", c["ok"], "reach limit (allowed step)"))
             if getattr(ex, "spots", None):
                 out.append(("badge", c["fail"], "overhang spot (numbered)"))
-        if self.opts["bead"] and (g.paths or g.discs):
+        if self.opts["bead"] and (g.paths or g.discs or g.ref):
             out.append(("fill", c["deposit"], "printed width (bead)"))
         if self.opts["order"]:
             out.append(("dash", c["travel"], "travel, visiting order numbered"))
         if self.print_on and self._tl is not None:
-            out.append(("thick", c["deposit"], "printed bead (at its width)"))
+            cd = self.ink_colors(k)["deposit"]
+            out.append(("thick", cd, "printed bead (at its width)"))
             if any(st.kind == "drop" for st in self._tl.strokes):
-                out.append(("fill", c["deposit"], "drop (disc)"))
+                out.append(("fill", cd, "drop (disc)"))
             out.append(("dash", c["travel"], "travel (no ink)"))
             out.append(("ring", self.pal["accent"][:7], "nozzle"))
             if self._pbelow:
@@ -1035,7 +1093,7 @@ class LayerView(QtWidgets.QWidget):
             return
         s = min(max(float(s), 0.0), tl.total)
         n = tl.done_count(s)
-        c = self.colors
+        c = self.ink_colors(self.k)                 # 1.9 (C2): the beads of an ink plan in their ink's colour
         if force or n < self._pdone or s < self._ps:
             self._pdone = 0
             self._pdone_paths: dict = {}

@@ -5,7 +5,7 @@ ajslice.preview.mesh3d — plotly 3D views.
   ``face_mask`` is True (``OverhangReport.face_mask``: down-facing faces whose
   inclination acos(n·−Z) from the substrate is below the critical angle, faces
   on the substrate excluded) and steel grey elsewhere.  The fraction quoted in
-  the title is the AREA fraction from the overhang report when given (the Rule R-01
+  the title is the AREA fraction from the overhang report when given (the
   quantity), not the face count.
 * :func:`plan_figure_3d` — a cheap "what AutoLISP will build" view of a
   BuildPlan: every column as a 3D polyline through its arc centres at
@@ -235,7 +235,7 @@ def plan_figure_3d(plan: BuildPlan, title: str = "", max_paths: int = 400,
     groups: dict[str, dict[str, list]] = {s: dict(x=[], y=[], z=[], text=[]) for s in ("ok", "warn", "fail")}
     marks: dict[str, dict[str, list]] = {s: dict(x=[], y=[], z=[], text=[]) for s in ("warn", "fail")}
     for c in plan.columns:
-        lean = c.min_lean_deg if c.lean_deg else _column_min_lean(c, dz)
+        lean = c.min_lean_deg if c.lean_deg else _column_min_lean(c, p.lean_dz_mm(dz, "pillar"))
         pts = list(c.centers)
         sts = [column_status(c, k, flag_idx) for (k, _, _) in pts]
         i = 1

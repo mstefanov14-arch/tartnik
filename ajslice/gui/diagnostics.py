@@ -1,5 +1,5 @@
 """
-ajslice.gui.diagnostics — Help › Save diagnostics… (v1.1 Phase 3, module; design specification D7).
+ajslice.gui.diagnostics — Help › Save diagnostics… (v1.1 Phase 3; docs/PLAN_v1.1.md D7).
 
 A zip for a bug report, written to a folder the user picks, after the sheet has shown every file and its size:
 
@@ -116,7 +116,7 @@ def versions() -> dict:
             d[m] = str(getattr(mod, "__version__", "") or "")
         except Exception:
             d[m] = None
-    try:                                              # module's appinfo when in this build (About uses it too)
+    try:                                              # The appinfo when in this build (About uses it too)
         from .. import appinfo as AI
         d["build"] = AI.build_info()
         d["preset_table"] = AI.preset_table_info()
@@ -159,7 +159,8 @@ def settings_doc(win: Any) -> dict:
            else None, "card": card_state(win.struct_card), "source": getattr(win, "_view", None)}
     if prof is not None:
         import dataclasses
-        p = dataclasses.asdict(prof)
+        from ..model import profile_asdict
+        p = profile_asdict(prof)
         p["user_supplied"] = list(p.get("user_supplied") or ())
         doc["active_profile"] = p
         from .settings import NUM
@@ -227,7 +228,8 @@ def optimizer_doc(win: Any) -> Optional[dict]:
             for c, n in zip(list(raw), res.get("fail_layers") or []):
                 m = getattr(c, "metrics", None)
                 cands.append({"name": getattr(c, "name", ""), "intent": getattr(c, "intent", ""),
-                              "fail_layers": int(n), "ops": [getattr(r, "op", "") for r in (c.ops or [])],
+                              "fail_layers": None if n is None else int(n),   # 1.9: None = not counted
+                              "ops": [getattr(r, "op", "") for r in (c.ops or [])],
                               "summaries": [getattr(r, "summary", "") for r in (c.ops or [])],
                               "warnings": [w for r in (c.ops or []) for w in (getattr(r, "warnings", None) or [])],
                               "metrics": strip_geometry(_jsonable(m)) if m is not None else None})
@@ -342,7 +344,7 @@ def _sheet_class():
                                       "sent anywhere.")
             self.win = win
             self.parts: list = []
-            self.include = QCheckBox("Include the model")          # v1.3 (item 3): ≤ 6 words; the rest: tooltip
+            self.include = QCheckBox("Include the model")          # v1.3: ≤ 6 words; the rest: tooltip
             self.include.setChecked(False)
             self.include.setToolTip("The STL and the plan's coordinates. Off by default: the zip then holds no "
                                     "geometry — counts, times and settings only.")

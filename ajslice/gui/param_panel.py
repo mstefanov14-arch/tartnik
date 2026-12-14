@@ -1,5 +1,5 @@
 """
-ajslice.gui.param_panel — the *Structure* card of the Parametric source (v0.8, module).
+ajslice.gui.param_panel — the *Structure* card of the Parametric source (v0.8).
 
 The Streamlit `mode_parametric` / `_coupon_form` / `_coupon_panel`, same fields, defaults and ranges: 2D pad (spiral),
 wavy wall, pillar grid (lean angles → `pillar_grid(col_angles_deg=…)`), calibration coupon (ladders, gap comb, angle
@@ -34,12 +34,12 @@ KIND_ITEMS = [("pad", "Pad", None, "2D pad (spiral)"), ("wavy", "Wavy", None, "W
               ("grid", "Grid", None, "Pillar grid (critical-angle sweep)"),
               ("coupon", "Coupon", None, "Calibration coupon for your ink"),
               ("joint", "Joint", None, "Joint coupon: chevron joints and plain gaps (print-in-place articulation)"),
-              # v1.1 Phase 2 (G2): process rule "make sure the parameterized build section includes building
-              # lattice structures" — gui/lattice_page.py
+              # v1.1 Phase 2 (G2): the parametric build section includes lattice structures —
+              # gui/lattice_page.py
               ("lattice", "Lattice", None, "Lattice structures: pillar-strut micro-lattice, truss, cellular walls — "
                                            "struts at the critical angle or more")]
 KINDS = [k for k, *_ in KIND_ITEMS]
-#: the pad's spiral pitch (v1.0, process rule: "Battery pads should end up a fully 2D Dense circle")
+#: the pad's spiral pitch (v1.0: a battery pad ends up a fully dense 2D circle)
 PITCH_ITEMS = [("auto", "Auto (dense)", "The pitch that prints a dense pad: the preset's measured pad pitch, else the "
                                         "bead width × (1 − overlap) [ASSUMED] — generators.pad_2d(pitch=\"auto\")"),
                ("group", "Group style · 100 µm", "The group's pad PRG style: 100 µm per turn (the golden reference) — "
@@ -82,10 +82,10 @@ class PitchMode(QComboBox):
             if not ok:
                 it.setToolTip(why)
 JOINT_DEFAULTS = dict(angles_deg=(55, 60, 70, 80), gaps_um=(40, 60, 80, 100, 120), struts=(1, 2, 3))
-#: the joint coupon's preset, like `ajslice gen joint-coupon` (design specification
-#: coupon use [300-LFP] by default") — QA v1.0 m2
+#: the joint coupon's preset, like `ajslice gen joint-coupon` (docs/PLAN_v1.0.md §2: "the optimizer and the joint
+#: coupon use [300-LFP] by default")
 JOINT_PRESET = "300-LFP"
-JOINT_LAYOUTS = [("sweep", "Sweep — one factor at a time", "One factor at a time around the middle joint (the CLI's "
+JOINT_LAYOUTS = [("sweep", "Sweep — one factor at a time", "One factor at a time around the middle joint (the "
                                                             "default)"),
                  ("grid", "Grid — every combination", "Every angle × gap × strut combination — several hours")]
 
@@ -159,7 +159,7 @@ def generator_takes(fn, kw: str) -> bool:
 
 
 def pad_pitch_modes() -> dict:
-    """{mode: available?} — "auto" needs module's `pad_2d(pitch=…)`; "group" and "value" always work."""
+    """{mode: available?} — "auto" needs `pad_2d(pitch=…)`; "group" and "value" always work."""
     from ..generators import pad_2d
     return {"auto": generator_takes(pad_2d, "pitch"), "group": True, "value": True}
 
@@ -169,9 +169,9 @@ def wavy_trim_available() -> bool:
     return generator_takes(wavy_wall, "trim")
 
 
-#: v1.1 A5 — the per-layer rotation of a multi-layer pad (module's `generators.pad_2d`): the keyword names it may
-#: have, and the default when its signature gives none (process rule: "rotate the arc each layer due to the shutter
-#: of the nozzle, to prevent accidental peak build ups"; the golden angle so no two layers share a start, [ASSUMED])
+#: v1.1 A5 — the per-layer rotation of a multi-layer pad (`generators.pad_2d`): the keyword names it may
+#: have, and the default when its signature gives none (the arc rotates each layer because of the
+#: nozzle's shutter, so that no peak builds up; the golden angle so no two layers share a start, [ASSUMED])
 ROTATE_KWS = ("rotate_deg", "rotation_deg", "rotation")
 ROTATE_DEFAULT_DEG = 137.5
 ROTATE_WHY = "Offsets each layer's start so seams don't stack."     # v1.3 fix round (2026-11-07): plainer
@@ -225,6 +225,8 @@ def shape_estimate(kind: str, params: dict, prof, layers: int) -> dict:
         return out
     try:
         plan = build_shape(kind, dict(params, name=None), prof, int(layers))
+        if kind in BASE_PAD_KINDS:                    # 1.9: the base pad counts in the line when it is chosen
+            apply_base_pad(plan, params, prof)
     except Exception as exc:
         return dict(error=f"{exc.__class__.__name__}: {exc}")
     out["name"] = plan.name
@@ -275,10 +277,10 @@ def build_shape(kind: str, params: dict, prof, passes: int):
 
 
 def coupon_pitch_key() -> Optional[str]:
-    """The calibration DEFAULTS key of coupon v1.0's pad PITCH row (module), when this build has it."""
+    """The calibration DEFAULTS key of coupon v1.0's pad PITCH row, when this build has it."""
     import re as _re
     from ..calibration import DEFAULTS
-    if isinstance(DEFAULTS.get("pitch_um"), (tuple, list)):        # coupon v1.0 (module): the Q row, µm
+    if isinstance(DEFAULTS.get("pitch_um"), (tuple, list)):        # coupon v1.0: the Q row, µm
         return "pitch_um"
     for k in DEFAULTS:
         if k not in ("pad_pitch_mm", "pitch_layers") and _re.search(r"pitch", k) and \
@@ -288,7 +290,7 @@ def coupon_pitch_key() -> Optional[str]:
 
 
 def joint_module():
-    """`ajslice.joint_coupon` (module) or None when this build has no joint coupon."""
+    """`ajslice.joint_coupon` or None when this build has no joint coupon."""
     try:
         import importlib
         return importlib.import_module("ajslice.joint_coupon")
@@ -297,7 +299,7 @@ def joint_module():
 
 
 def layer_coverage_info(plan, k: int = 0) -> Optional[dict]:
-    """{coverage, largest_gap_um} of layer k (preview.coverage, module), or {"error": why} when this build has
+    """{coverage, largest_gap_um} of layer k (preview.coverage), or {"error": why} when this build has
     no coverage model."""
     try:
         from ..preview.coverage import layer_coverage
@@ -317,6 +319,11 @@ COUPON_HELP = ("Calibration coupon for your ink: single lines (line width), a wa
                "come from the tallest structure of each type.")
 JOINT_EXPECTED = ("Expected on the joint coupon: the narrow gaps close and the flatter arches sag — the coupon is made to find "
                   "the smallest gap that stays open and the longest arch that stands.")
+#: the coupon's revision box: (revision, item, its tooltip) — revision 1 is today's coupon and the default
+COUPON_REVISION_ITEMS = [(1, "1 — today's coupon", "The coupon as before."),
+                         (2, "2 — new rows", "Short strokes, thicker faint rows, lean steps with an upright column per "
+                                             "row.")]
+COUPON_REVISION_TIP = "1 is today's coupon; 2 adds short strokes, thicker faint rows and lean steps per layer."
 COUPON_EXPECTED = ("Expected on the coupon: the angle columns below your critical angle FAIL (ANGLE) or past the lean "
                    "step (STEP), and the gap comb's narrow pairs sit closer than the clearance — the coupon is made to "
                    "find those limits.")
@@ -327,7 +334,7 @@ def _j(v) -> str:
 
 
 class MapThumb(QLabel):
-    """The coupon's feature map, small: a click (or Enter / Space with focus) opens it enlarged (QA #15)."""
+    """The coupon's feature map, small: a click (or Enter / Space with focus) opens it enlarged."""
 
     clicked = Signal()
 
@@ -359,9 +366,44 @@ def coupon_sweep(prof) -> tuple:
     return sweep_around_step(prof) if prof.max_lean_step_um else DEFAULTS["angles_deg"]
 
 
-def generate(kind: str, params: dict, prof, passes: int, cal: Optional[float], *, cancel_token=None) -> dict:
+#: the shapes whose command-line generators take the reference set (pad, wavy wall, pillar grid)
+REFSET_KINDS = ("pad", "wavy", "grid")
+#: 1.9: the shapes a base pad is offered under (the command line's --base-pad: the wavy wall and the pillar grid; the
+#: lattice page has its own, the lattice generator's base_pad)
+BASE_PAD_KINDS = ("wavy", "grid")
+#: the base pad's switch and layer rows (shown on the wavy and grid pages; off until chosen)
+BASE_PAD_HELP = ("A dense circular pad printed under the design (the current-collector contact): the smallest circle "
+                 "around everything the design prints, one line width wider, filled with the dense spiral, each layer "
+                 "turned. The design starts on top of it.")
+BASE_PAD_LAYERS_HELP = "Layers of the base pad; the design is lifted by them."
+
+
+def base_pad_layers(params: dict) -> int:
+    """The base pad's layers the page asks for (0 = no pad): `pad_layers` when `base_pad` is on, the command line's
+    default (`generators.BASE_PAD_LAYERS_DEFAULT`) when no count is given."""
+    if not params.get("base_pad"):
+        return 0
+    from ..generators import BASE_PAD_LAYERS_DEFAULT
+    return int(params.get("pad_layers") or BASE_PAD_LAYERS_DEFAULT)
+
+
+def apply_base_pad(plan, params: dict, prof) -> Optional[dict]:
+    """1.9: the base pad under a wavy wall or a pillar grid when the page's switch is on — `generators.add_base_pad`,
+    as the command line's --base-pad N: the pad's layers at the bottom, every layer of the design lifted by them (the
+    plan gains the pad's layers). Returns its info, or None when the switch is off (the plan is not touched)."""
+    n = base_pad_layers(params)
+    if not n:
+        return None
+    from ..generators import add_base_pad
+    return add_base_pad(plan, prof, layers=n)
+
+
+def generate(kind: str, params: dict, prof, passes: int, cal: Optional[float], *, cancel_token=None,
+             reference_set: bool = False) -> dict:
     """Build + check a parametric plan (background).  Raises ValueError with the Streamlit message on bad input.
-    v1.1 (G2): a lattice is `lattice.lattice` + its own self-check `lattice.check_lattice` (lattice_page)."""
+    v1.1 (G2): a lattice is `lattice.lattice` + its own self-check `lattice.check_lattice` (lattice_page).
+    `reference_set` (pad, wavy wall, grid): the reference pillar and wall (`refset.attach`) after the checks, before
+    the summary, as the command line's export does."""
     from ..generators import pillar_grid
     from ..rules.constraints import run_all_checks
     if kind == "lattice":
@@ -400,16 +442,21 @@ def generate(kind: str, params: dict, prof, passes: int, cal: Optional[float], *
             pk = coupon_pitch_key()
             if pk and params.get("pitches"):
                 extra[pk] = tuple(flt(params["pitches"], "pad pitches"))
+            rev2 = int(params.get("revision") or 1) == 2          # coupon revision 2: lean steps, not angles
+            if rev2:
+                extra["revision"] = 2
             plan, feats = coupon(prof, name=params["name"], wall_layers=ints(params["walls"], "wall layers"),
                                  pillar_drops=ints(params["pillars"], "drops"),
                                  pad_layers=ints(params["pads"], "pad layers"), gap_um=flt(params["gaps"], "gaps"),
-                                 angles_deg=flt(params["angles"], "angles"), **extra)
+                                 angles_deg=None if rev2 else flt(params["angles"], "angles"), **extra)
             cp = dict(name=plan.name, csv=sheet_csv(feats), map=map_png(plan, feats), n=len(feats) - 1)
         else:
             n = len([a for a in params["angles"].split(",") if a.strip()])
             ang = H.parse_float_list(params["angles"], n, 90.0, "angles")
             plan = pillar_grid(prof, int(params["layers"]), params["gap"] / 1000.0, int(params["rows"]),
                                col_angles_deg=ang, name=params["name"])
+        if kind in BASE_PAD_KINDS:                # 1.9: the base pad under it when chosen (off: nothing happens)
+            apply_base_pad(plan, params, prof)
     except Exception as exc:
         raise ValueError(f"{exc.__class__.__name__}: {exc}") from exc
     probs = validate_name(plan.name)
@@ -417,6 +464,10 @@ def generate(kind: str, params: dict, prof, passes: int, cal: Optional[float], *
         raise ValueError("; ".join(probs))
     plan.cal_box_mm = cal                         # the settings checkbox decides for every structure (grids too)
     run_all_checks(plan)
+    ref = bool(reference_set) and kind in REFSET_KINDS
+    if ref:                                       # after the checks (they never judge it), before the summary
+        from ..refset import attach as attach_reference_set
+        attach_reference_set(plan)
     summary, lean = H.plan_summary_for(plan)
     status = H.plan_status_for(plan)
     key = ("param", KIND_LABELS[kind], plan.name, plan.n_layers, len(plan.columns), len(plan.paths),
@@ -424,10 +475,12 @@ def generate(kind: str, params: dict, prof, passes: int, cal: Optional[float], *
                (params.get("pitch_mode"), params.get("pitch"), params.get("rotate")) if kind == "pad" else
                                                 (params.get("trim"),) if kind == "wavy" else
                                                 (params.get("preset"), params.get("layout"), params.get("tongue"))
-                                                if kind == "joint" else ())
+                                                if kind == "joint" else ()) + (("reference set",) if ref else ())
+    if kind in BASE_PAD_KINDS and base_pad_layers(params):
+        key += (("base pad", base_pad_layers(params)),)
     cov = layer_coverage_info(plan, 0) if kind == "pad" and plan.n_layers else None
     if cov is not None and getattr(plan, "pad_pitch_info", None):
-        cov["pitch"] = dict(plan.pad_pitch_info)      # the auto pitch the generator chose (module)
+        cov["pitch"] = dict(plan.pad_pitch_info)      # the auto pitch the generator chose
     return dict(plan=plan, summary=summary, lean=lean, status=status, key=key, coupon=cp, kind=kind, coverage=cov)
 
 
@@ -505,7 +558,7 @@ class StructureCard(Card):
         _, pl = page()
         self.pad_d = num(pl, "pad_d", "Diameter", 0.1, 50.0, 4.0, 0.5, "mm")
         self.pad_layers, self.pad_height, self.pad_tall = self._layer_rows(pl, "pad")
-        # v1.1 A5: module's per-layer rotation (hidden in a build whose pad_2d has none)
+        # v1.1 A5: the per-layer rotation (hidden in a build whose pad_2d has none)
         self._rot_kw = pad_rotate_kw()
         self.pad_rot = NumberField(minimum=0.0, maximum=360.0, step=0.5, decimals=1, unit="°",
                                    value=pad_rotate_default())
@@ -556,6 +609,8 @@ class StructureCard(Card):
                                       "build; the arcs are fitted at the row centre line as before.")
         self.wavy_trim.toggled.connect(lambda _on: self._edited())
         wl.addWidget(self.wavy_trim)
+        # 1.9: a base pad under the wall, offered (off until chosen) — the command line's --base-pad
+        self.wavy_basepad, self.wavy_basepad_layers, self.wavy_basepad_row = self._base_pad_rows(wl, "wavy")
         name(wl, "wavy", "WavyWall_4mm_x1")
         # grid
         _, gl = page()
@@ -565,10 +620,18 @@ class StructureCard(Card):
         self.grid_angles = text(gl, "grid_angles", "Lean angles (°)", "90, 80, 70, 60, 50",
                                 "Column lean angles, ° from the substrate. Ascending drift = descending angle keeps "
                                 "leaning columns diverging.")
+        self.grid_basepad, self.grid_basepad_layers, self.grid_basepad_row = self._base_pad_rows(gl, "grid")
         name(gl, "grid", "CriticalAngle_Sweep")
         # coupon
         _, cpl = page()
         from ..calibration import DEFAULTS
+        self.cp_revision = QComboBox()                  # coupon revision: 1 (today's, the default) or 2 (new rows)
+        for rev, txt, tip in COUPON_REVISION_ITEMS:
+            self.cp_revision.addItem(txt, rev)
+            self.cp_revision.setItemData(self.cp_revision.count() - 1, tip, Qt.ItemDataRole.ToolTipRole)
+        self.cp_revision.setToolTip(COUPON_REVISION_TIP)
+        cpl.addWidget(ParamRow("cp_revision", "Coupon revision", self.cp_revision, field_w=0,
+                               help_text=COUPON_REVISION_TIP))
         self.cp_walls = text(cpl, "cp_walls", "Wall ladder (layers)", _j(DEFAULTS["wall_layers"]), COUPON_HELP)
         self.cp_pillars = text(cpl, "cp_pillars", "Pillar ladder (drops)", _j(DEFAULTS["pillar_drops"]), COUPON_HELP)
         self.cp_pads = text(cpl, "cp_pads", "Pad ladder (layers, Ø0.4 mm)", _j(DEFAULTS["pad_layers"]), COUPON_HELP)
@@ -586,7 +649,8 @@ class StructureCard(Card):
                                    "Pads printed at these spiral pitches (at 1 and 4 layers) — the fit finds the "
                                    "largest pitch that still prints dense")
         name(cpl, "coupon", "Calibration_Coupon")
-        # joint coupon (module's ajslice.joint_coupon; hidden behind a message when the module is absent)
+        self.cp_revision.currentIndexChanged.connect(self._coupon_revision_changed)
+        # joint coupon (the ajslice.joint_coupon; hidden behind a message when the module is absent)
         _, jl = page()
         self._jc = joint_module()
         self.joint_missing = Banner("info", "The joint coupon is not in this build — ajslice.joint_coupon is missing.")
@@ -598,7 +662,7 @@ class StructureCard(Card):
                             "joint gap of your ink.")
         self.jc_struts = text(jl, "jc_struts", "Strut thickness (traces)", _j(JOINT_DEFAULTS["struts"]),
                               "Arch strut thickness, in printed traces.")
-        # QA v1.0 m2: the CLI's preset (300-LFP), layout and tongue layers
+        # v1.0: the CLI's preset (300-LFP), layout and tongue layers
         self.jc_preset = QComboBox()
         for pid in joint_presets():
             self.jc_preset.addItem(pid, pid)
@@ -619,11 +683,11 @@ class StructureCard(Card):
             self.jc_layout.setItemData(self.jc_layout.count() - 1, tip, Qt.ItemDataRole.ToolTipRole)
         self.jc_layout.currentIndexChanged.connect(lambda _i: self._joint_edited())
         jl.addWidget(ParamRow("jc_layout", "Layout", self.jc_layout, field_w=0,
-                              help_text="Sweep: one factor at a time around the middle joint (the CLI's default). "
+                              help_text="Sweep: one factor at a time around the middle joint (the default). "
                                         "Grid: every combination — several hours of printing."))
         _tl = int(getattr(self._jc, "TONGUE_LAYERS", 10))
         self.jc_tongue = num(jl, "jc_tongue", "Tongue layers", 1, 200, float(_tl), 1, "layers", dec=0, integer=True,
-                             help_text="Layers of each tongue (the CLI's --tongue-layers).")
+                             help_text="Layers of each tongue.")
         self.jc_tongue.valueEdited.connect(lambda _v: self._joint_edited())
         self.jc_time = label("", "caption", wrap=True)
         self.jc_time.setToolTip("Print time of each layout with these values: deposition + travel + shutter cycles, as "
@@ -666,7 +730,7 @@ class StructureCard(Card):
         cb.addWidget(self.cp_head)
         # v1.4 (R09): one line; Save sheet / Save map appear once the coupon is generated (they need it)
         self.cp_caption = must_read(label("Generate first, or load a filled sheet below.", "caption",
-                                          wrap=True))                 # v1.6 work-package (G12)
+                                          wrap=True))                 # v1.6 (G12)
         self.cp_caption.setToolTip("Generate the coupon to save its measurement sheet and feature map — or load a sheet "
                                    "you filled from an earlier coupon under Fit a measured preset.")
         cb.addWidget(self.cp_caption)
@@ -686,7 +750,7 @@ class StructureCard(Card):
         rl.addStretch(1)
         cb.addWidget(row)
         self.cp_files_row = row
-        # v1.1 Phase 2 (G2): the sheet filled from photos (module's calib_images) — then the fit below
+        # v1.1 Phase 2 (G2): the sheet filled from photos (the calib_images) — then the fit below
         from .calib_page import calib_module
         self.b_images = Button("Measure from images…", "secondary", icon_name="scan",
                                tooltip="Optical / Keyence / SEM images of the printed coupon → its filled measurement "
@@ -766,9 +830,44 @@ class StructureCard(Card):
         self._sheet_text: Optional[str] = None
         self._fit_result: Optional[tuple] = None
         self.nozzle = 300
-        self.set_coupon(None)                   # Save sheet / map wait for a coupon (QA #3)
+        self.set_coupon(None)                   # Save sheet / map wait for a coupon
 
     # ------------------------------------------------------------------ fields
+    # ------------------------------------------------------------------ 1.9: the base pad (wavy wall, pillar grid)
+    def _base_pad_rows(self, lay, kind: str):
+        """The base pad's switch (off) and its layers (the command line's default, shown while the switch is on)."""
+        from PySide6.QtWidgets import QCheckBox
+        from ..generators import BASE_PAD_LAYERS_DEFAULT
+        box = QCheckBox("Base pad")
+        box.setChecked(False)
+        box.setToolTip(BASE_PAD_HELP)
+        box.setAccessibleName("Base pad")
+        box.toggled.connect(lambda _on: self._edited())
+        lay.addWidget(box)
+        f = NumberField(minimum=1, maximum=2000, step=1, integer=True, value=BASE_PAD_LAYERS_DEFAULT)
+        f.valueEdited.connect(lambda _v: self._edited())
+        row = ParamRow(f"{kind}_basepad_layers", "Pad layers", f, field_w=120, help_text=BASE_PAD_LAYERS_HELP)
+        row.setVisible(False)
+        lay.addWidget(row)
+        return box, f, row
+
+    def _base_pad_fields(self) -> dict:
+        """{kind: (switch, layers field, its row)} of the pages that offer a base pad."""
+        return {"wavy": (self.wavy_basepad, self.wavy_basepad_layers, self.wavy_basepad_row),
+                "grid": (self.grid_basepad, self.grid_basepad_layers, self.grid_basepad_row)}
+
+    def _sync_base_pad_rows(self) -> None:
+        """The pad's layer rows follow their switches (also after undo / a project, which set them quietly)."""
+        for box, _f, row in self._base_pad_fields().values():
+            row.setVisible(box.isChecked())
+
+    def _base_pad_params(self, kind: str) -> dict:
+        """The base pad's keys of `params()`: none while the switch is off (the page's output is as before)."""
+        box, f, _row = self._base_pad_fields()[kind]
+        if not box.isChecked():
+            return {}
+        return dict(base_pad=True, pad_layers=int(f.value()) if f.value() is not None else None)
+
     # ------------------------------------------------------------------ v1.1 A5: layers / height on the card
     def _layer_rows(self, lay, kind: str):
         """Layers (the copies printed on top of each other — Settings › Passes, mirrored), Height (µm, converted and
@@ -965,7 +1064,7 @@ class StructureCard(Card):
             self.lattice.refresh()
         self.changed.emit()
 
-    # ------------------------------------------------------------------ the joint coupon (QA v1.0 m2)
+    # ------------------------------------------------------------------ the joint coupon
     def _joint_edited(self) -> None:
         self._joint_note()
         self._jc_timer.start()
@@ -982,11 +1081,11 @@ class StructureCard(Card):
         prof = self._jc_prof if own else None
         vals = ""
         if prof is not None:
-            vals = (f" (droplet {float(prof.droplet_um):g} µm · layer {float(prof.layer_height_um):g} µm · critical "
+            vals = (f" (arc diameter {float(prof.arc_diameter_um):g} µm · layer {float(prof.layer_height_um):g} µm · critical "
                     f"{float(prof.critical_angle_deg):g}°)")
         self.jc_note.setText(f"Built on {pid}, like the command line — not the header's preset." if not own else
                              f"Built on {pid} with the values in the header — the active profile.")
-        self.jc_note.setToolTip(f"Built on {pid} with the values in the header{vals}." if own else "")   # v1.3 (item 3)
+        self.jc_note.setToolTip(f"Built on {pid} with the values in the header{vals}." if own else "")   # v1.3
         est = self._jc_est.get(self._joint_key()) or {}
         lay = self.jc_layout.currentData()
         other = "grid" if lay == "sweep" else "sweep"
@@ -1097,6 +1196,7 @@ class StructureCard(Card):
         self.changed.emit()
 
     def _edited(self) -> None:
+        self._sync_base_pad_rows()
         self._auto_names()
         if self.current_kind() in ("pad", "wavy"):
             est = self._est_lbl.get(self.current_kind())
@@ -1154,11 +1254,11 @@ class StructureCard(Card):
         if k == "wavy":
             return dict(d=float(self.wavy_d.value()), ys=float(self.wavy_ys.value()), xs=float(self.wavy_xs.value()),
                         name=self._names["wavy"].text(), trim=bool(self.wavy_trim.isChecked()),
-                        layers=int(self._passes))
+                        layers=int(self._passes), **self._base_pad_params("wavy"))
         if k == "grid":
             return dict(layers=int(self.grid_layers.value()), gap=float(self.grid_gap.value()),
                         rows=int(self.grid_rows.value()), angles=self.grid_angles.text(),
-                        name=self._names["grid"].text())
+                        name=self._names["grid"].text(), **self._base_pad_params("grid"))
         if k == "lattice":
             return self.lattice.params()
         if k == "joint":
@@ -1169,7 +1269,21 @@ class StructureCard(Card):
                  gaps=self.cp_gaps.text(), angles=self.cp_angles.text(), name=self._names["coupon"].text())
         if self.cp_pitches is not None:
             d["pitches"] = self.cp_pitches.text()
+        if self.cp_revision.currentData() == 2:          # revision 1 (the default) adds nothing
+            d["revision"] = 2
         return d
+
+    def _coupon_revision_changed(self, _i: int = 0) -> None:
+        """Coupon revision 2: its own wall and pillar ladders where the fields still hold the other revision's
+        defaults (a typed list is kept), and no angle field (revision 2 sweeps lean steps per layer)."""
+        from ..calibration import DEFAULTS, REV2_DEFAULTS
+        rev2 = self.cp_revision.currentData() == 2
+        for field, key in ((self.cp_walls, "wall_layers"), (self.cp_pillars, "pillar_drops")):
+            old, new = (DEFAULTS[key], REV2_DEFAULTS[key]) if rev2 else (REV2_DEFAULTS[key], DEFAULTS[key])
+            if field.text().replace(" ", "") == _j(old).replace(" ", ""):
+                field.setText(_j(new))
+        self.cp_angles.setEnabled(not rev2)
+        self._edited()
 
     def invalid_reason(self) -> Optional[str]:
         if self.current_kind() == "joint" and self._jc is None:
@@ -1177,8 +1291,9 @@ class StructureCard(Card):
         if self.current_kind() == "lattice":
             return self.lattice.invalid_reason()
         w = self.stack.currentWidget()
+        off = {id(f) for box, f, _row in self._base_pad_fields().values() if not box.isChecked()}
         for f in w.findChildren(NumberField):
-            if not f.isValid():
+            if not f.isValid() and id(f) not in off:          # 1.9: a hidden pad row (switch off) never blocks
                 return f.message()
         return None
 
@@ -1252,7 +1367,7 @@ class StructureCard(Card):
         self._clear_fit()
         try:
             self._sheet_text = Path(p).read_bytes().decode("utf-8-sig")
-        except Exception as exc:                # the label names the file that failed; Fit waits (QA #7)
+        except Exception as exc:                # the label names the file that failed; Fit waits
             self._sheet_text = None
             self.sheet_name.setText(f"{Path(p).name} — unreadable")
             self.sheet_name.setToolTip(str(p))
@@ -1292,7 +1407,9 @@ class StructureCard(Card):
             pid = self.pid.text().strip() or "300-measured"
             table = preset_table(res, self.nozzle or 300, preset_id=pid, ink=self.ink.text().strip(),
                                  layer_from=self.layer_from.currentText(), table_path=tp)
-            self._fit_result = (res.lines(), json.dumps(table, indent=1, ensure_ascii=False), self.pid.text().strip())
+            from ..model import saved_preset_table            # 1.9: readable by 1.8.3 too
+            self._fit_result = (res.lines(), json.dumps(saved_preset_table(table), indent=1, ensure_ascii=False),
+                                self.pid.text().strip())
         except Exception as exc:                    # a sheet that is not one: one clean line
             self._fit_result = None
             self.fit_error.set("fail", A.esc(f"Not a measurement sheet: {exc.__class__.__name__}: {exc}"))
@@ -1309,12 +1426,13 @@ class StructureCard(Card):
             self.fit_lines.addWidget(StatusLine("info", A.esc(ln), small=True))
         self.b_preset.show()
         # v1.6.0 (UI review UI-22): the fit is saved in the preset library (the line above); nothing to set by hand
-        self.fit_use.setText("The droplet is not fitted: check it in Settings before you slice with this preset.")
+        self.fit_use.setText("The arc diameter is not fitted: check it in Settings before you slice with this "
+                             "preset.")
         self.fit_use.show()
         self.fitted.emit("coupon")                  # v1.1 G4: → the next version of the preset in your library
 
     def _fit_joint(self) -> None:
-        """The joint coupon's fit (module's `fit_joint`): the smallest open gap and the longest standing arch →
+        """The joint coupon's fit (`fit_joint`): the smallest open gap and the longest standing arch →
         a preset table with them on the preset the coupon was built on (`joint_min_gap_um`, `joint_max_span_um`;
         B4's `joint_preset_table`, the table `gen joint-coupon --fit` writes)."""
         import csv
@@ -1356,7 +1474,9 @@ class StructureCard(Card):
                 table = {"presets": presets}
             lines = [f"{k.replace('_um', '').replace('_', ' ')}: {v:g} µm (measured)" if v is not None else
                      f"{k}: not found on the sheet" for k, v in vals.items()]
-            self._fit_result = (lines, json.dumps(table, indent=1, ensure_ascii=False, default=str), pid)
+            from ..model import saved_preset_table            # 1.9: readable by 1.8.3 too
+            self._fit_result = (lines, json.dumps(saved_preset_table(table), indent=1, ensure_ascii=False, default=str),
+                                pid)
         except Exception as exc:
             self._fit_result = None
             self.fit_error.set("fail", A.esc(f"Not a joint measurement sheet: {exc.__class__.__name__}: {exc}"))

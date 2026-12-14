@@ -1,6 +1,5 @@
 """
-v1.3 item 5 (Mike 2026-11-06: "on uploading the coasters, the estimate slicer takes quite some time … maybe make it a
-proper loading bar animation?"): one ProgressBar (stage, percent, time left) fed from the worker through a
+v1.3 (the estimate took quite some time on the coasters, so it gets a proper loading bar): one ProgressBar (stage, percent, time left) fed from the worker through a
 thread-safe ProgressFeed; `pipeline.estimate_slice(progress=…)` reports its stages.
 """
 from __future__ import annotations

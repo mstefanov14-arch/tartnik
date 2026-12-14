@@ -1,10 +1,10 @@
-"""v1.6 WP-A3: a column's drop size per layer (Mike 2026-11-10: "fix lattice infill now in wave 1", with a per-layer drop
-size in the classifier).
+"""v1.6: a column's drop size per layer (the lattice infill fixed, with a per-layer drop size in the
+classifier).
 
 * `model.Column`: an optional `radii` {k: ArcR} and `radius_at(k)`; a column without it is today's column.
 * `slicer.classify`: a column gets per-layer radii (each layer's ArcR D1's for its own section, a leaning strut by its
   narrow side) only where one ArcR would print some layer's edge more than one allowed step off that layer's section.
-  A tapered post (a cone Ø110 → Ø60 µm) and a waisted one (Ø100 → Ø60 → Ø100 µm), 200 µm tall, non-Mike shapes built
+  A tapered post (a cone Ø110 → Ø60 µm) and a waisted one (Ø100 → Ø60 → Ø100 µm), 200 µm tall, synthetic shapes built
   here, print every layer within one step after; with one ArcR (before) they did not.
 * the readers: the emitter writes each layer's Arc radius, the SUPPORT check holds each layer's printed disc, the plan
   JSON carries the radii, a reopened design shows the same build.
@@ -15,6 +15,7 @@ size in the classifier).
 
 Every rule at presets 300 (40°, 2 µm), 300-LFP (55°) and 300-NMC (69.1°) (M3); geometry built here (ours).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import json
@@ -32,7 +33,7 @@ PRESETS = ("300", "300-LFP", "300-NMC")
 
 def _prof(name: str) -> ProcessProfile:
     if name == "300":
-        return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+        return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
     return ProcessProfile.from_nozzle(name)
 
 
@@ -47,7 +48,7 @@ def _stack(secs, p: ProcessProfile, name: str = "Body") -> SectionStack:
 
 
 def _diameters_um(shape: str, n: int) -> list:
-    """Per-layer diameters (µm) of the two non-Mike posts: a cone Ø110 → Ø60 and a waist Ø100 → Ø60 → Ø100."""
+    """Per-layer diameters (µm) of the two synthetic posts: a cone Ø110 → Ø60 and a waist Ø100 → Ø60 → Ø100."""
     t = np.linspace(0.0, 1.0, n)
     if shape == "cone":
         return list(110.0 - 50.0 * t)
@@ -73,7 +74,7 @@ def _post(pre: str, shape: str):
 
 def _worst_edge_um(p, col, r_design, per_layer: bool) -> float:
     """The largest |printed radius − the section's radius| over the column's layers (µm): each layer's Arc (per_layer)
-    or the column's one ArcR (as before WP-A3)."""
+    or the column's one ArcR (as before)."""
     worst = 0.0
     for (k, _, _) in col.centers:
         r_arc = col.radius_at(k) if per_layer else col.radius_mm
@@ -89,7 +90,7 @@ def test_a_column_without_radii_is_todays_column():
     assert c.radii == {} and [c.radius_at(k) for k in range(3)] == [0.015] * 3 and c.max_radius_mm == 0.015
     c2 = Column(id="P001", centers=[(0, 0.0, 0.0), (1, 0.0, 0.0)], radius_mm=0.02, radii={1: 0.03})
     assert (c2.radius_at(0), c2.radius_at(1), c2.max_radius_mm) == (0.02, 0.03, 0.03)
-    del c2.__dict__["radii"]                                 # (a column pickled before work-package)
+    del c2.__dict__["radii"]                                 # (a column pickled before)
     assert c2.radius_at(1) == 0.02 and c2.max_radius_mm == 0.02
 
 

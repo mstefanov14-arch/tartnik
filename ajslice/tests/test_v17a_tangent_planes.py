@@ -1,4 +1,4 @@
-"""1.7a A1 (row A of FOLLOWUPS_v1.7a): a slice plane that touches the mesh in vertices or along a tangent.
+"""1.7a A1 : a slice plane that touches the mesh in vertices or along a tangent.
 
 Traced on QA's `rings_round` at 174 µm (ours, 2026-11-21): the flat ring's lowest vertex circle is stored 0.5 nm below
 the plane at z = 65 µm.  trimesh counts a vertex within `tol.merge` (1e-8 mm) of a plane as ON it, so every bottom edge
@@ -158,7 +158,7 @@ def test_a_flat_face_on_the_plane_is_no_touch(face):
     """A step's top or bottom lying on the plane is no touch; the plane is cut a hair below and above the face and the
     layer shows the box's outline either way.
 
-    Changed 2026-11-24 (1.7a A12, row AA; Mike's D-160 "go ahead and fix, if its a quicker fix"): A1 pinned trimesh's
+    Changed 2026-11-24 (1.7a A12): A1 pinned trimesh's
     on-plane cut here — the bottom face's outline, and NOTHING for the top face (the layer's outline was lost).  The
     box's top face on the plane now gives the box's outline too; the bottom face's outline is as it was."""
     h = 65 * U

@@ -1,14 +1,15 @@
 """
-ajslice.gui.optimizer — "Optimize for AJ…": the optimizer sheet and the candidate compare (v1.0, module;
-design specification, H).
+ajslice.gui.optimizer — "Optimize for AJ…": the optimizer sheet and the candidate compare (v1.0;
+docs/PLAN_v1.0.md §3 E, H).
 
-process rule: "Removing details should NOT be done, it should instead be redesigned to maintain the general
-appearance." · "The overall volume is key." · the two intents: "maximizing infill and solid geometry (3D battery style)
-or preserving design elements".
+A detail is redesigned to keep the general appearance, not cut away (unless a trimmed design is asked for, below), and
+the overall volume is key.  The two intents: as much infill and solid geometry as possible (3D battery style), or the
+design elements preserved.
 
 * the sheet asks for the intent (`optimize.INTENT_LABELS`), the target envelope (height 500 µm, max width 8,000 µm —
-  `contracts.DEFAULT_*`, user-editable), the preset (default 300-LFP) and "Allow removing material" (off);
-* Run calls `ajslice.optimize.candidates.optimize(...)` (module) — v1.1 Phase 3 (G3, PLAN D3): in its OWN process
+  `contracts.DEFAULT_*`, user-editable), the preset (default 300-LFP) and "Also offer a trimmed design" (off; the
+  one option that cuts material away, explained in place with a before / after picture — `TRIM_LABEL`);
+* Run calls `ajslice.optimize.candidates.optimize(...)` — v1.1 Phase 3 (G3, PLAN D3): in its OWN process
   (`optimize.worker`, spawn): progress over a queue, Cancel ends the process at once, a crash or memory death of the
   worker shows "The optimizer stopped unexpectedly (exit code N) — the app is fine; …" with its last log lines; the
   window stays usable (the sheet can be closed while it runs; its own controls are disabled except Cancel);
@@ -47,15 +48,36 @@ from .widgets import (Banner, Button, CurrentStack, InfoButton, NumberField, Par
 
 log = logging.getLogger("ajslice.gui")
 SP = T.SPACE
-#: one line per intent (plain words, user/process)
+#: one line per intent (plain words)
 INTENT_HELP = {
     "solid": "Maximize the printed volume — thick walls, fewer and larger cells (3D battery style).",
-    "preserve": "Keep the recognizable elements — hull, legs, bodies, the pattern — by redesigning them, never removing.",
+    "preserve": "Keep the recognizable elements — hull, legs, bodies, the pattern — by redesigning them. A design that "
+                "loses one is shown only when no design that keeps them all prints.",
 }
-#: v1.3 (item 3): the line under the intent — one short sentence; `INTENT_HELP` is its tooltip
+#: the one optimizer option that cuts material away: its name, its line in place, its tooltip, and what it means
+#: under Preserve design (`candidates._pick`: a design that loses an element is hidden while one that keeps them all
+#: prints). `candidates.REMOVAL_APP` and `services.plain.APP_CONTROL_FOR_FLAG` name the box by `TRIM_LABEL`.
+TRIM_LABEL = "Also offer a trimmed design"
+TRIM_LINE = "Adds one design cut back to what the critical angle can build; what reaches past it is lost."
+TRIM_PRESERVE_LINE = "Preserve design hides it if it loses an element and a design keeping all prints."
+TRIM_TIP = ("Off (default): no design is trimmed. On: the optimizer also makes one design cut back, layer by layer, "
+            "so that no layer reaches out past the critical angle; whatever reached past it is lost (STL models "
+            "only). The other designs are made as before.")
+#: 1.9 (D1a, D1f): the option that lets an element that cannot print be lost — its name, its line in place (one caption
+#: line), its tooltip.  On by default (`candidates.optimize`'s ``allow_loss``)
+LOSS_LABEL = "Allow elements that cannot print to be lost"
+LOSS_LINE = "If no design that keeps every hole and opening prints, offers those that lose the fewest."
+LOSS_TIP = ("On (default): a hole, bore, opening or room may be lost only when no design that keeps it prints at this "
+            "size. Then the designs that print and lose the fewest are offered, below any design that keeps them all, "
+            "each naming what it loses, and a support may close a gap inside one body (never one between two bodies). "
+            "Off: a design that closes one is never offered, and the run may end with no design.")
+#: v1.3: the line under the intent — one short sentence; `INTENT_HELP` is its tooltip
 #: v1.3 fix round (2026-11-07): the settings column's slice options — the defaults (left out of the sheet's line)
 SLICE_DEFAULTS = {"order": "nearest", "edge": "auto", "thin": "widen", "growth": "auto"}
-SLICE_TIP = ("Fill edges, print order, widen thin features and growth come from the settings column: the original's "
+#: 1.9 (D2): an envelope edit re-reads "What Tartnik found" once typing pauses this long (ms; a GUI delay that
+#: decides no result) [ASSUMED]
+FOUND_DELAY_MS = 600
+SLICE_TIP = ("Fill edges, print order, keep thin features and growth come from the settings column: the original's "
              "slice, every redesign's and the export use them.")
 
 
@@ -84,10 +106,10 @@ OP_LABELS = {
     "trim_unsupported": "Trimmed overhangs",
     "abstract_members": "Members simplified",
     "lowpoly_rigid": "Low-poly body",
-    "articulate_chevron": "Joints",          # v1.1 (G2): chevrons or strut brackets (module) — the styles follow
+    "articulate_chevron": "Joints",          # v1.1 (G2): chevrons or strut brackets — the styles follow
     "widen_bores": "Bore opened",            # v1.1 F1: a bore the slice printed closed, widened with a wall round it
     "repair": "Repaired",                    # the 0-FAIL repair rounds (optimize.repair)
-    "strut_support": "Struts under the roof",        # v1.6 work-package (coordinator, at merge): drop struts under a ceiling
+    "strut_support": "Struts under the roof",        # v1.6: drop struts under a ceiling
 }
 #: v1.1 (after F1): the element counts' plain names (`metrics.elements` keys) in the Elements row and "Kept"
 ELEMENT_LABELS = {"holes": "holes", "holes_top": "openings from the top", "openings_front": "front openings",
@@ -100,15 +122,16 @@ def element_label(key: str) -> str:
 POLL_MS = 100
 #: the sheet's subtitle (v1.1 G2: true for a jointed design too — its Material line names the joint gaps it opens)
 SUBTITLE = ("Redesign the shape so it prints — thicker, re-angled or coarser. Nothing is removed except the open gaps "
-            "of a jointed design; the original stays as it is.")
-#: v1.3 (item 3): what the sheet shows under its title (`SUBTITLE` is its tooltip)
+            "of a jointed design, and the overhangs of a trimmed design when you ask for one; the original stays as "
+            "it is.")
+#: v1.3: what the sheet shows under its title (`SUBTITLE` is its tooltip)
 SUBTITLE_SHORT = "Redesigns the shape so it prints by aerosol jet (AJ). The original stays as it is."   # v1.4 (R16)
 #: the height of every 3D view in the compare (px)
 VIEW_H = 270
-#: v1.3 (item 8): what Find a size does (its note's tooltip)
+#: v1.3: what Find a size does (its note's tooltip)
 #: v1.5 (S2): finished searches kept for this session, one per model and preset (ours)
 FIND_MEMO_MAX = 4
-#: v1.5 (S3, process rule): the compare page's size row — four sizes for any model
+#: v1.5 (S3): the compare page's size row — four sizes for any model
 SIZE_LABELS = {"true": "True to scale", "mid1": "Between", "mid2": "Between", "design": "Design-optimized"}
 SIZE_TIPS = {"true": "The size you asked for (the envelope), with its designs — the best fit.",
              "mid1": "A size between the size asked and Design-optimized: set it by its scale or its footprint.",
@@ -124,11 +147,18 @@ FIND_TIP = ("Real optimizer runs, one height at a time, nearest the height asked
             "offered. Of the heights that pass, the one that prints least outside your model is offered — the one "
             "nearest the height asked when they print alike. Each run has a short time budget per redesign and ends "
             "after 5 min at most. Only a tested height is offered.")
-#: v1.3 (item 6): the envelope's modes — the Size step's (height, scale, box + height scaled separately)
+#: v1.3: the envelope's modes — the Size step's (height, scale, box + height scaled separately)
 ENV_MODES = [("height", "Height", None, "A target height, capped by a max width (uniform scale)"),
              ("scale", "Scale ×", None, "A scale factor of the file as loaded (uniform)"),
              ("box", "Fit in a box", None, "Fit in a box X / Y / Z — as the Size step's")]   # v1.4 (R17): one name
 ENV_INDEX = {"height": 0, "scale": 1, "box": 2}
+#: 1.9 (B3, follow-up W4): the sheet's switch for how the optimizer's limits are counted (off = this computer's seconds,
+#: as before; on = work, the same on every computer — the optimizer's `budget="work"`)
+WORK_BUDGET_TEXT = "Same designs on any computer"
+WORK_BUDGET_TIP = ("Off by default: each redesign's time limit is seconds of this computer's processor, so a slower or "
+                   "busier computer may offer fewer designs. On: the limits count the work done instead (the same on "
+                   "every computer), so a model gives the same designs anywhere and a slow computer takes longer "
+                   "instead. Find a size's runs use it too; each of its runs still ends after 5 min at most.")
 BOX_HELP = ("The largest size at which the model fits every limit given (blank = no limit), as the Size step's Fit in "
             "a box; with Scale height separately, X and Y share one factor and Z gets its own.")
 
@@ -205,7 +235,7 @@ def heat_model_data(mesh: Any, heat: Optional[np.ndarray], *, name: str = "", th
 # --------------------------------------------------------------------------- #
 def material_text(m: Any) -> str:
     """The material ratio in plain words: "Material ×1.78 · nothing removed" (contracts.Metrics.volume_ratio,
-    removed_mm3) — QA v1.0 M1: kept apart from the volume match, so added material never reads as a loss."""
+    removed_mm3) — v1.0: kept apart from the volume match, so added material never reads as a loss."""
     ratio = float(getattr(m, "volume_ratio", 1.0) or 0.0)
     removed = float(getattr(m, "removed_mm3", 0.0) or 0.0)
     added = float(getattr(m, "added_mm3", 0.0) or 0.0)
@@ -219,13 +249,13 @@ def material_text(m: Any) -> str:
 def score_lines(m: Any) -> list[tuple[str, str]]:
     """[(severity, plain label)] — "Printable: 0 failing layers", "Volume match 56%" (the volume IoU, explained in the
     scores dropdown), "Material ×1.78 · nothing removed", "Outline match (top / side) 98% / 91%", "Print time ~41 min"
-    (contracts.Metrics; QA v1.0 M1: the IoU is never called "kept")."""
+    (contracts.Metrics; v1.0: the IoU is never called "kept")."""
     if m is None:
         return [("info", "No scores (the optimizer returned none)")]
     out = []
     fl = int(getattr(m, "fail_layers", 0) or 0)
     out.append(("ok" if fl == 0 else "fail", f"Printable: {fl:,} failing layer{'s' if fl != 1 else ''}"))
-    dl = deviation_line(m)                                 # v1.6 work-package (Q2): what prints against the model's skin
+    dl = deviation_line(m)                                 # v1.6: what prints against the model's skin
     if dl:
         out.append(("info", dl))
     out.append(("info", f"Volume match {float(m.volume_iou):.0%}"))
@@ -240,7 +270,7 @@ def score_lines(m: Any) -> list[tuple[str, str]]:
     return out
 
 
-#: v1.6 work-package (Q2): the compare card's deviation line starts with this (its tooltip names the juts)
+#: v1.6: the compare card's deviation line starts with this (its tooltip names the juts)
 DEVIATION_PREFIX = "Prints outside"
 
 
@@ -250,28 +280,36 @@ def _pct0(x: float) -> str:
 
 
 def deviation_line(m: Any) -> str:
-    """v1.6 work-package (Q2): the two numbers of what the candidate PRINTS against the original's skin — "Prints outside
-    12 % · unprinted 3 % (est.)" (`metrics.deviation_of`; "" when it was not measured)."""
-    from ..optimize.metrics import deviation_of
+    """v1.6: the two numbers of what the candidate PRINTS against the original's skin — "Prints outside
+    11 % · unprinted 3 % (est.)" (`metrics.deviation_of`; "" when it was not measured).  1.9: the first number is the
+    share of what prints that lies outside the original (`metrics.outside_share`, at most 100 %); it was the area outside
+    ÷ the original's area, which read "1698 %" on a thickened lattice."""
+    from ..optimize.metrics import deviation_of, outside_share
     dv = deviation_of(m)
     if not dv:
         return ""
-    return f"{DEVIATION_PREFIX} {_pct0(dv['printed_outside'])} · unprinted {_pct0(dv['left_unprinted'])} (est.)"
+    return f"{DEVIATION_PREFIX} {_pct0(outside_share(dv))} · unprinted {_pct0(dv['left_unprinted'])} (est.)"
+
+
+def _area_times(ratio: float) -> str:
+    """An area as a multiple of the original's: "0.12 ×", "9.9 ×" (two significant figures)."""
+    return f"{float(ratio):.2g} ×"
 
 
 def deviation_tip(m: Any) -> str:
     """The deviation line's tooltip: what the two numbers are, and how far the print juts out (est.)."""
-    from ..optimize.metrics import deviation_of
+    from ..optimize.metrics import deviation_of, outside_share
     dv = deviation_of(m)
     if not dv:
         return ""
-    return (f"What this design prints, against the original's skin at this size: {_pct0(dv['printed_outside'])} of "
-            f"the original's area prints outside it (the farthest {float(dv['largest_jut_um']):,.0f} µm out, 95 % "
-            f"within {float(dv['p95_jut_um']):,.0f} µm) and {_pct0(dv['left_unprinted'])} of the original is left "
-            f"unprinted (est., on {int(dv.get('heights') or 0):,} layers).")
+    return (f"What this design prints, against the original's skin at this size: {_pct0(outside_share(dv))} of what "
+            f"it prints lies outside the original (an area {_area_times(dv['printed_outside'])} the original's own; "
+            f"the farthest {float(dv['largest_jut_um']):,.0f} µm out, 95 % within {float(dv['p95_jut_um']):,.0f} µm) "
+            f"and {_pct0(dv['left_unprinted'])} of the original is left unprinted (est., on "
+            f"{int(dv.get('heights') or 0):,} layers).")
 
 
-#: v1.3 (item 6, module note): the score rows that compare the shape with the original — a Jointed design whose
+#: v1.3: the score rows that compare the shape with the original — a Jointed design whose
 #: parts print laid apart is scored as assembled (`candidates.assembled_stack`), and these rows say so in their tooltip
 ASSEMBLED_ROWS = ("Volume match", "Material", "Outline match")
 ASSEMBLED_TIP = ("Scored as assembled: each part that prints apart on the plate is moved back to its place before it "
@@ -285,7 +323,7 @@ def assembled_scores(c: Any) -> bool:
 
 def fail_model_data(mesh: Any, fail_layers: Sequence[int], layer_h_mm: float, *, name: str = "",
                     theme: str = T.DEFAULT_THEME) -> VD.ModelData:
-    """v1.3 (item 8): a not-printable design with its failing layers marked — the faces on a failing layer in the
+    """v1.3: a not-printable design with its failing layers marked — the faces on a failing layer in the
     theme's fail colour, the rest in the mesh colour, with a legend."""
     md = VD.model_data(mesh, None, 1.0, name)
     pal = T.palette(theme)
@@ -331,7 +369,7 @@ def _mm(v_mm: Optional[float]) -> str:
 
 
 def size_line(req: Optional[dict], height_um: Optional[float] = None) -> str:
-    """The envelope in one short line (v1.3, item 6): "Box 4 × 4 mm × 150 µm · 100 µm tall" (the box, then the
+    """The envelope in one short line (v1.3): "Box 4 × 4 mm × 150 µm · 100 µm tall" (the box, then the
     height it gives — with the height separate it is the box's Z, else Z is a limit and a flat part may end lower),
     "×0.025 · 350 µm tall",
     "500 µm tall · ≤ 8 mm wide" — `height_um` the height the envelope gives, when known."""
@@ -360,7 +398,7 @@ _ABOUT_H = re.compile(r"about ([\d,]+(?:\.\d+)?) µm tall\)?")
 
 
 def mark_estimates(text: str, tested: Callable[[float], Optional[bool]]) -> str:
-    """v1.3 (item 8): each height an optimizer sentence names ("a larger size (about 1,240 µm tall)") says whether it
+    """v1.3: each height an optimizer sentence names ("a larger size (about 1,240 µm tall)") says whether it
     was tested — "… (about 1,240 µm tall — estimate, not tested)" — or what the test gave."""
     def sub(m) -> str:
         h = float(m.group(1).replace(",", ""))
@@ -376,10 +414,12 @@ def score_rationale(m: Any) -> P.Rationale:
     if m is None:
         return P.Rationale(heading="", rows=[("Scores", "none")])
     sil = dict(getattr(m, "silhouette_iou", None) or {})
-    from ..optimize.metrics import deviation_of
-    dv = deviation_of(m)                                   # v1.6 work-package (Q2): the deviation from the original's skin
-    rows = ([("Prints outside", f"{_pct0(dv['printed_outside'])} of the original's area · farthest "
-                                f"{float(dv['largest_jut_um']):,.0f} µm · 95 % within {float(dv['p95_jut_um']):,.0f} µm"),
+    from ..optimize.metrics import deviation_of, outside_share
+    dv = deviation_of(m)                                   # v1.6: the deviation from the original's skin
+    # 1.9: the share of what prints (≤ 100 %), the area as a multiple of the original's beside it
+    rows = ([("Prints outside", f"{_pct0(outside_share(dv))} of what prints ({_area_times(dv['printed_outside'])} the "
+                                f"original's area) · farthest {float(dv['largest_jut_um']):,.0f} µm · 95 % within "
+                                f"{float(dv['p95_jut_um']):,.0f} µm"),
              ("Left unprinted", f"{_pct0(dv['left_unprinted'])} of the original")] if dv else [])
     rows += [("Volume match", f"{float(m.volume_iou):.1%} (IoU)"),
             ("Material", f"×{float(m.volume_ratio):.3g} of the original"),
@@ -400,8 +440,8 @@ def score_rationale(m: Any) -> P.Rationale:
         rows.append(("Coverage", f"{float(m.coverage):.1%} of the filled sections"))
     bullets = ([f"Prints outside / unprinted = what this design PRINTS (each line at its printed width, each drop at "
                 f"its printed size) laid over the original's skin at this size, on {int(dv.get('heights') or 0):,} "
-                "layers: the share of the original's area printed outside it, and the share of it left unprinted "
-                "(est.)."] if dv else [])
+                "layers: the share of what it prints that lies outside the original, and the share of the original "
+                "left unprinted (est.)."] if dv else [])
     bullets += ["Volume match = the volume both shapes share ÷ the volume of the two together (IoU): 100% is the same "
                "shape. Added material lowers it too — it is a match, not what was kept.",
                "Material = the new volume ÷ the original's: above 1 means material was added (more material "
@@ -427,7 +467,7 @@ def _el_value(k: str, v: Any) -> str:
 
 
 def kept_line(eb: dict, ea: dict) -> str:
-    """An operator's element counts before → after, honestly (v1.1 fix round 2, F4 — QA2 defect 13): what changed as
+    """An operator's element counts before → after, honestly (v1.1 fix round 2, F4): what changed as
     "a → b", what did not as its one value ("Kept: 8 holes"), an unknown side left out — never "—" or "a → a".
     "" when there is nothing to say."""
     changed, same = [], []
@@ -455,11 +495,11 @@ def kept_line(eb: dict, ea: dict) -> str:
     return " ".join(bits)
 
 
-#: v1.1 fix round 2 (F4, QA2 check 1b): the design elements on the pane itself — (one, several) per kind
+#: v1.1 fix round 2 (F4, check 1b): the design elements on the pane itself — (one, several) per kind
 _EL_NAMES = {"front": ("Front opening", "front openings"), "side": ("Side opening", "side openings"),
              "hole": ("Hole", "holes"), "bore": ("Bore", "bores"),
              "roofed": ("Hollow under a flat ceiling", "hollows under flat ceilings"),
-             # v1.1 fix round 3 (E1, process rule item 16): a room / space is kept, a recess may be filled
+             # v1.1 fix round 3 (E1): a room / space is kept, a recess may be filled
              "space": ("Room under a roof", "rooms under roofs"), "recess": ("Recess", "recesses"),
              "socket": ("Socket", "sockets")}
 _EL_TIPS = {"front": "a see-through opening seen from the front — a window, a door, an arch",
@@ -471,13 +511,15 @@ _EL_TIPS = {"front": "a see-through opening seen from the front — a window, a 
             "recess": "a shallow recess such as lettering: it may be filled",
             "socket": "a blind pocket open to the substrate under its roof, no opening looking in: a socket "
                       "— kept clear when its pointed roof prints, else a column holds its roof"}
-#: the order maintainer reads them in: what got worse first
+#: the order they are read in: what got worse first
 _EL_ORDER = ("lost", "narrower", "part_filled", "filled", "recess", "roofed", "widened", "supported", "clear", "pointed",
              "opened",
-             "kept", "too_small", "closed_before")
+             "kept", "too_small", "closed_before", "floor")
 _EL_KINDS = ("front", "side", "space", "socket", "bore", "hole", "recess", "roofed")
 #: at most this many element lines on a pane; the rest are in What changed
 ELEMENT_LINES_MAX = 6
+#: 1.9 (D1a): at most this many lost-element lines under a pane's title (the rest in What changed)
+LOST_LINES_MAX = 4
 
 
 def _pct(x: Any) -> str:
@@ -495,7 +537,7 @@ def _el_status(j: dict) -> str:
 
 def clear_fail_words(js: Sequence[dict]) -> str:
     """"its pointed roof, closing over layer 75, would not print: the clear version fails at layers 1–65" — the layers
-    the clear socket fails, as one range, and where its roof is (v1.1 F9, QA3 10: "(layer 1)" for a roof at 75); "" when
+    the clear socket fails, as one range, and where its roof is (v1.1 F9, 10: "(layer 1)" for a roof at 75); "" when
     the clear version was not tried."""
     runs = [r for j in js for r in (j.get("clear_runs") or [])]
     lay = [int(j["clear_layer"]) for j in js if j.get("clear_layer") is not None]
@@ -519,7 +561,7 @@ def _el_words(st: str, js: Sequence[dict]) -> str:
     def span(v):
         lo, hi = min(v), max(v)
         return _pct(lo) if round(100 * lo) == round(100 * hi) else f"{100 * lo:.0f}–{_pct(hi)}"
-    # v1.1 F9 (QA3 8): a socket the candidate's own walls narrow says so, with its width before → after
+    # v1.1 F9 (8): a socket the candidate's own walls narrow says so, with its width before → after
     from ..optimize.elements import mouth_words
     sock = bool(js) and all(j.get("socket") for j in js)
     narrow = next((w for w in (mouth_words(j.get("mouth_um")) for j in js) if w), "") if sock else ""
@@ -528,6 +570,9 @@ def _el_words(st: str, js: Sequence[dict]) -> str:
     if st in ("kept", "narrower", "opened", "lost"):
         word = {"kept": "kept", "narrower": "narrower", "opened": "opened", "lost": "closed"}[st]
         return f"{word}, {span(sp)} open in print ({span(p0)} before)"
+    if st == "floor":                                   # 1.9 (D1c): too small to decide a design
+        why = str(js[0].get("floor_why") or "") if len(js) == 1 else ""
+        return f"closed, below the element floor{f' ({why})' if why else ''}: reported only"
     if st == "too_small":
         at = [float(j["stays_open_at_um"]) for j in js if j.get("stays_open_at_um")]
         return "prints closed, too small at this size" + (f" (open at about {min(at):,.0f} µm tall)" if at else "")
@@ -540,7 +585,7 @@ def _el_words(st: str, js: Sequence[dict]) -> str:
         has = [float(j["has_um"]) for j in js if j.get("has_um")]
         if after and has and max(a - h for a, h in zip(after, has)) <= 0.5:      # wide enough: only its wall grew
             wall = [float(j["wall_um"]) for j in js if j.get("wall_um")]
-            # v1.1 F9 (QA3 10): one the original printed closed is "opened" (0 % before), not "kept"
+            # v1.1 F9 (10): one the original printed closed is "opened" (0 % before), not "kept"
             from ..optimize.elements import opened_now
             verb = "opened" if all(opened_now(a, b) for a, b in zip(p0, sp)) else "kept"
             return ((f"{verb}, its wall thickened to ≥ {min(wall):.0f} µm, " if wall else f"{verb}, its wall thickened, ")
@@ -604,11 +649,11 @@ def element_lines(c: Any, limit: int = ELEMENT_LINES_MAX) -> tuple[list[tuple[st
         hollow = j.get("hollow") if j.get("roofed") else None
         kind = "roofed" if st == "roofed" else (str(hollow) if hollow in ("space", "recess")
                                                 else str(j.get("kind") or "hole"))
-        if kind == "space" and j.get("socket"):        # process rule (item 30): a blind pocket on the substrate
+        if kind == "space" and j.get("socket"):        # A blind pocket on the substrate
             kind = "socket"
         groups.setdefault((st, kind), []).append(j)
     sev = {"lost": "warn", "narrower": "warn", "part_filled": "warn", "filled": "warn", "opened": "ok", "kept": "ok",
-           "widened": "ok", "supported": "ok", "clear": "ok", "pointed": "ok"}
+           "widened": "ok", "supported": "ok", "clear": "ok", "pointed": "ok", "floor": "info"}
     out = []
     for (st, kind), js in sorted(groups.items(), key=lambda kv: (_EL_ORDER.index(kv[0][0]) if kv[0][0] in _EL_ORDER
                                                                  else 99, _EL_KINDS.index(kv[0][1])
@@ -630,6 +675,33 @@ def element_lines(c: Any, limit: int = ELEMENT_LINES_MAX) -> tuple[list[tuple[st
         level = "warn" if (kind == "socket" and st == "supported") else sev.get(st, "info")   # (a pin no longer fits)
         out.append((level, line, tip))
     return out[:limit], max(0, len(out) - limit)
+
+
+def lost_pane_lines(c: Any) -> list[tuple[str, str]]:
+    """1.9 (D1a, D1e): [(line, tooltip)] — each element design `c` loses, in plain words and one short line ("Lost: bore,
+    layers 0–5, 59 µm across — no design that prints keeps it"), and where a support closes a gap inside one body.
+    Empty for a design that keeps every element."""
+    meta = (getattr(getattr(c, "stack", None), "meta", None) or {})
+    out = []
+    for e in meta.get("elements_lost") or []:
+        one = _EL_NAMES.get(str(e.get("kind") or "hole"), ("Element", "elements"))[0]
+        k0, k1 = int(e.get("k0") or 0), int(e.get("k1") or 0)
+        where = f"layer {k0}" if k0 == k1 else f"layers {k0}–{k1}"
+        w = e.get("width_um")
+        size = f", {float(w):.0f} µm across" if w is not None else ""
+        why = "no design that prints keeps it" if e.get("unprintable") else "the design that keeps it loses another"
+        out.append((f"Lost: {one.lower()}, {where}{size} — {why}", str(e.get("text") or "")))
+    if meta.get("offered_lossy"):
+        try:
+            from ..optimize.candidates import inside_words
+        except ImportError:                              # (an optimizer build without it)
+            inside_words = None
+        if inside_words is not None and any(
+                "closed_inside_body" in (getattr(r, "params", None) or {}) for r in getattr(c, "ops", None) or []):
+            out.append((f"A support closes a gap inside one body ({inside_words(c.ops)})",
+                        "No design that keeps every gap open prints at this size: this one's support closes a gap "
+                        "inside one body, never one between two bodies."))
+    return out
 
 
 def changes_rationale(c: Any) -> P.Rationale:
@@ -669,7 +741,7 @@ def changes_rationale(c: Any) -> P.Rationale:
 # --------------------------------------------------------------------------- #
 class SectionThumb(QWidget):
     """Layer k of a design as it is printed: each body's section in its own colour, the closest two bodies come on
-    that layer drawn as a line with its gap in µm — the joint is SEEN open (maintainer: "prints as a solid manta")."""
+    that layer drawn as a line with its gap in µm — the joint is SEEN open (not a solid manta)."""
 
     def __init__(self, items: Sequence, gap: Optional[tuple], *, theme: str = T.DEFAULT_THEME,
                  parent: Optional[QWidget] = None) -> None:
@@ -754,7 +826,7 @@ class CandidatePane(QFrame):
         self.setProperty("role", "cand")
         self.setProperty("best", "true" if best else "false")
         self.candidate = candidate
-        #: v1.3 (item 8, maintainer 02:15): the closest attempt of Find a size — shown, never used or exported
+        #: v1.3: the closest attempt of Find a size — shown, never used or exported
         self.read_only = bool(read_only)
         self.md_heat, self.md_plain = md, md_plain or md
         self.md_bodies = md_bodies
@@ -794,19 +866,29 @@ class CandidatePane(QFrame):
             head.addWidget(self.intent, 0, Qt.AlignmentFlag.AlignTop)
         lay.addLayout(head)
         self._pin_size_line(lay, candidate)
+        self._lost_lines(lay, candidate)
+        self.network_line = None
+        if candidate is not None:                      # 1.9 (rows D1d, D1b, D1g): what a network design is, one line
+            from ..optimize.networks import design_line
+            nl = design_line(candidate)
+            if nl:
+                self.network_line = label(nl, "caption")
+                self.network_line.setToolTip(str(((getattr(getattr(candidate, "stack", None), "meta", None) or {})
+                                                  .get("network_why")) or ""))
+                lay.addWidget(self.network_line)
         self.view = self._make_view(gl)
         self.set_theme(theme)
         self.view.setFixedHeight(VIEW_H)                   # every column's view the same size: the panes line up
         if callable(getattr(self.view, "set_small", None)):
-            self.view.set_small(True)                      # v1.6 work-package (review G13): the height label only
+            self.view.set_small(True)                      # v1.6: the height label only
         lay.addWidget(self.view)
-        self.size_text = label("", "caption", wrap=True)   # v1.6 work-package (G13): the size, in the pane's text
+        self.size_text = label("", "caption", wrap=True)   # v1.6 (G13): the size, in the pane's text
         self.size_text.hide()
         lay.addWidget(self.size_text)
         self.heat_btn = None
         modes = []
         if candidate is not None and md is not None and md.face_rgba is not None and self.read_only:
-            modes += [("heat", "Failing layers", None, "The layers that still fail, marked"),   # v1.3 (item 8)
+            modes += [("heat", "Failing layers", None, "The layers that still fail, marked"),   # v1.3
                       ("shape", "Shape", None, "The attempt's shape, plain")]
         elif candidate is not None and md is not None and md.face_rgba is not None:
             modes += [("heat", "Deviation", None, "Added material warm, removed cool"),
@@ -844,9 +926,9 @@ class CandidatePane(QFrame):
             for sev, txt in score_lines(m):
                 w = StatusLine(sev, P.split_para(txt)[0] if txt else "", small=True)
                 w._text.setProperty("role", "score")
-                if assembled and txt.startswith(ASSEMBLED_ROWS):      # v1.3 (item 6): scored as assembled
+                if assembled and txt.startswith(ASSEMBLED_ROWS):      # v1.3: scored as assembled
                     w.setToolTip(ASSEMBLED_TIP)
-                elif txt.startswith(DEVIATION_PREFIX):                # v1.6 work-package: the juts behind the two numbers
+                elif txt.startswith(DEVIATION_PREFIX):                # v1.6: the juts behind the two numbers
                     w.setToolTip(deviation_tip(m))
                 self.scores.addWidget(w)
                 self.score_rows.append(w)
@@ -854,7 +936,7 @@ class CandidatePane(QFrame):
             self._joints(lay, candidate, theme)
             self.cutaway = None
             inf = ((getattr(getattr(candidate, "stack", None), "meta", None) or {}).get("infill") or {})
-            if inf and not inf.get("skipped"):                # v1.3 (item 2): the infill's line and its cut-away
+            if inf and not inf.get("skipped"):                # v1.3: the infill's line and its cut-away
                 from ..optimize.infill import report_line
                 from .cutaway import CutawayView
                 lay.addWidget(label(report_line(inf), "caption"))
@@ -874,7 +956,7 @@ class CandidatePane(QFrame):
             lay.addWidget(self.changes)
         if candidate is not None and not self.read_only:
             self.use = Button("Use this design", "primary", icon_name="circle-check",
-                              # v1.1 F9 (QA3 defect 9): what the button does since note 1 — nothing on disk until Export
+                              # v1.1 F9: what the button does since note 1 — nothing on disk until Export
                               tooltip="Open this design as the current result, held in memory — nothing is written "
                                       "until Export (Ctrl+E) writes its STL, .lsp, plan and summary. The original file "
                                       "is unchanged; Undo (Ctrl+Z) goes back to it.")
@@ -884,7 +966,7 @@ class CandidatePane(QFrame):
         self._show(md_bodies if md_bodies is not None else md)
 
     def _pin_size_line(self, lay, c: Any) -> None:
-        """v1.6 (process rule: "why did you revert the pin and joint changes"): a Jointed design whose links are
+        """v1.6 (the pin and joint changes stay): a Jointed design whose links are
         loose because the loops are too small for a pin says so under its title — "Too small for pins: the loops are
         52–59 µm across, a pin needs 90 µm. Pins fit when the model is about 380 µm tall (est.)." — and offers *Make it 380 µm tall*,
         which runs the optimizer again at that height (nothing changes until it is clicked)."""
@@ -909,9 +991,28 @@ class CandidatePane(QFrame):
             self.b_pin_height.clicked.connect(lambda _=False, v=float(h): self.heightRequested.emit(v))
             lay.addWidget(self.b_pin_height, 0, Qt.AlignmentFlag.AlignLeft)
 
+    def _lost_lines(self, lay, c: Any) -> None:
+        """1.9 (D1a): a design offered although it loses elements says which, under its title, before anything else
+        (`lost_pane_lines`)."""
+        self.lost_rows: list = []
+        if c is None:
+            return
+        try:
+            lines = lost_pane_lines(c)
+        except Exception:
+            log.exception("lost elements")
+            lines = []
+        for txt, tip in lines[:LOST_LINES_MAX]:
+            w = StatusLine("warn", A_esc(txt), small=True)
+            w.setToolTip(tip)
+            lay.addWidget(w)
+            self.lost_rows.append(w)
+        if len(lines) > LOST_LINES_MAX:
+            lay.addWidget(label(f"+{len(lines) - LOST_LINES_MAX} more lost (What changed)", "caption"))
+
     def _elements(self, c: Any) -> None:
-        """v1.1 fix round 2 (F4, QA2 check 1b): what happened to the original's doors, windows, holes and bores — on
-        the pane itself, short, with the numbers (maintainer judges a candidate by them first); every sentence is still in
+        """v1.1 fix round 2 (F4, check 1b): what happened to the original's doors, windows, holes and bores — on
+        the pane itself, short, with the numbers (a candidate is judged by them first); every sentence is still in
         What changed."""
         self.element_rows: list = []
         try:
@@ -940,14 +1041,14 @@ class CandidatePane(QFrame):
         except Exception:
             log.exception("links")
             self.links = []
-        # v1.3 (item 1): one short line per link, its reasoning behind a collapsed Why, and the link map
+        # v1.3: one short line per link, its reasoning behind a collapsed Why, and the link map
         self.link_rows: list = []
         self.link_map = None
         parts: list = []
         try:
             from ..optimize.joints import link_lines
             rows = link_lines(c) if D.is_jointed(c) else []
-            parts = D.separate_part_rows(c)            # v1.7 (work-package, maintainer "sure"): Separate parts lists its parts
+            parts = D.separate_part_rows(c)            # v1.7: Separate parts lists its parts
             if parts:
                 rows = []
             if not rows and self.links and not parts:  # (a report from before the per-link records: its lines)
@@ -1020,7 +1121,7 @@ class CandidatePane(QFrame):
             except Exception:
                 log.exception("candidate view")
         ex = list(getattr(md, "extents_um", None) or []) if md is not None else []
-        if len(ex) == 3 and hasattr(self, "size_text"):  # v1.6 work-package (G13): the size the small view leaves out
+        if len(ex) == 3 and hasattr(self, "size_text"):  # v1.6 (G13): the size the small view leaves out
             nd = VD.nd_for(max(ex))
             self.size_text.setText(f"{VD.fmt_num(ex[0], nd)} × {VD.fmt_num(ex[1], nd)} µm, "
                                    f"{VD.fmt_num(ex[2], nd)} µm tall")
@@ -1035,9 +1136,9 @@ class CandidatePane(QFrame):
             fn(theme)
         if getattr(self, "section", None) is not None:
             self.section.set_theme(theme)
-        if getattr(self, "link_map", None) is not None:          # v1.3 (item 1)
+        if getattr(self, "link_map", None) is not None:          # v1.3
             self.link_map.set_theme(theme)
-        if getattr(self, "cutaway", None) is not None:      # v1.3 (item 2)
+        if getattr(self, "cutaway", None) is not None:      # v1.3
             self.cutaway.set_theme(theme)
 
 
@@ -1073,13 +1174,13 @@ def preset_profile(nozzle: Any, current_nozzle: Any = None, current_profile: Any
     return ProcessProfile.from_nozzle(nozzle)
 
 
-#: the three values maintainer confirms, as the sheet's profile line shows them (field, label, unit, decimals)
-PROFILE_FIELDS = (("droplet_um", "droplet", "µm", 1), ("layer_height_um", "layer", "µm", 2),
+#: the three values the user confirms, as the sheet's profile line shows them (field, label, unit, decimals)
+PROFILE_FIELDS = (("arc_diameter_um", "arc diameter", "µm", 1), ("layer_height_um", "layer", "µm", 2),
                   ("critical_angle_deg", "critical", "°", 1))
 
 
 def profile_line(nozzle: Any, prof: Any) -> str:
-    """"300 · droplet 30 µm · layer 2 µm · critical 40°" — the active profile in one line (v1.1 A2)."""
+    """"300 · arc diameter 30 µm · layer 2 µm · critical 40°" — the active profile in one line (v1.1 A2)."""
     if prof is None:
         return "no profile (the preset table could not be read)"
     parts = [str(nozzle if nozzle is not None else getattr(prof, "nozzle_um", "?"))]
@@ -1114,11 +1215,11 @@ class OptimizerSheet(Sheet):
                          subtitle=SUBTITLE_SHORT)
         self.subtitle.setToolTip(SUBTITLE)
         self.bg, self.toast, self.theme = bg, toast, theme
-        #: v1.3 (item 6): the settings column's fill edges / print order / widen / growth — every slice of a run uses them
+        #: v1.3: the settings column's fill edges / print order / widen / growth — every slice of a run uses them
         self._slice_options = slice_options
-        self._size_req: Optional[dict] = None          # v1.3 (item 6): the Size step's request as last carried over
-        self._tested: dict = {}                        # v1.3 (item 8): heights tested this session, per design / setup
-        self._find: Optional[dict] = None              # v1.3 (item 8): the Find-a-size run going (or last)
+        self._size_req: Optional[dict] = None          # v1.3: the Size step's request as last carried over
+        self._tested: dict = {}                        # v1.3: heights tested this session, per design / setup
+        self._find: Optional[dict] = None              # v1.3: the Find-a-size run going (or last)
         #: v1.5 (S2): the last finished search per model and preset (at most FIND_MEMO_MAX), shown again on reopen
         self._find_memo: dict = {}
         #: v1.5 (S3): the sizes of the last run (`_sizes_begin`) and the size a run is making designs for
@@ -1164,7 +1265,7 @@ class OptimizerSheet(Sheet):
         self.env_note.setToolTip("The Before column shows the original at the same size.")
         self.env_note.hide()
         sl.addWidget(self.env_note)
-        # v1.3 (item 6): the Size step's request carried over — its mode and values, said in one line; still editable
+        # v1.3: the Size step's request carried over — its mode and values, said in one line; still editable
         self.size_from = label("", "value")
         self.size_from.setToolTip("The redesign is made and checked at this size; the Before column shows the original "
                                   "at the same size. The size comes from the Size step (height, scale or box). Change "
@@ -1222,19 +1323,19 @@ class OptimizerSheet(Sheet):
             f.valueEdited.connect(lambda _v: self._env_edited())
             f.validityChanged.connect(lambda _ok, _m: self._update_run())
         sl.addWidget(self.env_pages)
-        # v1.4 (item 4, process rule: "this option should probably sit above the lattice infill menu option, as it
-        # applies for any geometry"): Find a size belongs to the size — here, under the envelope; its progress, Stop,
+        # v1.4 (above the lattice infill option, since it applies to any geometry): Find a size belongs to the size — here, under the envelope; its progress, Stop,
         # table and *Use this size* open right below it (R01, R02)
         frow = QHBoxLayout()
         frow.setSpacing(10)
         self.find_btn = Button("Find a size", "secondary", icon_name="search",
                                tooltip="Runs the optimizer at up to 7 heights around the one asked (5, then 2 halving "
                                        "steps), each with a short time budget, and offers only a height where what "
-                                       "prints keeps the model's shape.")
+                                       "prints keeps the model's shape. It says its typical and worst-case time "
+                                       "before it starts.")
         self.find_btn.clicked.connect(self.start_find_size)
         frow.addWidget(self.find_btn, 0)
         self.find_hint = must_read(label("Tries up to 7 heights and offers one that prints and keeps the shape.",
-                                         "caption"))                  # v1.6 work-package (G12)
+                                         "caption"))                  # v1.6 (G12)
         self.find_hint.setToolTip(FIND_TIP)
         frow.addWidget(self.find_hint, 1)
         sl.addLayout(frow)
@@ -1280,16 +1381,50 @@ class OptimizerSheet(Sheet):
                                    help_text="Writes to the header's Settings › Process."), 1, i)
         self.prof_edit.hide()
         sl.addWidget(self.prof_edit)
-        # v1.3 (item 6): the settings column's path settings — every slice of the run uses them
+        # v1.3: the settings column's path settings — every slice of the run uses them
         self.slice_line = label("", "caption")
         self.slice_line.setToolTip(SLICE_TIP)
         sl.addWidget(self.slice_line)
-        self.allow = QCheckBox("Allow removing material")
+        # 1.9 (D1a, D1f): an element that cannot print may be lost — said in place, with a before / after picture
+        from .illustrations import OptionPicture
+        self.lose = QCheckBox(LOSS_LABEL)
+        self.lose.setChecked(True)
+        self.lose.setToolTip(LOSS_TIP)
+        sl.addWidget(self.lose)
+        lw = QWidget()
+        lwl = QVBoxLayout(lw)
+        lwl.setContentsMargins(26, 0, 0, 0)
+        lwl.setSpacing(3)
+        self.lose_line = label(LOSS_LINE, "caption", wrap=True)
+        self.lose_line.setToolTip(LOSS_TIP)
+        lwl.addWidget(self.lose_line)
+        self.lose_picture = OptionPicture("lose")
+        lwl.addWidget(self.lose_picture)
+        sl.addWidget(lw)
+        self.allow = QCheckBox(TRIM_LABEL)
         self.allow.setChecked(False)
-        self.allow.setToolTip("Off by default: details are redesigned, never removed. "
-                              "On: the optimizer may also trim unsupported overhangs.")
+        self.allow.setToolTip(TRIM_TIP)
         sl.addWidget(self.allow)
-        self.infill_slot = QVBoxLayout()                 # v1.3 (item 2): Lattice infill — one extra candidate
+        # the option cuts material away: said in place, with a before / after picture (an illustration)
+        tw = QWidget()
+        twl = QVBoxLayout(tw)
+        twl.setContentsMargins(26, 0, 0, 0)
+        twl.setSpacing(3)
+        self.trim_line = label(TRIM_LINE, "caption", wrap=True)
+        self.trim_line.setToolTip(TRIM_TIP)
+        twl.addWidget(self.trim_line)
+        self.trim_preserve = label(TRIM_PRESERVE_LINE, "caption", wrap=True)
+        self.trim_preserve.setToolTip(INTENT_HELP["preserve"])
+        twl.addWidget(self.trim_preserve)
+        self.trim_picture = OptionPicture("trim")
+        twl.addWidget(self.trim_picture)
+        sl.addWidget(tw)
+        # 1.9 (B3, follow-up W4): the work budget reaches the app — one box, off by default (the runs as before)
+        self.work_budget = QCheckBox(WORK_BUDGET_TEXT)
+        self.work_budget.setChecked(False)
+        self.work_budget.setToolTip(WORK_BUDGET_TIP)
+        sl.addWidget(self.work_budget)
+        self.infill_slot = QVBoxLayout()                 # v1.3: Lattice infill — one extra candidate
         sl.addLayout(self.infill_slot)
         from .infill_controls import InfillControls
         self.infill = InfillControls()
@@ -1297,7 +1432,7 @@ class OptimizerSheet(Sheet):
         self.error = Banner("fail", "")
         self.error.hide()
         sl.addWidget(self.error)
-        # no candidate (QA v1.0 M5): why — the diagnosis at this envelope — and a way on, never a dead end
+        # no candidate: why — the diagnosis at this envelope — and a way on, never a dead end
         self.empty = Banner("warn", "", title="No redesign at this size")
         self.empty_lines = QVBoxLayout()
         self.empty_lines.setSpacing(4)
@@ -1305,8 +1440,8 @@ class OptimizerSheet(Sheet):
                                 tooltip="Puts the height the reason names into the envelope and runs again.")
         self.empty_try.clicked.connect(self._try_height)
         self.empty.add_action(self.empty_try)
-        # v1.3 (item 8): the yellow box shows only tested heights; an untested estimate says so (`empty_est`)
-        self.empty_est = must_read(label("", "caption"))      # v1.6 work-package (G12)
+        # v1.3: the yellow box shows only tested heights; an untested estimate says so (`empty_est`)
+        self.empty_est = must_read(label("", "caption"))      # v1.6 (G12)
         self.empty_est.hide()
         self.empty_find = Button("Find a size", "secondary", icon_name="search",
                                  tooltip="Real optimizer runs over a ladder of heights — only a height that gave a "
@@ -1320,7 +1455,7 @@ class OptimizerSheet(Sheet):
         self.empty_sizes.clicked.connect(lambda: self._open_sizes("design"))
         self.empty_sizes.hide()
         self.empty.add_action(self.empty_sizes)
-        # v1.1 fix round 2 (F4, QA2 defect 10): when every chain stopped for time, the page offers the unlimited run too
+        # v1.1 fix round 2 (F4): when every chain stopped for time, the page offers the unlimited run too
         self.empty_unlimited = Button("Run it without the time limit", "secondary", icon_name="play",
                                       tooltip="The same model, profile and intent, with no time budget for any chain.")
         self.empty_unlimited.clicked.connect(self.start_unlimited)
@@ -1328,16 +1463,26 @@ class OptimizerSheet(Sheet):
         self.empty.add_action(self.empty_unlimited)
         self.empty.finish_actions()
         self.empty.layout().itemAt(1).layout().insertLayout(2, self.empty_lines)
-        # v1.3 (item 3): one line per reason on the banner; the rest of each reason behind a collapsed Why
+        # v1.3: one line per reason on the banner; the rest of each reason behind a collapsed Why
         self.empty_why = WhyDropdown("Why", rich_title=False)
         self.empty_why.hide()
         self._empty_rest: list = []
         self.empty.layout().itemAt(1).layout().insertWidget(3, self.empty_why)
         self.empty.layout().itemAt(1).layout().insertWidget(4, self.empty_est)
         self.empty.hide()
-        # v1.6 work-package (review G10): the outcome of a run leads the sheet — under its title, above the settings (it sat
+        # v1.6: the outcome of a run leads the sheet — under its title, above the settings (it sat
         # under the settings and the infill block, half off the sheet's bottom edge)
         sl.insertWidget(sl.indexOf(self.reason) + 1, self.empty)
+        # 1.9 (D2): "What Tartnik found" at the top — read at the envelope the run will use, with the slice when it is
+        # of this part at this size; the intent only recomposes the adaptation lines
+        from .found_panel import FoundPanel, FoundRunner
+        self.found = FoundPanel(expanded=True)
+        sl.insertWidget(sl.indexOf(self.empty) + 1, self.found)
+        self.found_runner = FoundRunner(self.found, self, intent=lambda: self.intent.current())
+        self._found_timer = QTimer(self)
+        self._found_timer.setSingleShot(True)
+        self._found_timer.setInterval(FOUND_DELAY_MS)
+        self._found_timer.timeout.connect(self.refresh_found)
         self._try_h: Optional[float] = None
         run_row = QHBoxLayout()
         run_row.setSpacing(8)
@@ -1347,11 +1492,11 @@ class OptimizerSheet(Sheet):
         self.cancel = Button("Cancel", "danger", icon_name="octagon-x", tooltip="Stop the optimizer — nothing is saved.")
         self.cancel.clicked.connect(self.cancel_run)
         self.cancel.hide()
-        run_row.addWidget(self.run)                      # v1.4 (item 4): Run alone at the bottom
+        run_row.addWidget(self.run)                      # v1.4: Run alone at the bottom
         run_row.addWidget(self.cancel)
         run_row.addStretch(1)
         sl.addLayout(run_row)
-        # v1.3 (item 5): the one progress bar (stage, percent, time left), fed from the worker's progress
+        # v1.3: the one progress bar (stage, percent, time left), fed from the worker's progress
         self._feed = ProgressFeed()
         self.bar = ProgressBar()
         sl.addWidget(self.bar)
@@ -1388,7 +1533,11 @@ class OptimizerSheet(Sheet):
         self.infill_note = StatusLine("info", "", small=True)
         self.infill_note.hide()
         cl.addWidget(self.infill_note)
-        # v1.3 (item 8, maintainer 02:15): Find a size found nothing — a large warning over the closest attempt
+        # 1.9 (row D1d): the thin-bar network the run found — one line, the numbers in its tooltip
+        self.network_note = StatusLine("info", "", small=True)
+        self.network_note.hide()
+        cl.addWidget(self.network_note)
+        # v1.3: Find a size found nothing — a large warning over the closest attempt
         self.cmp_warn = QFrame()
         self.cmp_warn.setProperty("role", "banner")
         set_prop(self.cmp_warn, "status", "fail")
@@ -1398,7 +1547,7 @@ class OptimizerSheet(Sheet):
         self.cmp_warn_title = label("No printable size found", "heading")
         wl.addWidget(self.cmp_warn_title)
         self.cmp_warn_cause = label("", "heading", wrap=True)
-        self.cmp_warn_cause.setProperty("uiText", "caption")   # v1.3 (item 3): a sentence (user/process wording), one line
+        self.cmp_warn_cause.setProperty("uiText", "caption")   # v1.3: a sentence (the wording), one line
         wl.addWidget(self.cmp_warn_cause)
         self.cmp_warn_advice = label("", "sentence", wrap=True)
         wl.addWidget(self.cmp_warn_advice)
@@ -1429,7 +1578,7 @@ class OptimizerSheet(Sheet):
                    reasons: Sequence = (), size: Optional[dict] = None) -> None:
         """The slice to redesign (the window's STL result), its model as loaded, and the slice's diagnosis (`reasons`,
         candidates.diagnose — shown only when no candidate comes back and the envelope's own cannot be read).
-        v1.3 (item 6): ``size`` = the Size step's request (`stl_panel.ModelSizeCard.size_request`) — the sheet opens
+        v1.3: ``size`` = the Size step's request (`stl_panel.ModelSizeCard.size_request`) — the sheet opens
         with its mode and values (`set_size_request`).
         v1.5 (S2): a different model (its hash) or preset clears *Find a size* — the search (a running one stops), its
         table, pick, *Use this size*, *Show closest* and caption — and the settings page comes back
@@ -1452,7 +1601,7 @@ class OptimizerSheet(Sheet):
         at = f"sliced at {h_um:,.0f} µm" if h_um else "as sliced"
         full = (f"{name} — {at}: {c.get('fail', 0):,} of {n:,} layers fail" if c.get("fail") else
                 f"{name} — {at}: {n:,} layers")
-        at_s = f"{h_um:,.0f} µm" if h_um else "as sliced"          # v1.3 (item 3): a title of ≤ 6 words
+        at_s = f"{h_um:,.0f} µm" if h_um else "as sliced"          # v1.3: a title of ≤ 6 words
         self.source.setText(f"{name} · {at_s} · {c.get('fail', 0):,} of {n:,} layers fail" if c.get("fail") else
                             f"{name} · {at_s} · {n:,} layers")
         self.source.setToolTip(full)
@@ -1461,7 +1610,7 @@ class OptimizerSheet(Sheet):
         elif reason:
             reason = f"At that size, {reason[0].lower() + reason[1:]}"
         from .adapters import ui_marks, um_text
-        set_line(self.reason, ui_marks(reason) if reason else "")     # v1.3 (item 3, H3): one line, "(est.)"
+        set_line(self.reason, ui_marks(reason) if reason else "")     # v1.3 (H3): one line, "(est.)"
         self.reason.setVisible(bool(reason))
         self.empty.hide()
         self._nozzle = nozzle
@@ -1483,6 +1632,7 @@ class OptimizerSheet(Sheet):
         self._env_edited(user=False)
         if self._find is None:
             self._restore_find()
+        self.refresh_found()                           # 1.9 (D2): the list at the envelope, at once
 
     # ------------------------------------------------------------------ v1.1 A2: the one active profile
     def profile(self) -> tuple:
@@ -1518,6 +1668,9 @@ class OptimizerSheet(Sheet):
         if f is not None and f.get("key") is not None and self.ps is not None and f["key"] != self._find_key():
             self.reset_find()                          # v1.5 (S2): another preset or its values: the search starts clean
         self._update_run()
+        timer = getattr(self, "_found_timer", None)
+        if timer is not None and self.ps is not None:   # 1.9 (D2): the list follows the profile
+            timer.start()
 
     def _toggle_profile_editor(self) -> None:
         on = not self.prof_edit.isVisible()
@@ -1556,8 +1709,14 @@ class OptimizerSheet(Sheet):
             return None
 
     def _intent_changed(self, key: str) -> None:
+        runner = getattr(self, "found_runner", None)
+        if runner is not None:                           # 1.9 (D2): the adaptation lines follow the intent
+            runner.set_intent(key)
         self.intent_help.setText(INTENT_LINE.get(key, ""))
         self.intent_help.setToolTip(INTENT_HELP.get(key, ""))
+        line = getattr(self, "trim_preserve", None)
+        if line is not None:                             # the trimmed design's Preserve line, under Preserve only
+            line.setVisible(key == "preserve")
 
     def _env_fields(self) -> list:
         mode = self.env_mode.current()
@@ -1580,7 +1739,7 @@ class OptimizerSheet(Sheet):
             self.find_btn.setEnabled(ok)
             self.empty_find.setEnabled(ok)
 
-    # ------------------------------------------------------------------ v1.3 (item 6): the size carried over
+    # ------------------------------------------------------------------ v1.3: the size carried over
     def _extents(self) -> Optional[list]:
         """The model's extents as loaded (mm), else None."""
         mesh = getattr(self.model, "mesh", None)
@@ -1616,8 +1775,8 @@ class OptimizerSheet(Sheet):
         return request_height_um(ex, req, float(getattr(prof, "layer_height_um", 2.0) or 2.0))
 
     def set_size_request(self, req: dict) -> None:
-        """The Size step's request (process rule: "If i set a box bound for the coasters (lets say 4mm x
-        4mm x 150 micron) when i optimize for AJ these settings should carry over"): its mode and values into the
+        """The Size step's request (a box set for a model, say 4 mm × 4 mm × 150 µm, carries over to *Optimize for
+        AJ*): its mode and values into the
         envelope — applied when it changed since it was last carried over, so an edit made here stays while the Size
         step is unchanged."""
         req = dict(req or {})
@@ -1675,6 +1834,45 @@ class OptimizerSheet(Sheet):
         else:
             self.size_from.hide()
         self._update_run()
+        timer = getattr(self, "_found_timer", None)
+        if timer is not None:                            # 1.9 (D2): the list follows the envelope
+            timer.start()
+
+    # ------------------------------------------------------------------ 1.9 (D2): what Tartnik found
+    def found_size(self) -> dict:
+        """The envelope as the run passes it (`run_params`), as `found.stack_for` keywords."""
+        prm = run_params(self.params())
+        return {"target_height_mm": prm.get("target_height_mm"), "max_width_mm": prm.get("max_width_mm"),
+                "box_mm": prm.get("box_mm"), "separate_z": bool(prm.get("separate_z") or False)}
+
+    def refresh_found(self) -> None:
+        """Read the list at the envelope on screen (background), with the slice when it is of this part at this
+        size."""
+        self._found_timer.stop()
+        ps, prof = self.ps, self.profile()[1]
+        mesh = getattr(self.model, "mesh", None)
+        source = mesh if mesh is not None else getattr(ps, "result", None)
+        if ps is None or prof is None or source is None or any(not f.isValid() for f in self._env_fields()):
+            self.found_runner.clear()
+            return
+        try:
+            size = self.found_size()
+        except Exception:                                # an envelope the run would refuse: nothing to read
+            self.found_runner.clear()
+            return
+        if size.get("box_mm") is not None and all(v is None for v in size["box_mm"]):
+            self.found_runner.clear()
+            return
+        ident = getattr(self.model, "sha", None) or getattr(ps, "key", None)
+        h = self.envelope_height_um()
+        from .found_panel import too_large, too_large_text
+        n = (h / float(prof.layer_height_um)) if (h and getattr(prof, "layer_height_um", None)) else None
+        if too_large(n):                                 # never cut thousands of layers just to list them
+            self.found_runner.hold(too_large_text(int(round(n))))
+            return
+        where = f"The envelope ({h:,.0f} µm tall)." if h else "The envelope."
+        self.found_runner.request(ident, source, prof, size, result=getattr(ps, "result", None),
+                                  reasons=getattr(self, "_slice_reasons", None) or None, where=where)
 
     def slice_options(self) -> dict:
         """The settings column's slice options (fill edges, print order, widen, growth) for the run."""
@@ -1703,6 +1901,7 @@ class OptimizerSheet(Sheet):
         ``target_height_mm`` for the words), removal, the preset, the lattice infill and the settings column's slice options."""
         req = self.request()
         prm = dict(intent=self.intent.current(), allow_removal=self.allow.isChecked(), preset=self.profile()[0])
+        prm["allow_loss"] = self.lose.isChecked()       # 1.9 (D1f)
         mode = req["mode"]
         if mode == "box":
             prm["box_mm"] = tuple(None if v is None else float(v) / 1000.0 for v in req["box_um"])
@@ -1718,19 +1917,21 @@ class OptimizerSheet(Sheet):
         else:
             prm["target_height_mm"] = float(req["height_um"]) / 1000.0
             prm["max_width_mm"] = (float(req["max_width_um"]) / 1000.0 if req.get("max_width_um") else None)
-        inf = self.infill.value()                        # v1.3 (item 2): Lattice infill (None = Off)
+        inf = self.infill.value()                        # v1.3: Lattice infill (None = Off)
         if inf:
             prm["infill"] = inf
         so = self.slice_options()
         if so:
             prm["slice_options"] = so
+        if self.work_budget.isChecked():                 # 1.9 (B3): only when on (off: the parameters as before)
+            prm["budget"] = "work"
         return prm
 
     # ------------------------------------------------------------------ run
     def start(self, *, chain_budget_s: Any = None, unlimited: bool = False, size: Optional[str] = None) -> None:
         """Run the optimizer in its own process (v1.1 Phase 3, G3 — `optimize.worker`); a run already going asks to be
         cancelled first.  v1.1 fix round (F2): ``unlimited=True`` (*Run it without the time limit*) re-runs the LAST
-        run's model, profile and intent with module's ``chain_budget_s`` (None = no time limit).
+        run's model, profile and intent with ``chain_budget_s`` (None = no time limit).
         v1.5 (S3): ``size`` = a key of the size row: the designs at that size (its own envelope, `_size_prm`); the
         progress shows in the size row and the result is kept for that size."""
         if self.ps is None:
@@ -1770,12 +1971,12 @@ class OptimizerSheet(Sheet):
         self.run.hide()
         self.cancel.show()
         self.cancel.setEnabled(True)
-        self._feed = ProgressFeed()                    # v1.3 (item 5): the one progress bar
+        self._feed = ProgressFeed()                    # v1.3: the one progress bar
         self.bar.follow(self._feed, "Starting the optimizer")
         self.progress.setText("Starting the optimizer…")
         note = getattr(self.job, "note", "") or ""
         self._run_note = note
-        if unlimited:                                  # v1.3 (item 3): its one line says what this run means first
+        if unlimited:                                  # v1.3: its one line says what this run means first
             note = UNLIMITED_NOTE + (" " + note if note else "")
         set_line(self.proc_note, note or "Runs in its own process — the window stays usable: close this sheet and "
                                          "keep working; Optimize for AJ… (Ctrl+Shift+O) brings it back.")
@@ -1834,7 +2035,9 @@ class OptimizerSheet(Sheet):
     def _set_running(self, on: bool) -> None:
         """While the worker runs the sheet's own controls are disabled — Cancel stays (G3); the rest of the window
         works as usual."""
-        for w in (self.intent, self.height, self.width, self.prof_change, self.preset, self.allow, self.back,
+        for w in (self.intent, self.height, self.width, self.prof_change, self.preset, self.allow, self.lose,
+                  self.work_budget,
+                  self.back,
                   self.empty_try, self.empty_unlimited, *self.prof_fields.values(), self.env_mode, self.scale,
                   self.box_x, self.box_y, self.box_z, self.box_sep, self.find_btn, self.empty_find, self.find_use,
                   self.size_pick, self.size_make, self.size_scale, self.size_fp, self.empty_sizes):
@@ -1889,7 +2092,7 @@ class OptimizerSheet(Sheet):
         if job is None or not job.running:
             return ""
         f = self._find
-        if f is not None and f.get("active"):          # v1.3 (item 8)
+        if f is not None and f.get("active"):          # v1.3
             return (f"finding a size · run {len(f['search'].rows) + 1} of up to {f['search'].planned()} · "
                     f"{J.fmt_duration(time.monotonic() - f['t0'])}")
         snap = job.snapshot()
@@ -1916,7 +2119,7 @@ class OptimizerSheet(Sheet):
                 and float(snap.get("elapsed_s") or 0.0) >= self._try_cap_s():
             find["capped"] = True                      # v1.5 (S1): the try's wall-time cap — not settled
             job.cancel()
-        if find is not None:                            # v1.3 (item 8): the whole search on one bar
+        if find is not None:                            # v1.3: the whole search on one bar
             done = len(find["search"].rows)
             planned = max(1, find["search"].planned())
             f = (done + (float(frac) if frac is not None else 0.0)) / planned
@@ -2005,6 +2208,17 @@ class OptimizerSheet(Sheet):
         elif status == "cancelled" and self._show_early(job):
             # the designs scored before the cancel, offered with the plain label (the ranking is not final)
             sev, line = "info", self._early_line
+        elif status == "cancelled" and str(getattr(job, "elements_unchecked", "") or ""):
+            # 1.9: stopped before any design was scored, and none could be: the model's holes, bores and rooms were
+            # not found (a defect of the program) — said as the command line's stop says it
+            why = P.app_text(str(job.elements_unchecked))
+            self.error.set("fail", "Cancelled — no design could be checked (a defect of the program); nothing was "
+                                   "saved.")
+            self.error.show()
+            for para in P.split_para(why):
+                self.crash_lines.addWidget(label(para, "muted", wrap=True))
+            sev, line = "fail", ("Optimizer cancelled before any design was scored — nothing was saved; no design "
+                                 "could be checked for the model's holes, bores and rooms, a defect of the program.")
         elif status == "cancelled":
             self.error.set("info", "Optimizer cancelled — nothing was saved." if getattr(job, "in_process", False) else
                            "Cancelled — the optimizer process was ended; nothing was saved or shown.")
@@ -2012,7 +2226,7 @@ class OptimizerSheet(Sheet):
             sev, line = "info", "Optimizer cancelled — nothing was saved."
         elif status == "crashed":                   # the worker died (an exception, a crash, memory): the app is fine
             msg = job.error or "The optimizer stopped unexpectedly — the app is fine; try a smaller size or the other intent."
-            head, rest = split_line(msg)                # v1.3 (item 3): one line; the rest is the banner's tooltip
+            head, rest = split_line(msg)                # v1.3: one line; the rest is the banner's tooltip
             self.error.set("fail", A_esc(head))
             self.error.setToolTip(msg if rest else "")
             self.error.show()
@@ -2052,7 +2266,7 @@ class OptimizerSheet(Sheet):
 
     def _wrap(self, out: Any) -> Any:
         """The run's result as the sheet shows it: `Shown` (the 0-FAIL candidates, best first, + the run and the held
-        ones) or `NoCandidate` (v1.1 0-FAIL gate — maintainer: "Any optimized geometry should not FAIL")."""
+        ones) or `NoCandidate` (v1.1 0-FAIL gate: no optimized geometry may FAIL)."""
         if isinstance(out, (Shown, NoCandidate)):
             return out
         if not isinstance(out, dict):                # a v1.0-style list
@@ -2063,15 +2277,17 @@ class OptimizerSheet(Sheet):
         raw = raw if raw is not None else []                # an EMPTY Candidates is falsy: keep it (its why)
         fl = list(out.get("fail_layers") or [candidate_fail_layers(c) for c in raw])
         items = list(raw)
-        cands = [c for c, n in zip(items, fl) if int(n) == 0]
+        # 1.9: a design whose FAIL layers could not be counted (None) is never shown as printing: it is held back
+        cands = [c for c, n in zip(items, fl) if n is not None and int(n) == 0]
         prm = getattr(self, "_run_prm", None) or self.params()
         if cands:
-            return Shown(cands, run=raw, held=[held_record(c) for c, n in zip(items, fl) if int(n) != 0])
+            return Shown(cands, run=raw, held=[held_record(c) for c, n in zip(items, fl) if n is None or int(n) != 0])
         return NoCandidate(out.get("env_reasons"), prm, run=raw,
-                           dropped=[getattr(c, "name", "?") for c in items])
+                           dropped=[getattr(c, "name", "?") for c, n in zip(items, fl) if n is not None],
+                           uncounted=[getattr(c, "name", "?") for c, n in zip(items, fl) if n is None])
 
     def show_no_candidate(self, nc: "NoCandidate") -> None:
-        """No candidate (QA v1.0 M5): say why at THIS envelope (the diagnosis of the original sliced at it; else the
+        """No candidate: say why at THIS envelope (the diagnosis of the original sliced at it; else the
         slice's own, said so) and offer the height that keeps the detail — never "no operator" as a dead end."""
         clear_layout(self.empty_lines)
         self._empty_rest = []
@@ -2084,12 +2300,16 @@ class OptimizerSheet(Sheet):
         details = [r for r in reasons or () if getattr(r, "code", "") == "DETAIL"]
         shown = details or [r for r in reasons or () if getattr(r, "severity", "") in ("fail", "warn")]
         run_reasons = list(getattr(nc, "run_reasons", None) or [])
-        said: list = []                                # v1.1 fix round (F2, QA note 6): each sentence once
-        # v1.1 fix round 2 (F4, QA2 defect 9): every line as tall as its wrapped text (WrapLabel), never clipped
-        if run_reasons:                                # module (v1.1): why nothing reached 0 FAIL, what would work
+        said: list = []                                # v1.1 fix round (F2): each sentence once
+        if getattr(nc, "network_line", ""):            # 1.9 (row D1d): the thin-bar network found, and its merges
+            self._empty_line((nc.network_line, "muted"))
+            for para in P.split_para(nc.network_note) if nc.network_note else []:
+                self._empty_rest.append(para)
+        # v1.1 fix round 2 (F4): every line as tall as its wrapped text (WrapLabel), never clipped
+        if run_reasons:                                # (v1.1): why nothing reached 0 FAIL, what would work
             for txt in run_reasons[:3]:
                 txt = new_sentences(P.fix_layers(txt), said)
-                txt = mark_estimates(txt, self.tested_at)     # v1.3 (item 8): only tested heights are offered
+                txt = mark_estimates(txt, self.tested_at)     # v1.3: only tested heights are offered
                 for para in P.split_para(txt) if txt else []:
                     self._empty_line(para)
         if getattr(nc, "dropped", None):
@@ -2097,13 +2317,18 @@ class OptimizerSheet(Sheet):
             self._empty_line((f"{n} design{'s' if n != 1 else ''} still had failing layers, so "
                               f"{'it is' if n == 1 else 'they are'} not shown (an optimized design never fails).",
                               "muted"))
+        if getattr(nc, "uncounted", None):                # 1.9: a count that could not be made is said, never 0
+            n = len(nc.uncounted)
+            self._empty_line((f"The failing layers of {n} design{'s' if n != 1 else ''} could not be counted, so "
+                              f"{'it is' if n == 1 else 'they are'} not shown.", "muted"))
         timed = any(str(sk.get("reason")) == "time" for sk in nc.skipped if isinstance(sk, dict))
         budget_only = bool(nc.skipped) and all(
             str(sk.get("reason")) in ("time", "memory", "not_applied", "run_time", "base_only")
             for sk in nc.skipped if isinstance(sk, dict))
-        if (run_reasons or getattr(nc, "dropped", None)) and budget_only and timed:
+        held = getattr(nc, "dropped", None) or getattr(nc, "uncounted", None)     # (1.9: uncounted ones too)
+        if (run_reasons or held) and budget_only and timed:
             self.empty.set("warn", "", title="No redesign within the time limit")
-        elif (run_reasons or getattr(nc, "dropped", None)) and not shown:
+        elif (run_reasons or held) and not shown:
             self.empty.set("warn", "", title="No redesign prints at this size")
         elif shown:
             for r in shown[:3]:
@@ -2123,7 +2348,7 @@ class OptimizerSheet(Sheet):
             self.empty.set("ok", "", title="Nothing to redesign")
         if getattr(nc, "unchecked", "") or getattr(nc, "defects_only", False):   # v1.8 (E5b, E5c): a defect, said
             self.empty.set("fail", "", title="No design could be checked (a defect of the program)")
-        # v1.1 fix round 2 (F4, QA2 check 1c): the height the reason NAMES ("a larger size (about 590 µm tall)") is the
+        # v1.1 fix round 2 (F4, check 1c): the height the reason NAMES ("a larger size (about 590 µm tall)") is the
         # Try button's — Benchy at 300 / preserve named 590 µm and had no button; else a DETAIL height as before
         self._try_h = None
         tgt = (prm.get("target_height_mm") or 0.0) * 1000.0
@@ -2133,14 +2358,14 @@ class OptimizerSheet(Sheet):
             self._try_h = float(named[0])
         for r in details if self._try_h is None else ():
             d = getattr(r, "detail", None) or {}
-            # module (v1.1 A6) may list every printable height (`heights_mm`); the smallest above the envelope wins
+            # (v1.1 A6) may list every printable height (`heights_mm`); the smallest above the envelope wins
             cands = [d.get("height_for_min_mm")] + list(d.get("heights_mm") or [])
             hs = sorted(float(h) * 1000.0 for h in cands if h)
             hs = [h for h in hs if h > tgt + 1]
             if hs:
                 self._try_h = hs[0]
                 break
-        # v1.3 (item 8, maintainer 01:49: the suggested height "failed again"): the yellow box shows a height as tested or
+        # v1.3 (a suggested height that had failed was offered again): the yellow box shows a height as tested or
         # as an estimate — never an untested height as if it would print; a height tested and failing is not offered
         t = self.tested_at(self._try_h) if self._try_h is not None else None
         self._try_tested = t
@@ -2159,7 +2384,7 @@ class OptimizerSheet(Sheet):
             else:
                 self.empty_est.setText(f"{h}: tested — it fails there too")
         self.empty_find.setVisible(True)
-        # v1.1 fix round 2 (F4, QA2 defect 10): a chain stopped for time → Run it without the time limit, here too
+        # v1.1 fix round 2 (F4): a chain stopped for time → Run it without the time limit, here too
         from ..optimize.worker import accepts_chain_budget
         offer = timed and accepts_chain_budget()
         self.empty_unlimited.setVisible(offer)
@@ -2169,7 +2394,7 @@ class OptimizerSheet(Sheet):
         self.empty_why.setVisible(bool(self._empty_rest))
         self.empty.show()
         if hasattr(self, "scroll"):
-            self._scroll_top()                          # v1.6 work-package (G10): the outcome, at the top, is in view
+            self._scroll_top()                          # v1.6 (G10): the outcome, at the top, is in view
 
     def _empty_line(self, args) -> None:
         """One reason on the no-candidate banner: its first line (≤ 100 characters) shown, the rest to the Why."""
@@ -2198,7 +2423,7 @@ class OptimizerSheet(Sheet):
             self.height.setValue(round(float(h_um), 1))
         self._env_edited()
 
-    # ------------------------------------------------------------------ v1.3 (item 8): tested heights
+    # ------------------------------------------------------------------ v1.3: tested heights
     def _tested_key(self, prm: Optional[dict]) -> tuple:
         """Heights tested for the same design, profile, intent, removal and envelope shape (its height aside)."""
         prm = dict(prm or {})
@@ -2230,7 +2455,7 @@ class OptimizerSheet(Sheet):
             return None
         return any(hits)
 
-    # ------------------------------------------------------------------ v1.3 (item 8): Find a size
+    # ------------------------------------------------------------------ v1.3: Find a size
     def _make_find_panel(self) -> QWidget:
         """The Find-a-size panel: its progress bar with Stop, the table (height → result), the pick and *Use this
         size*.  Hidden until a search starts."""
@@ -2297,10 +2522,15 @@ class OptimizerSheet(Sheet):
         if not asked or not heights:
             return
         search = FS.SizeSearch(asked, heights=heights, layer_um=lu)
+        # 1.9 (B3): before it runs, its typical and its worst-case time (`find_size.search_time`), asked once
+        times = FS.search_time(search, contours_per_layer=self._find_contours_per_layer())
+        if not self._confirm_find(times):
+            return
         prm = self.params()
         mesh = getattr(self.model, "mesh", None)
         from pathlib import Path as _P
-        self._find = {"search": search, "req": req, "prm": prm, "prof": prof, "extents": ex, "asked": asked,
+        self._find = {"times": times, "search": search, "req": req, "prm": prm, "prof": prof, "extents": ex,
+                      "asked": asked,
                       "source": mesh if mesh is not None else self.ps.result, "budget": PROBE_CHAIN_BUDGET_S,
                       "stem": _P(getattr(self.model, "disp", "") or "").stem or getattr(self.ps.plan, "name", "") or None,
                       "closest": None, "closest_h": None, "active": True, "stop": False, "t0": time.monotonic(),
@@ -2328,6 +2558,46 @@ class OptimizerSheet(Sheet):
         self.runChanged.emit(True)
         self.reveal(self.find_panel)                    # v1.4 (R02): the bar and Stop in view as it starts
         self._find_next()
+
+    def _find_contours_per_layer(self) -> Optional[float]:
+        """1.9 (B3): the contours per layer of the slice on screen (its work counts: the same on every computer) — how
+        much each layer of this model costs, for the typical time; None when the slice has no counts."""
+        res = getattr(self.ps, "result", None)
+        w = getattr(res, "work", None)
+        plan = getattr(res, "plan", None) or getattr(self.ps, "plan", None)
+        try:
+            n = len(plan.layers)
+            c = int(getattr(w, "contours_classified", 0) or 0)
+        except Exception:
+            return None
+        return (c / n) if (n > 0 and c > 0) else None
+
+    def find_time(self) -> Optional[dict]:
+        """1.9 (B3): Find a size's time for the envelope on screen, before it runs (`find_size.search_time`), or None
+        when the envelope cannot be read."""
+        from ..optimize import find_size as FS
+        prof = self.profile()[1]
+        ex = self._extents()
+        if self.ps is None or prof is None or ex is None:
+            return None
+        lu = float(prof.layer_height_um)
+        asked, heights = FS.size_heights(ex, self.request(), lu)
+        if not asked or not heights:
+            return None
+        return FS.search_time(FS.SizeSearch(asked, heights=heights, layer_um=lu),
+                              contours_per_layer=self._find_contours_per_layer())
+
+    def _confirm_find(self, times: dict) -> bool:
+        """1.9 (B3): ask before Find a size runs, with its typical and worst-case time (`find_size.time_question`);
+        True = run.  The question goes through the window's question (Dialogs.ask); any answer but Cancel runs it, so
+        a sheet without a window (on its own) or a window whose dialogs have no question (a test's stub, which answers
+        its default) runs at once — the pattern that keeps the tests non-modal."""
+        ask = self._ask
+        if not callable(ask):
+            return True
+        from ..optimize import find_size as FS
+        title, text = FS.time_question(times)
+        return ask(title, text, [("find", "Find a size"), ("cancel", "Cancel")]) != "cancel"
 
     def _find_next(self) -> None:
         f = self._find
@@ -2442,7 +2712,7 @@ class OptimizerSheet(Sheet):
 
     def _find_done(self) -> None:
         """The search ended (all heights, or Stop): the pick and *Use this size* — or, when nothing printed, the
-        closest attempt read-only under the large warning (maintainer 02:15)."""
+        closest attempt read-only under the large warning."""
         f = self._find
         if f is None:
             return
@@ -2473,7 +2743,7 @@ class OptimizerSheet(Sheet):
         if pick is not None:
             kept = (pick.get("shape") or {}).get("kept")
             how = f", shape kept {FS_pct(kept)}" if kept is not None else ""
-            # v1.6 work-package: the pick prefers the pass that prints least outside the model (Find a size's `pick`) — the
+            # v1.6: the pick prefers the pass that prints least outside the model (Find a size's `pick`) — the
             # line says which reason chose it, and a pass past a warning limit is shown as a warning
             why = (f"closest to the {f['asked']:,.0f} µm asked" if s.pick_is_nearest() else
                    "prints least outside your model (est.)")
@@ -2634,12 +2904,12 @@ class OptimizerSheet(Sheet):
         self.start()
 
     def show_closest(self, cand: Any, search: Any) -> None:
-        """Nothing printed at any height tried (maintainer 02:15): the closest attempt — the redesign with the fewest
+        """Nothing printed at any height tried: the closest attempt — the redesign with the fewest
         failing layers — READ-ONLY on the compare page, marked not printable, its failing layers marked in the view,
         with no *Use* and no *Export*; above it a large warning naming the likely cause."""
         l1, l2 = search.warning_lines()
         full1 = l1
-        if len(l1) > 100:                              # v1.3 (item 3): one line — the feature's size to the tooltip
+        if len(l1) > 100:                              # v1.3: one line — the feature's size to the tooltip
             l1 = re.sub(r"\s*\([^()]*\)(?=\.?$)", "", l1)
         self.cmp_warn_cause.setText(l1)
         self.cmp_warn_cause.setToolTip(full1 if l1 != full1 else "")
@@ -2698,7 +2968,7 @@ class OptimizerSheet(Sheet):
 
     # ------------------------------------------------------------------ v1.5 (S3): sizes for any model
     def _make_size_row(self) -> QWidget:
-        """The compare page's size row (process rule): *True to scale* (the size asked, its designs),
+        """The compare page's size row: *True to scale* (the size asked, its designs),
         two sizes between (an even spread; set by a scale or a footprint) and *Design-optimized* (the smallest
         footprint at which the whole geometry prints as designed).  Each size's designs are made only when asked."""
         box = QFrame()
@@ -2714,7 +2984,7 @@ class OptimizerSheet(Sheet):
         lay.addWidget(self.size_pick)
         row = QHBoxLayout()
         row.setSpacing(10)
-        self.size_line = must_read(label("", "caption"))      # v1.6 work-package (G12): the size you pick
+        self.size_line = must_read(label("", "caption"))      # v1.6 (G12): the size you pick
         row.addWidget(self.size_line, 1)
         self.size_make = Button("Make designs", "primary", icon_name="play",
                                 tooltip="Runs the optimizer at this size — its designs appear here; the size asked "
@@ -2877,7 +3147,7 @@ class OptimizerSheet(Sheet):
         else:
             d.setToolTip(SIZE_TIPS["design"] + (f" {sz['why']}" if sz.get("why") else
                                                 (" Finding it…" if sz.get("searching") else "")))
-        # v1.6 work-package (review G1): the size asked already prints as designed — four buttons would be one choice ("×1",
+        # v1.6: the size asked already prints as designed — four buttons would be one choice ("×1",
         # "×1"): the row says so in one line instead
         self.size_pick.setVisible(not same)
         self._size_enable()
@@ -2908,7 +3178,7 @@ class OptimizerSheet(Sheet):
         if sz is None:
             return
         x, y, h = self._size_dims(key)
-        if bool((sz.get("search") or {}).get("same")):          # v1.6 work-package (G1): one line, no segments
+        if bool((sz.get("search") or {}).get("same")):          # v1.6 (G1): one line, no segments
             # what "as designed" means here: every bar and gap is at least one line / the clearance wide — not that
             # the size has no failing layer (the Before column says that)
             self.size_line.setText("Every bar and gap is wide enough at this size — no other size to try (est.)")
@@ -3111,7 +3381,7 @@ class OptimizerSheet(Sheet):
 
     def original_display(self, prm: dict) -> tuple:
         """(mesh, scale) of the original at the run's envelope for the Before view: a box with the height scaled
-        separately is a scaled copy (×1), else the mesh as loaded with one factor (v1.3, item 6)."""
+        separately is a scaled copy (×1), else the mesh as loaded with one factor (v1.3)."""
         mesh = getattr(self.model, "mesh", None)
         if mesh is None:
             return None, 1.0
@@ -3149,7 +3419,7 @@ class OptimizerSheet(Sheet):
         v1.5 (S3): ``prm`` = the run's envelope when it is not the one on screen (a size of the size row)."""
         held = list(getattr(cands, "held", None) or [])
         run = getattr(cands, "run", None)
-        # v1.1 (process rule): an articulated model gets BOTH approaches — Jointed and Solid body — side by
+        # v1.1: an articulated model gets BOTH approaches — Jointed and Solid body — side by
         # side in the first row, even when one ranks lower; the absent one says why (never hidden behind "more")
         best = list(cands)[0] if len(cands) else None
         order, pair, missing = pair_order(list(cands), held, run)
@@ -3219,12 +3489,21 @@ class OptimizerSheet(Sheet):
         self.infill_note.set("info", A_esc(note[0]) if note else "")
         self.infill_note.setToolTip(note[1] if note else "")
         self.infill_note.setVisible(bool(note))
+        self.show_network(run)                          # 1.9 (row D1d)
         self.size_row.setVisible(self._sizes is not None)   # v1.5 (S3)
         self._fill_use_footer()
         self.pages.setCurrentIndex(1)
         self._refresh_use_footer()
         self._place()
         self._scroll_top()                               # v1.4 (R03): the page opens at its header, not mid-way
+
+    def show_network(self, run: Any) -> None:
+        """1.9 (row D1d): the thin-bar network the run found, one line (≤ 100 characters) over the designs; its numbers
+        and the run's note on how much of it merges in the tooltip.  Hidden when the run found none."""
+        line, tip = network_lines(run)
+        self.network_note.set("info", A_esc(line) if line else "")
+        self.network_note.setToolTip(tip)
+        self.network_note.setVisible(bool(line))
 
     def _missing_pane(self, kind: str, why: str, run: Any) -> "MissingPane":
         """The absent half's pane; its *Run it without the time limit* starts the unlimited run (v1.1 fix round, F2).
@@ -3284,7 +3563,7 @@ class OptimizerSheet(Sheet):
         ink = dict(self._ink() or {}) if callable(self._ink) else {}
         key = ink_key(ink)
         prof = getattr(self, "_run_prof", None) or self.profile()[1]
-        # v1.6 work-package (review G7): the electrode block is for electrodes — shown when an ink is set (Settings › Ink);
+        # v1.6: the electrode block is for electrodes — shown when an ink is set (Settings › Ink);
         # without one a mushroom or a boat has no electrode to compare (the card still computes, out of sight)
         has_ink = any(k != "name" for k in ink)
         for pane in self.panes:
@@ -3339,6 +3618,10 @@ def run_params(prm: dict) -> dict:
     for k in ("box_mm", "separate_z", "slice_options", "infill"):
         if prm.get(k) not in (None, {}):
             out[k] = prm[k]
+    if prm.get("budget") not in (None, "time"):         # 1.9 (B3, W4): the work budget, only when the sheet sets it
+        out["budget"] = prm["budget"]
+    if prm.get("allow_loss") is False:                  # 1.9 (D1f): on unless the sheet turns it off
+        out["allow_loss"] = False
     return out
 
 
@@ -3368,6 +3651,18 @@ def held_record(c: Any) -> dict:
             "fail_layers": candidate_fail_layers(c)}
 
 
+def network_lines(run: Any) -> tuple[str, str]:
+    """(one line, tooltip) for the thin-bar network a run found (`Candidates.network`), ("", "") when none."""
+    net = getattr(run, "network", None)
+    if not isinstance(net, dict) or not net.get("found"):
+        return "", ""
+    from ..optimize.networks import network_line, network_tip
+    note = next((str(n) for n in (getattr(run, "notes", None) or []) if str(n).startswith("The model is a thin-bar "
+                                                                                       "network")), "")
+    tip = network_tip(net) + (f"\n\n{note}" if note else "")
+    return network_line(net), P.app_text(tip)
+
+
 def pane_title(c: Any) -> str:
     """A candidate's title (and the caption under its 3D view): "Jointed (N of M links move)" / "Solid body (links
     fused)" for an articulated pair (G5's own label when it gives one), else the candidate's name."""
@@ -3379,7 +3674,7 @@ def pane_title(c: Any) -> str:
 _PAIR_NOTE_WORDS = {"solid": ("low-poly", "lowpoly", "solid body", "fused"), "jointed": ("chevron", "joint")}
 
 
-#: module's `result.skipped[...]["output"]` for each half of the pair (v1.1 fix round)
+#: `result.skipped[...]["output"]` for each half of the pair (v1.1 fix round)
 _SKIP_OUTPUT = {"jointed": ("jointed",), "solid": ("solid_body", "solid")}
 #: words of a run note that say a chain stopped for its TIME budget (today's master, before F1's `skipped`)
 _TIME_WORDS = ("time budget", "over its time", "timed out", "time limit")
@@ -3396,7 +3691,7 @@ def _sentence_key(text: str) -> str:
 
 def new_sentences(text: str, said: list) -> str:
     """The sentences of `text` that `said` does not already hold (each compared as `_sentence_key`, also inside a
-    longer sentence said before), appended to `said` — v1.1 fix round (F2, QA note 6: the trash bin's no-candidate
+    longer sentence said before), appended to `said` — v1.1 fix round (F2: the trash bin's no-candidate
     panel told the scalloped edge and the heights twice: once in the run's own reason, once in the diagnosis)."""
     import re
     parts = [p.strip() for p in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9“\"(])", str(text or "")) if p.strip()]
@@ -3416,8 +3711,8 @@ def new_sentences(text: str, said: list) -> str:
 
 
 def missing_skip(kind: str, run: Any) -> Optional[dict]:
-    """Structured record of why this half of the pair is missing (`run.skipped`: {"output", "chain",
-    "reason", "seconds", "budget_s", "text"}), or None when present."""
+    """The structured record of why this half of the pair is missing (`run.skipped`: {"output", "chain",
+    "reason", "seconds", "budget_s", "text"}), or None — feature-detected: absent before F1's merge."""
     for d in getattr(run, "skipped", None) or []:
         if isinstance(d, dict) and str(d.get("output") or "") in _SKIP_OUTPUT[kind]:
             return d
@@ -3430,9 +3725,9 @@ def missing_reason(kind: str, held: Sequence, run: Any) -> str:
 
 
 def _missing_reason(kind: str, held: Sequence, run: Any) -> str:
-    """Why the jointed / solid-body half of an articulated pair is not on the sheet — module's `skipped` text when
+    """Why the jointed / solid-body half of an articulated pair is not on the sheet — `skipped` text when
     the run gives one (v1.1 fix round, F2), else the 0-FAIL gate, else the run's own note about it, else plainly that
-    the run returned none.  Never "at this size" when the cause is the time budget (QA: "Not offered at this size:
+    the run returned none.  Never "at this size" when the cause is the time budget (a blind test saw "Not offered at this size:
     Chevron joints: stopped — over its time budget (180 s)")."""
     what = "solid-body" if kind == "solid" else "jointed"
     sk = missing_skip(kind, run)
@@ -3440,7 +3735,7 @@ def _missing_reason(kind: str, held: Sequence, run: Any) -> str:
         t = str(sk["text"]).strip()
         if str(sk.get("reason")) == "time":
             return t
-        # v1.1 fix round 2 (F4, QA2 defect 15): "Not offered: Low-poly body: not offered — …" said it twice — the
+        # v1.1 fix round 2 (F4): "Not offered: Low-poly body: not offered — …" said it twice — the
         # chain's own "<name>: not offered —" / "<name>: stopped … —" becomes the line's one lead
         import re
         m = re.match(r"^(?P<chain>[^:—]{1,80}):\s*(?P<what>not offered|stopped\b[^—]*?)\s*—\s*(?P<body>.+)$", t)
@@ -3451,6 +3746,9 @@ def _missing_reason(kind: str, held: Sequence, run: Any) -> str:
         return t if "size" in t.lower() else f"Not offered: {t}"
     h = next((x for x in held if x.get("kind") == kind), None)
     if h is not None:
+        if h.get("fail_layers") is None:                # 1.9: the count could not be made — said, never 0
+            return ("Not shown: its failing layers could not be counted — an optimized design is shown only when "
+                    "none of its layers fail.")
         n = int(h.get("fail_layers") or 0)
         return (f"Not shown: its slice still had {n:,} failing layer{'s' if n != 1 else ''} — an optimized design "
                 "is never shown with a failing layer.")
@@ -3507,7 +3805,7 @@ def missing_for_time(kind: str, run: Any) -> bool:
 
 def sheet_summary(n: int, pair: tuple, missing: Sequence, prm: dict) -> str:
     """The compare page's header: the candidates SHOWN, and for an articulated model which half is missing (v1.1 fix
-    round, F2 — QA: "1 candidate · jointed and solid body side by side" with one of them absent).  v1.3 (item 3): one
+    round, F2 — a blind test saw "1 candidate · jointed and solid body side by side" with one of them absent).  v1.3: one
     line ≤ 100 characters — the intent, the width and the box are in `sheet_summary_tip`."""
     art = pair[0] is not None or pair[1] is not None or bool(missing)
     bits = [f"{n} candidate{'s' if n != 1 else ''}", "best first"]
@@ -3540,7 +3838,7 @@ def sheet_summary_tip(n: int, pair: tuple, missing: Sequence, prm: dict) -> str:
             bits.append(f"the {here} only — the {gone} is missing (its pane says why)")
     bits.append(f"{INTENT_LABELS.get(prm.get('intent'), '')}")
     th, mw = prm.get("target_height_mm"), prm.get("max_width_mm")
-    if prm.get("box_mm") is not None:                  # v1.3 (item 6)
+    if prm.get("box_mm") is not None:                  # v1.3
         b = list(prm["box_mm"])
         bits.append(size_line({"mode": "box", "box_um": [None if v is None else v * 1000.0 for v in b],
                                "separate": prm.get("separate_z")}, th * 1000.0 if th else None))
@@ -3572,9 +3870,9 @@ UNLIMITED_NOTE = ("Without the time limit this half may take several minutes (th
 
 
 class MissingPane(QFrame):
-    """The half of an articulated pair the run did not give (maintainer: "both options should be offered"): its title and
+    """The half of an articulated pair the run did not give (both options are always offered): its title and
     why — so it is never silently missing from the sheet.  v1.1 fix round (F2): when the cause is the time budget
-    (module's `skipped`), *Run it without the time limit* re-runs the same model / profile / intent with
+    (`skipped`), *Run it without the time limit* re-runs the same model / profile / intent with
     `chain_budget_s=None` (hidden while this build's optimize() lacks that keyword)."""
 
     unlimitedRequested = Signal()
@@ -3595,7 +3893,7 @@ class MissingPane(QFrame):
         lay.setSpacing(8)
         self.title = label(D.PAIR_TITLES[kind], "title", wrap=True)
         lay.addWidget(self.title)
-        # v1.1 fix round 2 (F4, QA2 check 3): truthful next to a missing half — always TRIED both ways, here this one
+        # v1.1 fix round 2 (F4, check 3): truthful next to a missing half — always TRIED both ways, here this one
         # could not be made (was: "always gets both approaches")
         what = "solid body" if kind == "solid" else "jointed version"
         self.lead = WrapLabel(f"An articulated model is always tried both ways — with open joints and with the links "
@@ -3616,7 +3914,7 @@ class MissingPane(QFrame):
         self.try_btn = None
         self.way = None
         ways = []
-        # v1.3 (item 8): a computed height is said as tested or as an estimate; one tested and failing is not offered
+        # v1.3: a computed height is said as tested or as an estimate; one tested and failing is not offered
         self.tested = tested
         if height_um and tested is None:
             ways.append(f"What still failed may print at about {height_um:,.0f} µm tall — estimate, not tested (the "
@@ -3642,16 +3940,19 @@ class MissingPane(QFrame):
 
 class NoCandidate:
     """The optimizer returned no candidate: the diagnosis of the original at the envelope (or None), the run's
-    parameters, and (v1.1) what the run itself said — module's plain reasons (`run.reasons`: why nothing reached
+    parameters, and (v1.1) what the run itself said — the plain reasons (`run.reasons`: why nothing reached
     0 FAIL and what would work) and notes (`run.notes`), plus the names of candidates the sheet held back because they
     still had FAIL layers (`dropped`)."""
 
-    def __init__(self, reasons, params: dict, *, run: Any = None, dropped: Sequence = ()) -> None:
+    def __init__(self, reasons, params: dict, *, run: Any = None, dropped: Sequence = (),
+                 uncounted: Sequence = ()) -> None:
         self.reasons = reasons
         self.params = dict(params or {})
         self.run_reasons = [plain_reason(r) for r in (getattr(run, "reasons", None) or []) if plain_reason(r)]
         self.notes = [P.app_text(str(n)) for n in (getattr(run, "notes", None) or []) if str(n).strip()]
         self.dropped = list(dropped or [])
+        #: 1.9: the names of designs held back because their FAIL layers could not be counted
+        self.uncounted = list(uncounted or [])
         # v1.1 fix round 2 (F4): what would work, the chains that did not finish, the height the reason names
         self.suggestions = [P.app_text(str(x)) for x in (getattr(run, "suggestions", None) or []) if str(x).strip()]
         self.skipped = [d for d in (getattr(run, "skipped", None) or []) if isinstance(d, dict)]
@@ -3661,6 +3962,10 @@ class NoCandidate:
         self.defects_only = bool(getattr(run, "defects_only", False))
         h = getattr(run, "size_um", None)
         self.size_um = float(h) if isinstance(h, (int, float)) and h > 0 else None
+        #: 1.9 (row D1d): the thin-bar network the run found (one line, and the run's note on its merges), else ""
+        self.network_line, tip = network_lines(run)
+        self.network_note = next((P.app_text(str(n)) for n in (getattr(run, "notes", None) or [])
+                                  if str(n).startswith("The model is a thin-bar network")), "")
 
     def __bool__(self) -> bool:
         return False
@@ -3683,9 +3988,10 @@ def plain_reason(r: Any) -> str:
     return P.app_text(str(d.get("plain") or getattr(r, "plain", "") or "").strip())
 
 
-def candidate_fail_layers(c: Any) -> int:
+def candidate_fail_layers(c: Any) -> Optional[int]:
     """FAIL layers in the candidate's OWN slice: `Candidate.metrics.fail_layers`, else counted from its result
-    (v1.1 Phase 3: the Qt-free `optimize.worker.fail_layers_of`, which the worker process runs too)."""
+    (v1.1 Phase 3: the Qt-free `optimize.worker.fail_layers_of`, which the worker process runs too); None when they
+    could not be counted."""
     from ..optimize.worker import fail_layers_of
     return fail_layers_of(c)
 

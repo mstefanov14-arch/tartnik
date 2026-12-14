@@ -1,5 +1,5 @@
 """
-v1.3 item 7 (Mike 2026-11-06: "the print path seems a bit off — it should optimize for the whole stl layer"):
+v1.3 (the print path is optimized over the whole layer of the STL):
 the *nearest* tour is improved over the whole layer (2-opt + entry re-pick) and used only when its real travel is
 shorter; deterministic (work-capped); the layer start stays the plan's corner.
 """

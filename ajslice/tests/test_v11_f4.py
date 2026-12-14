@@ -1,5 +1,5 @@
 """
-v1.1 fix round 2, builder F4 (briefs/2026-11-02_v110/FIX4_reopen_size_wording_ranking.md): QA2's defects 1, 6, 9–13 and
+v1.1 fix round 2,: the defects 1, 6, 9–13 and
 15 and its UI notes 1b, 1c and 3.
 * §1 — an STL whose header says ajslice exported it opens at its OWN size (×1, its own height) with a plain line; the
   size suggestion is shown but never applied by itself; a plain STL keeps the suggestion.
@@ -12,6 +12,7 @@ v1.1 fix round 2, builder F4 (briefs/2026-11-02_v110/FIX4_reopen_size_wording_ra
   (and offers *Run it without the time limit* there too), and its *Try N µm tall* leads to the height the reason names.
 SYNTHETIC inputs only: shapes built here, the committed synthetic fixtures and the contract stub optimizer.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import re
@@ -40,9 +41,9 @@ REPO = Path(__file__).resolve().parents[2]
 OPT_SYN = REPO / "fixtures" / "optimizer" / "synthetic"
 
 
-def mike() -> ProcessProfile:
-    """Mike's app profile: preset 300, droplet 30 µm, layer 2 µm, critical 40°."""
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+def app_profile() -> ProcessProfile:
+    """The app profile: preset 300, droplet 30 µm, layer 2 µm, critical 40°."""
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 def lfp() -> ProcessProfile:
@@ -66,7 +67,7 @@ def block_stack(n: int = 10, meta=None) -> SectionStack:
 # --------------------------------------------------------------------------- #
 def _block_stl(path: Path, *, design: bool) -> Path:
     """A 120 × 20 × 60 µm block (30 layers; 20 µm is under the 30 µm min trace, so its suggestion is a larger size) —
-    with the ajslice design header, or plain.  v1.3 (Mike 2026-11-07, dated edit): was 120 × 90 × 60 µm, whose
+    with the ajslice design header, or plain.  v1.3 (dated edit): was 120 × 90 × 60 µm, whose
     suggestion was larger only because of the 50-layer floor, which is gone (it now prints as loaded: ×1)."""
     from ajslice.optimize.stack import design_header, stl_bytes
     m = trimesh.creation.box(extents=(0.12, 0.02, 0.06))
@@ -78,48 +79,56 @@ def _block_stl(path: Path, *, design: bool) -> Path:
 def test_a_reopened_design_opens_at_its_own_size_and_a_plain_stl_keeps_the_suggestion(win, tmp_path):
     win.settings.confirm.setChecked(True)
     win.settings.set_nozzle(300)
-    win.settings.set_values({"critical_angle_deg": 40.0, "droplet_um": 30.0, "layer_height_um": 2.0})
-    # a plain STL: the suggestion is the size, as before
+    win.settings.set_values({"critical_angle_deg": 40.0, "arc_diameter_um": 30.0, "layer_height_um": 2.0})
+    # a plain STL: 2026-12-12 (1.9, row B2): it keeps its size as loaded; the suggestion is a read-only estimate.
+    # Was: the suggestion became the size (size_src "suggestion")
     load(win, _block_stl(tmp_path / "plain_block.stl", design=False))
     mc = win.model_card
     assert not getattr(win.model, "design", None)
     sug = mc.suggestion()
     assert sug.get("scale") and abs(float(sug["scale"]) - 1.0) > 0.05, sug        # (the suggestion is not ×1 here)
-    assert mc.size_src == "suggestion" and mc.from_suggestion() and not mc.design_line.isVisible()
+    assert mc.size_src == "loaded" and not mc.from_suggestion() and not mc.design_line.isVisible()
     # an ajslice design: ×1, its own 60 µm, a plain line — the suggestion is shown, never applied by itself
     load(win, _block_stl(tmp_path / "T_block_opt1.stl", design=True))
     assert win.model.design and win.model.design["name"] == "T_block_opt1"
     assert mc.size_src == "height" and not mc.from_suggestion()
     assert mc.height.value() == pytest.approx(60.0, abs=0.01)
     assert mc.design_line.isVisible() and "opened at its own size, 60 µm (×1)" in mc.design_line.text()
-    assert mc.suggestion().get("scale") and mc.use_sugg.isVisible() and mc.use_sugg.isEnabled()
+    # 2026-12-12 (1.9, row B2): the estimate is shown read only; the card has no *Use the suggestion*. Was: the
+    # button was offered and enabled
+    assert mc.suggestion().get("scale") and not hasattr(mc, "use_sugg")
+    assert mc.sugg._text.text().startswith("<b>Tartnik estimate:</b>")
     size = mc.size_choice(win.settings.state().prof)
     assert size.height_mm == pytest.approx(0.06) and not size.from_sugg
     slice_and_wait(win)
     assert int(win.ps.plan.n_layers) == 30                                       # 60 µm / 2 µm: the design's own
-    # a later edit keeps the line true; Use the suggestion still works when asked for
-    mc._use_suggestion()
+    # a later edit keeps the line true.  2026-12-12 (1.9, row B2): the edit is a typed size (no *Use the
+    # suggestion* any more); the size is the user's. Was: mc._use_suggestion() and from_suggestion()
+    mc.height.setValue(80.0)
+    mc._typed("height")
     settle(win)
-    assert mc.from_suggestion() and "made at 60 µm (×1, its own size)" in mc.design_line.text()
+    assert mc.size_src == "height" and "made at 60 µm (×1, its own size)" in mc.design_line.text()
 
 
 # --------------------------------------------------------------------------- #
 # §2 — honest wording
 # --------------------------------------------------------------------------- #
 def test_the_jointed_output_says_fused_fracture_and_lfp_only_where_they_belong():
-    """G5 on the synthetic link pair at 200 µm, preset 300: its summary, warnings AND details (QA2 defect 6: the
+    """G5 on the synthetic link pair at 200 µm, preset 300: its summary, warnings AND details (the
     summary said "rigid-fused (LFP, may fracture)")."""
     from ajslice.optimize.joints import articulate_chevron, material_note, material_text
     from ajslice.optimize.stack import stack_from_mesh
-    st = stack_from_mesh(trimesh.load(str(OPT_SYN / "SYNTH_link_pair.stl")), mike(), target_height_mm=0.2,
+    st = stack_from_mesh(trimesh.load(str(OPT_SYN / "SYNTH_link_pair.stl")), app_profile(), target_height_mm=0.2,
                          max_width_mm=8.0, name="link")
-    r300 = articulate_chevron(st, mike(), material="ceramic")[1]
+    r300 = articulate_chevron(st, app_profile(), material="ceramic")[1]
     said = [r300.summary, *r300.warnings, *r300.details]
     assert r300.summary.startswith("Jointed"), r300.summary
     assert not any(re.search(r"rigid-fused|\bLFP\b|fracture", s) for s in said), said
-    assert "ceramic: wider gap, thicker struts" in r300.summary
-    assert "(LFP)" in material_text("ceramic", lfp()) and "LFP" in material_note("ceramic", lfp())   # on LFP only
-    assert not re.search(r"LFP|fracture", material_note("ceramic", mike()))
+    # 2026-12-13 (1.9): the ink is named as the preset names it, never "ceramic" for the brittle-ink margins
+    assert "the ink of preset 300: wider gap, thicker struts" in r300.summary
+    assert not any("ceramic" in s for s in said), said
+    assert "LFP ink" in material_text("ceramic", lfp()) and "LFP" in material_note("ceramic", lfp())   # on LFP only
+    assert not re.search(r"LFP|fracture", material_note("ceramic", app_profile()))
 
 
 def test_what_changed_has_no_placeholder_and_no_unchanged_pair():
@@ -216,7 +225,7 @@ def test_the_missing_half_is_said_once_and_offers_only_a_computed_way(qapp):
     mp = O.MissingPane("solid", why, height_um=640.0, other_profiles=["300-LFP · droplet 30 µm · critical 55°"])
     assert "always tried both ways" in mp.lead.text() and "here the solid body could not be made" in mp.lead.text()
     assert "always gets both" not in " ".join(w.text() for w in mp.findChildren(type(mp.lead)))
-    # v1.3 (item 8, 2026-11-06): an untested height is "Test it", said as an estimate (was "Try 640 µm tall")
+    # v1.3 (2026-11-06): an untested height is "Test it", said as an estimate (was "Try 640 µm tall")
     assert mp.try_btn is not None and mp.try_btn.text() == "Test it"
     assert "about 640 µm tall — estimate, not tested" in mp.way.text() and "On 300-LFP" in mp.way.text()
     got = []
@@ -299,13 +308,13 @@ def test_a_changed_design_is_named_after_what_changed():
     bore = OpReport(op="widen_bores", params={"bores": 1}, added_mm3=0.0015)
     minor = OpReport(op="widen_below", params={"mode": "solid", "angle_deg": 40.0, "added_ratio": 0.004})
     rep = OpReport(op="repair", added_mm3=0.0002)
-    assert candidate_name([bore, minor], mike()) == "Bore opened + support"
-    assert candidate_name([bore, minor, rep], mike()) == "Bore opened + support"
-    assert candidate_name([OpReport(op="widen_bores", params={"bores": 2})], mike()) == "2 bores opened"
-    assert candidate_name([minor, rep], mike()) == "Support"
+    assert candidate_name([bore, minor], app_profile()) == "Bore opened + support"
+    assert candidate_name([bore, minor, rep], app_profile()) == "Bore opened + support"
+    assert candidate_name([OpReport(op="widen_bores", params={"bores": 2})], app_profile()) == "2 bores opened"
+    assert candidate_name([minor, rep], app_profile()) == "Support"
     big = OpReport(op="widen_below", params={"mode": "solid", "angle_deg": 40.0, "added_ratio": 0.12})
-    assert candidate_name([bore, big, rep], mike()) == "Solid support"             # the bore stays in What changed
-    assert candidate_name([], mike()) == "No change"                              # only when nothing changed
+    assert candidate_name([bore, big, rep], app_profile()) == "Solid support"             # the bore stays in What changed
+    assert candidate_name([], app_profile()) == "No change"                              # only when nothing changed
 
 
 # --------------------------------------------------------------------------- #
@@ -349,7 +358,7 @@ def test_the_no_candidate_page_offers_the_height_the_reason_names(win, stub, mon
     env = [Reason(code="ANGLE", k0=119, k1=132, severity="fail",
                   detail={"plain": "Layers 119–132: thin pillars lean over too far to stand."})]
     sh.show_no_candidate(NoCandidate(env, sh.params(), run=run))      # no DETAIL reason: the why's height decides
-    # v1.3 (item 8, 2026-11-06): an untested height is "Test it", said as an estimate (was "Try 590 µm tall")
+    # v1.3 (2026-11-06): an untested height is "Test it", said as an estimate (was "Try 590 µm tall")
     assert sh.empty_try.isVisible() and sh.empty_try.text() == "Test it"
     assert sh.empty_est.text() == "About 590 µm tall may print: estimate — not tested"
     assert not sh.empty_unlimited.isVisible()
@@ -366,13 +375,13 @@ def test_the_no_candidate_page_offers_the_height_the_reason_names(win, stub, mon
                                           {"output": "solid_body", "reason": "time", "text": "y"}])
     sh.show_no_candidate(NoCandidate(None, sh.params(), run=run2))
     assert sh.empty_unlimited.isVisibleTo(sh) and not sh.empty_try.isVisible()
-    # v1.3 (item 3, 2026-11-07), pinned wording changed: a title is ≤ 6 words. Was: "No redesign finished within the
+    # v1.3 (2026-11-07), pinned wording changed: a title is ≤ 6 words. Was: "No redesign finished within the
     # time limit"
     assert sh.empty._title.text() == "No redesign within the time limit"
 
 
 # --------------------------------------------------------------------------- #
-# §6 — the inks: ONE table the user fills in (process rule)
+# §6 — the inks: ONE table the user fills in
 # --------------------------------------------------------------------------- #
 from .test_v11_g4 import TEST_INK, _generate_pad, registry  # noqa: E402,F401
 
@@ -406,10 +415,18 @@ def test_the_ink_table_adds_edits_and_deletes_rows_and_its_values_reach_the_elec
     sh.delete_ink(j)
     assert sh.ink_table.rowCount() == 1 and win._g4_ink_ids() == [TEST_INK]
     # the CSV in the app's data is the table, readable by any program
+    # 2026-12-11 (1.9): the user's inks are kept as one versioned records file (ink_records.json, written atomically;
+    # ledger row A4: ink records by class) — the table's CSV is what Export CSV writes, with the class and the process
+    # preset after the notes (empty here: this row has neither yet).  Was: the app's data held the CSV itself.
     import csv as _csv
-    rows = list(_csv.DictReader(win.inks.path.read_text(encoding="utf-8").splitlines()))
+    import json as _json
+    rows = list(_csv.DictReader(win.inks.to_csv().splitlines()))
     assert rows == [{"ink_id": TEST_INK, "name": "TEST ink A", "dried_density_g_cm3": "2", "solids_fraction": "0.5",
-                     "active_fraction": "", "notes": ""}]
+                     "active_fraction": "", "notes": "", "class": "", "preset": ""}]
+    doc = _json.loads(win.inks.path.read_text(encoding="utf-8"))
+    assert doc["schema"] == "ajslice.ink_records/1" and doc["inks"] == [
+        {"ink_id": TEST_INK, "name": "TEST ink A", "class": None, "preset": None, "notes": "",
+         "values": {"dried_density_g_cm3": 2.0, "solids_fraction": 0.5, "active_fraction": None}}]
     assert PG.InkLibrary(win.inks.root).values(TEST_INK) == {"dried_density_g_cm3": 2.0, "solids_fraction": 0.5,
                                                              "active_fraction": None}
     # Use this ink → the header; its values reach the electrode metrics; an edit follows
@@ -427,7 +444,7 @@ def test_the_ink_table_adds_edits_and_deletes_rows_and_its_values_reach_the_elec
     assert sh.edit_cell(TEST_INK, "solids_fraction", "0.25")
     assert win.settings.ink()["solids_fraction"] == 0.25                      # the header's ink follows its row
     sh.delete_ink(TEST_INK)
-    # v1.4 (item 5 / R27, 2026-11-08), pinned wording changed: the chip says what it is. Was: == "No ink"
+    # v1.4 (/ R27, 2026-11-08), pinned wording changed: the chip says what it is. Was: == "No ink"
     assert win.current_ink_id() is None and win.ink_btn.text() == "Ink: none"
     assert (registry / "inks.csv").read_bytes() == inks_before                # never written
     assert sorted(p.name for p in registry.iterdir()) == ["inks.csv", "prints.csv"]
@@ -474,7 +491,9 @@ def test_the_values_of_inks_json_move_into_the_table_once(tmp_path, qapp):
     lib.delete_row(1)
     again = PG.InkLibrary(root)                                                 # once: never moved again
     assert again.migrated is None and again.ink_ids() == ["TEST-OLD-1"]
-    (root / PG.INK_TABLE_FILE).unlink()
+    # 2026-12-11 (1.9): the user's inks are kept in the records file (ledger row A4), so that is the file removed
+    # here (was: ink_table.csv, the store of 1.1 – 1.8)
+    (root / PG.RECORDS_FILE).unlink()
     assert PG.InkLibrary(root).ink_ids() == []
     # the sheet says it in one line
     from PySide6.QtWidgets import QWidget
@@ -492,7 +511,7 @@ def test_the_values_of_inks_json_move_into_the_table_once(tmp_path, qapp):
 
 
 # --------------------------------------------------------------------------- #
-# §7 — no update check for now (process rule)
+# §7 — no update check for now
 # --------------------------------------------------------------------------- #
 def test_no_update_check_in_1_1(win):
     import threading

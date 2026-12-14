@@ -1,8 +1,9 @@
 """
-v1.2 Builder A, item A3 — the *High surface area build* toggle: metrics, presets, sweep (docs/PLAN_v1.2.md §3,
+v1.2, item A3 — the *High surface area build* toggle: metrics, presets, sweep (docs/PLAN_v1.2.md §3,
 docs/RESEARCH_v1.2.md §7.3 / §8.3–§8.5). Function tests, hand-computed values (ours) and the computed table's own
 numbers (R3 C3, `config/hsa_lookup.json`).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import json
@@ -17,7 +18,7 @@ from ajslice.model import ProcessProfile
 
 @pytest.fixture(scope="module")
 def p40():
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 @pytest.fixture(scope="module")
@@ -68,7 +69,7 @@ def test_metrics_read_the_table_and_walls_use_their_formula(lfp):
         hsa.sv_walls(55.0, 0.2))
     # every constant carries its source or [ASSUMED]
     assert all(src for _, src in m["constants"].values())
-    assert "[ASSUMED]" in m["constants"]["D0"][1] and "FIB-SEM" in m["constants"]["eps_wall"][1]  # v1.2 (item 8, 2026-11-05): no dates in app text (was "14:25")
+    assert "[ASSUMED]" in m["constants"]["D0"][1] and "FIB-SEM" in m["constants"]["eps_wall"][1]  # v1.2 (2026-11-05): no dates in app text (was "14:25")
 
 
 def test_general_preset_has_no_c_rate(lfp):

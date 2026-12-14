@@ -1,11 +1,10 @@
 """
-ajslice.lattice — parametric lattice structures (v1.1 Phase 2, module; design specification, lattice specification).
+ajslice.lattice — parametric lattice structures (v1.1 Phase 2; docs/PLAN_v1.1.md §2 B, docs/LATTICE.md).
 
-process rule: "make sure the parameterized build section includes building lattice structures if not included
-already"; on struts: "Strut angle should be based on critical angle of the given print (IE, if 40 degrees, than 40
-degrees or MORE as an angle.)"
+The parametric build section builds lattice structures; a strut's angle follows the critical angle of the print (at
+40°, a strut leans at 40° or MORE).
 
-FROZEN API (module builds the GUI lattice page from it — change only through the parent):
+FROZEN API (the GUI lattice page is built from it — change it only on purpose):
 
     LATTICE_KINDS = ("pillar_strut", "truss", "logpile", "cellular")
     lattice(kind, profile, *, cell_um, nx, ny, nz=1, height_um=None, strut_angle_deg=None, strut_drops=1,
@@ -22,7 +21,7 @@ Families
 * "pillar_strut" — the group's micro-lattice: vertical pillars on a square / hex grid plus struts that lean at ≥ the
   critical angle from pillar to pillar and meet at nodes (opts cell="x": two crossing struts per pillar pair and tier;
   cell="pyramid": struts from the cell's pillars up to an apex node over the cell centre). The AJD figure's "lattice"
-  (leg angle 60° [ASSUMED], design rule) is `strut_angle_deg=60`.
+  (leg angle 60° [ASSUMED]) is `strut_angle_deg=60`.
 * "truss" — struts only, nodes are shared drops (opts cell="bcc": corners → body centre → corners; cell="octet":
   the non-horizontal members of an octet truss, face diagonals in the vertical planes).
 * "logpile" — rows of single traces at a pitch (`cell_um`), turned 90° every `rods_layers` layers (opts), every other
@@ -33,7 +32,7 @@ Families
   or `height_um`); a wall up to 1.5 line widths thick is ONE trace on its centre line, a thicker wall is drawn as
   contour-parallel loops (the slicer's thick-wall style).
 
-Struts (user/process rule): every strut leans at ≥ `strut_angle_deg` from the substrate, default = the ACTIVE profile's
+Struts (the rule): every strut leans at ≥ `strut_angle_deg` from the substrate, default = the ACTIVE profile's
 critical angle θc; a value below θc raises ValueError naming θc. A strut that spans s µm horizontally takes
 m = ceil(s / step) layers, step = dz / tan(angle) (and ≤ the measured lean step per drop when the preset has one), so
 its real angle atan(m·dz / s) is never below the asked angle — the header gives both.
@@ -44,7 +43,7 @@ closes, then `cap_layers` dense layers, deposits as the slicer draws sections), 
 circle like the wavy walls' AutoCAD-style trim: partial cells kept, the cut inset by half a bead so the bead's outer
 edge lands on the circle). Footprint default ≤ 8 mm (a larger one gets a FOOTPRINT WARN).
 
-Self-check (maintainer: optimized geometry never FAILs — parametric shapes must not either): every returned plan has 0 FAIL
+Self-check (optimized geometry never FAILs — parametric shapes must not either): every returned plan has 0 FAIL
 flags from `check_lattice` with the profile it was made for. A parameter combination that would FAIL raises
 ValueError naming the limit and the nearest valid value; nothing is silently clamped.
 
@@ -61,21 +60,20 @@ import shapely
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import nearest_points
 
-from .model import BuildPlan, Column, Flag, PathFeature, ProcessProfile, Severity
+from .model import BuildPlan, Column, Flag, PathFeature, ProcessProfile, Severity, record_dict
 
 #: the four families (GUI order)
 LATTICE_KINDS = ("pillar_strut", "truss", "logpile", "cellular")
-#: v1.1: the kinds the app and the CLI offer. process rule, asked how to handle log-piles (an open woodpile needs
-#: bridges; under "bridges near impossible" the rod gap must stay ≤ ~14 µm at 40°, a near-dense crosshatch): "Drop
-#: log-pile". The generator stays in the library (and its tests) but is not offered.
+#: v1.1: the kinds the app and the CLI offer.  Log-piles are dropped (an open woodpile needs bridges; with bridges
+#: near impossible the rod gap must stay ≤ ~14 µm at 40°, a near-dense crosshatch). The generator stays in the library (and its tests) but is not offered.
 OFFERED_KINDS = ("pillar_strut", "truss", "cellular")
 #: plain-word names for the GUI card / CLI help
 LATTICE_LABELS = {"pillar_strut": "Pillar-strut micro-lattice", "truss": "Truss (struts only)",
                   "logpile": "Log-pile (woodpile)", "cellular": "Cellular walls (2.5D)"}
 #: cell types per family (opts["cell"]) — the first is the default.
-#: v1.2 (items 4 / 5, process rule / 02:54: "converge to a node, then fan outward in the second half of each
-#: unit cell"): "node" is first for both strut families (the default and the first preset in the app); "diamond" (the
-#: [001] diamond lattice, z-stretched so every strut is ≥ θc) is added to the truss family (design notes)
+#: v1.2 (struts converge to a node, then fan outward in the second half of each
+#: unit cell): "node" is first for both strut families (the default and the first preset in the app); "diamond" (the
+#: [001] diamond lattice, z-stretched so every strut is ≥ θc) is added to the truss family (docs/RESEARCH_v1.2.md §2)
 CELL_TYPES = {"pillar_strut": ("node", "x", "pyramid"), "truss": ("node", "diamond", "octet")}
 #: v1.2: older names still accepted per family (old projects / tests): the truss "bcc" is the node cell's geometry
 CELL_ALIASES = {"truss": {"bcc": "node"}}
@@ -89,7 +87,7 @@ CELL_SHAPES = {"pillar_strut": ("hex", "square"), "truss": ("square", "hex"), "l
 NODE_STYLES = ("plain", "overlap")
 #: logpile: every other same-direction set shifted by half a pitch ("half") or not ("none")
 LOGPILE_OFFSETS = ("none", "half")
-#: footprint above which a plan gets a FOOTPRINT WARN (process rule: "no more than 8mm" wide)
+#: footprint above which a plan gets a FOOTPRINT WARN (no more than 8 mm wide)
 FOOTPRINT_MAX_MM = 8.0
 #: strut thickness in droplets: ArcR = drops × droplet / 2, capped like the slicer's struts at 3·d/2
 STRUT_DROPS_MAX = 3
@@ -126,7 +124,7 @@ def lattice_params(kind: str) -> list[dict]:
     else:
         P.append(_p("cell_um", "Cell", "µm", 400.0, 60.0, 4000.0,
                     "Cell size: pitch of the cell centres (hex: across flats)."))
-    # 1.4 (review R11): the app's card starts on a small example, 3 × 3 (was 10 × 10: a ~22 h, 139k-drop print); the
+    # 1.4: the app's card starts on a small example, 3 × 3 (was 10 × 10: a ~22 h, 139k-drop print); the
     # command line keeps its own --nx / --ny default
     P += [_p("nx", "Cells in x", "", 3, 1, 400, "Cells along x (footprint = cells × cell).", "int"),
           _p("ny", "Cells in y", "", 3, 1, 400, "Cells along y.", "int")]
@@ -204,15 +202,16 @@ TRACE_PITCH_FRACTION = 0.85
 SAME_DROP_MM = 1e-7
 #: disc / bead polygons of the design: segments per quarter circle (ours)
 DESIGN_QUAD_SEGS = 8
-#: v1.6 (work-package): a contour loop's inset polygon lies at least (1 − this) × the inset from the region's outline — the
+#: v1.6: a contour loop's inset polygon lies at least (1 − this) × the inset from the region's outline — the
 #: chords of an eroded corner (8 segments per quarter circle) fall short by 0.48 % (ours)
 RING_INSET_TOL = 1e-2
 _SQ3 = math.sqrt(3.0)
 
 
 def _allowed_step_mm(profile: ProcessProfile) -> float:
-    """The SUPPORT rule's allowed step per layer, dz / tan(θc) (mm)."""
-    return profile.layer_height_mm / math.tan(math.radians(profile.critical_angle_deg))
+    """The SUPPORT rule's allowed step per layer, dz / tan(θc) (mm) — dz at the growth SUPPORT judges at (the layer
+    height, or with a fitted growth range the lowest low end: `ProcessProfile.lean_dz_mm`)."""
+    return profile.lean_dz_mm(profile.layer_height_mm, None) / math.tan(math.radians(profile.critical_angle_deg))
 
 
 def _profile_text(profile: ProcessProfile) -> str:
@@ -223,15 +222,18 @@ def _profile_text(profile: ProcessProfile) -> str:
 def strut_angle(profile: ProcessProfile, strut_angle_deg: Optional[float] = None) -> tuple[float, float, str]:
     """(angle °, XY step per layer mm, where the angle comes from) of the struts. Default: the smallest angle that meets
     the profile's critical angle AND (with a measured preset) its lean step per drop; a given angle below either raises
-    ValueError naming the limit."""
+    ValueError naming the limit.  The step is taken at the growth the leans are judged at (the layer height, or with a
+    fitted growth range the low end of the pillars': `ProcessProfile.lean_dz_mm`), so the angle holds there."""
     crit = float(profile.critical_angle_deg)
-    dz = profile.layer_height_mm
+    dz = profile.lean_dz_mm(profile.layer_height_mm, "pillar")
     lim = profile.max_lean_step_um / 1000.0 if profile.max_lean_step_um else None
     a_step = math.degrees(math.atan2(dz, lim)) if lim else None
     if strut_angle_deg is None:
         if a_step is not None and a_step > crit:
-            ang, src = a_step, (f"the measured lean step {profile.max_lean_step_um:g} µm per drop at the "
-                                f"{profile.layer_height_um:g} µm layer (steeper than the critical angle {crit:g}°)")
+            at = (f"the {profile.layer_height_um:g} µm layer" if dz == profile.layer_height_mm else
+                  f"{dz * 1000.0:.3g} µm per layer ({profile.lean_growth_text('pillar')})")
+            ang, src = a_step, (f"the measured lean step {profile.max_lean_step_um:g} µm per drop at {at} (steeper "
+                                f"than the critical angle {crit:g}°)")
         else:
             ang, src = crit, f"= the critical angle {crit:g}° of {_profile_text(profile)} (default)"
     else:
@@ -240,8 +242,8 @@ def strut_angle(profile: ProcessProfile, strut_angle_deg: Optional[float] = None
             raise ValueError(f"strut_angle_deg must be in (0, 90] degrees from the substrate (got {ang:g})")
         if profile.below_critical(ang):
             raise ValueError(f"strut angle {ang:g}° is below the critical angle {crit:g}° of the active profile "
-                             f"({_profile_text(profile)}): struts lean at the critical angle or MORE (maintainer "
-                             f"2026-11-02) — nearest valid: {crit:g}°")
+                             f"({_profile_text(profile)}): struts lean at the critical angle or MORE "
+                             f"— nearest valid: {crit:g}°")
         if a_step is not None and ang < a_step - 1e-9:
             raise ValueError(f"strut angle {ang:g}° steps {dz / math.tan(math.radians(ang)) * 1000:.3f} µm per drop, "
                              f"above the measured lean step {profile.max_lean_step_um:g} µm of {_profile_text(profile)}"
@@ -335,7 +337,7 @@ NODE_MATCH_MM = 1e-6
 
 
 def _designed_junctions(cols: list, pairs: set) -> frozenset:
-    """The pairs of columns this lattice joins ON PURPOSE (process rule: "Exempt designed junctions" — the
+    """The pairs of columns this lattice joins ON PURPOSE (designed junctions are exempt — the
     CLEARANCE / CONVERGE checks skip exactly these pairs, `rules.constraints.designed_junctions`): a strut with every
     column that has a drop, or an end node, on either of its end nodes (the pillar / node drop it leaves from or lands
     on, and the other struts of that node), plus `pairs` recorded while building (the two struts of an X crossing,
@@ -847,7 +849,7 @@ def _ring_paths(region, inset0: float, pitch: float, k: int, prefix: str, layer:
         for poly in shapely.get_parts(g):
             if poly.geom_type != "Polygon":
                 continue
-            # v1.6 (work-package, D2): GEOS 3.14's negative buffer of a many-vertex region can return slivers OUTSIDE it
+            # v1.6 (D2): GEOS 3.14's negative buffer of a many-vertex region can return slivers OUTSIDE it
             # (a cap section at k 213: parts 58 µm past its outline, ours) — a loop there would print outside the
             # outline.  Only parts inside the region, the inset away from its outline (less the facets), are loops.
             if bnd is None:
@@ -1003,7 +1005,7 @@ def check_lattice(plan: BuildPlan, *, cancel=None) -> list[Flag]:
     if fp and max(fp) > FOOTPRINT_MAX_MM + 1e-9:
         flags.append(Flag(Severity.WARN, "FOOTPRINT",
                           f"footprint {fp[0] * 1000:.0f} x {fp[1] * 1000:.0f} µm is larger than "
-                          f"{FOOTPRINT_MAX_MM * 1000:.0f} µm (user/process rule of thumb: no more than 8 mm wide)"))
+                          f"{FOOTPRINT_MAX_MM * 1000:.0f} µm (rule of thumb: no more than 8 mm wide)"))
     for w in info.get("warn_flags", ()):
         flags.append(Flag(Severity.WARN, w[0], w[1]))
     plan.flags = flags
@@ -1057,7 +1059,8 @@ def lattice_limits(kind: str, profile: ProcessProfile, **params) -> dict:
         out.update(strut_angle_min_deg=float(profile.critical_angle_deg), strut_angle_deg=ang,
                    strut_angle_source=src, step_per_layer_um=step * 1000.0, span_um=span * 1000.0,
                    tier_layers=m, tier_height_um=m * profile.layer_height_um,
-                   strut_angle_built_deg=_angle_of(span, m1, dz), cell=ctype, strut_levels=parts,
+                   strut_angle_built_deg=_angle_of(span, m1, profile.lean_dz_mm(dz, "pillar")), cell=ctype,
+                   strut_levels=parts,
                    cell_height_um=m * profile.layer_height_um,
                    cell_height_min_um=parts * span / step * dz * 1000.0)
         if profile.max_lean_step_um:
@@ -1070,7 +1073,7 @@ def lattice_limits(kind: str, profile: ProcessProfile, **params) -> dict:
         out.update(rod_width_um=w_rod * 1000.0, rod_traces=n_tr, max_gap_um=gmax * 1000.0,
                    max_cell_um=(w_rod + gmax) * 1000.0, min_cell_um=w_rod * 1000.0)
         out["notes"].append("each rod set bridges the gaps of the set below: a gap of 6 × the allowed step or more is "
-                            "a flat overhang (SUPPORT FAIL, process rule: bridges are near impossible)")
+                            "a flat overhang (SUPPORT FAIL: bridges are near impossible)")
     if kind == "cellular":
         out.update(min_wall_um=lw * 1000.0, one_trace_max_wall_um=ONE_TRACE_MAX_LINES * lw * 1000.0)
     trim = params.get("trim_dia_um")
@@ -1301,9 +1304,9 @@ def lattice(kind: str, profile: ProcessProfile, *, cell_um: float, nx: int, ny: 
     warn_flags: list[tuple[str, str]] = []
     designed: frozenset = frozenset()                   # v1.1: the junctions this lattice makes on purpose
     info: dict = {"kind": kind, "label": LATTICE_LABELS[kind], "cell_um": cell_um, "nx": nx, "ny": ny,
-                  "profile": {"preset": str(p.nozzle_um), "critical_angle_deg": float(p.critical_angle_deg),
-                              "layer_height_um": dz_um, "droplet_um": float(p.droplet_um),
-                              "line_width_um": lw * 1000.0}}
+                  "profile": record_dict({"preset": str(p.nozzle_um), "critical_angle_deg": float(p.critical_angle_deg),
+                                          "layer_height_um": dz_um, "arc_diameter_um": float(p.arc_diameter_um),
+                                          "line_width_um": lw * 1000.0})}
     columns: list[Column] = []
     paths: list[PathFeature] = []
     top_geom = None
@@ -1333,13 +1336,17 @@ def lattice(kind: str, profile: ProcessProfile, *, cell_um: float, nx: int, ny: 
                                pairs=jpairs, cancel=cancel)
         cut = gone = grounded = 0
         if R is not None:
+            _check_cancel(cancel)
             cols, cut, gone = _trim_cols(cols, R)
             if not cols:
                 raise ValueError(f"trim circle {trim_dia_um:g} µm across leaves nothing of the lattice")
+        _check_cancel(cancel)
         grounded = _ground(cols, k_base, L)
+        _check_cancel(cancel)
         designed = _designed_junctions(cols, jpairs)
         columns = _columns(cols, cancel=cancel)
-        built = [_angle_of(s, m, dz) for s, m in res["spans"] if s > 1e-12]
+        dz_lean = p.lean_dz_mm(dz, "pillar")           # the growth the struts' angles are judged at (ANGLE's)
+        built = [_angle_of(s, m, dz_lean) for s, m in res["spans"] if s > 1e-12]
         # the angles of the struts as they are in the plan (after trim / ground): from their columns' steps
         col_angles = []
         for c in columns:
@@ -1348,7 +1355,7 @@ def lattice(kind: str, profile: ProcessProfile, *, cell_um: float, nx: int, ny: 
             for (k0, x0, y0), (k1, x1, y1) in zip(c.centers, c.centers[1:]):
                 h_ = math.hypot(x1 - x0, y1 - y0)
                 if h_ > 1e-12:
-                    col_angles.append(math.degrees(math.atan2((k1 - k0) * dz, h_)))
+                    col_angles.append(math.degrees(math.atan2((k1 - k0) * dz_lean, h_)))
         top_k = max(c.k_end for c in columns) - 1
         a_lo = min(col_angles) if col_angles else 90.0
         a_hi = max(col_angles) if col_angles else 90.0
@@ -1361,8 +1368,9 @@ def lattice(kind: str, profile: ProcessProfile, *, cell_um: float, nx: int, ny: 
         header.append(f"lattice: {LATTICE_LABELS[kind]} — {ctype.upper()} cells on a {cell_shape} grid, cell "
                       f"{cell_um:g} µm, {nx} x {ny} cells x {nz} tier(s); node {node}")
         header.append(f"struts: angle asked {ang:.2f}° ({src}); built {a_lo:.2f}°–{a_hi:.2f}° from the substrate "
-                      f"(every strut ≥ the critical angle {p.critical_angle_deg:g}°; process rule: \"40 degrees or "
-                      f"MORE\"); ≤ {step * 1000:.3f} µm per layer; tiers {res['tiers']} layers (ours)")
+                      f"(every strut ≥ the critical angle {p.critical_angle_deg:g}°, "
+                      f"or MORE); ≤ {step * 1000:.3f} µm per layer; tiers {res['tiers']} layers (ours)"
+                      + (f"; angles {p.lean_growth_text('pillar')}" if p.lean_growth_text("pillar") else ""))
         header.append(f"counts: {res['counts']['pillars']} pillars, {res['counts']['struts']} struts, "
                       f"{res['counts']['nodes']} node drops → {len(columns)} drop columns; strut ArcR "
                       f"{r_s * 1000:g} µm ({sd} drop(s)), pillar ArcR {r_p * 1000:g} µm"
@@ -1388,7 +1396,7 @@ def lattice(kind: str, profile: ProcessProfile, *, cell_um: float, nx: int, ny: 
         if gap > gmax:
             raise ValueError(f"rod pitch {cell_um:g} µm leaves a {gap * 1000:.1f} µm gap that the next set must "
                              f"bridge: a flat overhang ≥ 3 × the allowed step {L * 1000:.2f} µm on each side (SUPPORT "
-                             f"FAIL at {p.critical_angle_deg:g}°; process rule: bridges are near impossible) — "
+                             f"FAIL at {p.critical_angle_deg:g}°: bridges are near impossible) — "
                              f"nearest valid: pitch ≤ {(w_rod + gmax) * 1000:.1f} µm (gap ≤ {gmax * 1000:.1f} µm)")
         if height_um is not None:
             sets = int(round(float(height_um) / (rl * dz_um)))
@@ -1555,6 +1563,7 @@ def lattice(kind: str, profile: ProcessProfile, *, cell_um: float, nx: int, ny: 
     fp_mm = (bx[2] - bx[0], bx[3] - bx[1]) if not footprint.is_empty else (0.0, 0.0)
     pad_plan = None
     if base_pad:
+        _check_cancel(cancel)
         if R is not None:
             pad_d = 2.0 * R
         else:
@@ -1580,12 +1589,13 @@ def lattice(kind: str, profile: ProcessProfile, *, cell_um: float, nx: int, ny: 
     if cap:
         if top_geom is None or top_geom.is_empty:
             raise ValueError("cap: the lattice has no top layer to grow from")
-        # v1.6 (work-package, M1 / D2): the cap grows from what the top layer PRINTS, inside the hull of what the body prints
+        _check_cancel(cancel)
+        # v1.6 (M1 / D2): the cap grows from what the top layer PRINTS, inside the hull of what the body prints
         cap_clip = Point(0, 0).buffer(R, quad_segs=256) if R is not None else _printed_hull(p, columns, body_hull)
         top_print = _printed_footprint(p, columns, paths, top_k)
         top_start = top_geom if top_print is None else shapely.intersection(top_print, cap_clip)
         cap_res = _cap(p, top_start, cap_clip, top_k, strut_angle(p, strut_angle_deg)[0], cap_layers,
-                       name or "LatticeCap", top_print=top_print)
+                       name or "LatticeCap", top_print=top_print, cancel=cancel)
         paths += cap_res["paths"]
         columns += cap_res["columns"]
         designed = designed | cap_res["designed"]
@@ -1624,7 +1634,7 @@ def lattice(kind: str, profile: ProcessProfile, *, cell_um: float, nx: int, ny: 
                          f"≈ {n_layers_total * dz_um:g} µm tall at {dz_um:g} µm per layer [ASSUMED]")
     if max(fp_mm) > FOOTPRINT_MAX_MM + 1e-9:
         header.append(f"footprint {fp_mm[0] * 1000:.0f} x {fp_mm[1] * 1000:.0f} µm > {FOOTPRINT_MAX_MM * 1000:.0f} µm "
-                      "(FOOTPRINT WARN: user/process rule of thumb is no more than 8 mm wide)")
+                      "(FOOTPRINT WARN: the rule of thumb is no more than 8 mm wide)")
     check_lattice(plan, cancel=cancel)
     fails = [f for f in plan.flags if f.severity == Severity.FAIL]
     if fails:
@@ -1632,13 +1642,15 @@ def lattice(kind: str, profile: ProcessProfile, *, cell_um: float, nx: int, ny: 
                          f"{fails[0].message}) — change the parameters (a steeper strut angle, a smaller cell or "
                          "span, no cap); nothing is clamped")
     from .electrode import electrode_metrics
-    m = electrode_metrics(plan, p)
+    _check_cancel(cancel)                                  # 1.9: a cancelled Generate stops between its long steps
+    m = electrode_metrics(plan, p, cancel=cancel)
     info["metrics"] = {k_: v for k_, v in m.items() if k_ not in ("lines",)}
     header.append(f"electrode (ours, from the layer sections at the {dz_um:g} µm layer estimate [ASSUMED]): solid "
                   f"{m['solid_volume_mm3']:.4g} mm³ in {m['footprint_area_mm2']:.3g} mm² x {m['height_um']:.0f} µm → "
                   f"solid fraction {m['solid_fraction']:.3f} (porosity {m['porosity']:.3f}); surface / footprint "
                   f"{m['surface_area_per_footprint']:.2f}; areal loading {m['loading_status']}")
-    pt = print_time_estimate(plan)
+    _check_cancel(cancel)
+    pt = print_time_estimate(plan, cancel=cancel)
     info["print_time"] = {k_: v for k_, v in pt.items()}
     header.append(f"print time (ours): {pt['text']}" + (f" — {pt['warn']}" if pt["warn"] else ""))
     n_fl = summarize_flags(plan.flags)
@@ -1648,19 +1660,23 @@ def lattice(kind: str, profile: ProcessProfile, *, cell_um: float, nx: int, ny: 
     return plan
 
 
-#: a lattice whose estimated print time (ours) is above this gets a plain warning line — process rule: "user should
-#: be able to specify cells, with a warning about the overall print time as a result" (the cell counts are never capped)
+#: a lattice whose estimated print time (ours) is above this gets a plain warning line — the user
+#: specifies the cells, with a warning about the overall print time that results (the cell counts are never capped)
 #: [ASSUMED] threshold
 LONG_PRINT_WARN_S = 3600.0
 
 
-def print_time_estimate(plan: BuildPlan) -> dict:
+def print_time_estimate(plan: BuildPlan, *, cancel=None) -> dict:
     """The overall print time of a plan (ours): deposition + travel + shutter cycles, as the app's print-time tile
     (`pipeline.print_time_block` with `lisp.order.plan_travel`). Returns {"seconds", "text", "features", "warn"}:
-    `warn` is a plain sentence when the time is above LONG_PRINT_WARN_S, else None."""
+    `warn` is a plain sentence when the time is above LONG_PRINT_WARN_S, else None. `cancel` (1.9, optional): a
+    cancel token checked before the travel and before the deposition time."""
     from .lisp.order import plan_travel
     from .pipeline import print_time_block
-    pt = print_time_block(plan, travel=plan_travel(plan))
+    _check_cancel(cancel)
+    travel = plan_travel(plan)
+    _check_cancel(cancel)
+    pt = print_time_block(plan, travel=travel)
     sec = pt.get("total_seconds") or pt.get("seconds")
     n = plan.predicted_features()
     text = pt.get("total_text") or pt.get("text") or "[MISSING] (no scan speed in the profile)"
@@ -1681,16 +1697,16 @@ def summarize_flags(flags) -> str:
     return ", ".join(f"{v} {k}" for k, v in sorted(c.items())) or "no WARN"
 
 
-#: v1.6 (work-package): printed discs of the cap's own geometry — segments per quarter circle, as `slicer.support` draws a
+#: v1.6: printed discs of the cap's own geometry — segments per quarter circle, as `slicer.support` draws a
 #: drop's printed disc (so the cap's first section and the check's disc below are the same polygon) (ours)
 CAP_DISC_QUAD_SEGS = 16
-#: v1.6 (work-package): a core drop fits inside its region when the room is at least (1 − this) × its printed radius: the
+#: v1.6: a core drop fits inside its region when the room is at least (1 − this) × its printed radius: the
 #: polygon facets of a region eroded by that radius (16 segments per quarter circle) fall short by 0.12 % (ours)
 CAP_FIT_TOL = 2e-3
 
 
 def _printed_footprint(p: ProcessProfile, cols: list, paths: list, k: int):
-    """v1.6 (work-package, M1): what layer k PRINTS — each drop's printed disc (`model.printed_arc_radius_for`: stroke / 2 +
+    """v1.6 (M1): what layer k PRINTS — each drop's printed disc (`model.printed_arc_radius_for`: stroke / 2 +
     ArcR − droplet / 2, the v1.6 drop model) ∪ each path's bead of the line width.  None when nothing is on layer k."""
     from .model import printed_arc_radius_for
     from .preview.coverage import bulge_polyline
@@ -1714,14 +1730,14 @@ def _printed_footprint(p: ProcessProfile, cols: list, paths: list, k: int):
 
 
 def _printed_hull(p: ProcessProfile, cols: list, design_hull):
-    """v1.6 (work-package, D2): the convex hull of what the body prints — `design_hull` (the design discs of ArcR and the
+    """v1.6 (D2): the convex hull of what the body prints — `design_hull` (the design discs of ArcR and the
     beads) ∪ every drop's printed disc (`model.printed_arc_radius_for`). The outer edge of the printed drops is the
-    model's outline (maintainer, D2); a cap clipped to the ArcR hull would cut the rim posts' printed discs."""
+    model's outline (D2); a cap clipped to the ArcR hull would cut the rim posts' printed discs."""
     from .model import printed_arc_radius_for
     parts = [] if design_hull is None or design_hull.is_empty else [design_hull]
     by_r: dict = {}
     for c in cols:
-        for k, x, y in c.centers:                      # (v1.6 work-package: each drop at its own size)
+        for k, x, y in c.centers:                      # (v1.6: each drop at its own size)
             by_r.setdefault(round(printed_arc_radius_for(p, c.radius_at(k)), 12), []).append((x, y))
     for r, pts in by_r.items():
         hull = shapely.MultiPoint(np.unique(np.round(np.asarray(pts, dtype=float), 12), axis=0)).convex_hull
@@ -1730,14 +1746,14 @@ def _printed_hull(p: ProcessProfile, cols: list, design_hull):
 
 
 def _cap(p: ProcessProfile, top_geom, footprint, top_k: int, angle_deg: float, cap_layers: int, name: str,
-         top_print=None) -> dict:
+         top_print=None, cancel=None) -> dict:
     """The cap: sections grown from the lattice's top by CAP_GROWTH_FACTOR × dz / tan(angle) per layer, clipped to
     the footprint, until they cover it; then `cap_layers` layers of the whole footprint. The openings shrink by less
     than the allowed step every layer and close continuously (the slicer would print over an opening narrower than
     the min trace in ONE layer — a ≈ d/2 flat step, SUPPORT FAIL). Deposits: each region's contour-parallel loops
     (inset half a line, then TRACE_PITCH_FRACTION lines apart — the slicer's thick-wall style).
 
-    v1.6 (work-package; user/process D2 and M1, work-package's check of what prints): `top_geom` is what the lattice's top layer PRINTS
+    v1.6 (D2 and M1: the check of what prints): `top_geom` is what the lattice's top layer PRINTS
     (`_printed_footprint`: its drops' printed discs, at least one line wide) and `footprint` the hull of what the body
     prints (`_printed_hull`), so every region holds a loop from the first cap layer and every bead sits inside its
     region.  A core the loops leave gets a drop only where its printed disc (`model.printed_arc_radius_for`) fits
@@ -1746,7 +1762,7 @@ def _cap(p: ProcessProfile, top_geom, footprint, top_k: int, angle_deg: float, c
     within the allowed step (the agreed one-line exception); otherwise the region is left out of this layer and the cap
     grows on from the rest (it prints nothing there, so its section does not claim it).  (Was: a region too small for a
     loop printed one Arc of its equivalent radius clamped to [d/2, 3d/2], and a core drop the same: under M1 each
-    printed at least a line wide, outside the region and past the layer below — work-package's FAILs at k 155–446.)"""
+    printed at least a line wide, outside the region and past the layer below — FAILs at k 155–446.)"""
     from .model import arc_radius_for_printed, printed_arc_radius_for
     dz = p.layer_height_mm
     d = p.droplet_mm
@@ -1765,6 +1781,7 @@ def _cap(p: ProcessProfile, top_geom, footprint, top_k: int, angle_deg: float, c
     plate = False
     k = top_k
     while True:
+        _check_cancel(cancel)                              # 1.9: per cap layer
         k += 1
         if not plate:
             S = shapely.intersection(S.buffer(grow, quad_segs=CAP_DISC_QUAD_SEGS), footprint)

@@ -6,13 +6,13 @@ Plain Python (no ``st.*`` calls) so it can be unit-tested and reused.
 The STL route goes through the ONE shared pipeline, ``ajslice.pipeline.slice_stl`` →
 ``SliceResult.summary()`` (frozen interface, COMMON.md); this module only adapts its
 output for display (numpy-only mesh view for ``st.cache_data``, µm tables) and packs the
-downloads.  Modules other builders are rewriting in parallel (``lisp.*``, ``slicer.scale``)
+downloads.  Modules that change often (``lisp.*``, ``slicer.scale``)
 are imported lazily and every failure is returned as a message, never raised.
 
 Units: mm inside plans (model rule); every table built here for the UI is in µm.
 
 v0.3: adapters for the progress / estimate / scale-suggestion / layer-status contract
-(``ajslice.progress``, implemented by module in ``ajslice.pipeline``).  Each one looks the pipeline
+(``ajslice.progress``, implemented by in ``ajslice.pipeline``).  Each one looks the pipeline
 function up at call time and falls back to what v0.2 already has (the layer count from the extents, the
 minimum-printable-scale tool, the worst flag per layer), saying so in a ``source`` field.
 
@@ -46,7 +46,7 @@ import numpy as np
 
 from ..assumptions import Assumption, register
 from ..model import NOZZLE_PRESETS, BuildPlan, Flag, ProcessProfile, Severity
-from ..model import ANGLE_EPS_DEG
+from ..model import ANGLE_EPS_DEG, deposit_reads_bead_width, profile_asdict, read_old_names, record_dict
 from ..progress import (LAYER_CONFIRM, SECONDS_CONFIRM, Cancelled, FailureRange, LayerStatus,
                         ScaleSuggestion, SliceEstimate)
 from ..rules.constraints import validate_name
@@ -54,22 +54,21 @@ from ..rules.constraints import validate_name
 # Fields the sidebar edits, in display order.  `pillar_max_diam_um` and
 # `leaning_clearance_um` live in the "advanced" expander.
 PROFILE_WIDGET_FIELDS: tuple[str, ...] = (
-    "droplet_um", "layer_height_um", "min_trace_um", "critical_angle_deg", "clearance_um",
+    "arc_diameter_um", "layer_height_um", "min_trace_um", "critical_angle_deg", "clearance_um",
     "scan_speed_mm_s", "focus_ratio", "pillar_max_diam_um", "leaning_clearance_um", "line_width_um",
     "shutter_cycle_s")                                  # v0.8: the shutter-time baseline (desktop app settings)
-# Never silently assumed (launch prompt facts 2–4): the app shows a warning until the
+# Never silently assumed: the app shows a warning until the
 # user changes or confirms them.
-CRITICAL_USER_FIELDS: tuple[str, ...] = ("droplet_um", "layer_height_um", "critical_angle_deg")
+CRITICAL_USER_FIELDS: tuple[str, ...] = ("arc_diameter_um", "layer_height_um", "critical_angle_deg")
 FIELD_LABELS: dict[str, str] = {
-    "droplet_um": "droplet", "layer_height_um": "layer height", "min_trace_um": "min trace",
+    "arc_diameter_um": "arc diameter", "layer_height_um": "layer height", "min_trace_um": "min trace",
     "critical_angle_deg": "critical angle", "clearance_um": "clearance", "scan_speed_mm_s": "scan speed",
     "focus_ratio": "focus ratio", "pillar_max_diam_um": "pillar max diameter",
-    "leaning_clearance_um": "leaning clearance", "line_width_um": "printed line width",
+    "leaning_clearance_um": "leaning clearance", "line_width_um": "bead width",
     "shutter_cycle_s": "time per feature"}
-MESH_TYPES: tuple[str, ...] = ("stl", "obj", "ply", "off")   # what trimesh reads (v1.6 Q7: no 3MF reader is shipped)
+MESH_TYPES: tuple[str, ...] = ("stl", "obj", "ply", "off")   # what trimesh reads (v1.6: no 3MF reader is shipped)
 
-# Fallback copy of the band checklist (B2 brief wording; CHECKPOINT1 item 6, confirmed by maintainer
-# recorded date — design spec).  Used ONLY when module's
+# Fallback copy of the band checklist (the wording confirmed on 2026-10-23).  Used ONLY when the
 # single constant cannot be found in ajslice.lisp — see band_checklist().
 FALLBACK_BAND_CHECKLIST = (
     "B1 → Bn in order; origin 0,0 shared, k global, never re-centre. For each band: "
@@ -77,8 +76,8 @@ FALLBACK_BAND_CHECKLIST = (
     "predicted → set scan speed → raise Z by the run-sheet value (from the band-1 datum) → run.")
 _CHECKLIST_NAMES = ("BAND_CHECKLIST", "RUN_SHEET_CHECKLIST", "RUNSHEET_CHECKLIST", "BAND_CHECKLIST_TEXT",
                     "CHECKLIST", "OPERATOR_CHECKLIST", "LAB_ROUTE_CHECKLIST")
-# Fix-round brief B6 wording (parent, 2026-10-23): band files share layer names and the copy passes select
-# by layer across the whole drawing.  Used ONLY when module's constant is not found — new_drawing_note().
+# Wording since 2026-10-23: band files share layer names and the copy passes select
+# by layer across the whole drawing.  Used ONLY when the constant is not found — new_drawing_note().
 FALLBACK_NEW_DRAWING_NOTE = ("Load each band file into a NEW, empty drawing — copy passes select by layer across "
                              "the whole drawing [VERIFY in AutoCAD]")
 _MARKER_RE = re.compile(r"\[(?:ASSUMED|VERIFY|MISSING)[^\]]*\]")
@@ -195,16 +194,20 @@ def field_provenance(profile: ProcessProfile, f: str) -> tuple[str, str]:
         if f == "layer_height_um":
             return "user", "your estimate — still labelled [ASSUMED] in every header and run sheet"
         return "user", "your value"
+    if f == "growth_margin":                            # not a preset value: none unless you set one
+        return "preset", ("default 0 (none) — leans are judged at the low end of a measured growth range, else at the "
+                          "layer height")
     if f == "critical_angle_deg":
-        return "marker", (f"[ASSUMED] default {profile.critical_angle_deg:g}° from the substrate (Rule R-01: "
+        return "marker", (f"[ASSUMED] default {profile.critical_angle_deg:g}° from the substrate ("
                           "≤ 1 % of the surface may sit below it) — confirm or change")
     if f == "pillar_max_diam_um" and profile.pillar_max_diam_um is None:
-        return "marker", (f"[ASSUMED] auto = 4 × droplet = {profile.pillar_max_diam_mm * 1000:g} µm "
+        return "marker", (f"[ASSUMED] auto = 4 × {'bead width' if deposit_reads_bead_width(profile) else 'arc diameter'}"
+                          f" = {profile.pillar_max_diam_mm * 1000:g} µm "
                           "(compact contours above this become outline + fill)")
-    if f == "line_width_um":                            # v0.4 (process rule): show the preset's own note
+    if f == "line_width_um":                            # v0.4: show the preset's own note
         if getattr(profile, "line_width_um", None) is None:
             lw = getattr(profile, "line_width_mm", None)
-            return "marker", ("[ASSUMED] auto = 55/30 × droplet" + (f" = {lw * 1000:.3g} µm" if lw else "")
+            return "marker", ("[ASSUMED] auto = 55/30 × arc diameter" + (f" = {lw * 1000:.3g} µm" if lw else "")
                               + " (no preset value) — width of one printed trace")
         note = profile.preset_notes.get(f, "")
         if note:                                        # the whole note: what the value means and where it came from
@@ -234,13 +237,13 @@ def unconfirmed_critical(profile: ProcessProfile) -> list[str]:
 
 def profile_key(p: ProcessProfile) -> str:
     """Stable, hashable cache key for a profile (JSON of every field)."""
-    d = asdict(p)
+    d = profile_asdict(p)
     d["user_supplied"] = list(d["user_supplied"])
     return json.dumps(d, sort_keys=True, default=str)
 
 
 def profile_from_key(key: str) -> ProcessProfile:
-    d = json.loads(key)
+    d = read_old_names(json.loads(key), "A stored profile")     # a key written with an earlier name: read as its field
     d["user_supplied"] = tuple(d.get("user_supplied", ()))
     known = {f.name for f in fields(ProcessProfile)}
     return ProcessProfile(**{k: v for k, v in d.items() if k in known})
@@ -329,14 +332,18 @@ def run_pipeline(path: Path, profile: ProcessProfile, *, target_height_mm: Optio
                  square_fillets: Optional[bool] = None, fill: Optional[str] = None,
                  z_scale: Optional[float] = None, thin: Optional[str] = None,
                  order: Optional[str] = None, growth: Optional[str] = None,
-                 edge: Optional[str] = None, pose: Any = None) -> AppSlice:
+                 edge: Optional[str] = None, pose: Any = None, alternate_starts: bool = False,
+                 lead_in: bool = False, reference_set: bool = False) -> AppSlice:
     """`ajslice.pipeline.slice_stl` → AppSlice.  Problems land in `.errors`; the only exception that
     leaves is ``progress.Cancelled`` (the user pressed Cancel — nothing is written, nothing returned).
 
     v0.3: `scale` (alternative to `target_height_mm`), and the contract keywords `progress`, `cancel`,
     `workers`, passed only when the pipeline takes them (``supports_progress()``).
     v0.4.2: `square_fillets` (sidebar "Square off 3D edge fillets") — passed only when the pipeline takes it
-    (None = the pipeline's default)."""
+    (None = the pipeline's default).  `alternate_starts` / `lead_in` (off by default): set on the result's plan, they
+    decide where each path starts in the print order (`lisp.order`), not the slice.
+    `reference_set`: the reference pillar and wall (`refset.attach`) put on the plan after the checks and before the
+    summary, as the command line's export does — so the counts, the time and the flags shown include it."""
     out = AppSlice(None)
     try:
         from ..pipeline import slice_stl as pipeline_slice_stl
@@ -366,7 +373,7 @@ def run_pipeline(path: Path, profile: ProcessProfile, *, target_height_mm: Optio
     # v0.8: where a fill section's outline bead sits — "auto" (default, by design), "inset", "contour"
     if edge is not None and str(edge) != "auto":
         kw["edge"] = str(edge)
-    if pose is not None:                               # v1.6 work-package (D8): the app's *Turn it* (None = as loaded)
+    if pose is not None:                               # v1.6 (D8): the app's *Turn it* (None = as loaded)
         kw["pose"] = pose
     try:
         res = pipeline_slice_stl(Path(path), profile, **kw)
@@ -380,6 +387,16 @@ def run_pipeline(path: Path, profile: ProcessProfile, *, target_height_mm: Optio
         return out
     if source_name:                                     # uploads live under a hashed temp name
         res.plan.source_stl = source_name
+    if alternate_starts:                                # the print order's starts (off: the plan as sliced)
+        res.plan.alternate_starts = True
+    if lead_in:
+        res.plan.lead_in = True
+    if reference_set:                                   # after the checks (they never judge it), before the summary
+        from ..refset import attach as attach_reference_set
+        try:
+            attach_reference_set(res.plan)
+        except Exception as exc:                        # the slice stands without it; said, never silent
+            out.errors.append(f"reference set not added: {exc.__class__.__name__}: {exc}")
     try:
         out.summary = res.summary()
     except Exception as exc:
@@ -413,11 +430,11 @@ def lean_report_for(plan: BuildPlan) -> list[dict]:
     p = plan.profile
     try:
         from ..slicer.overhang import column_lean_report
-        return list(column_lean_report(plan.columns, p.critical_angle_deg, p.layer_height_mm))
+        return list(column_lean_report(plan.columns, p.critical_angle_deg, p.layer_height_mm, profile=p))
     except Exception:
         rows = []
         for c in plan.columns:
-            leans = list(c.lean_deg) or [math.degrees(math.atan2((k1 - k0) * p.layer_height_mm,
+            leans = list(c.lean_deg) or [math.degrees(math.atan2(p.lean_dz_mm((k1 - k0) * p.layer_height_mm, "pillar"),
                                                                  math.hypot(x1 - x0, y1 - y0)))
                                          for (k0, x0, y0), (k1, x1, y1) in zip(c.centers, c.centers[1:])]
             (k0, x0, y0) = c.centers[0]
@@ -432,15 +449,17 @@ def minimal_summary(plan: BuildPlan) -> dict:
     from ..rules.constraints import summarize
     p = plan.profile
     return dict(name=plan.name, source_stl=plan.source_stl, scale_note=plan.scale_note,
-                profile={k: getattr(p, k) for k in ("nozzle_um", "droplet_um", "layer_height_um", "min_trace_um",
-                                                    "critical_angle_deg", "clearance_um", "leaning_clearance_um",
-                                                    "scan_speed_mm_s", "focus_ratio", "surface_fail_fraction")},
+                profile=record_dict({k: getattr(p, k) for k in (
+                    "nozzle_um", "arc_diameter_um", "layer_height_um", "min_trace_um", "critical_angle_deg",
+                    "clearance_um", "leaning_clearance_um", "scan_speed_mm_s", "focus_ratio",
+                    "surface_fail_fraction")}),
                 provenance=p.provenance_lines(), layers=plan.n_layers, columns=len(plan.columns),
                 paths=len(plan.paths), predicted_features=plan.predicted_features(),
                 predicted_features_with_cal_box=plan.predicted_features(include_cal_box=True),
                 dropped_subtrace=sum(L.dropped_subtrace for L in plan.layers), overhang=None,
-                lean={"basis": f"per-layer lean from the user's layer-height estimate {p.layer_height_um:g} µm "
-                               "[ASSUMED]", "n_columns": len(plan.columns), "n_below_critical": None, "worst": []},
+                lean={"basis": (f"per-layer lean {p.lean_growth_text('pillar')}" if p.lean_growth_text("pillar") else
+                                f"per-layer lean from the user's layer-height estimate {p.layer_height_um:g} µm "
+                                "[ASSUMED]"), "n_columns": len(plan.columns), "n_below_critical": None, "worst": []},
                 flag_counts=summarize(plan.flags), worst_flags=[], repairs=[], notes=[])
 
 
@@ -486,7 +505,7 @@ def min_scale(path: Path, profile: ProcessProfile, survive_fraction: float = 0.9
 # verdict / warnings / lean — display tables (µm)
 # --------------------------------------------------------------------------- #
 def overhang_verdict(summary: dict) -> Optional[dict]:
-    """Severity of the mesh overhang vs the Rule R-01 1 % rule.
+    """Severity of the mesh overhang vs the 1 % rule.
 
     FAIL when the area fraction below critical > fail_fraction, WARN when > 0 but ≤ it,
     OK when 0 — the same thresholds as the pipeline's OVERHANG flag (COMMON.md)."""
@@ -499,7 +518,7 @@ def overhang_verdict(summary: dict) -> Optional[dict]:
     sev = "fail" if frac > lim else ("warn" if frac > 0 else "ok")
     word = {"fail": "exceeds", "warn": "within", "ok": "within"}[sev]
     text = (f"{frac:.2%} of the surface area is below {crit:g}° from the substrate — {word} the "
-            f"{lim:.0%} limit (Rule R-01)")
+            f"{lim:.0%} limit")
     worst = oh.get("worst_angle_deg")                   # the SMALLEST inclination: 0° = flat, facing down
     if worst is not None and frac > 0:
         text += f"; flattest unsupported face: {float(worst):.1f}° from the substrate"
@@ -567,7 +586,7 @@ def default_category(plan: BuildPlan) -> str:
 
 def compact_note(summary: dict, profile: Optional[ProcessProfile] = None) -> Optional[str]:
     """Note about compact contours larger than the pillar limit (summary key added by the slicer
-    developer in v0.2; read defensively), plus any pipeline note that mentions --pillar-max."""
+    in v0.2; read defensively), plus any pipeline note that mentions --pillar-max."""
     # The pipeline's own note is the most specific (Ø range, suggested --pillar-max): when there is one it
     # is shown alone (once), with the app's widget named; otherwise the count gets a generic sentence.
     pipe = dedupe_lines(n for n in (summary.get("notes", []) or [])
@@ -716,13 +735,15 @@ def _flag_dict(f: Flag) -> dict[str, Any]:
 def plan_to_json(plan: BuildPlan, include_geometry: bool = True) -> str:
     """Full plan as JSON (columns, paths, flags; slice polygons summarised)."""
     from ..library.repo import plan_summary
-    prof = asdict(plan.profile)
+    prof = record_dict(profile_asdict(plan.profile))
     prof["user_supplied"] = list(prof["user_supplied"])
     doc: dict[str, Any] = dict(schema="ajslice.plan/1", summary=plan_summary(plan), profile=prof,
                                provenance=plan.profile.provenance_lines(), passes=plan.passes,
                                cal_box_mm=plan.cal_box_mm, source_stl=plan.source_stl, scale_note=plan.scale_note,
                                extra_header=list(plan.extra_header),
                                order=getattr(plan, "order", "rows"), growth=getattr(plan, "growth", None),
+                               **({"alternate_starts": True} if getattr(plan, "alternate_starts", False) else {}),
+                               **({"lead_in": True} if getattr(plan, "lead_in", False) else {}),
                                layers=[dict(k=L.k, z_mm=L.z_mm, n_polygons=len(L.polygons),
                                             dropped_subtrace=L.dropped_subtrace) for L in plan.layers])
     if include_geometry:
@@ -730,7 +751,7 @@ def plan_to_json(plan: BuildPlan, include_geometry: bool = True) -> str:
                                min_lean_deg=c.min_lean_deg, flags=list(c.flags),
                                centers=[[k, round(x, 6), round(y, 6)] for (k, x, y) in c.centers],
                                extra_drops={str(k): int(v) for k, v in sorted(c.extra_drops.items())},
-                               # v1.6 (work-package): a drop size per layer, only on a column that has one
+                               # v1.6: a drop size per layer, only on a column that has one
                                **({"radii": {str(k): float(v) for k, v in sorted(c.radii.items())}}
                                   if getattr(c, "radii", None) else {}))
                           for c in plan.columns]
@@ -756,7 +777,7 @@ def cli_summary(plan: BuildPlan, summary: dict, files: Sequence[str] = (), bands
     """`<name>_summary.json` exactly as the CLI builds it — `cli.build_summary`: the summary + "files" + the lab
     route, the CALIB_BOX line, the "(ours)" note, the drawn arc radii and their rule; with bands (`lisp.bands` specs
     + their emit results) the band rows, checklist, new-drawing note and run-sheet name; + "estimate" (the pre-slice
-    estimate) when given.  v0.8 fix round (blind QA #9): the app, the band zip and the library write the CLI's file,
+    estimate) when given.  v0.8 fix round: the app, the band zip and the library write the CLI's file,
     not a subset of it."""
     from ..cli import build_summary
     d = build_summary(plan, None, bands or None, band_results, [str(f) for f in files], base=dict(summary or {}))
@@ -773,19 +794,19 @@ def cli_summary_json(plan: BuildPlan, summary: dict, files: Sequence[str] = (), 
 
 
 # --------------------------------------------------------------------------- #
-# band checklist (one wording, owned by module)
+# band checklist (one wording, owned by ajslice.lisp)
 # --------------------------------------------------------------------------- #
 def band_checklist(name: Optional[str] = None, n_bands: Optional[int] = None) -> tuple[str, str]:
     """(checklist text, where it came from).
 
-    Looks for module's single checklist constant in ``ajslice.lisp.bands`` /
+    Looks for the single checklist constant in ``ajslice.lisp.bands`` /
     ``ajslice.lisp.emit`` / ``ajslice.lisp`` (any of a few likely names, any str that
-    mentions APPLOAD and VMTools); falls back to the B2-brief wording.  ``<name>`` (and a
+    mentions APPLOAD and VMTools); falls back to the confirmed wording.  ``<name>`` (and a
     ``{name}`` field) are filled with the plan name when given; "B1 → Bn" becomes
     "B1 → B<n_bands>" when the band count is given (as the run sheet prints it).
     """
-    text, src = FALLBACK_BAND_CHECKLIST, ("ajslice.services.helpers fallback copy of the CHECKPOINT1 item-6 wording "
-                                          "(module's constant not found)")
+    text, src = FALLBACK_BAND_CHECKLIST, ("ajslice.services.helpers fallback copy of the confirmed wording "
+                                          "(the shared constant was not found)")
     for modname in ("bands", "emit", ""):
         try:
             import importlib
@@ -816,7 +837,7 @@ def band_checklist(name: Optional[str] = None, n_bands: Optional[int] = None) ->
 def new_drawing_note() -> tuple[str, str]:
     """(note, where it came from): "load each band file into a NEW, empty drawing".
 
-    module adds this line to every band header and the run sheet in the v0.2 fix round (B6); its
+    Adds this line to every band header and the run sheet in the v0.2 fix round (B6); its
     constant name is not frozen, so any upper-case ``str`` constant in ``ajslice.lisp.emit`` /
     ``.bands`` / ``ajslice.lisp`` that contains "new, empty drawing" is used.  Fallback: the
     brief's wording (``FALLBACK_NEW_DRAWING_NOTE``)."""
@@ -884,7 +905,7 @@ class BandBundle:
 
 
 def _band_dict(b, predicted: Optional[int]) -> dict:
-    d = asdict(b)
+    d = record_dict(asdict(b))
     d["label"] = getattr(b, "label", f"B{b.index}")
     d["predicted_features"] = predicted
     return d
@@ -901,11 +922,18 @@ def build_bands(plan: BuildPlan, summary: dict, n_bands: int, speeds_text: str =
         return out
     try:
         speeds = parse_float_list(speeds_text, n_bands, plan.profile.scan_speed_mm_s, "speeds")
-        droplets = parse_float_list(droplets_text, n_bands, plan.profile.droplet_um, "droplets")
+        droplets = parse_float_list(droplets_text, n_bands, plan.profile.arc_diameter_um, "droplets")
         bands = make_bands(plan, n_bands=n_bands, speeds=speeds, droplets_um=droplets, z_raise=z_raise)
     except Exception as exc:
         out.errors.append(f"make_bands: {exc}")
         return out
+    ref_csv = None
+    if getattr(plan, "reference_set", None) is not None:     # one reference set per band file, as the command line
+        import copy                                          # places it (a copy: the plan on screen keeps its own)
+        from ..refset import attach, sheet_csv, sheet_rows
+        plan = copy.copy(plan)
+        attach(plan, bands=bands)
+        ref_csv = (f"{plan.name}_reference.csv", sheet_csv(sheet_rows(plan, bands)))
     buf = io.BytesIO()
     with tempfile.TemporaryDirectory(prefix="ajslice_bands_") as td, \
             zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -926,7 +954,7 @@ def build_bands(plan: BuildPlan, summary: dict, n_bands: int, speeds_text: str =
                 pred = plan.predicted_features(b.k_start, b.k_end)
             band_dicts.append(_band_dict(b, pred))
             out.rows.append(dict(band=b.index, file=p.name, k=f"{b.k_start}–{b.k_end - 1}",
-                                 droplet_um=b.droplet_um, speed_mm_s=b.scan_speed_mm_s,
+                                 arc_diameter_um=b.arc_diameter_um, speed_mm_s=b.scan_speed_mm_s,
                                  z_raise_um=b.z_raise_um, predicted_features=pred))
         rs = getattr(result, "runsheet_path", None)
         if rs and Path(rs).is_file():
@@ -947,7 +975,10 @@ def build_bands(plan: BuildPlan, summary: dict, n_bands: int, speeds_text: str =
         pj = f"{plan.name}_plan.json"
         sj = f"{plan.name}_summary.json"
         zf.writestr(pj, plan_to_json(plan))
-        zf.writestr(sj, cli_summary_json(plan, summary, names + [pj, sj], bands, results))
+        if ref_csv is not None:                              # the bands' reference sheet beside them
+            zf.writestr(ref_csv[0], ref_csv[1])
+        zf.writestr(sj, cli_summary_json(plan, summary, names + [pj] + ([ref_csv[0]] if ref_csv else []) + [sj],
+                                         bands, results))
     out.zip_bytes = buf.getvalue()
     return out
 
@@ -992,7 +1023,7 @@ def angle_list_to_dx(angles: list[float], layer_height_mm: float) -> list[float]
 # --------------------------------------------------------------------------- #
 # v0.3 — the progress / estimate / scale / layer-status contract (ajslice.progress)
 # --------------------------------------------------------------------------- #
-# module implements estimate_slice, suggest_scale, the progress / cancel / workers keywords and
+# Implements estimate_slice, suggest_scale, the progress / cancel / workers keywords and
 # SliceResult.layer_status() / failure_ranges() in ajslice.pipeline.  Every call below looks the function
 # up at call time (so a merged pipeline is used as soon as it is there, and tests can stub it) and falls
 # back to a plain computation from what v0.2 already has, labelled with its source.
@@ -1059,7 +1090,7 @@ def size_from(z_extent_mm: float, target_height_mm: Optional[float], scale: Opti
 
 
 def needs_confirmation(est: Any) -> bool:
-    """The ask-first rule (process rule): > LAYER_CONFIRM layers or an estimate > SECONDS_CONFIRM s.
+    """The ask-first rule: > LAYER_CONFIRM layers or an estimate > SECONDS_CONFIRM s.
     Applied to whatever the estimate says, so a missing flag in an estimate never skips the question."""
     if est is None:
         return False
@@ -1087,7 +1118,7 @@ def estimate_for(mesh, profile: ProcessProfile, *, target_height_mm: Optional[fl
                 extra["z_scale"] = float(z_scale)
             if thin is not None and str(thin) != "widen":
                 extra["thin"] = str(thin)
-            if progress is not None:                    # v1.3 (item 5): only when the pipeline takes it
+            if progress is not None:                    # v1.3: only when the pipeline takes it
                 import inspect
                 try:
                     if "progress" in inspect.signature(fn).parameters:
@@ -1148,7 +1179,7 @@ def _min_scale_fields(rep: Any, profile: ProcessProfile) -> dict:
 
 
 def suggest_for(mesh, profile: ProcessProfile, survive_fraction: float = 0.95) -> dict:
-    """`pipeline.suggest_scale` (process rule: the default suggestion IS the minimum-printable-scale
+    """`pipeline.suggest_scale` (the default suggestion IS the minimum-printable-scale
     tool) → plain dict (scale, height_mm, n_layers, method, survive_fraction, notes, source, error).
     Fallback: ``slicer.scale.min_printable_scale`` directly, the same tool the pipeline wraps.
     v0.4.2: + the minimum printable scale and its curve (:func:`_min_scale_fields`) — the suggestion can be larger
@@ -1289,12 +1320,12 @@ def below_min_size(sug: dict, scale: Optional[float]) -> Optional[dict]:
 
 
 # --------------------------------------------------------------------------- #
-# v0.4.2 — plain-language verdict (process rule: less text, simple interpretations, legibility)
+# v0.4.2 — plain-language verdict (less text, simple interpretations, legibility)
 # --------------------------------------------------------------------------- #
 #: code → (short name, one-line meaning) — the codes stay in the details; this is what they mean in plain words (ours)
 CODE_INFO: dict[str, tuple[str, str]] = {
     "SUPPORT": ("unsupported", "a flat overhang (a corner jutting straight out, a bridge, a ceiling) or an angled build "
-                               "below the critical angle over the last 5 layers (process rule)"),
+                               "below the critical angle over the last 5 layers"),
     "OVERHANG": ("faces below the critical angle", "the STL's surface faces down at less than the critical angle"),
     "ANGLE": ("column lean", "a pillar column leans below the critical angle"),
     "DROPPED": ("too thin to print", "narrower than the min trace: dropped, NOT printed"),
@@ -1310,19 +1341,24 @@ CODE_INFO: dict[str, tuple[str, str]] = {
     "STRUT_WIDTH": ("strut widths", "strut widths (information)"),
     "LAYER": ("layer counts", "per-layer feature counts (information)"),
     "CLASSIFY": ("classification", "how the contours were classified (information)"),
-    # v0.7 (user/process NMC coupon, 2026-10-28)
+    # v0.7 (the NMC coupon, 2026-10-28)
     "STEP": ("lean step too large", "a column moves sideways more per drop than the measured limit (it would split into "
                                     "a fan)"),
     "GROWTH": ("growth matched", "walls / fills / pillars get extra or fewer passes to keep up with the layer height "
                                  "(information)"),
-    # v1.1 (S2, process rule); v1.6 work-package: the meaning without the decision's name and date (it shows in the app)
+    # v1.1 (S2); v1.6: the meaning without the decision's name and date (it shows in the app)
     "STRUT_DROP": ("strut covered in part by one drop", "a strut printed as one drop per layer whose drop covers less "
                                                         "than 75 % [ASSUMED] of its section: slow the print speed "
                                                         "well down at these layers"),
-    # v1.6 work-package: every code with an underscore has a plain short name — the app never shows it as is
+    # v1.6: every code with an underscore has a plain short name — the app never shows it as is
     "FILL_GAP": ("holes in the fill", "the filled area keeps small holes between the printed lines"),
     "ONE_LINE": ("one line wide", "a wall narrower than one line prints one line wide, centred, so the print is wider "
                                   "than the model there (information)"),
+    "REFSET": ("reference set too close", "the reference pillar and wall printed beside the part sit closer to it "
+                                          "than the clearance they need"),
+    # 1.9: a WARN only, one per run of layers
+    "SHORT": ("short line, prints as a cone", "a line one trace wide and shorter than 3 bead widths [ASSUMED], printed "
+                                              "on many layers in a row: it builds up as a cone, not a wall (est.)"),
 }
 
 
@@ -1445,7 +1481,7 @@ def fillet_line(summary: dict) -> Optional[str]:
     if len(bits) <= FILLET_LIST_MAX:
         return (f"{len(bits)} 3D edge fillet(s) squared off ({'; '.join(bits)}) — printed as sharp edges "
                 "(sidebar: Square off 3D edge fillets).")
-    # v0.5.1 (user/process FlyinProp, 198 fillets): one summary instead of a list — counts by kind, height range, layers
+    # v0.5.1 (the FlyinProp, 198 fillets): one summary instead of a list — counts by kind, height range, layers
     kinds: dict[str, int] = {}
     hs, ks = [], set()
     for f in fl:
@@ -1622,7 +1658,7 @@ PREVIEW_MEMO_MAX = 8
 register(Assumption(
     "PREVIEW_MEMO_MAX", __name__, lambda: PREVIEW_MEMO_MAX, "results",
     "how many overhang previews and size suggestions the program remembers between windows and reopened models "
-    "(each; the least recently used is dropped first)", "ours, a cost cap; process rule: these assumptions seem fine", "", "inner"))
+    "(each; the least recently used is dropped first)", "ours, a cost cap; confirmed by the maintainer, 2026-11-16", "", "inner"))
 
 _MEMO_LOCK = threading.Lock()
 _OV_MEMO: "OrderedDict[tuple, dict]" = OrderedDict()
@@ -1745,7 +1781,7 @@ def _overhang_preview(mesh, critical_deg: float, profile: Optional[ProcessProfil
 
 
 # --------------------------------------------------------------------------- #
-# v0.4 — print time (summary()["print_time"], module) and the suggestion rules of process rule
+# v0.4 — print time (summary()["print_time"]) and the suggestion rules of
 # --------------------------------------------------------------------------- #
 def fmt_hours(sec: Optional[float]) -> Optional[str]:
     """'~40 s' / '~12 min' / '~3.4 h' — the pipeline's own formatter when there is one."""
@@ -1771,7 +1807,7 @@ def print_time_info(summary: dict) -> Optional[dict]:
              f"× {pt.get('passes', 1)} pass(es) at {float(pt.get('scan_speed_mm_s') or 0):g} mm/s. Basis: {basis}.")
     line = (f"Est. deposition time (ours): {pt.get('text') or v} — path length / scan speed; shutter cycles, travel "
             "and Z moves ignored.")
-    if pt.get("travel_mm") is not None:          # v0.7: travel at the rapid speed (process rule: 12 mm/s)
+    if pt.get("travel_mm") is not None:          # v0.7: travel at the rapid speed (12 mm/s)
         tr = float(pt.get("travel_mm") or 0.0)
         help_ += (f" v0.7: + travel {tr:,.1f} mm between features at {float(pt.get('rapid_speed_mm_s') or 0):g} mm/s "
                   f"({pt.get('order')} order) = {fmt_hours(float(pt.get('travel_seconds') or 0.0))}; "
@@ -1787,8 +1823,8 @@ def print_time_info(summary: dict) -> Optional[dict]:
 
 def suggestion_rule_notes(sug: dict) -> list[str]:
     """The suggestion's notes that say the 12 h rule (×1 would take more than MAX_SUGGEST_PRINT_H hours of
-    deposition, so the minimum printable scale is suggested) or the layer floor decided it (process rule
-    20:05, module's suggest_scale; one layer since v1.3, was 50) — shown under the suggestion, not only in the
+    deposition, so the minimum printable scale is suggested) or the layer floor decided it (the
+    suggest_scale; one layer since v1.3, was 50) — shown under the suggestion, not only in the
     expander."""
     from ..sizing import min_layers_words
     n_min = pipeline_fn("MIN_SUGGEST_LAYERS") or 1
@@ -1798,14 +1834,14 @@ def suggestion_rule_notes(sug: dict) -> list[str]:
 
 
 def suggestion_time_note(sug: dict) -> Optional[str]:
-    """module's "print time at the suggestion: ~… (… mm of path …)" note, if any."""
+    """"print time at the suggestion: ~… (… mm of path …)" note, if any."""
     return next((str(n) for n in (sug.get("notes") or []) if str(n).startswith("print time at the suggestion")), None)
 
 
 # --------------------------------------------------------------------------- #
-# v0.4 — "why does layer k fail?" (ajslice/explain.py contract, implemented by module)
+# v0.4 — "why does layer k fail?" (ajslice/explain.py contract, implemented by)
 # --------------------------------------------------------------------------- #
-# module implements SliceResult.explain_layer(k) -> LayerExplain and SliceResult.section(k) in parallel. The app
+# Implements SliceResult.explain_layer(k) -> LayerExplain and SliceResult.section(k) in parallel. The app
 # looks them up at call time (a merged pipeline is used as soon as it is there; tests patch contract stubs onto
 # SliceResult) and falls back to the flags' own messages and the raw slice polygons, saying so in `source`.
 EXPLAIN_SOURCE = "SliceResult.explain_layer(k)"
@@ -1843,17 +1879,17 @@ def deposits_for(plan: BuildPlan, k: int) -> dict[str, list[np.ndarray]]:
             xy = c.center_at(j)
             if xy is not None:
                 out.append(ring_points(xy[0], xy[1], c.radius_at(j), (j * p.arc_rotation_deg) % 360.0,
-                                       p.arc_sweep_deg))                       # v1.6 (work-package): its size on layer j
+                                       p.arc_sweep_deg))                       # v1.6: its size on layer j
         return [a for a in out if len(a) >= 2]
     return {"k": one(k), "below": one(k - 1)}
 
 
 def fallback_explain(plan: BuildPlan, k: int, status: Any = None) -> Any:
-    """A LayerExplain built WITHOUT module's explain_layer: the raw slice polygons of layers k and k-1 (no
+    """A LayerExplain built WITHOUT the explain_layer: the raw slice polygons of layers k and k-1 (no
     overhang spots — finding them is explain_layer's job) and the flags' own messages, one per line."""
     from ..explain import LayerExplain
     p = plan.profile
-    allowed = p.layer_height_um / math.tan(math.radians(p.critical_angle_deg))
+    allowed = p.lean_dz_mm(p.layer_height_um, None) / math.tan(math.radians(p.critical_angle_deg))   # SUPPORT's step
     flags = layer_flags(plan, k)
     sev = _sev_str(getattr(status, "severity", None)) if status is not None else (
         max((_sev_str(f.severity) for f in flags), key=lambda s: _RANK.get(s, 0), default="ok"))
@@ -1897,7 +1933,7 @@ def explain_for(result: Any, plan: BuildPlan, k: int, status: Any = None) -> dic
         except Exception as exc:
             note = f"SliceResult.explain_layer({k}) failed ({exc.__class__.__name__}: {exc}); fallback shown"
     else:
-        note = "this pipeline build has no SliceResult.explain_layer() (module, v0.4); fallback shown"
+        note = "this pipeline build has no SliceResult.explain_layer() (v0.4); fallback shown"
     if ex is None:
         ex = fallback_explain(plan, int(k), status)
         source = "fallback: the flags' own messages and the raw slice polygons (no overhang spots)"
@@ -1909,7 +1945,7 @@ def explain_for(result: Any, plan: BuildPlan, k: int, status: Any = None) -> dic
 
 def no_fail_start(line: Any) -> str:
     """A page line must not START with "FAIL " except the warnings-panel summary (the blind app test reads the
-    first such line). module's `other` lines read "FAIL OVERHANG: …" → "OVERHANG (FAIL): …" (WARN / INFO alike);
+    first such line). `other` lines read "FAIL OVERHANG: …" → "OVERHANG (FAIL): …" (WARN / INFO alike);
     any other text that would start with "FAIL " gets "flag: " in front."""
     s = str(line)
     m = re.match(r"(FAIL|WARN|INFO) ([A-Z][A-Z0-9_]*): (.*)", s, re.S)
@@ -2055,7 +2091,7 @@ def statusbar_html(counts: Optional[dict], features: Optional[int], deposition: 
 
 
 # --------------------------------------------------------------------------- #
-# v0.6: size-to-fit + widened thin features (process rule)
+# v0.6: size-to-fit + widened thin features
 # --------------------------------------------------------------------------- #
 def fit_for(extents_mm, max_width_um, max_depth_um, max_height_um, separate_height: bool,
             layer_height_um: float):
@@ -2083,7 +2119,7 @@ def widen_lines(summary: dict, profile) -> list[str]:
             rng = f" (≈{lo:.0f} µm)" if hi - lo < 1.0 else f" (≈{lo:.0f}–{hi:.0f} µm)"
         out.append(f":gray[●] **{wd['features']:,} thin feature(s)** on {wd['layers']:,} layer(s){rng} print as one "
                    f"{lw:g} µm trace along their centreline — widened, same layout.")
-    if wd.get("thin_walls"):                     # v1.1 (QA2 defect 16): thin walls of wider sections
+    if wd.get("thin_walls"):                     # v1.1: thin walls of wider sections
         lo, hi = wd.get("thin_wall_min_width_um"), wd.get("thin_wall_max_width_um")
         rng = "" if lo is None or hi is None else (f" (≈{lo:.0f} µm wide)" if hi - lo < 1.0 else
                                                    f" (≈{lo:.0f}–{hi:.0f} µm wide)")

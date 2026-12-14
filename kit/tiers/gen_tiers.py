@@ -1,4 +1,4 @@
-"""work-package (scratch): derive the tier of every collected test from 1.6.0's timings, the test sources (AST) and the
+"""(scratch): derive the tier of every collected test from 1.6.0's timings, the test sources (AST) and the
 probe runs; write the table of ajslice/tests/tiers.py.  Every number it prints is (ours).
 Usage: python -I gen_tiers.py <tree> <collect.txt> <out_dir> [probe.jsonl ...]
 

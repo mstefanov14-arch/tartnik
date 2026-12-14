@@ -1,5 +1,5 @@
 """
-ajslice.echem — the Echem tab's numbers: how the electrolyte reaches the bottom of a printed electrode (v1.3, item 4).
+ajslice.echem — the Echem tab's numbers: how the electrolyte reaches the bottom of a printed electrode (v1.3).
 
 Qt-free and PyBaMM-free (numpy / scipy / shapely only).  The tab (`gui/echem_page.py`) runs these in a worker thread.
 

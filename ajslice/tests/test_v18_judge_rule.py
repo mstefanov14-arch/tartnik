@@ -1,4 +1,4 @@
-"""1.8 (package E6, stage A; D-170): the optimizer judges a closing by the slicer's rule (`docs/v1.8/POINTED_TOP.md`
+"""1.8 (package E6, stage A): the optimizer judges a closing by the slicer's rule (`docs/v1.8/POINTED_TOP.md`
 §2).  A hole whose ceiling steps in within the critical angle down to a last gap narrower than one trace is a closing
 since package F1 (`slicer.support._closings`): the slicer prints it.  The optimizer's own judgements of it follow:
 
@@ -11,6 +11,7 @@ since package F1 (`slicer.support._closings`): the slicer prints it.  The optimi
 
 SYNTHETIC shapes built here as section stacks (nothing is read from a file), at preset 300 (30 µm droplet, 2 µm
 layer, 40°) and at preset 300-LFP."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import math
@@ -30,7 +31,7 @@ PRESETS = ("300", "300-LFP")
 
 def profile(preset: str) -> ProcessProfile:
     if preset == "300":
-        return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+        return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
     return ProcessProfile.from_nozzle(preset)
 
 

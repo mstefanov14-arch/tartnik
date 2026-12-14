@@ -1,4 +1,4 @@
-"""WP-P (wave 4): the AJentic track's two speed changes in 1.7 (`ajslice.slicepair`), off by default and proven equal.
+"""The AJentic track's two speed changes in 1.7 (`ajslice.slicepair`), off by default and proven equal.
 
 (a) `pipeline.slice_sections(..., pair={})`: one pass for the with-mesh and the no-mesh slice of a stack; the call's
 result is returned and the no-mesh one is in ``box["plain"]``.  (b) `slicepair.without_print_time()`: the notes of a
@@ -10,6 +10,7 @@ flags, notes, stats, work counts, reports; geometry by WKB, arrays by value, dic
 layers; the full sweep (`kit/slicepair_equal.py`: every synthetic fixture at 300 / 300-LFP / 300-NMC and six of them at
 70°) runs in the release step (marker `release`, 1.7a), a sample of it (`SAMPLE`) nightly.  No assertion on seconds.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import copy
@@ -26,7 +27,7 @@ from ajslice import pipeline as PL
 from ajslice import slicepair as SP
 from ajslice.model import ProcessProfile
 
-P = ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+P = ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 KIT = Path(__file__).resolve().parents[2] / "kit" / "slicepair_equal.py"
 
 
@@ -226,8 +227,8 @@ def _keys() -> list:
         return []
 
 
-#: the sample that stays in the nightly tier (1.7a, FOLLOWUPS §2, process rule decision 6: "a sample of the
-#: fixtures stays nightly, the full sweep gets a release-only marker"): every fixture set, every preset and the 70°
+#: the sample that stays in the nightly tier (1.7a: a sample of the
+#: fixtures stays nightly, the full sweep gets a release-only marker): every fixture set, every preset and the 70°
 #: angle, a refused flat sheet, an overhang frustum, a bowl, a sphere, a gear, the link pair, the three-ring chain, the
 #: pin hinge, the mug and the hull.  The other units carry the `release` marker (conftest: run by
 #: `kit/suite.sh release`); none is dropped.  Summed seconds of these 15 in 1.7.0's cache-off nightly: 171 s of

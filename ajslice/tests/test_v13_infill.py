@@ -1,5 +1,5 @@
 """
-v1.3 Builder I — lattice infill in the app (docs/PLAN_v1.3.md §3 item 2; Mike 2026-11-06 01:50, B: the support check may
+v1.3 — lattice infill in the app (docs/PLAN_v1.3.md §3, B: the support check may
 count real strut drops under a section; nothing else gets looser). Function tests on small SYNTHETIC inputs, one
 measurable property each:
 
@@ -57,7 +57,7 @@ def test_support_region_adds_the_printed_disc_of_each_drop_below():
     drop = SUP._Item("P000", Point(0, 0), 0.016, False, True)          # a column drop: ArcR 16 µm
     path = SUP._Item("W", Point(0, 0), 0.016, True)                    # a path's bead is no drop
     with_drop = SUP._support_region([sec], [drop], d)
-    # v1.6 (work-package, M1 — process rule, an R15 pillar prints 55 µm): the printed drop is line / 2 + ArcR − droplet / 2
+    # v1.6 (M1, an R15 pillar prints 55 µm): the printed drop is line / 2 + ArcR − droplet / 2
     # = 27.5 + 16 − 15 = 28.5 µm (1.5: ArcR + droplet / 2 = 31 µm)
     assert with_drop.area == pytest.approx(math.pi * 0.0285 ** 2, rel=0.01)
     assert SUP._support_region([sec], [path], d).equals(SUP._section([sec], [path])[0])
@@ -107,7 +107,7 @@ def test_closing_plan_leaves_cover_the_top_and_stay_apart(lfp, p300):
     """The leaf field: square grid of pitch q whose printed drops reach every point within the allowed step, the leaves
     apart, each split's children ending apart from their post (beyond one droplet, the slicer's tracker reach).
 
-    v1.6 WP-A3 (2026-11-10, dated edit; Mike: "fix lattice infill now in wave 1", the brief's "keep apart_mm and the
+    v1.6 (2026-11-10, dated edit; the brief's "keep apart_mm and the
     cover rule, computed with the printed radius"): a drop prints one line (M1 through D1: 27.5 µm at 300), not
     ArcR + droplet / 2, so leaves all alike cannot cover the top; the leaves are an A/B checkerboard (`leaf_field`): the
     A's widen to `gap` from the B's discs, the B's print one line. Was: q / √2 ≤ r + droplet / 2 + 0.75 L and

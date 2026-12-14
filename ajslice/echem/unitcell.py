@@ -1,8 +1,8 @@
 """
 ajslice.echem.unitcell — one periodic lattice cell in 3D: voxels, the through-thickness diffusion solve, and the check
-against the TauFactor table (v1.3, item 4; ours).
+against the TauFactor table (v1.3; ours).
 
-The cell is built the way the table was (design notes, C3): the struts are the centre lines of one periodic cell
+The cell is built the way the table was (RESEARCH_v1.2 §8.3, C3): the struts are the centre lines of one periodic cell
 (node = body-centred, diamond = diamond cubic with [001] up, x = corner pillar + crossing struts) stretched in z so the
 struts lean at the strut angle; a voxel is solid when its centre is within r of a centre line, with r set so the solid
 share is the asked density.  The solve is `fv.solve` with c = 1 on the top face, c = 0 on the bottom face and periodic

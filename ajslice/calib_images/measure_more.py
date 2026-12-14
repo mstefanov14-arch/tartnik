@@ -12,7 +12,7 @@ import numpy as np
 
 from ._img import clamp01, crossing, fit_circle, iqr, sample, smooth, strip_profiles
 from .register import _locate, _smoothed
-from .types import DesignFeature, HeightMap, Image, Measurement, Overlay, Registration
+from .types import TIP_UNDER_READ, DesignFeature, HeightMap, Image, Measurement, Overlay, Registration
 
 #: gap comb: a pair is "open" when at least this share of the cross profiles along it show a gap rising above the
 #: half-depth level (the sheet: "a clear gap between the two lines along the whole length") [ASSUMED]
@@ -22,6 +22,37 @@ OPEN_FRACTION = 0.95
 STAND_HEIGHT_RATIO = 0.75
 #: pads: an open band between turns must rise this share of (substrate − pad core) above the pad's dark level [ASSUMED]
 TURN_PROMINENCE = 0.12
+#: height maps: a feature's top is "pointed" when, on its own levelled height profile, the area at or above
+#: POINTED_LEVELS[1] × its peak is less than POINTED_AREA_RATIO of the area at or above POINTED_LEVELS[0] × the peak.
+#: The ratio depends on the shape only: exactly, a cone gives (0.25 / 0.75)² ≈ 0.11, a Gaussian peak 0.21, a
+#: paraboloid 0.33, a hemispherical cap 0.47, a flat top close to 1.  Read back from a synthetic coupon screenshot
+#: (ours, 5 and 3 µm/px, pillars of 180 µm): cone 0.210 / 0.170, Gaussian 0.220 / 0.210, paraboloid 0.354 / 0.327,
+#: hemisphere 0.410 / 0.458, flat discs ≥ 0.72; the cone read 16 % / 10 % low and the Gaussian 7 % / 3 % low, the
+#: others within 4 %.  The cut sits between the Gaussian and the paraboloid: a cone or a peak as narrow as a
+#: Gaussian's is pointed [ASSUMED] [VERIFY on real height maps]
+POINTED_LEVELS = (0.25, 0.75)
+POINTED_AREA_RATIO = 0.27
+#: fewer pixels than this at or above the lower level: too few to tell the top's shape (not called pointed) [ASSUMED]
+POINTED_MIN_PX = 100
+
+
+def pointed_top(z: np.ndarray) -> tuple:
+    """The pointed test on a feature's levelled heights (1-D array of its footprint's pixels, µm): (pointed: bool or
+    None when it cannot be told, the area ratio or None, peak µm or None).  `pointed` is None when the peak is not
+    above the substrate or fewer than POINTED_MIN_PX pixels reach the lower level."""
+    z = np.asarray(z, float)
+    z = z[np.isfinite(z)]
+    if z.size == 0:
+        return None, None, None
+    peak = float(z.max())
+    if peak <= 0.0:
+        return None, None, peak
+    lo, hi = POINTED_LEVELS
+    n_lo = int(np.count_nonzero(z >= lo * peak))
+    if n_lo < POINTED_MIN_PX:
+        return None, None, peak
+    ratio = float(np.count_nonzero(z >= hi * peak)) / float(n_lo)
+    return bool(ratio < POINTED_AREA_RATIO), ratio, peak
 
 
 def _none(f, kind, img, view, why, unit="µm") -> Measurement:
@@ -311,7 +342,7 @@ def measure_pad(img: Image, reg: Registration, f: DesignFeature, kind: str, opts
     ov = Overlay(circles=[(e["c"], e["r_px"], "#FDB515", f"{f.id} Ø{D:.0f} µm")])
     q_fit = clamp01(1.0 - e["rms_px"] / e["r_px"] / 0.08)
     base_conf = clamp01(0.4 * clamp01(e["contrast"] / 0.4) + 0.35 * q_fit + 0.25 * e["n"] / e["n_rays"])
-    # v1.2 (parent): a ragged edge (rms > 8 % of the radius) is not a circle — the fit quality scales the whole
+    # v1.2: a ragged edge (rms > 8 % of the radius) is not a circle — the fit quality scales the whole
     # confidence, so a contrasty but non-circular blob is listed for a zoom instead of being accepted
     base_conf *= 0.4 + 0.6 * q_fit
     if kind == "pad_diameter":
@@ -658,6 +689,38 @@ def _measure_lean(img, reg, f, kind, opts, h_guess, caveat, cos_t) -> Measuremen
 # --------------------------------------------------------------------------- #
 # height maps (Keyence screenshots)
 # --------------------------------------------------------------------------- #
+def _top_shape(f: DesignFeature, val: float, zin: np.ndarray, floor_um: float, hm: HeightMap, alt: dict,
+               notes: list) -> list:
+    """Every height read on a height map: its feature's maximum and 99th percentile (levelled, after the 3 × 3 median)
+    go into `alt` beside the value as read, with the pointed test (`pointed_top`).  A pointed top read on a screenshot
+    is flagged TIP_UNDER_READ (returned) with a note giving the three values: it is reported, not auto-accepted, and
+    stays out of the fit.  A pointed top in exported height data is only noted.  A flat or rounded top: nothing but
+    the two numbers in `alt` (its value, confidence and notes are as before)."""
+    zf = np.asarray(zin, float)
+    zf = zf[np.isfinite(zf)]
+    if zf.size == 0:
+        return []
+    mx, p99 = float(zf.max()), float(np.percentile(zf, 99))
+    alt.update(height_max_um=round(mx, 1), height_p99_um=round(p99, 1))
+    if val < floor_um:                                  # the top was not captured: no shape to judge
+        return []
+    pointed, ratio, _peak = pointed_top(zf)
+    alt.update(pointed=pointed, pointed_area_ratio=None if ratio is None else round(ratio, 3))
+    if not pointed:
+        return []
+    lo, hi = POINTED_LEVELS
+    shape = (f"its area at ≥ {hi:.0%} of the peak is {ratio:.0%} of its area at ≥ {lo:.0%} (pointed below "
+             f"{POINTED_AREA_RATIO:.0%})")
+    if hm.source == "native":
+        notes.append(f"pointed top ({shape}): read from exported height data, used — {val:.1f} µm as read, "
+                     f"p99 {p99:.1f} µm, max {mx:.1f} µm")
+        return []
+    notes.append(f"{TIP_UNDER_READ}: {f.id} has a pointed top ({shape}) and a colour-map screenshot reads a narrow "
+                 f"tip low — {val:.1f} µm as read, p99 {p99:.1f} µm, max {mx:.1f} µm; left out of the fit (a tilt view "
+                 "or exported height data measures it)")
+    return [TIP_UNDER_READ]
+
+
 def measure_height_map(img: Image, reg: Registration, f: DesignFeature, kind: str, hm: HeightMap,
                        opts: dict) -> Measurement:
     """Heights from a height map: the feature's footprint = the dark deposit found at the registered position (the
@@ -699,7 +762,8 @@ def measure_height_map(img: Image, reg: Registration, f: DesignFeature, kind: st
     vsub = hm.valid[r0 - y0:r1 - y0, c0 - x0:c1 - x0]
     from .types import HeightMap as HM
     local = HM(zsub.copy(), vsub.copy(), (float(c0), float(r0), float(c1 - 1), float(r1 - 1)), hm.colorbar_box_px,
-               hm.z_range_um, hm.lut_rgb, hm.lut_z_um, hm.residual[r0 - y0:r1 - y0, c0 - x0:c1 - x0], [])
+               hm.z_range_um, hm.lut_rgb, hm.lut_z_um, hm.residual[r0 - y0:r1 - y0, c0 - x0:c1 - x0], [],
+               source=hm.source)
     if (ring & vsub).sum() < 30:
         return _none(f, kind, img, "height_map", "too few valid substrate pixels around the feature")
     lv = level(local, ring)
@@ -741,9 +805,10 @@ def measure_height_map(img: Image, reg: Registration, f: DesignFeature, kind: st
         notes = ["Keyence reads little on dark NMC: the tip is a few pixels"]
         if val < floor_um:
             conf, notes = min(conf, 0.2), [lost_note]
+        flags = _top_shape(f, val, zin, floor_um, hm, alt, notes)
         return Measurement(f.id, "height", round(val, 1), "µm", round(conf, 2),
                            how + "; pillar: the tip = mean of the 9 highest levelled px in the footprint core",
-                           img.name, img.sha256, "height_map", ov, alt, notes)
+                           img.name, img.sha256, "height_map", ov, alt, notes, flags=flags)
     if kind in ("height", "fwhm"):                      # walls, lines: a ridge along the footprint's own axis
         ys_, xs_ = np.nonzero(fp)
         P = np.column_stack([xs_, ys_]).astype(float)
@@ -780,10 +845,11 @@ def measure_height_map(img: Image, reg: Registration, f: DesignFeature, kind: st
             notes = []
             if val < floor_um:
                 conf, notes = min(conf, 0.2), [lost_note]
+            flags = _top_shape(f, val, zin, floor_um, hm, alt, notes)
             return Measurement(f.id, "height", round(val, 1), "µm", round(conf, 2),
                                how + "; wall: the ridge (95th percentile of each of 40 cross sections along the "
                                "footprint's axis), median along the wall", img.name, img.sha256, "height_map", ov,
-                               alt, notes)
+                               alt, notes, flags=flags)
         if not reg.scale or reg.scale.source == "feature size":
             return _none(f, kind, img, "height_map", "no real scale for this screenshot (2 anchors needed)")
         if len(widths) < 8 or val < floor_um:

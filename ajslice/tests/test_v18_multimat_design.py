@@ -1,18 +1,17 @@
 """1.8 E2 (2026-12-01): the multi-material sheet works on the optimized design in the window.
 
-Mike 2026-12-01: "Shouldn't the part split be the same body groups in multimaterial? And why does this run have
-errors" — optimize first, then give inks to the parts of that design, at the design's size.
+The part split is the same body groups in multi-material, and the run has no errors — optimize first, then give inks to the parts of that design, at the design's size.
 
 - When the window holds an optimized design, the sheet reads the design's own per-body STL (the bytes Export writes,
   `export.design_stl`) at ×1 and says so in one line; without one it reads the file as opened and says that.
-- The files the sheet writes equal `ajslice multi` on the design's STL (FOLLOWUPS K3: one code path).
+- The files the sheet writes equal `ajslice multi` on the design's STL (one code path).
 - An empty shell (no volume) is not a body: not offered, counted in one line, never sliced; the default ink's file is
   the same as without the shells.
 - An ink given to a body that prints nothing is refused before slicing, naming the body — by the sheet and, with a
   non-zero exit and the same sentence, by the command line.
 - A failed run says what kind of failure is most common and, on the file as opened, offers Optimize for AJ.
 Synthetic meshes built here (SYNTH_ names); presets 300 and 300-LFP in every slice, 300 with the sheet's tick box
-(it has no critical angle in the preset table, FOLLOWUPS K2).
+(it has no critical angle in the preset table).
 """
 from __future__ import annotations
 
@@ -395,7 +394,7 @@ def test_the_command_lines_refusals_are_said_without_flags():
         t = MM_SVC.plain_flags(m)
         assert not FLAG_RE.search(t), t
     assert MM_SVC.plain_flags(msgs[1]) == "no ink for body 2: give it an ink in the table, or choose a default profile"
-    # the Export sheet's multi-material note (FOLLOWUPS K5): no command line in it
+    # the Export sheet's multi-material note: no command line in it
     src = (Path(__file__).resolve().parents[1] / "gui" / "export.py").read_text(encoding="utf-8")
     assert "or via CLI" not in src and "CLI: ajslice multi" not in src
 
@@ -516,12 +515,24 @@ def test_multis_notice_names_no_option_it_lacks(tmp_path, monkeypatch, capsys):
     from ajslice import multimat as MM
     prof = MM.resolve_profile("300")[0]                   # no critical angle in the preset table
     multi = preset_notices(prof, "multi")
-    assert multi and all(ln.endswith("; " + MULTI_VALUE_HINT) and "--" not in ln for ln in multi)
-    assert all(ln.endswith(("pass --crit", "pass --droplet", "pass --layer")) for ln in preset_notices(prof))
+    # 2026-12-12 (1.9): `multi` takes --crit, --arc-diameter and --layer for every ink now, so its notice names the
+    # flag (was: no flag, as `multi` had none); every flag it names is one `multi` accepts
+    assert multi and all(ln.endswith(MULTI_VALUE_HINT) and "; pass --" in ln for ln in multi)
+    flags = {ln.split("; pass ")[1].split()[0] for ln in multi}
+    p = cli.build_parser()
+    for flag in flags:
+        assert hasattr(p.parse_args(["multi", "m.stl", "--segments", "300:top", flag, "1"]), flag.lstrip("-")
+                       .replace("arc-diameter", "droplet"))
+    # 2026-12-11 (1.9): the droplet is called the arc diameter wherever the user meets it (its flag --arc-diameter)
+    assert all(ln.endswith(("pass --crit", "pass --arc-diameter", "pass --layer")) for ln in preset_notices(prof))
     monkeypatch.chdir(tmp_path)
     stl = _write(_box((100, 100, 40), (0, 0, 20)), tmp_path / "SYNTH_one.stl")
     rc = cli.main(["multi", str(stl), "--segments", "300:10,300-LFP:top", "--out", str(tmp_path / "o"),
                    "--workers", "1"])
     err = capsys.readouterr().err
-    assert rc in (0, 1) and "pass --crit" not in err and f"300: critical angle 40° (default) — [ASSUMED]; " \
-        f"{MULTI_VALUE_HINT}" in err
+    assert rc in (0, 1) and f"300: critical angle 40° (default) — [ASSUMED]; pass --crit {MULTI_VALUE_HINT}" in err
+    # 2026-12-12 (1.9): given --crit, the angle is the user's and no notice is printed for it
+    rc = cli.main(["multi", str(stl), "--segments", "300:10,300-LFP:top", "--crit", "45", "--out",
+                   str(tmp_path / "o2"), "--workers", "1"])
+    err = capsys.readouterr().err
+    assert rc in (0, 1) and "300: critical angle" not in err and "pass --crit" not in err

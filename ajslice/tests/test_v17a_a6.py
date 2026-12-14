@@ -1,4 +1,4 @@
-"""1.7a A6 (FOLLOWUPS §2, §3): the `release` marker, the runner's `joints` / `gui` / `release` tiers, the scorecard
+"""1.7a A6: the `release` marker, the runner's `joints` / `gui` / `release` tiers, the scorecard
 runner on two slots, and the lazy joint-coupon estimate.  Fake trees and SYNTHETIC inputs only; no assertion on
 seconds."""
 from __future__ import annotations
@@ -138,7 +138,7 @@ def test_the_joints_tier_runs_every_test_of_the_listed_files_and_names_a_missing
                          "ajslice/tests/test_v17_j9_gone.py"}             # not test_not_a_joint / test_window
     assert rows["ajslice/tests/test_v17_j1.py"]["state"] == "PASS"
     assert rows["ajslice/tests/test_v17_j1.py"]["passed"] == "2"          # the nightly test too
-    assert rows["ajslice/tests/test_v17_j8.py"]["state"] == "FAIL"        # wave 1's regression would be seen
+    assert rows["ajslice/tests/test_v17_j8.py"]["state"] == "FAIL"        # an earlier regression would be seen
     assert rows["ajslice/tests/test_v17_j9_gone.py"]["state"] == "MISSING"
     _run("joints", tree, out, JOINT_FILES="test_v17_j1 test_v17_j8 test_v17_j9_gone")       # resumable
     assert len((out / "results.txt").read_text().splitlines()) == 3
@@ -149,8 +149,8 @@ def test_the_default_joint_list_is_the_one_the_gate_uses():
     sh = Path(SUITE).read_text()
     i = sh.index('JOINT_FILES=${JOINT_FILES:-"')
     names = sh[i:sh.index('"}', i)].split('"', 1)[1].replace("\\\n", " ").split()
-    # (2026-11-23: test_v17_j2 and test_v17_j6 added — every test_v17_j*.py, as PLAN_v1.7a's gate rule says; the wave 2
-    # gate met a failure in test_v17_j2 that the first list did not run)
+    # (2026-11-23: test_v17_j2 and test_v17_j6 added — every test_v17_j*.py, as PLAN_v1.7a's gate rule says; a gate
+    # run met a failure in test_v17_j2 that the first list did not run)
     assert names == ["test_v17_j0", "test_v17_j1", "test_v17_j1b", "test_v17_j2", "test_v17_j2c", "test_v17_j3",
                      "test_v17_j5", "test_v17_j6", "test_v17_j7", "test_v17_j8", "test_v13_joints", "test_v14_loop_pins", "test_v15_pins",
                      "test_v17a_pins_rank", "test_v17a_w2_joints", "test_v17a_tangent_planes"]
@@ -172,7 +172,7 @@ def test_the_gui_and_release_tiers_pick_their_files(tmp_path):
 
 # ------------------------------------------------------------------ the lazy estimates of the parametric card
 def test_a_window_open_computes_no_card_estimate_and_showing_the_card_computes_it_once(tmp_path, monkeypatch):
-    """FOLLOWUPS §2 (Mike 2026-11-18, decision 7): the card's estimates run when their page is first shown, not at
+    """the card's estimates run when their page is first shown, not at
     every window open.  What was measured at the base (ours): every window open ran the pad page's shape estimate on
     the pool thread named "joint-estimate" while the card was hidden.  The line shown is the same as the synchronous
     estimate's."""

@@ -1,5 +1,5 @@
 ; Tartnik (the ajslice package) — Windows per-user installer.  NSIS 3 (makensis 3.09 on the build host).
-; v1.2 (item 8, 2026-11-05): the display name is Tartnik and the app's launcher is Tartnik.exe; the install folder,
+; v1.2 (2026-11-05): the display name is Tartnik and the app's launcher is Tartnik.exe; the install folder,
 ; the registry keys, the CLI (ajslice-cli.exe) and .ajslice files keep the ajslice name, so 1.1 upgrades in place.
 ;
 ; Wraps the portable bundle (build_windows_bundle.py) into Tartnik_setup_<version>.exe:
@@ -64,7 +64,7 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "${APPNAME} ${VERSION} setup (per user)"
 VIAddVersionKey "CompanyName" "${PUBLISHER}"
-VIAddVersionKey "LegalCopyright" "2026 Michael Stefanov (Apache-2.0); see THIRD_PARTY_NOTICES.txt"
+VIAddVersionKey "LegalCopyright" "See THIRD_PARTY_NOTICES.txt"
 
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "Install ${APPNAME} ${VERSION}"
@@ -212,6 +212,14 @@ Section /o "un.Also remove my ${APPNAME} data (structure library, presets, setti
   RMDir /r "$INSTDIR\library"
   RMDir /r "$APPDATA\ajslice"
   RMDir /r "$LOCALAPPDATA\ajslice"
+  ; 1.9: the settings organisation is Tartnik (HKCU\Software\Tartnik\ajslice); the app copied the
+  ; settings kept under the earlier organisation name once and left them, so both are cleaned here
+  RMDir /r "$APPDATA\Tartnik\ajslice"
+  RMDir /r "$LOCALAPPDATA\Tartnik\ajslice"
+  RMDir "$APPDATA\Tartnik"
+  RMDir "$LOCALAPPDATA\Tartnik"
+  DeleteRegKey HKCU "Software\Tartnik\ajslice"
+  DeleteRegKey /ifempty HKCU "Software\Tartnik"
   RMDir /r "$APPDATA\PanatLab\ajslice"
   RMDir /r "$LOCALAPPDATA\PanatLab\ajslice"
   RMDir "$APPDATA\PanatLab"

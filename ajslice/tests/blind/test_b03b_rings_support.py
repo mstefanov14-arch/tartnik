@@ -8,6 +8,7 @@ substrate, and a spherical-cap bowl whose wall angle runs from 0° (bottom) to ~
 per-layer step of a cone wall = dz · cot θ (2 µm layers): 60° → 1.155 µm, 45° → 2.000 µm,
 40° limit → 2.384 µm, 30° → 3.464 µm.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import math
@@ -17,7 +18,7 @@ import pytest
 
 from . import _bt
 
-# T-a / T-d (process rule, design rule; changed 2026-11-14): the cone walls are 20 layers tall (40 µm; same angle,
+# (changed 2026-11-14): the cone walls are 20 layers tall (40 µm; same angle,
 # width, radius and 2 µm layers) instead of 50 (100 µm), and every slice goes through the test cache with this file's
 # own meshes and the profile and options of `_bt.run_pipeline`; the 1.6.0 tests at 50 layers are the `nightly` twins
 # `..._50_layers`.
@@ -28,7 +29,7 @@ SHORT_H_UM = SHORT_LAYERS * 2.0                     # 40 µm of 2 µm layers
 def _run(mesh, **kw):
     """`_bt.run_pipeline(mesh, **kw)` through the test cache: the same profile and the same options."""
     from ajslice.tests import cachekit
-    pkw = {k: kw.pop(k) for k in list(kw) if k in ("droplet_um", "layer_height_um", "critical_angle_deg",
+    pkw = {k: kw.pop(k) for k in list(kw) if k in ("arc_diameter_um", "layer_height_um", "critical_angle_deg",
                                                    "min_trace_um", "nozzle", "clearance_um", "pillar_max_diam_um")}
     return cachekit.cached_slice(mesh, _bt.profile(**pkw), center_xy=kw.pop("center_xy", False), **kw)
 
@@ -66,12 +67,12 @@ def test_cone_wall_one_closed_concentric_ring_per_layer(angle):
 @pytest.mark.nightly
 @pytest.mark.parametrize("angle", [30, 35, 60])
 def test_cone_wall_one_closed_concentric_ring_per_layer_50_layers(angle):
-    """The 1.6.0 test at 50 layers (T-a's nightly twin)."""
+    """The 1.6.0 test at 50 layers (the nightly twin)."""
     _check_concentric_rings(_bt.run_pipeline(_bt.cone_wall(angle)), angle, FULL_LAYERS)
 
 
 def _check_cone_wall_support_verdicts(run, n):
-    # parent edit (v0.4.1) reverted in v0.4.2 (2026-10-25): maintainer removed the substrate allowance
+    # edit of v0.4.1 reverted in v0.4.2 (2026-10-25): the substrate allowance was removed
     assert _support(run(30)) == list(range(1, n)), "30° wall: every layer ≥ 1 FAILs"
     assert _support(run(35)) == list(range(1, n))
     assert _support(run(60)) == []
@@ -85,7 +86,7 @@ def test_cone_wall_support_verdicts():
 
 @pytest.mark.nightly
 def test_cone_wall_support_verdicts_50_layers():
-    """The 1.6.0 test at 50 layers (T-a's nightly twin)."""
+    """The 1.6.0 test at 50 layers (the nightly twin)."""
     _check_cone_wall_support_verdicts(lambda a, **kw: _bt.run_pipeline(_bt.cone_wall(a), **kw), FULL_LAYERS)
 
 
@@ -107,7 +108,7 @@ def test_no_false_support_fail_on_printable_cone(angle, width, n_sec):
 @pytest.mark.nightly
 @pytest.mark.parametrize("angle, width, n_sec", [(45, 55, 128), (45, 55, 64), (50, 40, 128), (50, 50, 64)])
 def test_no_false_support_fail_on_printable_cone_50_layers(angle, width, n_sec):
-    """The 1.6.0 test at 50 layers (T-a's nightly twin)."""
+    """The 1.6.0 test at 50 layers (the nightly twin)."""
     _check_no_false_support_fail(_bt.run_pipeline(_bt.cone_wall(angle, width_um=width, n_sec=n_sec)),
                                  angle, width, n_sec)
 
@@ -118,7 +119,7 @@ def test_bowl_support_follows_the_local_wall_angle():
     than 3° and must not FAIL where it is above 40° by more than 3°."""
     R, w, H = 0.400, 0.050, 0.300
     Ro, zc = R + w, R + w
-    res = _run(_bowl(R, w, H))                    # T-d (process rule, design rule; 2026-11-14): cached
+    res = _run(_bowl(R, w, H))                    # (2026-11-14): cached
     fails = set(_support(res))
     assert fails, "the flat bottom of a bowl must fail SUPPORT"
     checked = 0
@@ -139,7 +140,7 @@ def test_thin_bowl_rings_are_closed_where_printable():
     """30 µm-thick bowl wall (one droplet): wherever the wall is steeper than 40°, the layer must be ONE
     closed ring (no fills, no open halves)."""
     R, w, H = 0.400, 0.030, 0.300
-    res = _run(_bowl(R, w, H))                    # T-d (process rule, design rule; 2026-11-14): cached
+    res = _run(_bowl(R, w, H))                    # (2026-11-14): cached
     Ro, zc = R + w, R + w
     by_k = {}
     for p in res.plan.paths:

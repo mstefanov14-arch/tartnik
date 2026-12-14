@@ -1,10 +1,11 @@
-"""v1.7 WP-J2c (Mike's answers of 2026-11-15 14:55 on linked parts, and the blind QA's L-2 / L-5) on SYNTHETIC parts:
+"""v1.7 (the 2026-11-15 rules on linked parts, and the blind test's findings) on SYNTHETIC parts:
 (1) a part of the ORIGINAL is held only when its pair is locked — a pair that only hooks (one way off) is separate
 parts ("separate parts"); (2) separate parts never print as one piece: where they would fuse in place they are laid
 apart ("correct."); (3) a part that can lie flat prints flat, ahead of least support ("it should be flat"); (4) a pin
-narrowed towards its fit as printed that then fails the design's own assembled check is tried as designed (Mike
-2026-11-14: the estimate warns, it does not decide); (5) a link's console line is followed by what its record says
+narrowed towards its fit as printed that then fails the design's own assembled check is tried as designed
+(2026-11-14: the estimate warns, it does not decide); (5) a link's console line is followed by what its record says
 was done to its parts.  Every number asserted is a count, a share or a geometric bound."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 from pathlib import Path
@@ -23,7 +24,7 @@ H = 0.002
 
 @pytest.fixture(scope="module")
 def p300():
-    return ProcessProfile.from_nozzle(300, droplet_um=30, layer_height_um=2, critical_angle_deg=40)
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30, layer_height_um=2, critical_angle_deg=40)
 
 
 def _stl_stack(path: Path, prof, height_um: float):
@@ -170,7 +171,7 @@ def peg_run(p300):
 
 
 def test_separate_parts_that_would_fuse_in_place_are_laid_apart(peg_run, p300):
-    """Blind QA L-1 (SYNTH_qa2_apart at 300-LFP / 250 µm and at 125 µm: no design at all).  Mike 2026-11-15 14:55,
+    """Blind QA L-1 (SYNTH_qa2_apart at 300-LFP / 250 µm and at 125 µm: no design at all). ,
     on laying the parts apart: "correct."."""
     from ajslice.optimize.candidates import SEPARATE_CHAIN, jointed_fused_links
     res = peg_run
@@ -191,7 +192,7 @@ def test_separate_parts_that_would_fuse_in_place_are_laid_apart(peg_run, p300):
 def test_no_design_is_never_called_already_printing_when_parts_would_fuse():
     from ajslice.optimize.candidates import no_candidate_reason
     note = "Separate parts: not offered — 1 link(s) print as one piece (only the Solid body fuses)"
-    # 2026-12-03 (1.8 wave 3, E5c): the reason is chosen from a fact, not from the note's words — the run passes the
+    # 2026-12-03 (1.8 E5c): the reason is chosen from a fact, not from the note's words — the run passes the
     # notes of the Jointed designs it did not offer for a fused link as `fused`; the assertions are unchanged
     why, _ = no_candidate_reason(None, {"fail_layers": 0}, [], [note], "preserve", False, fused=[note])
     assert "no redesign was needed" not in why and "print as one piece" in why
@@ -239,7 +240,7 @@ def chain_poses(p300):
 
 
 def test_a_ring_of_chain3_lies_flat_where_a_flat_way_up_is_usable(chain_poses):
-    """Mike 2026-11-15 14:55 ("it should be flat"): the middle ring stands on edge as modelled and the end rings lean
+    """A part that can lie flat prints flat: the middle ring stands on edge as modelled and the end rings lean
     20°; a flat way up is taken ahead of least support (the middle ring: flat although that adds more support than
     on edge, at 300 µm, ours).  At this test's 160 µm the end rings' flat ways up put support where the middle ring
     passes as modelled (7 µm apart there), so they are refused and least support decides — said in `tried`."""
@@ -281,14 +282,15 @@ def test_a_flat_turn_says_it_lies_flat():
 
 
 def test_the_flat_tolerance_is_in_the_assumptions_registry():
-    # 2026-11-16 (work-package): process rule, answer 6, "these assumptions seem fine" — the three values are his now, no
+    # 2026-11-16: confirmed by the maintainer — the three values are the maintainer's now, no
     # longer [ASSUMED]; the values do not change
     from ajslice.assumptions import find
     a = find("FLAT_TOL_SHARE")
-    assert a is not None and "process rule: these assumptions seem fine" in a.source and "[ASSUMED]" not in a.source
+    # 2026-12-13 (1.9): the source names the maintainer, not a person (was the dated quote)
+    assert a is not None and "confirmed by the maintainer, 2026-11-16" in a.source and "[ASSUMED]" not in a.source
     assert a.value() == 10.0
     for name, v in (("POSE_GAIN_MIN", 10.0), ("POSE_CONFIRM_MAX", 3)):
-        assert "process rule: these assumptions seem fine" in find(name).source and find(name).value() == v
+        assert "confirmed by the maintainer, 2026-11-16" in find(name).source and find(name).value() == v
 
 
 # --------------------------------------------------------------------------------------------------------------------- #
@@ -320,7 +322,7 @@ def test_a_narrowed_pin_that_fails_the_assembled_check_is_kept_as_designed(p300,
 
 
 def test_a_narrowed_pin_whose_parts_keep_their_fit_stays_narrowed(p300, monkeypatch):
-    """Without the close approach the narrowing of WP-J1b stands (B-14)."""
+    """Without the close approach the narrowing of stands (B-14)."""
     import ajslice.optimize.pins as P
     from ajslice.tests.test_v14_loop_pins import _pair, _run
     from ajslice.tests.test_v17_j1b import _short_measure
@@ -350,7 +352,7 @@ def test_the_console_names_a_cut_a_strut_a_pad_and_a_wall_from_the_record():
     assert link_parts_words(plain) == ""
     c = SimpleNamespace(ops=[SimpleNamespace(op="articulate_chevron", params={"links": [pin, cut, plain]})])
     out = _design_link_lines(c)
-    # Tartnik 1.7a row G (2026-11-23, blind QA of wave 4, point 7): under each link the console now also prints the
+    # Tartnik 1.7a row G (2026-11-23, point 7): under each link the console now also prints the
     # record's own words in full ("  record (link N): …"), so the lines are 8, not 5. Every line of the 1.7.0 test
     # is still asserted, in the same order; the record lines are asserted word for word against the records.
     assert out[0].startswith("Link 1: pin")

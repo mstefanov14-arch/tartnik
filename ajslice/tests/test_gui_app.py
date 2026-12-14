@@ -1,12 +1,13 @@
 """
-Tests of the desktop application shell (builder Q1, v0.8): the window in both themes, the settings → profile mapping,
+Tests of the desktop application shell (v0.8): the window in both themes, the settings → profile mapping,
 the three-values gate, a SYNTHETIC slice through the background job (= pipeline.slice_stl), Cancel, the large-slice
 confirmation, the result cache, the inspector following the workspace, the flags table, every export's bytes
 (= H.build_exports / H.build_bands), and that no button or action is a dead control.
 
-Offscreen (no OpenGL needed): the window uses builder Q2's workspace when it is merged, otherwise Q1's dev
+Offscreen (no OpenGL needed): the window uses the workspace when it is merged, otherwise the dev
 placeholder (AJSLICE_GUI_DEV_WORKSPACE=1).  Fixtures: the committed fixtures/synthetic meshes only.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import io
@@ -39,7 +40,7 @@ FIX = Path(__file__).resolve().parents[2] / "fixtures" / "synthetic"
 VERTICAL = FIX / "SYNTH_cyl_vertical_d60_h400.stl"
 TILT30 = FIX / "SYNTH_cyl_tilt30_d60_h400.stl"
 
-#: work-package (2026-11-14; brief work-package, T-d, maintainer "Keep the plan" recorded date): this module's tests share one window,
+#: (2026-11-14): this module's tests share one window,
 #: reset between tests, and the app's slices (ajslice/tests/test_v17_t4.py).  Files that import `win` from here keep
 #: one window per test unless they set SHARED_WINDOW themselves.
 SHARED_WINDOW = True
@@ -111,7 +112,7 @@ def qapp():
 
 def _ws_class(monkeypatch):
     """The workspace factory: the real Workspace (the placeholder only without one), never persisting options —
-    the tests never read or write the user's QSettings (QA #11)."""
+    the tests never read or write the user's QSettings."""
     from ajslice.gui import window as W
     monkeypatch.setenv("AJSLICE_GUI_DEV_WORKSPACE", "1")
     cls = W.workspace_class()
@@ -147,7 +148,7 @@ def _module_build(tmp):
 
 @pytest.fixture
 def win(qapp, tmp_path, monkeypatch, request):
-    """A new window per test; in a module with SHARED_WINDOW = True the module's window, reset (WP-T4, 2026-11-14)."""
+    """A new window per test; in a module with SHARED_WINDOW = True the module's window, reset (2026-11-14)."""
     from ajslice.tests import test_v17_t4 as K
     if K.shared(request):
         own_window, own_slice = K.module_opts(request)
@@ -197,7 +198,7 @@ def slice_and_wait(win) -> None:
 # --------------------------------------------------------------------------- #
 def test_window_builds_in_both_themes(win):
     assert C.check_workspace(win.ws) == []
-    assert win.windowTitle() == "Tartnik"      # v1.2 (item 8, 2026-11-05): the display name (was "ajslice")
+    assert win.windowTitle() == "Tartnik"      # v1.2 (2026-11-05): the display name (was "ajslice")
     qss = QApplication.instance().styleSheet()
     assert T.DARK["bg_app"] in qss and S.current_theme() == "dark"
     win.set_theme("light")
@@ -209,7 +210,7 @@ def test_window_builds_in_both_themes(win):
 
 
 def test_spinbox_without_buttons_keeps_its_editor(win):
-    """Builder Q2's report: under the stylesheet a QSpinBox with NoButtons got a 1-px editor (Qt's stylesheet style);
+    """Under the stylesheet a QSpinBox with NoButtons got a 1-px editor (Qt's stylesheet style);
     style.py marks such spin boxes and zeroes their button subcontrols."""
     from PySide6.QtWidgets import QAbstractSpinBox, QDoubleSpinBox, QSpinBox
     s = QSpinBox()
@@ -274,7 +275,7 @@ def test_untouched_settings_are_exactly_the_preset(win):
 def test_every_settings_control_reaches_the_profile(win):
     s = win.settings
     rows = s.rows()
-    edits = {"droplet_um": "35", "layer_height_um": "2.5", "critical_angle_deg": "45", "min_trace_um": "28",
+    edits = {"arc_diameter_um": "35", "layer_height_um": "2.5", "critical_angle_deg": "45", "min_trace_um": "28",
              "clearance_um": "70", "scan_speed_mm_s": "0.3", "focus_ratio": "3", "pillar_max_diam_um": "150",
              "leaning_clearance_um": "350", "line_width_um": "58"}
     for f, txt in edits.items():
@@ -300,9 +301,9 @@ def test_every_settings_control_reaches_the_profile(win):
     assert (st.passes, st.workers, st.square_fillets, st.outline_only, st.thin, st.growth, st.cal, st.order,
             st.edge) == (3, 2, False, True, "drop", "off", 10.0, "chain", "inset")
     # reset to the preset
-    rows["droplet_um"].reset.click()
-    assert s.state().prof.droplet_um == H.preset_defaults(s.nozzle())["droplet_um"]
-    assert "droplet_um" not in s.state().prof.user_supplied
+    rows["arc_diameter_um"].reset.click()
+    assert s.state().prof.arc_diameter_um == H.preset_defaults(s.nozzle())["arc_diameter_um"]
+    assert "arc_diameter_um" not in s.state().prof.user_supplied
 
 
 def test_confirmation_records_the_three_values_and_resets_with_the_preset(win):
@@ -320,7 +321,7 @@ def test_confirmation_records_the_three_values_and_resets_with_the_preset(win):
 
 
 def test_invalid_value_is_inline_and_blocks(win):
-    f = win.settings.rows()["droplet_um"].field
+    f = win.settings.rows()["arc_diameter_um"].field
     type_into(f, "abc")
     assert f.property("invalid") == "true" and not f.isValid()
     assert not win.settings.state().valid
@@ -333,10 +334,10 @@ def test_settings_search_filters_rows(win):
     s.search.setText("clearance")
     pump(0.02)
     vis = [k for k, r in s.rows().items() if r.isVisibleTo(s)]
-    assert "clearance_um" in vis and "leaning_clearance_um" in vis and "droplet_um" not in vis
+    assert "clearance_um" in vis and "leaning_clearance_um" in vis and "arc_diameter_um" not in vis
     s.search.clear()
     pump(0.02)
-    assert s.rows()["droplet_um"].isVisibleTo(s)
+    assert s.rows()["arc_diameter_um"].isVisibleTo(s)
 
 
 def test_provenance_pills(win):
@@ -364,13 +365,16 @@ def test_three_values_gate_blocks_the_slice(win):
 
 
 def test_suggestion_prefills_the_size(win):
+    # 2026-12-12 (1.9, row B2): a model keeps its size as loaded (×1) and the suggestion is a read-only estimate; the
+    # size follows the suggestion only when a project or undo step says so (apply_suggestion, below). Was: the
+    # suggestion was the size on load (size_src "suggestion", from_sugg)
     load(win, VERTICAL)
     card = win.model_card
     sug = card.suggestion()
-    assert sug.get("scale") and card.size_src == "suggestion"
-    assert card.height.value() == pytest.approx(round(sug["height_mm"] * 1000.0, 2))
+    assert sug.get("scale") and card.size_src == "loaded"
+    assert card.height.value() == pytest.approx(round(float(win.model.info.extents_mm[2]) * 1000.0, 2))
     size = card.size_choice(win.settings.state().prof)
-    assert size.from_sugg and size.scale == float(sug["scale"]) and size.height_mm is None
+    assert not size.from_sugg and size.scale == 1.0 and size.height_mm is None
     type_into(card.height, "200")                                   # a typed size replaces the suggestion
     size = card.size_choice(win.settings.state().prof)
     assert card.size_src == "height" and size.height_mm == pytest.approx(0.2) and size.scale is None
@@ -404,9 +408,9 @@ def test_slice_through_the_job_equals_the_pipeline(win):
     assert win._ws_has_plan and win.ws.mode() in C.MODES and win.ws.mode() != "model"   # contract: show_plan
     assert win.inspector.verdict.isVisible() and win.inspector.verdict.chip.property("status") == "fail"
     assert win.statusbar_w.counts["fail"].text().endswith("fail")
-    # v1.3 (item 3, 2026-11-07), pinned wording changed: a button says ≤ 3 words ("Up to date"; "Sliced — up to
+    # v1.3 (2026-11-07), pinned wording changed: a button says ≤ 3 words ("Up to date"; "Sliced — up to
     # date" leads its tooltip). Was: assert win.slice_gate()["text"] == "Sliced — up to date"
-    # v1.4 (item 5 / R24, 2026-11-08), pinned wording changed: up to date → Export… in the primary slot.
+    # v1.4 (/ R24, 2026-11-08), pinned wording changed: up to date → Export… in the primary slot.
     # Was: assert win.slice_gate()["text"] == "Up to date"
     assert win.slice_gate()["text"] == "Export…" and win.slice_gate()["action"] == "export"
     assert J.RESULTS.get(req["key"]) is not None
@@ -492,14 +496,14 @@ def test_inspector_follows_the_layer_and_flags_go_to_layers(win):
     assert win.inspector.layer.question.isVisible() == bool(lv.question or lv.ok_title)
     flags = win.inspector.flags
     rows = flags.model.rows()
-    # v1.3 (item 3 / H3, 2026-11-07), pinned wording changed: the Flags tab shows the core messages through
+    # v1.3 (/ H3, 2026-11-07), pinned wording changed: the Flags tab shows the core messages through
     # adapters.ui_marks ("(est.)", never "(ours)"). Was: assert rows == H.flags_table(…) as written in files
     want = H.flags_table(ps.plan.flags, {"fail", "warn"}, {c["code"] for c in H.flag_code_counts(ps.plan.flags)})
     for r in want:
         for key in ("message", "detail"):
             if isinstance(r.get(key), str):
                 r[key] = A.ui_marks(r[key])
-    # v1.4 (item 5 / R14, 2026-11-08): the tab groups the flags by run of layers (adapters.group_flag_rows) — one row
+    # v1.4 (/ R14, 2026-11-08): the tab groups the flags by run of layers (adapters.group_flag_rows) — one row
     # per run, the same flags. Was: assert rows == want
     assert rows == A.group_flag_rows(want) and not any("(ours)" in str(r.get("message")) for r in rows)
     assert sum(r["n"] for r in rows) == len(want)
@@ -539,7 +543,7 @@ def test_every_export_writes_the_helper_bytes(win):
         row.btn.click()
         assert d.saved[-1].read_bytes() == mine                       # the file = the helper's bytes
         assert _no_dxf_times(mine) == _no_dxf_times(data)             # = a fresh H.build_exports
-    # summary.json = the CLI's file: H.cli_summary_json with the band set on screen and the slice's estimate (QA #9)
+    # summary.json = the CLI's file: H.cli_summary_json with the band set on screen and the slice's estimate
     sh.r_sum.btn.click()
     summ = json.loads(d.saved[-1].read_text())
     from types import SimpleNamespace
@@ -609,7 +613,7 @@ def test_no_control_without_a_handler(win):
     dead = []
     for b in win.findChildren(QAbstractButton):
         if win.ws.isAncestorOf(b) or b is win.ws:
-            continue                                              # the workspace is module's
+            continue                                              # the workspace is
         p = b.parent()
         if isinstance(p, (QTabBar, QScrollBar)) or isinstance(p, QLineEdit) or b.objectName().startswith("qt_"):
             continue                                              # Qt's own internal buttons

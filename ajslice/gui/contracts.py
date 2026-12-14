@@ -1,6 +1,6 @@
 """
-ajslice.gui.contracts — the interface between the application shell (module) and the central workspace (developer
-Q2).  FROZEN CONTRACT (v0.8): change it only through the parent.
+ajslice.gui.contracts — the interface between the application shell and the central workspace.
+FROZEN CONTRACT (v0.8): change both sides together, or neither.
 
 The shell owns the window, the settings, the inspector, the dialogs and every workflow; it hands the workspace
 what to SHOW.  The workspace owns the viewports (3D model, 3D build-up, 2D layer, split), their contextual toolbar,
@@ -31,7 +31,7 @@ from typing import Any, Callable, Optional, Sequence
 MODES = ("model", "build", "layer", "split")
 MODE_LABELS = {"model": "Model", "build": "Build-up 3D", "layer": "Layer 2D", "split": "Split 2D | 3D",
                "echem": "Echem"}
-#: v1.3 (item 4): modes a workspace MAY offer after MODES, each only while it is switched on — "echem", the Echem tab
+#: v1.3: modes a workspace MAY offer after MODES, each only while it is switched on — "echem", the Echem tab
 #: (Settings › Ink (electrode metrics) › Show Echem tab).  The frozen four are unchanged; a workspace without these
 #: still meets the contract.
 OPTIONAL_MODES = ("echem",)
@@ -42,7 +42,7 @@ ExplainFn = Callable[[int], Optional[dict]]
 
 
 class WorkspaceAPI:
-    """What `ajslice.gui.workspace.Workspace(QWidget)` provides (module).  Methods, signals and their meaning.
+    """What `ajslice.gui.workspace.Workspace(QWidget)` provides.  Methods, signals and their meaning.
 
     Signals (PySide6 `Signal`s on the widget):
       layerChanged(int)        the layer on screen changed (slider, keys, strip click, prev / next, play)
@@ -58,7 +58,7 @@ class WorkspaceAPI:
                                                     Generate a structure…; "param" (Parametric, nothing generated yet)
                                                     = Generate as the main action (emits parametricRequested) and
                                                     "or open a model…" (openRequested) — no drop target text that
-                                                    cannot apply (round 2, QA #31)
+                                                    cannot apply (round 2)
       show_model(mesh, *, face_mask=None, scale=1.0, name="")
                                                     the model as loaded on the build plate, overhang faces in the fail
                                                     colour, extents labelled in µm × scale; switches to mode "model"
@@ -68,7 +68,7 @@ class WorkspaceAPI:
                                                     re-shown); switches to "split" the first time a plan is shown.
                                                     A plan with NO layers (a zero-height mesh: `statuses` empty) is
                                                     legal: every view shows an empty state ("nothing to print"),
-                                                    the navigator is disabled, nothing raises (fix round, QA #2)
+                                                    the navigator is disabled, nothing raises (fix round)
       clear_plan()                                  back to the model (or empty) view; the navigator hides
       set_layer(k: int) / layer() -> int            the current layer (clamped to 0 … n−1)
       set_mode(mode: str) / mode() -> str
@@ -86,23 +86,23 @@ class WorkspaceAPI:
     signals = ("layerChanged", "modeChanged", "openRequested", "fileDropped", "parametricRequested", "viewSaved")
     methods = ("show_empty", "show_model", "show_plan", "clear_plan", "set_layer", "layer", "set_mode", "mode",
                "set_busy", "set_theme", "grab_png")
-    #: v1.0 additions (module, design specification) — the shell calls them only when present, so a workspace
+    #: v1.0 additions (docs/PLAN_v1.0.md §3 A / B) — the shell calls them only when present, so a workspace
     #: without them (the v0.8 placeholder) still meets the contract:
     #:   set_detail(on)               Engineering detail: every view caption shows all its lines (off: the first line,
     #:                                the rest behind "+N")
     #:   set_print_mode(on) / print_mode()
     #:                                Print: layer k's `preview.coverage.deposition_sequence(plan, k)` plays in Layer 2D
     #:                                (and the build-up) — the nozzle at ONE constant on-screen speed × a multiplier
-    #:                                (process rule: "keep the speed a uniform constant, its not a physics
-    #:                                simulation"), beads at their width, drops as discs, travel dashed; the coverage
+    #:                                (a uniform speed: it is not a physics simulation), beads at their width, drops
+    #:                                as discs, travel dashed; the coverage
     #:                                overlay of `layer_coverage(plan, k)` (gaps red, spill amber, printed twice tinted)
     #:                                and its chip; "coverage not available in this build" while the model raises
     #:                                NotImplementedError (the .lsp order then plays, at approximate widths)
     #:   print_play(on=None) · print_step() · print_seek(fraction) · set_print_speed(mult) · set_print_below(on) ·
     #:   set_print_coverage(on) · print_state() -> dict (k, s_um, total_um, features_done, n_features, marker, speed,
     #:                                source, coverage, order)
-    #: v1.1 Phase 1 additions (module, docs/GUI_VIEWPORTS.md "Watch it print (v1.1)"; added to the contract by
-    #: module as OPTIONAL members — the shell calls each only when present, so older workspaces and test fakes
+    #: v1.1 Phase 1 additions (docs/GUI_VIEWPORTS.md "Watch it print (v1.1)"; added to the contract
+    #: as OPTIONAL members — the shell calls each only when present, so older workspaces and test fakes
     #: without them still meet the contract):
     #:   watch(on=True) · toggle_watch() · stop_watch()
     #:                                ▶ Watch it print: the print mode on and playing from the layer on screen up the
@@ -116,20 +116,31 @@ class WorkspaceAPI:
     #:   show_model(…, face_rgba=None, legend=None)
     #:                                optional KEYWORDS of the frozen show_model: per-face RGBA (one colour per body of
     #:                                an optimized design, A7) and its legend entries — see `optional_keywords`
-    #: v1.3 (item 4, OPTIONAL like the rest):
+    #: v1.3 (OPTIONAL like the rest):
     #:   set_echem_enabled(on) / echem_enabled() -> bool
     #:                                the Echem mode button (and key 5) shown / hidden; off by default; switching it
     #:                                off while on Echem goes back to the plan's views
     #:   echem_page()                 the `gui.echem_page.EchemPage` (made on first use); it follows show_plan /
     #:                                clear_plan by itself — the shell hands it a battery design from the lattice card
     #:                                (`set_battery_design`) and sets the mode "echem" to open it
+    #: 1.9 (rows C2 / C3, OPTIONAL like the rest):
+    #:   show_plan_data(pd, keep_layer=False)
+    #:                                `show_plan` of a `viewdata.PlanData` made beforehand — the inks of a
+    #:                                multi-material plan (`inkplan.InkPlanData`, built off the GUI thread)
+    #:   set_split_enabled(on, tip="") the layer slider's Split here button; its menu is asked for with the signal
+    #:                                `splitMenuRequested(k, QMenu)` (optional too)
+    #:   set_inks(ink)                the plan on screen coloured by inks (`inkplan.InkPlan`: a Z split's bands);
+    #:                                None = as before
     optional_methods = ("set_detail", "set_print_mode", "print_mode", "print_play", "print_step", "print_seek",
                         "set_print_speed", "set_print_below", "set_print_coverage", "print_state",
                         "watch", "toggle_watch", "stop_watch", "set_watch_end", "watch_end", "set_skip_repeats",
                         "print_step_layer", "save_video_dialog", "set_escape_enabled",
-                        "set_echem_enabled", "echem_enabled", "echem_page")
-    #: optional keywords of frozen methods (v1.1): the shell passes them only when the method's signature takes them
-    optional_keywords = {"show_model": ("face_rgba", "legend")}
+                        "set_echem_enabled", "echem_enabled", "echem_page", "show_plan_data", "set_split_enabled",
+                        "set_inks")
+    #: optional keywords of frozen methods (v1.1): the shell passes them only when the method's signature takes them.
+    #: 1.9: show_plan(…, part_mesh=None) — the design's own mesh for the Echem tab's 3-D inset when the ghost (`mesh`)
+    #: is another one (an optimizer design shows the original's skin as its ghost)
+    optional_keywords = {"show_model": ("face_rgba", "legend"), "show_plan": ("part_mesh",)}
 
 
 def check_workspace(obj: Any) -> list[str]:

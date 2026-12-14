@@ -1,6 +1,6 @@
 """
-ajslice.optimize.hold — do the bodies of a design hold together?  (v1.1.1 FIX11; process rule: "the mantas
-articulation is not attached")
+ajslice.optimize.hold — do the bodies of a design hold together?  (v1.1.1 FIX11: the manta's
+articulation was not attached)
 
 A print-in-place joint only works when its two parts cannot come apart.  This module answers, for bodies given as
 layer sections (`SectionStack` layers, mm), which straight-line escapes each body has: a translation that takes it out
@@ -10,13 +10,13 @@ loose.
 
 Method (ours):
 1. **Raster.**  Every body is rastered layer by layer on one XY grid (`pitch_mm`, default the larger XY extent / 480,
-   ≥ 2 µm; ≈ 8 µm on user/process manta at 500 µm tall — the parent's test used ≈ 10 µm).  A voxel is a pixel of a layer.
+   ≥ 2 µm; ≈ 8 µm on the manta at 500 µm tall — an earlier test used ≈ 10 µm).  A voxel is a pixel of a layer.
 2. **Boundary voxels.**  Only the voxels with an empty neighbour (26-connected, within the body) can be where a body
    first meets a straight line through it, so only those are kept (≈ 7 % of the manta's voxels).
 3. **Directions.**  `DIRECTIONS`: straight up and down; 16 in-plane directions (every 22.5°); 8 azimuths at 30°, 45° and
    60° above and below the plane — 66 in all.
-3b. **The pair's own directions** (v1.7 work-package; blind QA wave 3, L-3: a peg in a bore whose axis leans 72° from the plate
-   read locked, none of the 66 runs along the bore; process rule: a part that can leave in one direction is
+3b. **The pair's own directions** (v1.7: a peg in a bore whose axis leans 72° from the plate
+   read locked, none of the 66 runs along the bore; a part that can leave in one direction is
    "separate parts").  A pair the 66 leave locked also tries the directions its two parts give (`own_candidates`):
    the gap's normals — from each boundary voxel of either part within HOLD_OWN_BAND × the closest gap of the other to
    its nearest voxel there — and from them the axis of least spread (a bore's or a slot's axis; both senses), the
@@ -37,7 +37,7 @@ Method (ours):
    and O's greatest position matter: one pass over the boundary voxels per direction, for every pair at once.
 5. **Results.**  Per body against all the others: held (no free direction) or its free directions.  Per pair (a link):
    ``locked`` (no straight escape between the two), ``hooked`` (only one vertical way off: every free direction leads
-   up, or every one leads down — a hook from below holds sideways and one vertical way, process rule) or
+   up, or every one leads down — a hook from below holds sideways and one vertical way) or
    ``loose`` (a sideways way off, or both up and down).
 A direction is free only when no line along it meets the other body: within one pixel (a lateral tolerance of one
 pitch) the check calls a body blocked, so a slot narrower than a pixel is not a way out.  Runs in a few seconds on the
@@ -56,7 +56,7 @@ from ..progress import poll
 #: the pixel is the larger XY extent / this, but at least HOLD_MIN_PITCH_MM (ours)
 HOLD_PIXELS_ACROSS = 480
 HOLD_MIN_PITCH_MM = 0.002
-#: bodies below this share of the largest body's volume are crumbs, not parts (the parent's test: 0.2 %) (ours)
+#: bodies below this share of the largest body's volume are crumbs, not parts (an earlier test: 0.2 %) (ours)
 HOLD_MIN_SHARE = 0.002
 #: up to this many (body, line) cells the lines are indexed directly, else numbered (memory: 16 bytes a cell) (ours)
 HOLD_DENSE_MAX = 6_000_000
@@ -81,7 +81,7 @@ def _directions() -> list[tuple[str, tuple[float, float, float]]]:
 DIRECTIONS = _directions()
 _DIRS = dict(DIRECTIONS)
 
-# v1.7 work-package (step 3b): the directions a pair's own parts give.  They only propose directions; a direction is free by
+# v1.7 (step 3b): the directions a pair's own parts give.  They only propose directions; a direction is free by
 # the same rule as the 66 (no line along it meets the other part).
 #: the gap band: the voxels of one part within this × the closest gap of the other are where the parts face each
 #: other (at least two pixels or layers more than the closest gap) (ours) [ASSUMED]
@@ -89,8 +89,8 @@ HOLD_OWN_BAND = 2.0
 #: the gap's normals are taken from at most this many voxels of each part (evenly; enough for their spread) (ours)
 #: [ASSUMED]
 HOLD_OWN_SAMPLES = 4000
-#: when no candidate frees the part and the nearest meets the other part on at most this share of its lines (QA's
-#: bore 8° off its axis: 0.3 %; the sweep's peg with a head wider than the bore: 7.6 % at best — ours) … [ASSUMED]
+#: when no candidate frees the part and the nearest meets the other part on at most this share of its lines (a blind
+#: test's bore 8° off its axis: 0.3 %; the sweep's peg with a head wider than the bore: 7.6 % at best — ours) … [ASSUMED]
 HOLD_REFINE_SHARE = 0.01
 #: … a ring of this many directions around it … (ours) [ASSUMED]
 HOLD_REFINE_RING = 8
@@ -279,7 +279,7 @@ def own_candidates(Pa: np.ndarray, Pb: np.ndarray, p: float, h: float) -> list:
     normals.  A part slides along a bore, a slot or a face where it keeps clear of
     every normal: the axis of least spread of the normals (both senses) and the next one (a flat face has two),
     straight away from the other part (minus the mean normal).  (The line between the parts' centres was tried too and
-    freed nothing the others did not: on QA's model it lies 61° off the bore — work-package, ours.)"""
+    freed nothing the others did not: on a blind test's model it lies 61° off the bore, ours.)"""
     from scipy.spatial import cKDTree
     if len(Pa) == 0 or len(Pb) == 0:
         return []
@@ -473,7 +473,7 @@ LEVEL_RANK = {"loose": 0, "hooked": 1, "locked": 2}
 
 
 def original_holds(rec) -> bool:
-    """v1.7 work-package (process rule, asked whether a part that can leave in only one direction is held:
+    """v1.7 (asked whether a part that can leave in only one direction is held:
     "separate parts"): how the ORIGINAL is read — a pair of the original holds its parts only when it is ``locked``
     (no straight way out).  A ``hooked`` pair (one way off, up or down) is read like a loose one: its parts are
     separate parts, printed apart.  ``rec``: a pair record or its level.  A hold a DESIGN makes (a pin's "lifts
@@ -483,7 +483,7 @@ def original_holds(rec) -> bool:
 
 
 def in_plane_held(rec: dict) -> bool:
-    """v1.3 (item 1): True when no in-plane direction is free — the pair is held in the plane and comes apart only
+    """v1.3: True when no in-plane direction is free — the pair is held in the plane and comes apart only
     along the vertical (a PIN HINGE printed in place: every wall vertical, so it turns about its knob and slides off
     along it, on the plate lifting off upward).  A locked or hooked pair is held in the plane too."""
     if rec is None:
@@ -623,7 +623,7 @@ def _body_at(bodies: Sequence[Sequence], pt) -> Optional[int]:
 
 
 def hold_gate(stack, reps, profile=None, *, plain: bool = False, cancel=None) -> tuple[Optional[str], dict]:
-    """THE HOLD GATE (v1.1.1 FIX11, item 5): a Jointed candidate is offered only when its own sections keep every hold
+    """THE HOLD GATE (v1.1.1 FIX11): a Jointed candidate is offered only when its own sections keep every hold
     its report claims and every hold the original had (each link the original holds is fused, locked or hooked as
     claimed).  ``plain``: check the stack's plain sections — the STL as it reopens (`stack.plain_stack`).  Returns
     (why not, in plain words — None when it holds; info {"bodies", "held", "links": {link: level}, "seconds"})."""
@@ -650,7 +650,7 @@ def hold_gate(stack, reps, profile=None, *, plain: bool = False, cancel=None) ->
     # body point moved by its offset) goes back by that offset; the print-in-place joints move with their parts
     bodies, back = printed, {}
     abod = [x for x in ((pa.get("assembly") or {}).get("bodies") or []) if isinstance(x, dict)]
-    turns = {}                                         # v1.7 work-package: a part printed turned (a slotted loop's H)
+    turns = {}                                         # v1.7: a part printed turned (a slotted loop's H)
     for rec_ in abod:
         t_ = rec_.get("turn")
         if isinstance(t_, dict) and t_.get("print_point") is not None:
@@ -669,7 +669,7 @@ def hold_gate(stack, reps, profile=None, *, plain: bool = False, cancel=None) ->
         bodies = [[aff.translate(s, -back[b][0], -back[b][1]) if s is not None and not s.is_empty else s for s in body]
                   if b in back else body for b, body in enumerate(printed)]
     if turns:
-        # v1.7 work-package: a part printed turned goes back by its offset, then is turned back as modelled
+        # v1.7: a part printed turned goes back by its offset, then is turned back as modelled
         # (`joints.turned_back`) — judged where it sits once assembled, with everything it printed with
         import numpy as np
         import shapely.affinity as aff
@@ -703,7 +703,7 @@ def hold_gate(stack, reps, profile=None, *, plain: bool = False, cancel=None) ->
     for e in links:
         if e.get("state") not in ("locked", "hooked", "assemble", "pinned") and e.get("original_hold") in (None, "loose"):
             continue                                   # separate by design: nothing to keep
-        if e.get("state") == "separate":               # v1.7 work-package: a pair the original only hooks prints as separate
+        if e.get("state") == "separate":               # v1.7: a pair the original only hooks prints as separate
             continue                                   # parts too (`original_holds`): it claims nothing
         if e.get("state") in ("fused", "loose"):       # (v1.3: loose parts claim nothing)
             continue
@@ -739,7 +739,7 @@ def hold_gate(stack, reps, profile=None, *, plain: bool = False, cancel=None) ->
         levels[str(e.get("link"))] = rec["level"]
         want = e.get("state")
         if want == "assemble" and e.get("shape") == "slot" and e.get("form") == "flat":
-            # v1.7 work-package — a flat slotted ring is held except through its gap (process rule, told a C-ring can
+            # v1.7 — a flat slotted ring is held except through its gap (told a C-ring can
             # come apart back through its gap: "Yes, again, seperate links with geometry slots should be an option"):
             # it passes when, with what the gap took put back on the opened part, this same reading is locked — the
             # gap is its only way apart.  Every other link is gated as before.
@@ -793,7 +793,7 @@ def _flip(free: Sequence[str]) -> list:
 
 
 def _gap_only(e: dict, bodies: list, ca: int, cb: int, rec: dict, h: float, cancel=None) -> tuple[str, str]:
-    """v1.7 work-package, for `hold_gate`: (why not — '' when it holds, the level to report) for a flat slotted ring: ``rec``
+    """v1.7, for `hold_gate`: (why not — '' when it holds, the level to report) for a flat slotted ring: ``rec``
     the gate's reading of the pair as cut; the same pair read again with the gap's material (``e["gap_fill"]``, [[layer,
     WKT], …], where the opened part sits once assembled) put back on the opened part (``body_index``[1]).  Locked with
     the gap filled: the gap is the only way apart ("through its gap").  A reading locked as cut is kept as locked."""

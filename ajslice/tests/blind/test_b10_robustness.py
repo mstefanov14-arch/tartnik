@@ -64,8 +64,8 @@ def test_mesh_below_z0_is_lifted_and_said(tmp_path):
 
 def test_tiny_model_all_subtrace(tmp_path):
     stl = _bt.write_mesh(_bt.tilted_cylinder(90, d_um=10, h_um=40), tmp_path / "BT_SYNTH_tiny.stl")
-    r = _bt.cli("slice", stl, *U, "--summary-json", "--thin", "drop", "--out", tmp_path / "o")  # v0.6: the v0.5 drop mode (default now widens, process rule)
-    # parent edit (v0.4.2, 2026-10-25): a layer whose design is all narrower than the min trace is a DROPPED FAIL (process rule:
+    r = _bt.cli("slice", stl, *U, "--summary-json", "--thin", "drop", "--out", tmp_path / "o")  # v0.6: the v0.5 drop mode (default now widens)
+    # edit (v0.4.2, 2026-10-25): a layer whose design is all narrower than the min trace is a DROPPED FAIL (
     # a plan that prints nothing must be loud) → exit 1 = FAIL flags present, outputs still written
     assert r.rc == 1 and "Traceback" not in r.both
     s = _bt.summary(tmp_path / "o", "BT_SYNTH_tiny")
@@ -78,7 +78,7 @@ def test_tiny_model_all_subtrace(tmp_path):
 def test_huge_layer_count(tmp_path):
     """Ø60 µm × 20 mm pillar at 2 µm → 10,000 layers, 4 bands."""
     stl = _bt.write_mesh(_bt.tilted_cylinder(90, h_um=20000, sections=24), tmp_path / "BT_SYNTH_tall.stl")
-    # parent edit 2026-10-24 (v0.3): > 3,000 layers now needs confirmation (maintainer) -> without --yes the CLI stops, writes nothing
+    # edit 2026-10-24 (v0.3): > 3,000 layers now needs confirmation -> without --yes the CLI stops, writes nothing
     r0 = _bt.cli("slice", stl, *U, "--bands", 4, "--summary-json", "--out", tmp_path / "o0", timeout=300)
     assert r0.rc == 2 and not list((tmp_path / "o0").glob("*.lsp")), r0.both
     r = _bt.cli("slice", stl, *U, "--bands", 4, "--summary-json", "--yes", "--out", tmp_path / "o", timeout=1500)

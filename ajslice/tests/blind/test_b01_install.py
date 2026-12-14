@@ -4,7 +4,7 @@ the README's `python -m pytest -q` does not recurse into this file), fresh venv,
 requirements.txt`, follow the README literally (test suite, the CLI quick start), then `pip install .` in a second
 fresh venv and run the console script from outside the tree.
 2026-11-30 (1.8.1): the README's `streamlit run ajslice/ui/app.py` step and its test went with the browser app
-(D-166 item 2; docs/v1.8/RETIRED_TESTS.md).
+(docs/v1.8/RETIRED_TESTS.md).
 
 Opt-in (needs PyPI or a pip cache, ~10 min): AJSLICE_BLIND_INSTALL=1 python3 -m pytest ajslice/tests/blind
 """

@@ -1,15 +1,16 @@
-"""WP-X (wave 4): a plan that reopens as itself; a design's STL that closes; no print-time estimate nobody reads.
+"""A plan that reopens as itself; a design's STL that closes; no print-time estimate nobody reads.
 
 * The plan keeps the precision grids its slice used (`candidates._wkb_table` "grid", `_grid_tree` / `_with_grid`):
   a part of a section put on `pins.SNAP_MM`'s grid keeps that grid inside a floating MultiPolygon, every overlay the
   slicer makes on it snaps to it, and WKB holds none of it (QA's held_and_hooked at 300-NMC / 225: its Jointed plan
-  reopened as another build, paths 1352 → 1384; WP-M's finding).  Read back bit for bit, grids and all; a plan whose
+  reopened as another build, paths 1352 → 1384).  Read back bit for bit, grids and all; a plan whose
   geometry carries no grid is written as before (no "grid" key).
 * The mesh drops a hole that its own hairline closing sealed when `clean_section`'s rule calls it noise
   (`stack.mesh_section`): chain3's loose parts at 300 µm wrote one-layer voids that way.
 * `optimize()` and the CLI's `review` make no print-time estimate their notes never read (`slicepair`).
 SYNTHETIC geometry only; every number is ours.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import gzip
@@ -27,7 +28,7 @@ FIX = Path(__file__).resolve().parents[2] / "fixtures" / "synthetic_v170_x"
 
 
 def _prof() -> ProcessProfile:
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 def _stack(secs, name="wpx", meta=None):
@@ -71,7 +72,7 @@ def test_plan_reads_back_every_grid_bit_for_bit():
 
 
 def test_plan_without_a_grid_is_written_as_before():
-    """No geometry carries a grid → the table is {"wkb", "layer"} exactly as before WP-X (the same plan text)."""
+    """No geometry carries a grid → the table is {"wkb", "layer"} exactly as before (the same plan text)."""
     from ajslice.optimize.candidates import _wkb_table
     secs = [box(0, 0, 0.1, 0.1), None, box(0, 0, 0.1, 0.1), Point(0.3, 0.3).buffer(0.05)]
     t = _wkb_table(secs)
@@ -96,15 +97,24 @@ def test_same_wkb_other_grid_is_another_entry():
 
 @pytest.mark.nightly
 def test_held_and_hooked_jointed_plan_reopens_as_its_build():
-    """QA's held_and_hooked at 300-NMC / 225 µm: its *Jointed · 1 pin, 1 separate* plan as WP-X writes it (41 of 62
+    """QA's held_and_hooked at 300-NMC / 225 µm: its *Jointed · 1 pin, 1 separate* plan as writes it (41 of 62
     layers hold parts on the 0.1 µm grid) reopens as the build it records (1352 paths); the same plan with its grids
-    dropped — what the plan held before WP-X — reopens as another build (1384 paths, ours): the fixture is the case."""
+    dropped — what the plan held before — reopens as another build (1384 paths, ours): the fixture is the case."""
     from ajslice.optimize.candidates import reopen_design_plan
     doc = json.loads(gzip.decompress((FIX / "SYNTH_x_held_and_hooked_nmc225_jointed_plan.json.gz").read_bytes()))
     de = doc["design"]
     assert de["build"]["paths"] == 1352 and "grid" in de["sections"]
+    # 2026-12-13 (1.9): the plan was written before 1.9, whose SHORT warning (a short one-trace stroke on many layers
+    # builds up as a cone; on by default) adds 3 SHORT flags and one WARN layer, 9 not 8: the pin is the recorded
+    # build plus those.  With that check off the plan still reopens as the build it records, flag for flag.
+    assert de["build"]["warn_layers"] == 8 and "warn:SHORT" not in de["build"]["flags"]
+    pin = {**de["build"], "warn_layers": 9, "flags": {**de["build"]["flags"], "warn:SHORT": 3}}
     _res, got = reopen_design_plan(json.loads(json.dumps(de)))
-    assert got == de["build"]
+    assert got == pin
+    quiet = json.loads(json.dumps(de))
+    quiet["profile"]["short_stroke_check"] = False
+    _res, got_quiet = reopen_design_plan(quiet)
+    assert got_quiet == de["build"]
     bare = json.loads(json.dumps(de))
     bare["sections"].pop("grid")
     _res, got2 = reopen_design_plan(bare)
@@ -159,8 +169,8 @@ def test_chain3_loose_parts_mesh_is_three_shells():
     assert m.metadata["mesh_report"].get("sealed_holes", 0) >= 1
 
 
-# 2026-11-23, Tartnik 1.7a row E (blind QA of wave 4: 18 of 86 design STLs held cavity shells the print does not have;
-# user/process go on the 1.7a list, 2026-11-20): with the profile the mesh writer now fills a closed cavity the slicer prints
+# 2026-11-23, Tartnik 1.7a row E (18 of 86 design STLs held cavity shells the print does not have;
+# The go on the 1.7a list, 2026-11-20): with the profile the mesh writer now fills a closed cavity the slicer prints
 # over (every slice narrower than the min trace, 30 µm here).  The 8 µm hole of the 1.7.0 test is such a cavity: it is
 # filled, and counted as filled, not as noise.  What the 1.7.0 test protected — the noise rule (`clean_section`'s
 # 5.5 µm disc) removes no design hole — is asserted on holes the print keeps (40 µm).  The 8 µm notch sealed by the
@@ -186,10 +196,10 @@ def test_a_design_hole_and_a_sealed_large_notch_stay():
     assert not m.metadata["mesh_report"].get("sealed_holes")
 
 
-# 2026-11-17 work-package: strict xfail removed — envelope.label_bodies now pairs the parts of two layers of one run by where
-# they lie (work-package brief, "work-package's test passes without its xfail marker"); the assertions are unchanged.
+# 2026-11-17: strict xfail removed — envelope.label_bodies now pairs the parts of two layers of one run by where
+# they lie (brief, "the test passes without its xfail marker"); the assertions are unchanged.
 def test_hooked_separate_parts_mesh_is_closed():
-    """The first three layers of QA's hooked model's *Separate parts* design at preset 300 / 220 µm (WP-J5's run that
+    """The first three layers of QA's hooked model's *Separate parts* design at preset 300 / 220 µm (the run that
     wrote no STL, `fixtures/synthetic_v170_j5/SYNTH_j5_hooked.stl`): meshed per body, every shell is closed and the
     three bodies are three shells."""
     from ajslice.optimize import stack as S

@@ -8,6 +8,7 @@ checks the token. Two work functions took no token, so a stopped or superseded j
 Each test counts the work a superseded run did (the slices it made), never its seconds. Synthetic fixtures only, at
 preset 300 (40°, 2 µm, 30 µm, as the command line gives them) and at preset 300-LFP.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import os
@@ -33,7 +34,7 @@ def qapp():
 
 def _prof(name: str) -> ProcessProfile:
     if name == "300":
-        return ProcessProfile.from_nozzle(300, critical_angle_deg=40.0, layer_height_um=2.0, droplet_um=30.0)
+        return ProcessProfile.from_nozzle(300, critical_angle_deg=40.0, layer_height_um=2.0, arc_diameter_um=30.0)
     return ProcessProfile.from_nozzle(name)
 
 

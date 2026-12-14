@@ -34,10 +34,10 @@ ROOT = PKG.parent                                   # the repo, or the bundle's 
 BUILD_INFO = PKG / "_build_info.json"
 CHANGELOG = ROOT / "docs" / "CHANGELOG.md"
 NOTICES_NAME = "THIRD_PARTY_NOTICES.txt"
-#: v1.2 (item 8, 2026-11-05): the app's display name — window titles, About, the installer and the .exe. The Python
+#: v1.2 (2026-11-05): the app's display name — window titles, About, the installer and the .exe. The Python
 #: package, the CLI, the settings / data folders and .ajslice files keep the name ajslice.
 APP_DISPLAY_NAME = "Tartnik"
-#: the window / taskbar icon (user/process logo; .ico for Windows, PNGs elsewhere)
+#: the window / taskbar icon (the logo; .ico for Windows, PNGs elsewhere)
 APP_ICONS = tuple(PKG / "gui" / "icons" / "app" / n for n in ("tartnik.ico", "tartnik_256.png", "tartnik_512.png"))
 #: the libraries the About sheet lists (distribution names as pip knows them)
 LIBRARIES = ("numpy", "scipy", "shapely", "trimesh", "manifold3d", "networkx", "scikit-image", "fast-simplification",
@@ -106,6 +106,30 @@ def preset_table_info() -> dict:
     except (OSError, ValueError):
         pass
     return out
+
+
+# --------------------------------------------------------------------------- #
+# the app's own data folder (the preset library and the ink records; read by the app and the command line)
+# --------------------------------------------------------------------------- #
+ENV_DATA = "AJSLICE_DATA"
+
+
+def data_dir() -> Path:
+    """The app's own data folder: `$AJSLICE_DATA`, else `%APPDATA%\\ajslice` (Windows), `~/Library/Application
+    Support/ajslice` (macOS), `$XDG_DATA_HOME/ajslice` or `~/.local/share/ajslice`."""
+    env = os.environ.get(ENV_DATA)
+    if env:
+        return Path(env).expanduser()
+    if sys.platform.startswith("win"):
+        base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+        return Path(base) / "ajslice"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "ajslice"
+    return Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local" / "share")) / "ajslice"
+
+
+def presets_dir(root: Optional[Path] = None) -> Path:
+    return Path(root or data_dir()) / "presets"
 
 
 def _dist_version(name: str) -> Optional[str]:
@@ -212,7 +236,7 @@ def third_party(path: Optional[Iterable[str]] = None, *, names: Optional[Iterabl
         if not name:
             continue
         key = name.lower().replace("_", "-")
-        if key in seen or key in ("ajslice", "tartnik") or (want is not None and key not in want):
+        if key in seen or key == "ajslice" or (want is not None and key not in want):
             continue
         seen.add(key)
         md = d.metadata
@@ -466,7 +490,7 @@ class UpdateInfo:
 
 
 def parse_feed(data: Any, current: Optional[str] = None, feed: str = "") -> UpdateInfo:
-    """A release feed → UpdateInfo.  Accepted shapes ([ASSUMED] — maintainer picks the feed; docs/INSTALL.md):
+    """A release feed → UpdateInfo.  Accepted shapes ([ASSUMED] — the maintainer picks the feed; docs/INSTALL.md):
       {"latest": {"version": "1.1.1", "notes_url": "...", "download_url": "...", "date": "2026-11-20"}}
       {"version": "1.1.1", "notes_url": ..., "download_url": ...}
       {"releases": [{"version": ...}, ...]}                     (the highest version wins)

@@ -4,7 +4,7 @@ fixtures/make_synthetic_v160.py — the v1.6 SYNTHETIC test meshes (fixtures/syn
 
 Purpose   The outside review's models (repro/make_models.py, t07, t08; 2026-11-10), kept as fixtures so every 1.6
           package and the blind QA measure on the same shapes. TEST FIXTURES, not data: never a print, never a
-          measurement (CLAUDE.md §4). Every file has the SYNTH_v160_ prefix and the STL header "SYNTHETIC TEST FIXTURE";
+          measurement. Every file has the SYNTH_v160_ prefix and the STL header "SYNTHETIC TEST FIXTURE";
           MANIFEST.json lists the construction, what it tests and the SHA-256 (is_synthetic = true).
 Units     mm "as loaded" for the review's shapes (the slicer scales them: e.g. bracket 300 µm, table 300, mug 400,
           vase 400, chain3 300, gear 200); the nails, the tee and the tubes are already in µm-scale mm (slice with

@@ -23,7 +23,7 @@ def _grid_flags(tmp_path, *args, name="BT_g"):
 
 def test_grid_converging_warned_diverging_not(tmp_path):
     # 500 µm apart; col0 leans toward col1 at 2 µm/layer (45°) for 200 layers → closes to 100 µm centres
-    # parent edit 2026-10-24: the default clearance is now 60 µm (maintainer); this case was built around 150 µm, so pin it
+    # edit 2026-10-24: the default clearance is now 60 µm; this case was built around 150 µm, so pin it
     conv = _grid_flags(tmp_path, "--dx", "2,0", "--cell", 500, "--layers", 200, "--clearance", 150, name="BT_conv")
     div = _grid_flags(tmp_path, "--dx", "0,2", "--cell", 500, "--layers", 200, "--clearance", 150, name="BT_div")
     assert conv.get("warn:CONVERGE", 0) == 1, conv

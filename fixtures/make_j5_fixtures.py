@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-fixtures/make_j5_fixtures.py — work-package's fixtures (fixtures/synthetic_v170_j5/). TEST FIXTURES, not data: never a print,
-never a measurement (CLAUDE.md §4). SYNTH_ prefix; MANIFEST.json (is_synthetic = true) lists what each is and its
+fixtures/make_j5_fixtures.py — the fixtures (fixtures/synthetic_v170_j5/). TEST FIXTURES, not data: never a print,
+never a measurement. SYNTH_ prefix; MANIFEST.json (is_synthetic = true) lists what each is and its
 SHA-256.
 
-* SYNTH_j5_hooked.stl — a byte copy of blind QA's wave 3 model SYNTH_qa3_hooked.stl (QA's generator
+* SYNTH_j5_hooked.stl — a byte copy of a blind test's model SYNTH_qa3_hooked.stl (the test's generator
   scratch/qa3/models/gen_models.py, "M8": an upright U cradle open at the top on a round body, and a horizontal
   pentagon ring on a round body whose hole goes round the U's right post; the ring lifts straight up out of the U).
-  Copied, not rebuilt: pass --hooked-from <QA's STL> to refresh it; the SHA-256 is checked.
+  Copied, not rebuilt: pass --hooked-from <the test's STL> to refresh it; the SHA-256 is checked.
 * SYNTH_j5_slot_block.stl — ONE body: a block 600 × 300 × 200 µm with two vertical slots 50 µm wide, 150 µm deep from
   its top (a static structure whose features stand closer than the print gap at any preset of ours).
 * SYNTH_j5_pad_grid.stl — a static arrangement of separate bodies: 3 × 3 square pads 150 × 150 × 100 µm, 40 µm apart.
@@ -26,7 +26,7 @@ import manifold3d as M
 import numpy as np
 import trimesh
 
-HEADER = b"SYNTHETIC TEST FIXTURE - ajslice v1.7 work-package (fixtures/make_j5_fixtures.py) - not data"
+HEADER = b"SYNTHETIC TEST FIXTURE - ajslice v1.7 WP-J5 (fixtures/make_j5_fixtures.py) - not data"
 U = 1e-3
 HOOKED_SHA = "10fe7540f8e56b58b260e5bdcbdf10fc673ac49fbfb5b6680e2d9c1c87caf651"
 
@@ -98,7 +98,7 @@ def main() -> int:
     hb = (out / "SYNTH_j5_hooked.stl").read_bytes()
     if hashlib.sha256(hb).hexdigest() != HOOKED_SHA:
         raise SystemExit("SYNTH_j5_hooked.stl is not QA's SYNTH_qa3_hooked.stl")
-    man = {"is_synthetic": True, "note": "SYNTHETIC TEST FIXTURES (work-package) — not data, never a print or a measurement",
+    man = {"is_synthetic": True, "note": "SYNTHETIC TEST FIXTURES (WP-J5) — not data, never a print or a measurement",
            "generator": "fixtures/make_j5_fixtures.py", "units": "mm (drawn at µm scale)",
            "files": {}}
     for name, data in list(files.items()) + [("SYNTH_j5_hooked.stl", hb)]:

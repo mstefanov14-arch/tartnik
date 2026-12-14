@@ -1,4 +1,4 @@
-"""v1.6 WP-K: angled struts under ceilings (Mike's Q4, 2026-11-10: "we shouldnt have supports in the traditional removed
+"""v1.6: angled struts under ceilings (2026-11-10: "we shouldnt have supports in the traditional removed
 way, and the ones we do have should make sense to the print (a printed wall, or angled strut to make an overhang
 possible for instance.)"; 2026-10-25: "a branching fractal tree would be fine, a suspension bridge would not").
 
@@ -6,15 +6,16 @@ possible for instance.)"; 2026-10-25: "a branching fractal tree would be fine, a
   each ending in a cone that opens at the critical angle under the roof — permanent, part of the print.
 * Struts stand at least the printed drop + the clearance apart (M1, edge to edge of what prints); every strut drop is
   checked as it prints: no FAIL, no ledge WARN, no ANGLE; the design reopens from its sections (its STL) with no FAIL.
-* Struts stand on the substrate or on the part below (a floor), never in a window's see-through tunnel (brief item 3);
+* Struts stand on the substrate or on the part below (a floor), never in a window's see-through tunnel (brief);
   a room stays a room.
-* Mike 2026-11-11 14:08, "nothing may lose a 1.5 capability": the chain is tried after every other one and its design
+* Nothing may lose a 1.5 capability: the chain is tried after every other one and its design
   is offered BESIDE the others (`candidates._pick_keeping_socket`), never in place of one.
 
 Every rule runs at presets 300 (40°, 2 µm), 300-LFP (55°) and 300-NMC (69.1°, 3.59 µm) (M3) on SYNTHETIC shapes made
 here (a cap on a post, a closed room, a cantilever, a slab on two walls) and the SYNTH_v160 fixtures (table, window
-wall) — none of Mike's samples, no third-party model.  Numbers "(ours)".
+wall) — none of the maintainer's samples, no third-party model.  Numbers "(ours)".
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import math
@@ -35,7 +36,7 @@ SYN = Path(__file__).resolve().parents[2] / "fixtures" / "synthetic_v160"
 
 def _prof(name: str) -> ProcessProfile:
     if name == "300":
-        return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+        return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
     return ProcessProfile.from_nozzle(name)
 
 
@@ -145,7 +146,7 @@ def test_a_roof_on_struts_prints_with_no_fail_and_no_ledge(preset, name):
     assert rep.params["struts"] >= 1 and rep.summary.startswith("Held the roof with"), rep.summary
     assert fail_layers(res) == [], [(f.k, f.code, f.message[:90]) for f in res.plan.flags
                                     if f.severity == Severity.FAIL][:4]
-    assert ledge_layers(res) == []                                   # no ledge WARN (D5, work-package item 5)
+    assert ledge_layers(res) == []                                   # no ledge WARN (D5)
     # every strut passes ANGLE as it prints: no column leans below the critical angle
     assert not any(f.code == "ANGLE" for f in res.plan.flags)
     assert all(c.min_lean_deg >= p.critical_angle_deg - 1e-9 for c in res.plan.columns)
@@ -206,7 +207,7 @@ ROOM_FILLED_MAX = {"300": 0.40, "300-LFP": 0.60, "300-NMC": 0.88}
 
 @pytest.mark.parametrize("preset", PRESETS)
 def test_struts_stand_on_the_floor_of_a_room_and_the_room_stays_a_room(preset):
-    """Brief item 3: in a room, struts stand on the room's own floor (at 300-NMC the cones are taller than the room
+    """Brief: in a room, struts stand on the room's own floor (at 300-NMC the cones are taller than the room
     and stand on the floor themselves); the room is never filled — open space stays all the way up to the cones."""
     p, st, new, rep, _res = _run("room", preset)
     assert rep.params["struts"] >= 1
@@ -244,7 +245,7 @@ def _fixture_stack(name: str, height_um: float, p):
 
 @pytest.mark.parametrize("preset", PRESETS)
 def test_no_strut_or_cone_enters_a_window(preset):
-    """Brief item 3: "never through a window" — nothing is added in the window wall's see-through tunnel."""
+    """Brief: "never through a window" — nothing is added in the window wall's see-through tunnel."""
     from ajslice.optimize.strut_support import openings_split, strut_support
     p = _prof(preset)
     st = _fixture_stack("window_wall", 300.0, p)
@@ -308,10 +309,10 @@ def test_the_tables_underside_is_judged_as_the_offer_gate_judges_it(preset):
 
 
 # --------------------------------------------------------------------------- #
-# the optimizer: offered beside the others, never in place of one (process rule)
+# the optimizer: offered beside the others, never in place of one
 # --------------------------------------------------------------------------- #
 def test_the_optimizer_offers_the_struts_beside_what_it_offered_before():
-    """The table at preset 300: the designs 1.5 / wave 1 offered (the hollow supports) are still offered, and the
+    """The table at preset 300: the designs 1.5 and the first 1.6 build offered (the hollow supports) are still offered, and the
     strut design is offered beside them with 0 FAIL, its openings kept and its STL reopening with no new FAIL."""
     import trimesh
     from ajslice.optimize.candidates import STRUT_CHAIN, is_strut_design, optimize

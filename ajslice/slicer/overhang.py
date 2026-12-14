@@ -175,7 +175,7 @@ def face_colors(report: OverhangReport, ok=(120, 160, 200, 255), bad=(220, 60, 4
 
 
 def lean_basis(layer_height_um: float) -> str:
-    """The sentence every lean number must carry (launch-prompt fact 4)."""
+    """The sentence every lean number must carry."""
     return (f"lean = atan(layer height / per-layer XY step) with the user's layer-height ESTIMATE "
             f"{layer_height_um:g} µm [ASSUMED]; 90° = vertical, measured from the substrate")
 
@@ -189,11 +189,18 @@ def column_lean_report(columns: list[Column], critical_deg: Optional[float] = No
     run_all_checks; classify fills it before); otherwise recomputes from `centers` with
     `layer_height_mm`.  The step i (centers[i] → centers[i+1]) is reported at its upper layer,
     like the ANGLE flags: `min_lean_k` = k of centers[i+1], `min_lean_xy_um` its XY.
-    Every row carries `basis` (the layer-height estimate is [ASSUMED]).
+    Every row carries `basis` (the layer-height estimate is [ASSUMED]).  With `profile` and a fitted growth range (or
+    a growth margin) the recomputed and effective leans are taken at the growth the checks judge them at
+    (`ProcessProfile.lean_dz_mm`), and `basis` says which.
     """
     out: list[dict] = []
     basis = lean_basis(layer_height_mm * 1000.0) if layer_height_mm is not None else \
         "lean from Column.lean_deg; layer height = user estimate [ASSUMED]"
+    judged = profile.lean_growth_text("pillar") if profile is not None and layer_height_mm is not None else None
+    if judged is not None:
+        layer_height_mm = profile.lean_dz_mm(layer_height_mm, "pillar")
+        basis = (f"lean = atan(growth per layer / per-layer XY step), {judged}; 90° = vertical, measured from the "
+                 "substrate")
     for c in columns:
         leans = list(c.lean_deg)
         if not leans and layer_height_mm is not None and len(c.centers) > 1:
@@ -221,12 +228,12 @@ def column_lean_report(columns: list[Column], critical_deg: Optional[float] = No
             "ok": (min_lean >= critical_deg - ANGLE_EPS_DEG) if critical_deg is not None else None,
             "basis": basis,
         }
-        if getattr(c, "radii", None):                    # v1.6 (work-package): a drop size per layer — its range
+        if getattr(c, "radii", None):                    # v1.6: a drop size per layer — its range
             rr = [c.radius_at(k) for (k, _, _) in c.centers]
             row["radius_um_range"] = (min(rr) * 1000.0, max(rr) * 1000.0)
         if strut_width_mm and c.id in strut_width_mm:
             row["modelled_width_um"] = round(strut_width_mm[c.id] * 1000.0, 2)
-            # v1.6 (M1 / D1, work-package): the drop model's printed width when the profile is given (2·ArcR held only under
+            # v1.6 (M1 / D1): the drop model's printed width when the profile is given (2·ArcR held only under
             # the old ArcR = D/2 convention)
             pr = printed_arc_radius_for(profile, c.radius_mm) if profile is not None else c.radius_mm
             row["printed_width_um"] = round(2.0 * pr * 1000.0, 2)

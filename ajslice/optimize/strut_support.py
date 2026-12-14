@@ -1,12 +1,12 @@
 """
 ajslice.optimize.strut_support — *Angled struts*: a ceiling held by drop columns, each ending in a cone that opens at
-the critical angle (v1.6 work-package).
+the critical angle (v1.6).
 
-user/process Q4 (2026-11-10): "we shouldnt have supports in the traditional removed way, and the ones we do have should make
-sense to the print (a printed wall, or angled strut to make an overhang possible for instance.)" — and earlier: "a
-branching fractal tree would be fine, a suspension bridge would not".  There are no removable supports in aerosol-jet
+No supports of the traditional, removed kind (2026-11-10); the ones there are make sense to the print (a printed
+wall, or an angled strut that makes an overhang possible) — and earlier: a branching fractal tree is fine, a
+suspension bridge is not.  There are no removable supports in aerosol-jet
 printing: every strut stays in the part.  `widen_below` (G1) holds an overhang with a slope, a wall or a hollow; this
-operator is one more way to hold a CEILING (a wide flat overhang): process rule, nothing may lose a 1.5
+operator is one more way to hold a CEILING (a wide flat overhang): nothing may lose a 1.5
 capability, so it is offered beside the designs G1 gives, never instead of them.
 
 The method, top-down (every layer is held by the one below as it prints, M1's printed drop):
@@ -19,7 +19,7 @@ The method, top-down (every layer is held by the one below as it prints, M1's pr
    radius inside the ceiling; where the grid leaves a part of the ceiling far from every tip, a tip is added there when
    it keeps the pitch (`TIP_COVER_FACTOR`).  The grid is tried at four offsets (and, for a narrow roof, from its far
    end alone); the set that holds the whole roof with the least material (cones + struts, estimated) is taken.
-   **Openings** (`openings_split`; brief item 3: "struts go where the room's own floor or the substrate is, never
+   **Openings** (`openings_split`; brief: "struts go where the room's own floor or the substrate is, never
    through a window"): nothing goes into the see-through tunnel of a WINDOW (an opening whose gap does not reach the
    substrate); under a roof whose see-through opening reaches the substrate (a table's underside) the tips sit on a
    square grid along the view axes only, so the struts stand behind each other seen from the front and the side.
@@ -41,7 +41,7 @@ The method, top-down (every layer is held by the one below as it prints, M1's pr
    a floor), never a post the slicer prints as one drop column (the two would join and the column's drop jump).  A tip
    no strut can reach from is left out and a new tip tried where its cell is left; a part of a ceiling no cone holds is
    left as it was (the chain's repair holds it, and says how).
-5. Branches (maintainer: "a branching fractal tree would be fine") are not built here: at the sizes this program prints
+5. Branches (a branching fractal tree would be fine) are not built here: at the sizes this program prints
    (100–1,000 µm tall), a fork's flare (two drops side by side need a disc of about two printed lines under them for a
    dozen layers) costs about as much as the strut it saves (ours, preset 300: ~0.26 nl a fork against ~0.24 nl for a
    100 µm strut) — said in the report's details.
@@ -70,13 +70,13 @@ log = logging.getLogger(__name__)
 #: contracts.OPERATOR_NAMES is frozen)
 OP_NAME = "strut_support"
 #: the optimizer's chain of this operator, and the meta key that marks its design (`candidates`: offered beside the
-#: others, never in place of one — process rule)
+#: others, never in place of one)
 CHAIN_NAME = "Struts under the roof"       # v1.6.0 (UI-10): the family name; each design says upright or angled
 META_KEY = "strut_support"
 
 #: a ceiling is a part of the "need" (more than one allowed step past the layer below) at least this many printed
 #: drops wide — an opening of the need by this × the printed radius; a narrower overhang is a ledge for the slope or
-#: the wall (work-package) [ASSUMED] (ours)
+#: the wall [ASSUMED] (ours)
 CEILING_MIN_DROPS = 1.0
 #: a strut moves this share of the strut angle's step per layer: the margin that keeps every strut a little steeper
 #: than the critical angle (as `infill.STRUT_STEP_FACTOR`: the exported STL is cut at 1 µm, and a strut at exactly the
@@ -117,31 +117,31 @@ REACH_SIMPLIFY_MM = 1e-4
 _register_assumption(Assumption(
     "CEILING_MIN_DROPS", __name__, lambda: CEILING_MIN_DROPS, "printed drops",
     "how wide an overhang must be (in printed drops) for Angled struts to hold it as a ceiling; a narrower one is a "
-    "ledge for the slope or the wall", "ours, work-package 2026-11-11 [ASSUMED]", ""))
+    "ledge for the slope or the wall", "ours, 2026-11-11 [ASSUMED]", ""))
 _register_assumption(Assumption(
     "STRUT_STEP_FACTOR", __name__, lambda: STRUT_STEP_FACTOR, "× strut step",
     "how far a support strut moves sideways per layer, as a share of the step the critical angle allows — the margin "
-    "that keeps every strut steeper than the critical angle", "ours (as the lattice infill's struts), work-package "
+    "that keeps every strut steeper than the critical angle", "ours (as the lattice infill's struts), "
     "2026-11-11 [ASSUMED]", "the ledge coupon (M2): how far a column may lean"))
 _register_assumption(Assumption(
     "CONE_STEP_FACTOR", __name__, lambda: CONE_STEP_FACTOR, "× allowed step",
     "how fast the cone at a support strut's top widens per layer, as a share of the allowed step", "ours (as the "
-    "infill's leaves), work-package 2026-11-11 [ASSUMED]", "the ledge coupon (M2)"))
+    "infill's leaves), 2026-11-11 [ASSUMED]", "the ledge coupon (M2)"))
 _register_assumption(Assumption(
     "CONE_MAX_FACTOR", __name__, lambda: CONE_MAX_FACTOR, "× grid cover",
     "how wide the cone at a support strut's top may grow (in the strut grid's covering radius); a part of a roof "
-    "farther from every strut is left for the repair", "ours, work-package 2026-11-11 [ASSUMED]", ""))
+    "farther from every strut is left for the repair", "ours, 2026-11-11 [ASSUMED]", ""))
 _register_assumption(Assumption(
     "LEAN_MIN_SAVING", __name__, lambda: LEAN_MIN_SAVING, "share",
     "how much shorter leaning to the part below must make a support strut (against standing straight down on what is "
-    "below it) for the strut to lean", "ours, work-package 2026-11-11 [ASSUMED]", ""))
+    "below it) for the strut to lean", "ours, 2026-11-11 [ASSUMED]", ""))
 _register_assumption(Assumption(
     "CHANNEL_STEP_SHARE", __name__, lambda: CHANNEL_STEP_SHARE, "× √2 × allowed step",
     "how wide the channel between two neighbouring support cones is (they stay separate shapes up to the roof, which "
-    "spans the channel within the allowed step)", "ours, work-package 2026-11-11 [ASSUMED]", ""))
+    "spans the channel within the allowed step)", "ours, 2026-11-11 [ASSUMED]", ""))
 _register_assumption(Assumption(
     "TIP_COVER_FACTOR", __name__, lambda: TIP_COVER_FACTOR, "× grid cover",
-    "how far a part of a ceiling may be from every strut before one more strut is put under it", "ours, work-package "
+    "how far a part of a ceiling may be from every strut before one more strut is put under it", "ours, "
     "2026-11-11 [ASSUMED]", ""))
 
 
@@ -174,15 +174,18 @@ def strut_geometry(profile, stack: Optional[SectionStack] = None, angle_deg: Opt
     crit = float(profile.critical_angle_deg)
     th = max(crit, float(angle_deg)) if angle_deg is not None else crit
     h = float(stack.layer_height_mm) if stack is not None else float(profile.layer_height_mm)
-    delta_c = h / math.tan(math.radians(crit)) if 0.0 < crit < 90.0 else 0.0
-    delta = h / math.tan(math.radians(th)) if 0.0 < th < 90.0 else 0.0
+    # the steps at the growth the checks judge at: the layer height, or with a fitted growth range its low end (the
+    # section's for δ and the cone, the pillars' for the strut: `ProcessProfile.lean_dz_mm`; strut_angle reads it)
+    h_sec, h_col = float(profile.lean_dz_mm(h, None)), float(profile.lean_dz_mm(h, "pillar"))
+    delta_c = h_sec / math.tan(math.radians(crit)) if 0.0 < crit < 90.0 else 0.0
+    delta = h_sec / math.tan(math.radians(th)) if 0.0 < th < 90.0 else 0.0
     ang, step, _src = strut_angle(profile, th if angle_deg is not None and th > crit else None)
     step = float(step) * h / float(profile.layer_height_mm)          # (the stack's own layer height)
     s = STRUT_STEP_FACTOR * step
     r_p = float(printed_arc_radius_for(profile, 0.5 * float(profile.droplet_mm)))
     clr = float(profile.clearance_mm)                 # (the pillar–pillar CLEARANCE rule's own number)
-    return {"crit": crit, "theta": th, "h": h, "delta_c": delta_c, "delta": delta, "cone_step": CONE_STEP_FACTOR * delta,
-            "s": s, "strut_deg": math.degrees(math.atan2(h, s)) if s > 0 else 90.0, "r_p": r_p, "clearance": clr,
+    return {"crit": crit, "theta": th, "h": h, "h_col": h_col, "delta_c": delta_c, "delta": delta,
+            "cone_step": CONE_STEP_FACTOR * delta, "s": s, "strut_deg": math.degrees(math.atan2(h_col, s)) if s > 0 else 90.0, "r_p": r_p, "clearance": clr,
             "pitch": 2.0 * r_p + clr, "channel": CHANNEL_STEP_SHARE * math.sqrt(2.0) * delta_c}
 
 
@@ -323,7 +326,7 @@ def _cover_radius(tip, cell) -> float:
 
 def openings_split(stack: SectionStack, profile) -> tuple[list, Any]:
     """The design's front / side see-through openings (`skeleton.silhouette_openings`, as `repair.KeepOut` finds them),
-    split in two (v1.6 work-package; brief item 3, "struts go where the room's own floor or the substrate is, never through a
+    split in two (v1.6; brief, "struts go where the room's own floor or the substrate is, never through a
     window"):
 
     * WINDOWS — openings whose gap does not reach the substrate (a window or a door in a wall, a cabin's windows): per
@@ -651,7 +654,7 @@ def _hold_ceiling(F: _Field, k: int, part, body, cancel) -> dict:
         held.append(cell)
         rec["tips"].append({"tip": (round(tip[0] * 1000.0, 1), round(tip[1] * 1000.0, 1)), "k_tip": k_tip,
                             "k0": p["path"]["k0"], "on": p["path"]["on"], "R_um": round(R * 1000.0, 1),
-                            "lean_deg": round(_lean_deg(cs, tip, k_tip, g["h"]), 2)})
+                            "lean_deg": round(_lean_deg(cs, tip, k_tip, g["h_col"]), 2)})
     F.flush()
     hold = _valid(shapely.union_all(held))
     if not hold.is_empty and g["channel"] > 0:        # (the channels between the cones are held by the roof itself)

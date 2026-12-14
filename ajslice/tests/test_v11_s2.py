@@ -1,4 +1,4 @@
-"""v1.1 builder S2 (Mike 2026-11-04, PLAN_v1.1 §4 item 31): a strut printed as one drop whose drop covers only part of
+"""v1.1 (PLAN_v1.1 §4): a strut printed as one drop whose drop covers only part of
 its section is a WARN on that layer — "If the question is making a single drop strut, yes, thats fine, but maybe make
 it a warn layer that print speed will have to slow down significantly at these layers".
 
@@ -12,17 +12,18 @@ SYNTHETIC fixtures only: `fixtures/synthetic/SYNTH_strut_drop_L140_h100.stl` (fi
 (a strut its drop covers 65.5 % of, layers 0–49), a vertical Ø110 µm and a Ø60 µm 60° cylinder (covered in full) and a
 40 µm wall (a path); and the committed Ø60 µm vertical / 60° cylinders.
 
-v1.6 WP-B3 / WP-B4 (2026-11-10; D1, Mike 2026-11-10 11:49: "if the solid post was solid in the original stl then it
-should remain a solid filled pillar"; and Mike 2026-11-10: "Check the true section"): the L post is no longer a strut —
-its one drop would land in its notch (off the material) and cover 59 % of it (62–63 % at WP-0's 45 µm cap; ours), so it
+v1.6 (2026-11-10; D1: a post that is solid in the original STL stays a solid filled pillar; and the true
+section is checked): the L post is no longer a strut —
+its one drop would land in its notch (off the material) and cover 59 % of it (62–63 % at 45 µm cap; ours), so it
 prints as a wall (`test_the_L_post_is_no_longer_a_strut_under_D1`).  The strut tests use `SYNTH_strut_drop_lean45_h100`
 instead: a round Ø90 µm strut leaning 45° — its true section (cut square to its axis) is a circle its one drop covers,
 so it is a strut; its sliced section is a 127 × 90 µm ellipse the drop covers sin 45° = 71 % of (ours), so it WARNs —
 beside an upright Ø110 µm and a 75° Ø60 µm cylinder (covered in full) and the 40 µm wall.  At preset 300 (40°) that is
 a WARN and no FAIL; at 300-LFP (55°) and 300-NMC (69.1°) 45° is under the critical angle and the strut FAILs ANGLE, the
 WARN on the same layers (`test_under_the_critical_angle_the_strut_fails_angle_and_still_warns`): a round strut's drop
-covers sin(lean) of its section, under 75 % only below 48.6°.  (WP-B3's leaning '+' is a wall / fill under WP-B4:
+covers sin(lean) of its section, under 75 % only below 48.6°.  (the leaning '+' is a wall / fill under:
 `test_v16_wpB4.py`.)"""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import dataclasses
@@ -44,20 +45,20 @@ from ajslice.ui import plain as P
 
 C = importlib.import_module("ajslice.slicer.classify")     # (ajslice.slicer.classify is also a function)
 
-# v1.6 work-package (2026-11-10, D1 + "Check the true section"): the strut tests' fixture is the round strut leaning 45° (was
-# the L post, now a wall: L_FIXTURE; work-package's leaning '+' is a wall / fill now)
+# v1.6 (2026-11-10, D1 + "Check the true section"): the strut tests' fixture is the round strut leaning 45° (was
+# the L post, now a wall: L_FIXTURE; the leaning '+' is a wall / fill now)
 FIXTURE = "SYNTH_strut_drop_lean45_h100"
 L_FIXTURE = "SYNTH_strut_drop_L140_h100"
-PROFILES = {"300": lambda: ProcessProfile.from_nozzle(300, droplet_um=30, layer_height_um=2, critical_angle_deg=40),
+PROFILES = {"300": lambda: ProcessProfile.from_nozzle(300, arc_diameter_um=30, layer_height_um=2, critical_angle_deg=40),
             "300-LFP": lambda: ProcessProfile.from_nozzle("300-LFP"),
-            "300-NMC": lambda: ProcessProfile.from_nozzle("300-NMC")}          # v1.6 work-package: the third preset (M3)
+            "300-NMC": lambda: ProcessProfile.from_nozzle("300-NMC")}          # v1.6: the third preset (M3)
 # the leaning strut as built (fixtures/make_synthetic.py::strut_drop_lean_set, `tilted_cylinder`: a 64-gon): radius,
 # lean from the substrate, top; and the wall's top (mm, °)
 STRUT_R_MM, STRUT_LEAN_DEG, STRUT_TOP_MM, STRUT_SIDES = 0.045, 45.0, 0.1, 64
 WALL_TOP_MM = 0.06
-# v1.6 work-package (D1, M1): its drop prints its true width, Ø 89.9 µm by the 64-gon's area (ArcR 32.5 µm at 300, 31.8 µm at
+# v1.6 (D1, M1): its drop prints its true width, Ø 89.9 µm by the 64-gon's area (ArcR 32.5 µm at 300, 31.8 µm at
 # the 56.3 µm line), and covers 71 % of its sliced section at every preset (ours; derived from the program's functions
-# in `test_the_leaning_strut_numbers_come_from_the_drop_model`).  (The L post at work-package: 62 / 63 %, ArcR 45 µm, a 115 /
+# in `test_the_leaning_strut_numbers_come_from_the_drop_model`).  (The L post at: 62 / 63 %, ArcR 45 µm, a 115 /
 # 116 µm disc; 1.5: 66 %, 120 µm.)
 COVER_PCT = {"300": "71", "300-LFP": "71", "300-NMC": "71"}
 DROP_ROW = {"300": "ArcR 32.5 µm, a 90 µm disc", "300-LFP": "ArcR 31.8 µm, a 90 µm disc",
@@ -66,17 +67,17 @@ _CACHE: dict = {}
 
 
 def prints_45(prof_key: str) -> bool:
-    """v1.6 WP-B4: the 45° strut is steep enough only at preset 300 (40°); 300-LFP (55°) / 300-NMC (69.1°) FAIL ANGLE."""
+    """v1.6: the 45° strut is steep enough only at preset 300 (40°); 300-LFP (55°) / 300-NMC (69.1°) FAIL ANGLE."""
     return PROFILES[prof_key]().critical_angle_deg <= STRUT_LEAN_DEG
 
 
 def n_below(top_mm: float, prof: ProcessProfile) -> int:
-    """Layers whose slice plane z = (k + ½)·h lies under `top_mm` (v1.6 WP-B3: 50 at 2 µm, 28 at 300-NMC's 3.59 µm)."""
+    """Layers whose slice plane z = (k + ½)·h lies under `top_mm` (v1.6: 50 at 2 µm, 28 at 300-NMC's 3.59 µm)."""
     return int(math.floor(top_mm / prof.layer_height_mm - 0.5)) + 1
 
 
 def strut_sentence(prof_key: str, n: int) -> str:
-    """The run's sentence for the strut's n layers (v1.6 WP-B3 / B4; was the L post's "Layers 0–49")."""
+    """The run's sentence for the strut's n layers (v1.6 / B4; was the L post's "Layers 0–49")."""
     return (f"Layers 0–{n - 1}: a strut printed as one drop covers only {COVER_PCT[prof_key]} % of its section — slow "
             "the print speed well down at these layers.")
 
@@ -113,7 +114,7 @@ def strut_flags(plan) -> list:
 
 
 def strut_column(plan):
-    """The leaning strut's column: the one that ends below the top (the cylinders run to the top).  (v1.6 WP-B3: was
+    """The leaning strut's column: the one that ends below the top (the cylinders run to the top).  (v1.6: was
     `post_column`, the L post's.)"""
     cols = [c for c in plan.columns if c.k_end < plan.n_layers]
     assert len(cols) == 1, [(c.id, c.k_start, c.k_end) for c in plan.columns]
@@ -142,7 +143,7 @@ def test_cover_is_the_drop_disc_over_the_section():
 
 @pytest.mark.parametrize("prof_key", list(PROFILES))
 def test_the_leaning_strut_numbers_come_from_the_drop_model(prof_key):
-    """v1.6 WP-B4 (2026-11-10; D1 / M1 and Mike's "Check the true section"): the fixture's numbers from the program's
+    """v1.6 (2026-11-10; D1 / M1 and the true section checked): the fixture's numbers from the program's
     own functions.  The round strut's drop prints its true width (D1: ArcR = d/2 + (W − line)/2) and covers its true
     section in full — a strut; the lean stretches its sliced section to a 127 × 90 µm ellipse the drop covers 71 % of —
     under 75 %: the WARN.  A round strut's drop covers sin(lean) of its sliced section: under 75 % only below 48.6°,
@@ -163,7 +164,7 @@ def test_the_leaning_strut_numbers_come_from_the_drop_model(prof_key):
     lean, a_u, d_u = C._untilt(s, 1.0 / math.tan(math.radians(STRUT_LEAN_DEG)), 0.0)
     assert lean == pytest.approx(STRUT_LEAN_DEG) and a_u < s.aspect and a_u <= C.PILLAR_MAX_ASPECT
     assert d_u == pytest.approx(w) and C._drop_lands_on_section(s)
-    t = C._true_section(s, 1.0 / math.tan(math.radians(STRUT_LEAN_DEG)), 0.0)            # v1.6 work-package: what decides
+    t = C._true_section(s, 1.0 / math.tan(math.radians(STRUT_LEAN_DEG)), 0.0)            # v1.6: what decides
     assert t.poly.area == pytest.approx(strut_true_section().area, rel=1e-9)
     assert C.strut_drop_cover(t.poly, t.cx, t.cy, r, p.droplet_mm, p.arc_stroke_mm) > 0.999   # (64-gon vertices)
     assert prints_45(prof_key) == (prof_key == "300")                       # LFP 55°, NMC 69.1°: under them
@@ -177,7 +178,7 @@ def test_the_leaning_strut_numbers_come_from_the_drop_model(prof_key):
 
 @pytest.mark.parametrize("prof_key", list(PROFILES))
 def test_partly_covered_strut_warns_on_exactly_its_layers(synth, prof_key):
-    # v1.6 work-package / work-package (2026-11-10, D1, "Check the true section"): on the round strut leaning 45° (was the L post), at
+    # v1.6 (2026-11-10, D1, "Check the true section"): on the round strut leaning 45° (was the L post), at
     # three presets; its layers 0–49 at 2 µm, 0–27 at 300-NMC's 3.59 µm (`n_below`); its ArcR is D1's for its width (was
     # the cap, 45 µm).  The WARN-only story holds where 45° prints (300); at 300-LFP / NMC the strut also FAILs ANGLE —
     # `test_under_the_critical_angle_the_strut_fails_angle_and_still_warns`
@@ -199,7 +200,7 @@ def test_partly_covered_strut_warns_on_exactly_its_layers(synth, prof_key):
         cover = sec.intersection(Point(*f.xy_mm).buffer(printed_arc_radius_for(plan.profile, col.radius_mm),
                                                         quad_segs=256)).area / sec.area          # v1.6 M1
         assert cover < C.STRUT_DROP_COVER_MIN
-        assert cover == pytest.approx(want, abs=2e-3)                    # the strut as built (v1.6 work-package)
+        assert cover == pytest.approx(want, abs=2e-3)                    # the strut as built (v1.6)
         assert re.search(r"covers only (\d+(?:\.\d)?) % of its", f.message).group(1) == C._cover_pct_text(cover)
         assert abs(float(C._cover_pct_text(cover)) - 100 * cover) <= 0.5
         assert "slow the print speed well down" in f.message and "[ASSUMED]" in f.message
@@ -214,13 +215,13 @@ def test_partly_covered_strut_warns_on_exactly_its_layers(synth, prof_key):
 
 @pytest.mark.parametrize("prof_key", [k for k in PROFILES if k != "300"])
 def test_under_the_critical_angle_the_strut_fails_angle_and_still_warns(synth, prof_key):
-    """v1.6 WP-B4 (2026-11-10): at 300-LFP (55°) and 300-NMC (69.1°) the 45° strut leans further than the ink stacks —
+    """v1.6 (2026-11-10): at 300-LFP (55°) and 300-NMC (69.1°) the 45° strut leans further than the ink stacks —
     ANGLE FAILs on its layers 1–49 / 1–27 (each step from the layer below) and the mesh overhang once; the STRUT_DROP
     WARN sits on the same layers (0–49 / 0–27) and is still said.  Nothing else fails: the cylinders and the wall print.
 
-    v1.6.0 (orchestrator, 2026-11-12): no SUPPORT on those layers.  WP-B4 wrote this before WP-A4's fix 3 (2026-11-11,
+    v1.6.0 (2026-11-12): no SUPPORT on those layers.  This was written before the fix 3 (2026-11-11,
     merged into 1.6.0b1): a drop whose step is already an ANGLE FAIL of its column is ANGLE's alone — SUPPORT does not
-    repeat it (Mike's wave-1 rule: "a moving drop of a leaning column is checked unless ANGLE already fails that
+    repeat it (the rule: "a moving drop of a leaning column is checked unless ANGLE already fails that
     step").  The drop still juts 2 / 3.59 µm a layer, over the 1.40 / 1.37 µm step (ours); ANGLE says so."""
     from ajslice.gui import adapters as A
     from ajslice.optimize.candidates import diagnose
@@ -252,10 +253,10 @@ def test_under_the_critical_angle_the_strut_fails_angle_and_still_warns(synth, p
 
 @pytest.mark.parametrize("prof_key", list(PROFILES))
 def test_the_single_drop_stays_drops_paths_and_lsp_unchanged(synth, prof_key, tmp_path):
-    """Mike: "a single drop strut, yes, thats fine" — the rule only adds the WARN."""
+    """A single-drop strut is fine — the rule only adds the WARN."""
     from ajslice.lisp.emit import emit_lisp
     from ajslice.slicer.growth import growth_ratios, passes_at
-    # v1.6 work-package / work-package (2026-11-10, D1, "Check the true section"): the leaning strut's n layers (50, 28 at 300-NMC; was
+    # v1.6 (2026-11-10, D1, "Check the true section"): the leaning strut's n layers (50, 28 at 300-NMC; was
     # the L post's 50) and the wall's (30, 17 at 300-NMC: its paths repeat to keep up with the layer height there —
     # `slicer.growth`); at 300-LFP / NMC the strut also FAILs ANGLE — the rule still only adds the WARN
     on, off = sliced(synth, prof_key).plan, sliced(synth, prof_key, rule=False).plan
@@ -297,10 +298,9 @@ def test_a_strut_its_drop_covers_fully_gets_no_new_warn(synth, name):
 
 @pytest.mark.parametrize("prof_key", list(PROFILES))
 def test_the_L_post_is_no_longer_a_strut_under_D1(synth, prof_key):
-    """v1.6 D1 (Mike 2026-11-10 11:49: "if the solid post was solid in the original stl then it should remain a solid
-    filled pillar") / WP-B3 (2026-11-10): the L post (arms 140 µm, 40 µm thick, 100 µm tall) is a compact upright section
+    """v1.6 D1 (a post that is solid in the original STL stays a solid filled pillar) / (2026-11-10): the L post (arms 140 µm, 40 µm thick, 100 µm tall) is a compact upright section
     whose one drop would sit in its notch — its centroid, 49.2 µm in from the outer corner on both sides, is off the
-    material (review T08) — and cover 59 % of it at D1's ArcR (62–63 % at WP-0's 45 µm cap; ours), under 75 %.  So it is
+    material — and cover 59 % of it at D1's ArcR (62–63 % at 45 µm cap; ours), under 75 %.  So it is
     no strut: no column and no STRUT_DROP; it prints as a wall, one path per layer, its 40 µm arms one bead wide and
     centred (the rules card's "one line wide" exception, said once), and every layer of it is covered (≥ 99 %; ours
     99.6 %)."""
@@ -340,7 +340,7 @@ def test_the_L_post_is_no_longer_a_strut_under_D1(synth, prof_key):
 @pytest.mark.parametrize("prof_key", list(PROFILES))
 def test_inspector_one_sentence_per_run_with_the_numbers(synth, prof_key):
     from ajslice.gui import adapters as A
-    # v1.6 work-package / work-package (2026-11-10, D1, "Check the true section"): the round strut leaning 45° at three presets — its
+    # v1.6 (2026-11-10, D1, "Check the true section"): the round strut leaning 45° at three presets — its
     # n layers (50; 28 at 300-NMC) and its numbers (71 %, ArcR 32.5 / 31.8 µm, a 90 µm disc; the L post's were 62 / 63 %,
     # ArcR 45 µm, 115 / 116 µm, 1.5: 66 %, 120); the verdict is "to check" where 45° prints (300), a FAIL under 300-LFP's
     # / NMC's critical angle (`test_under_the_critical_angle_the_strut_fails_angle_and_still_warns`)
@@ -366,7 +366,7 @@ def test_inspector_one_sentence_per_run_with_the_numbers(synth, prof_key):
     # WARN only: the verdict is "to check", and there is no "Optimize for AJ…" prompt
     if prints_45(prof_key):
         assert v.kind == "warn" and v.optimize is None and v.layer_counts == {"fail": 0, "warn": n}
-    else:                                                               # the strut's ANGLE FAIL leads (v1.6 work-package)
+    else:                                                               # the strut's ANGLE FAIL leads (v1.6)
         assert v.kind == "fail" and v.layer_counts == {"fail": n - 1, "warn": 1}
 
 
@@ -377,7 +377,7 @@ def test_layer_panel_says_it_with_this_layers_number(synth):
     st = H.layer_status_for(res)["statuses"]
     lv = A.layer_view(plan, 12, st, H.explain_for(res, plan, 12, st[12]), has_mesh=True)
     assert lv.status == "warn"
-    # v1.6 work-package / work-package (2026-11-10, D1, "Check the true section"): the leaning strut's 71 % (the L post's: 62 %);
+    # v1.6 (2026-11-10, D1, "Check the true section"): the leaning strut's 71 % (the L post's: 62 %);
     # layer 70 is above it (it ends at 49)
     assert lv.sentence == (f"A strut printed as one drop covers only {COVER_PCT['300']} % of its section — slow the "
                            "print speed well down at this layer.")
@@ -401,7 +401,7 @@ def test_cli_prints_the_sentence_and_the_time_note(synth, tmp_path, monkeypatch,
                "--scale", "1", "--out", "o", "--workers", "1"])
     out = capsys.readouterr().out.splitlines()
     assert rc == 0
-    # v1.6 work-package / work-package (2026-11-10, D1, "Check the true section"): the leaning strut (FIXTURE), its 50 layers at preset
+    # v1.6 (2026-11-10, D1, "Check the true section"): the leaning strut (FIXTURE), its 50 layers at preset
     # 300 (was the L post's)
     n = n_below(STRUT_TOP_MM, PROFILES["300"]())
     assert strut_sentence("300", n) in out                               # (the CLI run is at preset 300)
@@ -418,11 +418,11 @@ def test_optimizer_pane_never_shows_the_code_and_a_warn_never_fails(synth):
     diag = diagnose(res)
     assert diag.printable                                               # a WARN never fails a design
     rs = [r for r in diag.reasons if r.code == "STRUT_DROP"]
-    n = n_below(STRUT_TOP_MM, res.plan.profile)                         # v1.6 work-package / B4: the leaning strut, 0–49
+    n = n_below(STRUT_TOP_MM, res.plan.profile)                         # v1.6 / B4: the leaning strut, 0–49
     assert len(rs) == 1 and rs[0].severity == "warn" and (rs[0].k0, rs[0].k1) == (0, n - 1) == (0, 49)
     shown = P.fix_layers(rs[0].detail.get("plain") or "")              # what the optimizer pane shows (gui/optimizer)
     assert "strut_drop" not in shown.lower() and "STRUT" not in shown
-    # v1.1 F9 (QA3 defect 6): the share, as the slicer's own sentence says it
+    # v1.1 F9: the share, as the slicer's own sentence says it
     assert shown == P.strut_drop_lines(res.plan.flags)[0] and re.match(
         r"Layers 0–49: a strut printed as one drop covers only \d+ % of its section — slow the print speed well down at "
         r"these layers\.$", shown), shown

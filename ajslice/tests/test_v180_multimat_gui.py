@@ -129,7 +129,7 @@ def test_cli_parity_by_body_bar_posts(tmp_path, monkeypatch):
 
 
 # --------------------------------------------------------------------------- #
-# Refusals, cancellation, ZIP export, CLI developer
+# Refusals, cancellation, ZIP export, CLI builder
 # --------------------------------------------------------------------------- #
 def test_refusals_invalid_segments_and_bodies():
     stack = _stl("stack")

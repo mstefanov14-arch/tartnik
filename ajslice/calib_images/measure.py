@@ -237,6 +237,21 @@ def _measure_trace(img, reg, f, kind, opts) -> Measurement:
 # --------------------------------------------------------------------------- #
 # dispatcher
 # --------------------------------------------------------------------------- #
+def source_of(img: Image, reg: Registration, kind: str, height_map: Optional[HeightMap] = None,
+              tilt_deg: Optional[float] = None) -> str:
+    """What a measure reads from (the sheet's `source`, `types.SOURCES`): a height map's heights → its own source
+    ("native" exported height data, or "screenshot"); a side view's heights, leans and stands → "tilt" when the
+    camera's tilt is given, else "side"; anything else (widths, footprints, a side view's shaft diameter) → "sem" for
+    an image with an SEM pixel size in its metadata, else "optical"."""
+    if height_map is not None and kind in ("height", "thickness", "fwhm"):
+        return getattr(height_map, "source", "") or "screenshot"
+    if height_map is None and reg is not None and reg.view == "side" and kind != "diameter":
+        tilt = reg.tilt_deg if tilt_deg is None else tilt_deg
+        return "tilt" if tilt else "side"
+    md = getattr(img, "metadata", None) or {}
+    return "sem" if md.get("pixel_size_m") else "optical"
+
+
 def measure(img: Image, reg: Registration, feature: Union[DesignFeature, str], kind: str, *,
             height_map: Optional[HeightMap] = None, dark: bool = True, **opts) -> Measurement:
     """Measure `kind` (a MEASURE_KINDS key) of one feature, located through `reg`.
@@ -245,7 +260,16 @@ def measure(img: Image, reg: Registration, feature: Union[DesignFeature, str], k
     `tilt_deg` (side views: camera tilt from horizontal, heights ÷ cos; default 0 → the caveat note),
     `substrate_ring_um` (height maps: the reference ring outside a pad / pillar), `base_y_px` (side views: the
     substrate line if known).  A feature this image cannot show (wrong view, out of frame) returns value None,
-    confidence 0 and a note saying why — never a guess."""
+    confidence 0 and a note saying why — never a guess.  The result's `source` says what it was read from
+    (`source_of`)."""
+    m = _measure(img, reg, feature, kind, height_map=height_map, dark=dark, **opts)
+    if not m.source:
+        m.source = source_of(img, reg, m.measure, height_map, opts.get("tilt_deg"))
+    return m
+
+
+def _measure(img: Image, reg: Registration, feature: Union[DesignFeature, str], kind: str, *,
+             height_map: Optional[HeightMap] = None, dark: bool = True, **opts) -> Measurement:
     f = reg.feature_map.get(feature) if isinstance(feature, str) else feature
     if kind not in MEASURE_KINDS:
         raise ValueError(f"unknown measure {kind!r} (one of {', '.join(MEASURE_KINDS)})")
@@ -298,4 +322,4 @@ def measure_all(img: Image, reg: Registration, *, view: Optional[str] = None, he
     return out
 
 
-__all__ = ["ACCEPT_CONFIDENCE", "EXPECT_W_UM", "PROFILE_UM", "kinds_for", "measure", "measure_all"]
+__all__ = ["ACCEPT_CONFIDENCE", "EXPECT_W_UM", "PROFILE_UM", "kinds_for", "measure", "measure_all", "source_of"]

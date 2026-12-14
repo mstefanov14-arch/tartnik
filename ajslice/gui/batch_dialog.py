@@ -1,5 +1,5 @@
 """
-ajslice.gui.batch_dialog — v1.1 F (module): *Batch…* — slice or optimize several STLs with the ACTIVE profile
+ajslice.gui.batch_dialog — v1.1 F: *Batch…* — slice or optimize several STLs with the ACTIVE profile
 (the header preset and your values) and one size, each file in its own process (`ajslice.batch.run_batch` on a
 worker thread), with a progress row per file, Cancel, and the summary (batch_summary.html) opened when done.
 Nothing is written per file unless "Keep each file's outputs" is ticked; the input folders are never written to.
@@ -19,9 +19,9 @@ from .. import batch as B
 from .sheets import Sheet
 from .widgets import Button, NumberField, SegmentedControl, TagLabel, label, overline
 
-# v1.6 work-package (Q7): the file dialog does not offer 3MF (no reader is shipped for it)
+# v1.6: the file dialog does not offer 3MF (no reader is shipped for it)
 MESH_FILTER = "Meshes (" + " ".join(f"*{s}" for s in B.MESH_SUFFIXES if s != ".3mf") + ");;All files (*)"
-#: process rule: "try to maintain a height of about 500 microns and width of no more than 8mm" (user-editable)
+#: about 500 µm tall and at most 8 mm wide (user-editable)
 DEFAULT_MAX_HEIGHT_UM = 500.0
 DEFAULT_MAX_WIDTH_UM = 8000.0
 STATUS_TEXT = {"pending": "waiting", "running": "running", "done": "done", "error": "error", "timeout": "timed out",
@@ -126,7 +126,7 @@ class BatchSheet(Sheet):
         self.max_w = NumberField(minimum=1, maximum=1e6, step=500, decimals=1, optional=True, unit="µm",
                                  value=DEFAULT_MAX_WIDTH_UM, placeholder="—")
         g.addWidget(self.max_w, 1, 3)
-        self.auto_scale = QCheckBox("Auto-scale instead")         # v1.3 (item 3): ≤ 6 words; the rest is the tip
+        self.auto_scale = QCheckBox("Auto-scale instead")         # v1.3: ≤ 6 words; the rest is the tip
         self.auto_scale.setToolTip("Slice only: each model at its suggested printable scale, instead of the size "
                                    "below.")
         self.auto_scale.toggled.connect(lambda _on: self._sync())
@@ -135,7 +135,7 @@ class BatchSheet(Sheet):
         self.body.addLayout(g)
         self.size_note = label("Size defaults: about 500 µm tall and at most 8 mm wide; editable.", "caption", wrap=True)
         self.body.addWidget(self.size_note)
-        prow = QHBoxLayout()                           # v1.3 (item 3): one line + the ASSUMED badge; the rest
+        prow = QHBoxLayout()                           # v1.3: one line + the ASSUMED badge; the rest
         prow.setSpacing(8)                             # (where the values come from) is its tooltip
         self.profile_lbl = label("", "muted")
         prow.addWidget(self.profile_lbl, 0)
@@ -158,7 +158,7 @@ class BatchSheet(Sheet):
         self.out_btn.clicked.connect(self.choose_out)
         orow.addWidget(self.out_btn)
         self.body.addLayout(orow)
-        self.export = QCheckBox("Keep each file's outputs")          # v1.3 (item 3): ≤ 6 words; the rest: tooltip
+        self.export = QCheckBox("Keep each file's outputs")          # v1.3: ≤ 6 words; the rest: tooltip
         self.export.setToolTip("Each file's .lsp, summary and pending print record in its own sub-folder of the "
                                "output folder.")
         self.body.addWidget(self.export)
@@ -250,11 +250,13 @@ class BatchSheet(Sheet):
                            profile=profile_flags(prof), size=size, export=self.export.isChecked())
 
     def _profile_line(self) -> str:
-        """The active profile in one line: "Active profile: 300 · droplet 30 µm · layer 2 µm · critical angle 40°"."""
+        """The active profile in one line: "Active profile: 300 · arc diameter 30 µm · layer 2 µm · critical angle
+        40°"."""
         prof = self._profile()
         if prof is None:
             return "No valid profile — fix the settings first."
-        return (f"Active profile: {prof.nozzle_um} · droplet {prof.droplet_um:g} µm · layer {prof.layer_height_um:g} µm"
+        return (f"Active profile: {prof.nozzle_um} · arc diameter {prof.arc_diameter_um:g} µm · layer "
+                f"{prof.layer_height_um:g} µm"
                 f" · critical angle {prof.critical_angle_deg:g}°")
 
     def _profile_text(self) -> str:
@@ -262,9 +264,9 @@ class BatchSheet(Sheet):
         if prof is None:
             return "No valid profile — fix the settings first."
         sup = set(prof.user_supplied or ())
-        parts = [f"{'droplet'} {prof.droplet_um:g} µm", f"layer {prof.layer_height_um:g} µm [ASSUMED]",
+        parts = [f"{'arc diameter'} {prof.arc_diameter_um:g} µm", f"layer {prof.layer_height_um:g} µm [ASSUMED]",
                  f"critical angle {prof.critical_angle_deg:g}°"]
-        yours = [f for f in ("droplet_um", "layer_height_um", "critical_angle_deg") if f in sup]
+        yours = [f for f in ("arc_diameter_um", "layer_height_um", "critical_angle_deg") if f in sup]
         return (f"Active profile (the header preset and your values, as the slice uses them): preset "
                 f"{prof.preset_label or prof.nozzle_um} · " + " · ".join(parts)
                 + (f" — yours: {', '.join(y.split('_')[0] for y in yours)}" if yours else " — all from the preset"))
@@ -301,7 +303,7 @@ class BatchSheet(Sheet):
         if self._profile() is None:
             return "No valid profile — fix the settings first."
         if not self._confirmed():
-            return "Confirm your droplet, layer height and critical angle first (Settings › Process › These are my " \
+            return "Confirm your arc diameter, layer height and critical angle first (Settings › Process › These are my " \
                    "values) — a batch uses them for every file."
         return None
 
@@ -341,6 +343,8 @@ class BatchSheet(Sheet):
             self.bridge.finished.emit(rep, err)
         self._thread = threading.Thread(target=work, name="ajslice-batch", daemon=True)
         self._thread.start()
+        from .tasks import track
+        track(self._thread, self._cancel.set)       # 1.9: the app's teardown cancels a running batch and waits for it
         self._sync()
         return True
 

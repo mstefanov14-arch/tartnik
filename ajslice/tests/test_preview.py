@@ -171,7 +171,7 @@ def test_column_red_only_on_its_failing_layers(profile):
     from ajslice.preview import plan_figure_3d
     plan = _mid_lean_plan(profile)
     c, idx = plan.columns[0], index_flags(plan)
-    # 2026-12-03 (1.8 F2, design rule, triage item 4): a drop column's step past the allowed step is a warning while the
+    # 2026-12-03 (1.8 F2): a drop column's step past the allowed step is a warning while the
     # column over the last 2-5 layers stays within the angle (RULES P-4, as any section): the lean's first three steps
     # (k 11-13, 1.46 allowed steps each, the vertical column below them) are WARN, k 14-20 FAIL (was FAIL on 11-20)
     assert [k for k in range(30) if column_status(c, k, idx) == "fail"] == list(range(14, 21))
@@ -366,7 +366,7 @@ def test_plan_figure_3d_draws_failure_ranges_as_bands(grid_plan, wavy_plan):
     assert not any(n.startswith("wall polyline") for n in names)
 
 
-# ----------------------------------------------------------------- v0.4: 3D build-up view (module, V1)
+# ----------------------------------------------------------------- v0.4: 3D build-up view (V1)
 def _statuses(n, fail=(), warn=()):
     from ajslice.progress import LayerStatus
     return [LayerStatus(k=k, z_mm=(k + 0.5) * 0.002, severity="fail" if k in fail else "warn" if k in warn else "ok",
@@ -547,7 +547,7 @@ def test_buildup_on_a_large_synthetic_plan_stays_within_the_budget(profile):
     assert data.raw_points == 450 * 20 * 300
     per_k = int(data.off[450] - data.off[449])
     assert info["points"] <= MAX_POINTS + per_k
-    # T-c (process rule, design rule; changed 2026-11-14): "built < 60 s, figure < 5 s" became the work done — the
+    # (changed 2026-11-14): "built < 60 s, figure < 5 s" became the work done — the
     # figure draws every stride-th layer below k, not all 449, and sends fewer points than the arrays hold; the
     # seconds are printed, not asserted
     assert info["stride"] > 1 and info["shown"] == len(range(0, 449, info["stride"])) < 449
@@ -583,7 +583,7 @@ def test_explain_png_draws_the_spots_worst_first_and_is_not_square(profile, tmp_
     from ajslice.preview.explain_view import explain_png, ordered_spots, spot_rows
     ex = _explain_fixture(profile)
     assert [s.protrusion_um for s in ordered_spots(ex)] == [1.0, 5.0]       # explain_layer's own order is kept
-    ex.spots.reverse()                                                      # module lists the worst first
+    ex.spots.reverse()                                                      # Lists the worst first
     rows = spot_rows(ex)
     assert [r["spot"] for r in rows] == [1, 2] and rows[0]["reaches_beyond_k-1_um"] == 5.0
     assert rows[0]["past_the_allowed_step_um"] == pytest.approx(5.0 - ex.allowed_step_um, abs=0.01)
@@ -601,7 +601,7 @@ def test_explain_png_draws_the_spots_worst_first_and_is_not_square(profile, tmp_
 
 
 def test_explain_png_and_rows_with_a_spot_that_has_nothing_below(profile):
-    """A floating spot (builder S: nothing within reach on layer k-1) carries an infinite protrusion: shown as
+    """A floating spot (nothing within reach on layer k-1) carries an infinite protrusion: shown as
     'nothing below', never as 'inf' or a crash."""
     from shapely.geometry import box
     from ajslice.explain import LayerExplain, OverhangSpot

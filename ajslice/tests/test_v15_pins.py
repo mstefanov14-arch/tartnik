@@ -1,4 +1,4 @@
-"""v1.5 pins (Mike 2026-11-09 11:51) on SYNTHETIC parts: the wall under a loop is the loop's fullest slice extruded up
+"""v1.5 pins on SYNTHETIC parts: the wall under a loop is the loop's fullest slice extruded up
 from the base (P1), the pad is at most 10 layers (P2), and a pin wider than one solid Arc is a traced circular print
 (P3)."""
 from __future__ import annotations
@@ -33,7 +33,7 @@ def _loop_part(new, rep):
 
 
 def test_the_wall_under_the_loop_is_the_fullest_slice_extruded(run, p300):
-    """Mike 11:51: "up to the fullest slice so its an even layer" — from layer 0 to the ring's fullest layer the loop
+    """Up to the fullest slice, so it is an even layer — from layer 0 to the ring's fullest layer the loop
     part's material round the hole is one and the same ring (the ring's legs no longer show below it)."""
     from ajslice.optimize.pins import PAD_L
     st, new, rep = run
@@ -58,7 +58,7 @@ def test_the_pad_is_at_most_ten_layers(run, p300):
 
 
 def test_a_wide_pin_is_a_traced_circular_print(run, p300):
-    """Mike 11:51: "a circular print, or a pillar like we have on our test coupons, depending on the size" — the
+    """A circular print, or a pillar as on the test coupons, depending on the size — the
     ring's 210 µm pin is too wide for one solid Arc, so the stack tells the slicer to trace it where it prints."""
     st, new, rep = run
     tr = new.meta.get("traced")
@@ -77,8 +77,8 @@ def _assembled(rep):
 
 
 def test_each_pin_is_measured_as_printed(run, p300):
-    """Mike 09:33: "pillar tolerances versus the hole, as the model vs the 'as printed' geometry make it look quite
-    different" (P4) — the pin's deposit against its hole's deposit after the slice: the pin keeps the clearance as
+    """The pillar's tolerance against the hole, as the model and the as-printed geometry look quite different
+    (P4) — the pin's deposit against its hole's deposit after the slice: the pin keeps the clearance as
     printed, and the link says so."""
     from ajslice.optimize.pins import FIT_TOL_UM, pin_clearance_mm
     st, new, rep = run
@@ -118,10 +118,9 @@ def test_a_pin_short_as_printed_is_narrowed(p300, monkeypatch):
 
 
 def test_a_pin_that_never_fits_as_printed_stays_and_warns(p300, monkeypatch):
-    """P4, changed 2026-11-14 by Mike's decision (11:59: "too pessimistic, pillars CAN be made at as little as 20-30
-    microns in diameter if printing silver for instance. Don't overfit to our preset-inks. Use the "as-defined" layer
-    as the no-go. So it might be too tight for LFP, but could work perfectly fine for others."; asked how a pin's fit is
-    then judged: "As designed, warn if tight"). Was: still short after the narrowing rounds → the link prints loose
+    """P4, changed 2026-11-14 (too pessimistic: pillars can be as thin as 20–30 µm, printing silver for instance;
+    nothing is fitted to the preset inks; the as-defined layer is the no-go — too tight for LFP may be fine for
+    others; a pin's fit is judged as designed, with a warning when tight). Was: still short after the narrowing rounds → the link prints loose
     and says why. Now: the narrowing rounds still run, then the pin STAYS (it fits as designed) and its link says, with
     the numbers, that the preset's estimate calls it tight — never a FAIL either way."""
     import ajslice.optimize.pins as P

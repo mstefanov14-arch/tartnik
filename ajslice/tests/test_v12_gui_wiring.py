@@ -1,4 +1,4 @@
-"""v1.2 (parent): the High surface area build score panel and the battery check on the lattice card."""
+"""v1.2: the High surface area build score panel and the battery check on the lattice card."""
 import os
 
 import pytest

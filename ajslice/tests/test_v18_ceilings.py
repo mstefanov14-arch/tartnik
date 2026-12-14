@@ -1,8 +1,8 @@
-"""1.8 (package F3, D-170; triage item 5; RULES B-6; `docs/v1.8/CEILINGS.md`): a ceiling over open space is told
+"""1.8 (package F3; RULES B-6; `docs/v1.8/CEILINGS.md`): a ceiling over open space is told
 apart from the flat ceiling of a sealed hollow — as a fact on the SUPPORT flag (``ajslice_ceiling``: "open" /
 "sealed"; ``ajslice_bridge``: "hole" / "between" / "around") and in its plain words — and no verdict changes.
 
-SYNTHETIC shapes built here as section stacks (nothing is read from a file), at preset 300 (Mike's values: 30 µm
+SYNTHETIC shapes built here as section stacks (nothing is read from a file), at preset 300 (the values: 30 µm
 droplet, 2 µm layer, 40°) and at preset 300-LFP: a tabletop on two walls (open at both ends), the same closed at one
 end, the sealed cavity with a flat roof, a hole through the block with a flat top (seen in the yz plane), a bridge
 between two towers, an arch that closes within the angle (no FAIL: F1), a cup roofed over half its mouth, a sealed
@@ -61,7 +61,7 @@ def ring_cavity(p) -> SectionStack:
     return stack([outer] * 20 + [ring] * 40 + [outer] * 10, p, "SYNTH_ring_cavity")
 
 
-#: name → (developer, the ceiling the rule names, the FAIL layer of the ceiling — None: no SUPPORT FAIL)
+#: name → (builder, the ceiling the rule names, the FAIL layer of the ceiling — None: no SUPPORT FAIL)
 SHAPES = {
     "table": (table, "open", 50),
     "table_closed_end": (lambda p: table(p, True), "open", 50),

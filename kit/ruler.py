@@ -28,7 +28,7 @@ Usage (PYTHONPATH=<tree>; heavy runs under the machine's lock, rule E-10):
   python kit/ruler.py table DIR... --out FILE.md           the cost tables over finished runs
 A spec: {"run_id", "kind": "slice" | "optimize", "model": STL, "height_um" | "scale", "preset": "300" | "300-LFP" | …,
 "out": DIR, "limit_s": seconds (the campaign's time limit), "save": "benchy" (keep the per-layer polygons and every
-design), "cprofile": false}.  Preset "300" runs with user/process values typed (droplet 30 µm, layer 2 µm, critical 40°);
+design), "cprofile": false}.  Preset "300" runs with the values typed (droplet 30 µm, layer 2 µm, critical 40°);
 other presets with their own values.
 """
 from __future__ import annotations
@@ -54,7 +54,7 @@ from typing import Any, Callable, Optional
 REPO = Path(__file__).resolve().parents[1]
 #: rows.csv is rewritten at most this often while a run goes (ours)
 FLUSH_EVERY_S = 15.0
-#: user/process values for preset 300 (the 1.6.0 baselines' runs; joint_scorecard.PRESET_FLAGS)
+#: The values for preset 300 (the 1.6.0 baselines' runs; joint_scorecard.PRESET_FLAGS)
 USER_300 = dict(critical_angle_deg=40.0, layer_height_um=2.0, droplet_um=30.0)
 
 # --------------------------------------------------------------------------------------------- the stages
@@ -917,27 +917,22 @@ def _alive(pid: int) -> bool:
         return False
     if os.name == "nt":
         import ctypes
-        from ctypes import wintypes
-
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        # Avoid os.kill(pid, 0) on Windows (sends CTRL_C_EVENT to console group)
-        handle = kernel32.OpenProcess(0x1000, False, int(pid))
-        if not handle:
-            return ctypes.get_last_error() == 5
+        h = ctypes.windll.kernel32.OpenProcess(0x1000, False, int(pid))
+        if not h:
+            return False
         try:
-            code = wintypes.DWORD()
-            if kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
-                return code.value == 259
-            return True
+            code = ctypes.c_ulong()
+            ok = ctypes.windll.kernel32.GetExitCodeProcess(h, ctypes.byref(code))
+            return bool(ok and code.value == 259)
         finally:
-            kernel32.CloseHandle(handle)
+            ctypes.windll.kernel32.CloseHandle(h)
     try:
         os.kill(pid, 0)
-        return True
     except ProcessLookupError:
         return False
     except PermissionError:
         return True
+    return True
 
 
 def _claim(rd: Path) -> bool:
@@ -1018,9 +1013,9 @@ def campaign(plan: list, out: Path, wrap: list, workers: int = 1) -> None:
 
 
 # --------------------------------------------------------------------------------------------- the wave-1 plans
-TEST_INPUTS = Path("/mnt/user-data/uploads/Claude-PhD-Agentic-Workflow/tools/ajslice/test_inputs")
+TEST_INPUTS = Path("test_inputs")         # the third-party test models' folder (never in the repository)
 PRESETS_2 = ("300", "300-LFP")
-#: run list item 1: 20 synthetic models over fixtures/synthetic* (folder, file stem, height µm or None = native)
+#: run list: 20 synthetic models over fixtures/synthetic* (folder, file stem, height µm or None = native)
 SYNTH_20 = [("synthetic", "SYNTH_cyl_tilt30_d60_h400", None), ("synthetic", "SYNTH_cyl_oblique60_d60_h400", None),
             ("synthetic", "SYNTH_strut_drop_lean45_h100", None), ("synthetic", "SYNTH_bowl30_w50_h100", None),
             ("synthetic", "SYNTH_wall_w100_l1000_h100", None), ("synthetic", "SYNTH_minscale_two_prisms", None),
@@ -1031,7 +1026,7 @@ SYNTH_20 = [("synthetic", "SYNTH_cyl_tilt30_d60_h400", None), ("synthetic", "SYN
             ("synthetic_v160", "SYNTH_v160_mug", 400), ("synthetic_v160", "SYNTH_v160_gear", 200),
             ("synthetic_v160", "SYNTH_v160_frustum_out41", None), ("synthetic_v160", "SYNTH_v160_tee", None),
             ("synthetic_v170", "SYNTH_v170_ball_socket", None), ("synthetic_v170", "SYNTH_v170_tilted_bore", None)]
-#: run list item 2: 8 linked models with the optimizer at ×1 (7 of kit/joint_scorecard.py's 24, and "chain3_flat":
+#: run list: 8 linked models with the optimizer at ×1 (7 of kit/joint_scorecard.py's 24, and "chain3_flat":
 #: not one of the 24 by that name — taken as SYNTH_v160_chain3 at 300 µm, the three rings that lie flat [VERIFY])
 LINKED_8 = [("synthetic_v170", "SYNTH_v170_kr_base", 300), ("synthetic_v170", "SYNTH_v170_kr_vwidth300", 300),
             ("synthetic_v170", "SYNTH_v170_kr_wire55", 300), ("synthetic_v170", "SYNTH_v170_two_wires_one_loop", 300),
@@ -1058,7 +1053,7 @@ def wave1_plans() -> dict[str, list]:
     plans["eiffel"] = [sp(f"eiffel_750__{p}", "slice", fx / "optimizer" / "synthetic" / "SYNTH_truss_tower.stl", 750, p, 900) for p in PRESETS_2]
     plans["m"] = [sp("SYNTH_v170_chain3_tilt20__x1.5__300-LFP", "optimize", fx / "synthetic_v170" /
                      "SYNTH_v170_chain3_tilt20.stl", 450, "300-LFP", 600, console=True)]
-    plans["mike"] = [sp(f"{stem}_{h}__{p}", "slice", TEST_INPUTS / f"{stem}.stl", h, p, 300)
+    plans["models"] = [sp(f"{stem}_{h}__{p}", "slice", TEST_INPUTS / f"{stem}.stl", h, p, 300)
                      for stem, h in (("UniversalCableHolder_3_slots", 300), ("trashbin", 500)) for p in PRESETS_2]
     plans["benchy"] = [sp(f"benchy_slice_{p}", "slice", TEST_INPUTS / "3DBenchy.stl", 500, p, 900, save="benchy")
                        for p in PRESETS_2] + \

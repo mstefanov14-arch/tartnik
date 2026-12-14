@@ -1,12 +1,11 @@
 """
-v1.0 abstraction (builder B4): G3 abstract_members (Eiffel: solid legs, re-angled struts, a pointed spire pillar),
+v1.0 abstraction: G3 abstract_members (Eiffel: solid legs, re-angled struts, a pointed spire pillar),
 G4 lowpoly_rigid (manta option a), G5 articulate_chevron (manta option b: chevron joints), G6 the joint coupon.
 
-Mike 2026-10-31: "remove individual truss elements and make solid printed legs, that build at the critical angle. The
-tip would still have a failed angle, so it should make a pointed angled strut to make an equivalent look"; "a low
-polygon design with angles sufficient for printing, which are joined instead of linked"; "angled struts, maybe
-"chevron" style of linking bodies around eachother, so the supports have a hollow space below to link through, but are
-still printable?"; "Sure, make a joint coupon for testing".  Only SYNTHETIC fixtures (fixtures/optimizer/synthetic) at
+The Eiffel's truss elements become solid printed legs at the critical angle, its tip a pointed angled strut that
+looks the same; a low-polygon design with angles that print, joined instead of linked; angled struts, a "chevron"
+style of linking bodies around each other so the supports have a hollow space below to link through and still
+print; and a joint coupon for testing.  Only SYNTHETIC fixtures (fixtures/optimizer/synthetic) at
 ~500 µm tall / ≤ 8 mm wide with the 300-LFP preset.  The operator runs are module-scoped (computed once).
 """
 from __future__ import annotations
@@ -185,7 +184,7 @@ def _front_gaps(section, axis=0):
 
 
 def test_g3_tower_keeps_its_leg_openings_in_the_front_and_side_silhouettes(tower, lfp):
-    # maintainer / coordinator: supports come down onto the legs only — the arch between the legs stays open in the front
+    # supports come down onto the legs only — the arch between the legs stays open in the front
     # and side views (a pointed arch the supports can stand around), still with 0 FAIL (test above)
     from ajslice.optimize.skeleton import silhouette_openings
     new, L = tower["new"], lfp.line_width_mm
@@ -301,7 +300,7 @@ def test_g5_link_pair_prints_and_metal_is_thinner(link, lfp):
 
 
 def test_g5_uses_the_measured_arch_span(link, lfp):
-    # QA m4: joint_max_span_um (the joint coupon's widest standing arch) constrains G5 — an arch that would span more
+    # Joint_max_span_um (the joint coupon's widest standing arch) constrains G5 — an arch that would span more
     # is fused with that reason; without it (the link fixture) the link pair keeps its captured joint
     from ajslice.optimize.joints import articulate_chevron
     assert link["rep"].elements_after["joints"] == 1
@@ -309,7 +308,7 @@ def test_g5_uses_the_measured_arch_span(link, lfp):
     assert "arch span" in span
     narrow = ProcessProfile.from_nozzle("300-LFP", joint_max_span_um=100.0)
     new, rep = articulate_chevron(link["stack"], narrow)
-    # v1.3 (item 1, 2026-11-06): the Jointed design never fuses a link — the too-wide arch is not a joint and the two
+    # v1.3 (2026-11-06): the Jointed design never fuses a link — the too-wide arch is not a joint and the two
     # parts stay separate, as designed (they come apart in the original), with that reason in the link's Why.  Was:
     # joints == 0, fused_links == 1, "fused rigidly" in the summary
     assert rep.elements_after["moving_links"] == 0 and rep.elements_after["fused_links"] == 0
@@ -487,7 +486,7 @@ def test_operators_stop_when_cancelled(lfp, link):
 
 def test_g5_gap_buffer_covers_geos_input_simplification():
     # GEOS simplifies a ring by ~1 % of the buffer distance before it offsets it: a buffer of exactly g fell 0.33 µm
-    # short of 161 µm at a small bump on user/process manta — `_outer` pads for it
+    # short of 161 µm at a small bump on the manta — `_outer` pads for it
     from ajslice.optimize.joints import QUAD, _outer
     g = 0.16115
     ring = shapely.Polygon([(0, 0), (0.5, 0), (0.5, 0.2), (0.2501, 0.2), (0.25, 0.2008), (0.2499, 0.2), (0, 0.2)])
@@ -686,7 +685,7 @@ def test_g6_sheet_map_fit_round_trip(coupon):
 
 
 def test_g6_cli_fits_the_joint_sheet_into_a_preset_table(tmp_path, capsys):
-    # QA m3: `gen joint-coupon --fit SHEET --base PRESET --id NAME --out my_nozzles.json`, as calibrate-fit does
+    # `gen joint-coupon --fit SHEET --base PRESET --id NAME --out my_nozzles.json`, as calibrate-fit does
     import csv
     import io
     import json

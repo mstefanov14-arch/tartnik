@@ -43,6 +43,7 @@ reference/cli
 reference/presets
 reference/api
 reference/assumptions
+reference/echem-parameters
 reference/glossary
 ```
 

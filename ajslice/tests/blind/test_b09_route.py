@@ -83,3 +83,8 @@ def test_console_and_readme_route_no_dxf_step():
     route = readme.split("## The lab route")[1].split("##")[0]
     assert _in_order(route, ["AutoCAD", "APPLOAD", "VMTools extension", ".prg"])
     assert "never appears in this route" in route
+    cpath = _bt.REPO / "cowork" / "ajslice.md"
+    if not cpath.exists():
+        pytest.skip("Internal cowork/ajslice.md excluded from public repository")
+    console = cpath.read_text(encoding="utf-8")
+    assert "Never offer DXF as a route" in console

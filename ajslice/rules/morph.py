@@ -1,4 +1,4 @@
-"""ajslice.rules.morph — the printability calculus as small operations on layer sets (docs/v1.8/PRINTABILITY_CALCULUS.md).
+"""ajslice.rules.morph — the printability calculus as small operations on layer sets (docs/explanation/slicing-and-rules.md).
 
 Each function is pure: shapely geometries in (millimetres, as the rest of the package), geometries or numbers out.
 Every process value — the allowed step δ, the droplet, the line width, the minimum trace, the clearance — is an
@@ -7,7 +7,7 @@ the same thing today, so a caller never types one.  No function here reads a num
 module-level numbers, `ROTATION_TOL_UM` and `IDEMPOTENCE_TOL_SAGITTAS`, are the tolerances the tests of this module
 measured (registered in `ajslice/assumptions.py`; read by the tests only).
 
-Nothing in the program calls this module yet (wave 2, package D4: built and compared, `docs/v1.8/MORPH_AGREEMENT.md`;
+Nothing in the program calls this module yet (package D4: built and compared, `docs/explanation/slicing-and-rules.md`;
 a later package replaces a check only where that table says the two agree on every layer).
 
 Conventions (as the existing code where it does the same thing):
@@ -239,7 +239,7 @@ def support_spots(layer, below, step: float, windows: Sequence, *, flat_factor: 
     the code drops the "numerical sliver" (slicer/support.py:683-684).  `slicer.support._support_layer`
     (slicer/support.py:590-757) does the same with sampled distances, and grows by min(δ, d / 2).
 
-    1.8 (design rule, `docs/v1.8/CLOSINGS.md`): `closed` = the gaps of layer k narrower than one trace that it prints over
+    1.8 (`docs/explanation/slicing-and-rules.md`): `closed` = the gaps of layer k narrower than one trace that it prints over
     (`closing_gaps`).  Below a layer, what of a spot lies in one is the last gap of a closing — the trace closes it by
     itself — and is taken out; the rest is judged as above, its edge read on the layer with those gaps open."""
     band = support_band(below, step, quad_segs=quad_segs)
@@ -318,7 +318,7 @@ def subtrace_holes(poly, trace: float, *, islands: Optional[Sequence] = None, qu
 
     * ``islands=None`` — the code's rule (`slicer.slice.close_subtrace_holes`, slicer/slice.py:869-895): each hole is
       measured as the polygon of its ring, islands inside it included;
-    * ``islands=[…]`` (the other polygons of the layer) — the calculus's rule (§4, §10 item 2): the gap is the ring
+    * ``islands=[…]`` (the other polygons of the layer) — the calculus's rule (§4, §10): the gap is the ring
       less the islands inside it, narrower than t when an erosion by t / 2 leaves nothing of it (needs `quad_segs`
       and `area_eps`)."""
     out = []
@@ -338,24 +338,30 @@ def subtrace_holes(poly, trace: float, *, islands: Optional[Sequence] = None, qu
     return out
 
 
-def closing_gaps(polys: Sequence, trace: float, *, quad_segs: int, area_eps: float):
+def closing_gaps(polys: Sequence, trace: float, *, quad_segs: int, area_eps: float, same_body=None):
     """The gaps of one layer (its polygons, the slicer's sections before the hole rule) narrower than the minimum
-    trace t, which the trace prints over (calculus §4, triage items 1 and 2, `docs/v1.8/CLOSINGS.md`), as one
+    trace t, which the trace prints over (calculus §4, triage items 1 and 2, `docs/explanation/slicing-and-rules.md`), as one
     geometry or None: for each hole of each polygon, the hole less the other polygons lying in it (the ring round an
     island is the gap); it is narrower than t when the code's whole-polygon test says so (`subtrace_polygon`) for a
     hole with no island, or when an erosion by t / 2 leaves nothing of the ring.  Built on shapely alone (with the
     code's predicate for holes without islands), not on `slicer.slice.close_subtrace_holes`, so the two can be
-    compared."""
-    ps = [q for q in polys if q is not None and not q.is_empty]
+    compared.  1.9 (W25): ``same_body(i, j)`` (indices into `polys`), when given, is the one-body test of the ring rule
+    (1.8 F1b): a ring is a gap only when every island in it is the same body as the polygon round it
+    (`closing_gaps_stack` gives it from the stack); None = no body test (one layer alone)."""
+    idx = [n for n, q in enumerate(polys) if q is not None and not q.is_empty]
+    ps = [polys[n] for n in idx]
     out = []
     for i, p in enumerate(ps):
         for ring in p.interiors:
             h = Polygon(ring)
-            inner = [Polygon(q.exterior) for j, q in enumerate(ps) if j != i and h.contains(q)]
+            ins = [j for j, q in enumerate(ps) if j != i and h.contains(q)]
+            inner = [Polygon(ps[j].exterior) for j in ins]
             if not inner:
                 if h.area <= 0 or subtrace_polygon(h, trace):
                     out.append(h)
                 continue
+            if same_body is not None and not all(same_body(idx[i], idx[j]) for j in ins):
+                continue                                   # a ring between two bodies is left as drawn
             gap = h.difference(union(inner))
             if gap.is_empty or gap.area <= area_eps:
                 continue
@@ -363,6 +369,46 @@ def closing_gaps(polys: Sequence, trace: float, *, quad_segs: int, area_eps: flo
             if core is None or core.area <= 1e-6 * gap.area:
                 out.append(gap)
     return union(out)
+
+
+def bodies_of(layers: Sequence, *, area_eps: float) -> dict:
+    """{(k, i): body id} for polygon i of ``layers[k]`` (lists of polygons, k = list index): polygons of neighbouring
+    layers whose overlap has area above `area_eps` are one body — the plain overlap of the island graph (step 0), the
+    rule `optimize.skeleton.section_bodies` and `slicer.classify._bodies` join sections by; computed here with shapely
+    alone, not with `slicer.slice._polygon_bodies`."""
+    parent: dict = {}
+
+    def find(a):
+        while parent.setdefault(a, a) != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+    for k, ps in enumerate(layers):
+        for i in range(len(ps)):
+            find((k, i))
+        if k == 0:
+            continue
+        lo = [q for q in layers[k - 1]]
+        if not lo or not ps:
+            continue
+        tree = shapely.STRtree(lo)
+        for i, q in enumerate(ps):
+            for j in sorted(int(x) for x in tree.query(q, predicate="intersects")):
+                if q.intersection(lo[j]).area > area_eps:
+                    ra, rb = find((k, i)), find((k - 1, j))
+                    if ra != rb:
+                        parent[max(ra, rb)] = min(ra, rb)
+    return {key: find(key) for key in list(parent)}
+
+
+def closing_gaps_stack(layers: Sequence, trace: float, *, quad_segs: int, area_eps: float) -> list:
+    """`closing_gaps` of every layer of a stack (``layers[k]`` = its polygons) with the ring rule's one-body test
+    (1.8 F1b; 1.9 W25): a ring round islands is a gap only when every island in it is the same body as the polygon
+    round it (`bodies_of`); a hole with no island is judged alone, as before.  A list of geometries or None."""
+    ls = [[q for q in (ps or []) if q is not None and not q.is_empty] for ps in layers]
+    body = bodies_of(ls, area_eps=area_eps)
+    return [closing_gaps(ps, trace, quad_segs=quad_segs, area_eps=area_eps,
+                         same_body=lambda i, j, k=k: body[(k, i)] == body[(k, j)]) for k, ps in enumerate(ls)]
 
 
 # ---------------------------------------------------------------------------------------------- gaps

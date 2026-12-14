@@ -6,6 +6,7 @@ internals; only the CLI (subprocess) and, where a test needs the in-memory pipel
 Units: mm in meshes (the tool's internal unit), µm in CLI arguments.  Every mesh is SYNTHETIC test
 geometry (file prefix BT_SYNTH_), never data.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import json
@@ -21,7 +22,7 @@ import numpy as np
 import trimesh
 
 REPO = Path(__file__).resolve().parents[3]
-# parent edit 2026-10-25 (v0.4): one scratch folder per checkout, so parallel worktrees / builders never share it
+# edit 2026-10-25 (v0.4): one scratch folder per checkout, so parallel checkouts never share it
 import hashlib as _hashlib
 SCRATCH = Path(os.environ.get("AJSLICE_BLIND_SCRATCH", "/tmp/ajslice_T_" + _hashlib.sha1(str(Path(__file__).resolve().parents[3]).encode()).hexdigest()[:8]))
 SCRATCH.mkdir(parents=True, exist_ok=True)
@@ -371,7 +372,7 @@ def summary(out_dir: Path, name: str) -> dict:
 
 def profile(**kw):
     from ajslice.model import ProcessProfile
-    base = dict(droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    base = dict(arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
     base.update(kw)
     nozzle = base.pop("nozzle", 300)
     return ProcessProfile.from_nozzle(nozzle, **base)
@@ -380,6 +381,6 @@ def profile(**kw):
 def run_pipeline(mesh, **kw):
     """In-memory pipeline with the user's three values (300 µm nozzle, 30 µm, 2 µm, 40° unless given)."""
     from ajslice.pipeline import slice_mesh_obj
-    pkw = {k: kw.pop(k) for k in list(kw) if k in ("droplet_um", "layer_height_um", "critical_angle_deg",
+    pkw = {k: kw.pop(k) for k in list(kw) if k in ("arc_diameter_um", "layer_height_um", "critical_angle_deg",
                                                    "min_trace_um", "nozzle", "clearance_um", "pillar_max_diam_um")}
     return slice_mesh_obj(mesh, profile(**pkw), center_xy=kw.pop("center_xy", False), **kw)

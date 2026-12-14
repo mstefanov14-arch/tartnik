@@ -1,7 +1,7 @@
 """
 ajslice.slicer.growth — every feature type builds at its own measured rate; match them to the layer height (v0.7).
 
-user/process NMC calibration coupon (2026-10-28, 0.25 mm/s, FR 2.5; measured from his images, ours): pillars build 3.6 µm per
+the NMC calibration coupon (2026-10-28, 0.25 mm/s, FR 2.5; measured from his images, ours): pillars build 3.6 µm per
 drop, single-trace walls 2.7 µm per layer, spiral fills 1.35 µm per layer — one number ("layer height", 2 µm
 [ASSUMED] until then) cannot describe all three.  A part that mixes them grows unevenly: printed one pass per layer,
 the pillars outgrow the walls ×1.3 and the walls outgrow the fills ×2.

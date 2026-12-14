@@ -1,5 +1,5 @@
 """
-ajslice.gui.widgets — the design-system components of the desktop app (v0.8, module; desktop GUI design notes).
+ajslice.gui.widgets — the design-system components of the desktop app (v0.8; docs/GUI.md §3.2).
 
 Every colour comes from `tokens` (through style.py's QSS roles, or `style.pal()` at paint time); every icon from
 `icons` (Lucide).  Components re-tint their icons when the theme changes: the window calls `retheme(theme)` on every
@@ -54,7 +54,7 @@ def set_prop(w: QWidget, name: str, value) -> None:
 
 
 def must_read(lbl: QLabel) -> QLabel:
-    """v1.6 work-package (review G12): a caption the user must read to go on is 12 px (11 px stays for units and hints)."""
+    """v1.6: a caption the user must read to go on is 12 px (11 px stays for units and hints)."""
     lbl.setProperty("need", "true")
     S.repolish(lbl)
     return lbl
@@ -75,7 +75,7 @@ def label(text: str = "", role: Optional[str] = None, *, wrap: bool = False, ric
 
 class WrapLabel(QLabel):
     """A word-wrapped label that is always as tall as its text needs at the width it really gets (v1.1 fix round 2,
-    F4 — QA2 defect 9): a layout can size a wrapped label for a wider width than it ends up with (under a parent's
+    F4): a layout can size a wrapped label for a wider width than it ends up with (under a parent's
     maximum width, as on the optimizer's setup page) and cut its second line off; this one raises its own minimum
     height to `heightForWidth(width())` whenever its width or its text changes."""
 
@@ -145,7 +145,7 @@ def status_pixmap(sev: str, size: int = 16, theme: Optional[str] = None) -> QPix
 def clear_layout(lay) -> None:
     """Remove and delete every item of a layout (nested layouts too).  The widgets keep their parent until the event
     loop deletes them: a `setParent(None)` widget is Python-owned, and Python's cycle collector could then delete it
-    in the middle of a Qt walk over every widget (QA #19)."""
+    in the middle of a Qt walk over every widget."""
     while lay.count():
         it = lay.takeAt(0)
         w = it.widget()
@@ -390,7 +390,7 @@ class NumberField(QLineEdit):
 # --------------------------------------------------------------------------- #
 # tags, chips, status lines
 # --------------------------------------------------------------------------- #
-#: v1.6 work-package (review §5; process rule, Q3): ASSUMED / VERIFY / MISSING are user/process markers — for anyone else in the
+#: v1.6 (review §5): ASSUMED / VERIFY / MISSING are the markers — for anyone else in the
 #: lab each badge says in plain words what the mark means, what is assumed, and what would check it
 BADGE_MEANING = {
     "ASSUMED": "Assumed: a best estimate, not yet measured on a print.",
@@ -404,7 +404,7 @@ BADGE_CHECKS = (
     (("critical angle", "angle"), "Print the calibration coupon's leaning pillars: the shallowest one that still "
                                   "stands gives the angle (⋯ › Calibrate from images)."),
     (("droplet", "drop "), "Measure single drops on the calibration coupon (⋯ › Calibrate from images)."),
-    (("line width", "line", "bead", "trace"), "Measure printed lines on the calibration coupon (⋯ › Calibrate from "
+    (("bead width", "line width", "line", "bead", "trace"), "Measure printed lines on the calibration coupon (⋯ › Calibrate from "
                                                "images)."),
     (("clearance", "gap", "fuse"), "Measure the gaps that stay open on the calibration coupon (⋯ › Calibrate from "
                                    "images)."),
@@ -418,7 +418,7 @@ _BADGE_MARK = re.compile(r"\s*\[(?:ASSUMED|VERIFY|MISSING)\b[^\]]*\]")
 
 
 def badge_tip(mark: str, what: str = "") -> str:
-    """v1.6 work-package: the plain tooltip of an ASSUMED / VERIFY / MISSING badge — what the mark means, what it is about
+    """v1.6: the plain tooltip of an ASSUMED / VERIFY / MISSING badge — what the mark means, what it is about
     (`what`, the caller's own sentence, without its bracketed markers), and what would check it.  "" for any other
     badge word."""
     m = str(mark or "").strip().upper()
@@ -436,7 +436,7 @@ def badge_tip(mark: str, what: str = "") -> str:
 
 
 class TagLabel(QLabel):
-    """A provenance pill: `tag` = 'preset' | 'default' | 'assumed' | 'verify' | 'user' | 'measured'.  v1.6 work-package: an
+    """A provenance pill: `tag` = 'preset' | 'default' | 'assumed' | 'verify' | 'user' | 'measured'.  v1.6: an
     ASSUMED / VERIFY / MISSING pill always carries a plain tooltip (`badge_tip`) built around the caller's own."""
 
     def __init__(self, text: str = "", tag: str = "preset", tooltip: str = "", parent: Optional[QWidget] = None):
@@ -1010,7 +1010,7 @@ class CurrentStack(QWidget):
 # --------------------------------------------------------------------------- #
 class ParamRow(QWidget):
     """One settings row: [reset / changed dot] label … field, the provenance pill ALWAYS under the label (one layout
-    for every row at every panel width — QA #24); a third line shows an inline validation message (fail colour) when
+    for every row at every panel width); a third line shows an inline validation message (fail colour) when
     the field is invalid.  `search_text` is what the settings search matches."""
 
     resetRequested = Signal()
@@ -1071,7 +1071,7 @@ class ParamRow(QWidget):
         if tags:
             text, style = tags[0]
             tip = tooltip + ("" if len(tags) == 1 else "\n\nTags: " + ", ".join(t for t, _ in tags))
-            if badge_tip(text):                          # v1.6 work-package: the badge names its value ("Layer height: …")
+            if badge_tip(text):                          # v1.6: the badge names its value ("Layer height: …")
                 tip = f"{self._text}: {tooltip}"
             self.tag.set_tag(text, style, tip)
             self.tag.show()
@@ -1129,7 +1129,7 @@ def elide_paths(text: str, fm: QFontMetrics, width: int) -> str:
 
 
 def _elide_parts(path: str, fm: QFontMetrics, width: int) -> str:
-    """v1.6 work-package (G16, a toast as wide as the inspector): a path elided by WHOLE folder names — its first folder, "…",
+    """v1.6 (G16, a toast as wide as the inspector): a path elided by WHOLE folder names — its first folder, "…",
     the file name ("/tmp/…/run_final") — so no folder name is cut mid-word; when even that is too wide, the file name
     is cut at its end ("/tmp/…/run_fi…"); "" for a path of fewer than three parts."""
     sep = "\\" if ("\\" in path and "/" not in path) else "/"
@@ -1167,7 +1167,7 @@ class Toast(QFrame):
         self.setProperty("role", "toast")
         self.sev = sev
         self.full_text = str(text)
-        # v1.6 work-package (review G16): a toast fits the column it is shown over (the inspector, ≥ 300 px)
+        # v1.6: a toast fits the column it is shown over (the inspector, ≥ 300 px)
         self._w = int(min(self.WIDTH, max(280, width))) if width else self.WIDTH
         text_w = self.TEXT_W - (self.WIDTH - self._w)
         lay = QGridLayout(self)
@@ -1184,7 +1184,7 @@ class Toast(QFrame):
         self.text.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)     # first line = the icon
         self.text.ensurePolished()              # the stylesheet's font, not the default one, measures the path
         shown = elide_paths(text, QFontMetrics(self.text.font()), text_w - 40)
-        shown, rest = split_line(shown)                 # v1.3 (item 3): one line ≤ 100 characters
+        shown, rest = split_line(shown)                 # v1.3: one line ≤ 100 characters
         self.text.setText(shown)
         if shown != str(text) or rest or len(str(text)) > 120:
             self.text.setToolTip(str(text))
@@ -1216,7 +1216,7 @@ class Toast(QFrame):
 
 class ToastHost(QWidget):
     """Stacks toasts in the bottom-right corner of `region()` (a rect in `anchor` coordinates — the window gives the
-    workspace's corner, so a toast never covers the action bar: QA #21) or of `anchor`.  Its geometry hugs the toasts,
+    workspace's corner, so a toast never covers the action bar:) or of `anchor`.  Its geometry hugs the toasts,
     so it never blocks clicks elsewhere.  `watch` = widgets whose moves / resizes re-place the stack."""
 
     def __init__(self, anchor: QWidget, *, region: Optional[Callable[[], Any]] = None,
@@ -1278,7 +1278,7 @@ class ToastHost(QWidget):
         return a
 
     def _fit_width(self) -> int:
-        """v1.6 work-package (G16): the width a new toast takes — the region's, less its margins, at most `Toast.WIDTH`."""
+        """v1.6 (G16): the width a new toast takes — the region's, less its margins, at most `Toast.WIDTH`."""
         return int(min(Toast.WIDTH, max(200, self._area().width() - 16)))
 
     def _place(self) -> None:
@@ -1434,14 +1434,14 @@ def two_lines(text: str, fm: QFontMetrics, width: int) -> list[str]:
 
 class TwoLineDelegate(QStyledItemDelegate):
     """A text cell drawn on up to two lines (word wrap, the rest elided; the full text stays in the tooltip) — the flags
-    table's message in a narrow inspector (round 2, QA #13).  `prefix_col`: a column whose text leads the cell
+    table's message in a narrow inspector (round 2).  `prefix_col`: a column whose text leads the cell
     ("CODE · message") while that column is hidden."""
 
     def __init__(self, parent: Optional[QObject] = None, prefix_col: Optional[int] = None,
                  prefix_only: bool = False) -> None:
         super().__init__(parent)
         self.prefix_col = prefix_col
-        self.prefix_only = bool(prefix_only)     # v1.6 work-package (G3): the prefix alone (the cell's text: its tooltip)
+        self.prefix_only = bool(prefix_only)     # v1.6 (G3): the prefix alone (the cell's text: its tooltip)
 
     def paint(self, painter: QPainter, option, index) -> None:
         opt = QStyleOptionViewItem(option)
@@ -1487,7 +1487,7 @@ class DataTable(QTableView):
                  narrow_header: bool = True) -> None:
         super().__init__(parent)
         self.setProperty("dense", "true")
-        self._narrow_header = bool(narrow_header)       # v1.6 work-package (G3): False — no header row in the narrow list
+        self._narrow_header = bool(narrow_header)       # v1.6 (G3): False — no header row in the narrow list
         self._model = model
         self._proxy = QSortFilterProxyModel(self)
         self._proxy.setSourceModel(model)
@@ -1570,7 +1570,7 @@ class DataTable(QTableView):
 
 
 # --------------------------------------------------------------------------- #
-# v1.0 (module): progressive disclosure — the "Why" dropdown, paragraphs, the ⓘ popover, layer chips
+# v1.0: progressive disclosure — the "Why" dropdown, paragraphs, the ⓘ popover, layer chips
 # --------------------------------------------------------------------------- #
 #: the global "Engineering detail" switch (⋯ menu, remembered by the window): every Why dropdown and detail group
 #: opens while it is on; a dropdown made while it is on starts open
@@ -1616,8 +1616,8 @@ class ParaLabel(QLabel):
 
 
 class WhyDropdown(QFrame):
-    """A "Why ▾" disclosure laid out for reading (process rule: "the full rationale in a dropdown … formatted for
-    legibility instead of a wall of text"): a clickable header (chevron + `title`, a QLabel), and a body with a heading,
+    """A "Why ▾" disclosure laid out for reading (the full rationale in a dropdown, formatted for
+    reading instead of a wall of text): a clickable header (chevron + `title`, a QLabel), and a body with a heading,
     key–value rows (muted key · mono value with its unit), short bullets, optional extra widgets (a table) and a muted
     "Basis" block last (formulas, [ASSUMED] / [VERIFY], sources).  Collapsed by default; the Engineering detail switch
     opens every one (`DETAIL`)."""
@@ -1694,7 +1694,7 @@ class WhyDropdown(QFrame):
 
     def set_rationale(self, r: Any) -> None:
         """A `ui.plain.Rationale` → heading, rows, bullets, basis (each paragraph ≤ 40 words — plain.split_para).
-        v1.3 (item 3): every line through `adapters.ui_marks` — "(est.)", never "(ours)", no attribution."""
+        v1.3: every line through `adapters.ui_marks` — "(est.)", never "(ours)", no attribution."""
         from ..services.plain import split_para
         from .adapters import ui_marks
         self.heading.setText(ui_marks(str(getattr(r, "heading", "") or "")))
@@ -1795,7 +1795,7 @@ class WhyDropdown(QFrame):
         self.set_expanded(self._expanded, emit=False)
 
 
-#: v1.3 (item 3): a visible caption is one line of at most this many characters (the rest: tooltip / Why / guide)
+#: v1.3: a visible caption is one line of at most this many characters (the rest: tooltip / Why / guide)
 CAPTION_MAX = 100
 #: natural breaks, strongest first: (separator, keep its word in the rest)
 _BREAKS = (((" — ", False), ("; ", False), (" · ", False)),
@@ -1805,7 +1805,7 @@ _BREAKS = (((" — ", False), ("; ", False), (" · ", False)),
 
 
 def split_line(text: str, limit: int = CAPTION_MAX) -> tuple[str, str]:
-    """v1.3 (item 3): (the one line to show, the rest) of a longer text — its first sentence when that fits, else the
+    """v1.3: (the one line to show, the rest) of a longer text — its first sentence when that fits, else the
     first sentence cut at its last natural break before `limit` (" — ", "; ", ": " first, then ", so " …); the rest
     goes to a tooltip or a Why.  A text that fits is returned whole with an empty rest."""
     t = " ".join(str(text or "").split())
@@ -1832,7 +1832,7 @@ _MARK = re.compile(r"\s*\[(ASSUMED|VERIFY|MISSING)\b[^\]]*\]")
 
 
 def strip_marks(text: str) -> tuple[str, list[str]]:
-    """v1.3 (item 3): (the text without its inline [ASSUMED] / [VERIFY] / [MISSING] markers, the markers' words) —
+    """v1.3: (the text without its inline [ASSUMED] / [VERIFY] / [MISSING] markers, the markers' words) —
     the words show as badges (`TagLabel`), the full text in the tooltip."""
     t = str(text or "")
     marks = list(dict.fromkeys(m.group(1) for m in _MARK.finditer(t)))
@@ -1840,7 +1840,7 @@ def strip_marks(text: str) -> tuple[str, list[str]]:
 
 
 def set_line(lbl: QLabel, text: str, badge: Optional["TagLabel"] = None, *, rich: bool = False) -> None:
-    """v1.3 (item 3): show `text` as one line ≤ 100 characters (`split_line`), its markers as `badge` (hidden when
+    """v1.3: show `text` as one line ≤ 100 characters (`split_line`), its markers as `badge` (hidden when
     none), the whole text in the tooltip.  `rich`: the label is rich text (the shown line is escaped)."""
     clean, marks = strip_marks(text)
     head, rest = split_line(clean)
@@ -1848,12 +1848,12 @@ def set_line(lbl: QLabel, text: str, badge: Optional["TagLabel"] = None, *, rich
     lbl.setToolTip(str(text or "") if (rest or marks) else "")
     if badge is not None:
         badge.set_tag(marks[0] if marks else "", "assumed" if marks and marks[0] != "VERIFY" else "verify",
-                      clean if marks else "")      # v1.6 work-package: the badge's plain tooltip names what is assumed
+                      clean if marks else "")      # v1.6: the badge's plain tooltip names what is assumed
         badge.setVisible(bool(marks))
 
 
 def set_box_text(box, text: str) -> None:
-    """v1.3 (item 3): a question box's text — its question as the text, the first sentence of the rest as one line
+    """v1.3: a question box's text — its question as the text, the first sentence of the rest as one line
     under it, the whole explanation behind the box's own *Show Details…* (a QMessageBox)."""
     head, _sep, rest = str(text or "").partition("\n\n")
     if not rest.strip() and "\n" not in head:          # one paragraph: its first line as the question
@@ -1947,7 +1947,7 @@ class LayerChip(QToolButton):
 
 
 # --------------------------------------------------------------------------- #
-# v1.3 (item 5, process rule): one progress bar for every long step
+# v1.3: one progress bar for every long step
 # --------------------------------------------------------------------------- #
 class ProgressFeed:
     """Thread-safe latest (fraction, stage text) from a worker; the GUI polls it (`ProgressBar.follow`).

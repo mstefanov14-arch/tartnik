@@ -1,4 +1,4 @@
-"""work-package (scratch): write ajslice/tests/tiers.py from gen_tiers.py's tiers_full.json.
+"""(scratch): write ajslice/tests/tiers.py from gen_tiers.py's tiers_full.json.
 Usage: python -I emit_tiers.py <tiers_full.json> <collect.txt> <out tiers.py>"""
 import collections, json, sys
 
@@ -6,7 +6,7 @@ src, collect, out = sys.argv[1:4]
 o = json.load(open(src))
 order = [l.strip() for l in open(collect) if "::" in l]
 tier, why = o["tier"], o["why"]
-# Hand entries (read by hand; listed in the work-package return)
+# Hand entries (read by hand; listed in the return)
 HAND = {
     "ajslice/tests/blind/test_v03_r4_progress.py::test_fraction_grows_to_one_and_eta_is_sensible":
         ("nightly", "the time-left estimate checked against real time (TESTING_v1.7.md §1.4: nightly)"),

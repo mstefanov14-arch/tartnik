@@ -1,5 +1,5 @@
-"""1.7.0 release preparation (WP-REL, 2026-11-18; Mike 2026-11-18 10:54: "ship 1.7 first, then run this material as a
-patch or fix called 1.7a").  The version the program states, the changelog's 1.7.0 section, `selftest.cmd quick` in
+"""1.7.0 release preparation (2026-11-18; 1.7 ships first, and the remaining material follows as the 1.7a
+patch).  The version the program states, the changelog's 1.7.0 section, `selftest.cmd quick` in
 the Windows bundle (its text, and its exact test selection and slice run from the source as the bundle packs it), and
 files written by 1.6.0 opening in 1.7.0.  Nothing here changes what the program computes."""
 from __future__ import annotations
@@ -58,7 +58,7 @@ def test_the_program_says_1_7_0_everywhere():
     assert proj == ajslice.__version__
     B = _builder()
     init = (REPO / "ajslice" / "__init__.py").read_text(encoding="utf-8")
-    v = re.search(r"__version__\s*=\s*['\"]([^'\"]+)['\"]", init).group(1)      # the developer's own read of it
+    v = re.search(r"__version__\s*=\s*['\"]([^'\"]+)['\"]", init).group(1)      # the builder's own read of it
     rc = B.launcher_rc("Tartnik", "Tartnik.exe", v)
     four = ",".join((ajslice.__version__.split(".") + ["0", "0", "0"])[:3] + ["0"])     # 2026-11-30 (1.8.1): as above
     assert f'VALUE "FileVersion", "{ajslice.__version__}"' in rc and f"FILEVERSION {four}" in rc
@@ -69,7 +69,7 @@ def test_whats_new_is_the_1_7_0_section():
     assert exact and head.startswith("1.7.0 — ")
     assert "**Known limits**" in body and "1.7a" in body
     assert not any(ln.startswith("## ") for ln in body.splitlines())
-    # for lab-mates: no names, dates, decision numbers, package labels or developer names
+    # for lab-mates: no names, dates, decision numbers, package labels or builder names
     for bad in (r"\bWP-", r"\bD-\d", r"\bMike\b", r"\bwave \d", r"\b2026-\d\d", r"orchestrator", r"\bbuilder\b",
                 r"\bQA\b", r"\[ASSUMED", r"\[VERIFY"):
         assert not re.search(bad, body), bad

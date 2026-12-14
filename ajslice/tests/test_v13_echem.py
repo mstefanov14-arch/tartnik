@@ -1,5 +1,5 @@
 """
-v1.3 item 4 (and holdover H4) — the Echem tab: the diffusion map of a design, a 3D unit cell checked against the
+v1.3 (and holdover H4) — the Echem tab: the diffusion map of a design, a 3D unit cell checked against the
 TauFactor table, the math panel, the battery check's c_e(z, t) profile, the Settings toggle and the workspace mode;
 one lookup table.  Function tests on tiny SYNTHETIC inputs (seconds each), one measurable property each.
 
@@ -122,7 +122,7 @@ def test_cut_of_a_pillar_grid_has_the_geometry_wall_share(lfp):
     g = G.pillar_grid(lfp, 6, 0.15, 3, col_angles_deg=[90.0, 90.0, 90.0])
     lay = D.design_layers(g, lfp)
     cut = D.rasterize(lay, "x", 0.5)
-    # v1.3 (item 4, 2026-11-06): a drop counts at its printed size, ArcR + droplet / 2 (electrode._sections)
+    # v1.3 (2026-11-06): a drop counts at its printed size, ArcR + droplet / 2 (electrode._sections)
     discs = shapely.union_all([Point(x, y).buffer(c.radius_mm + lfp.droplet_mm / 2.0, quad_segs=32)
                                for c in g.columns for (_k, x, y) in c.centers[:1]])
     want = _expected_share(lay, "x", 0.5, discs)
@@ -392,7 +392,7 @@ def test_the_window_remembers_the_toggle_and_the_card_opens_the_tab(app, tmp_pat
         app.processEvents()
         lat._refresh_score()
         lat.battery_btn.click()
-        # v1.4 (item 3, 2026-11-08): Battery check generates the lattice first (in the background) and the tab waits
+        # v1.4 (2026-11-08): Battery check generates the lattice first (in the background) and the tab waits
         # for it — Run is enabled once the lattice is there. Was: assert … and w.ws.echem_page().battery.btn.isEnabled()
         # right after the click (the card's design, before anything was generated).
         assert w.settings.echem_tab() and w.ws.mode() == "echem" and w.ws.echem_page().pending()

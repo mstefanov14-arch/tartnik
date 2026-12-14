@@ -154,7 +154,7 @@ def test_estimate_contract_and_confirmation(synth, prof_v02):
 
 
 def test_estimate_returns_in_seconds_for_60000_layers(prof_v02, record_property):
-    # T-c (process rule, design rule; changed 2026-11-14): "the estimate took < 15 s" became the work it does — it
+    # (changed 2026-11-14): "the estimate took < 15 s" became the work it does — it
     # slices at most its `sample_layers` (20) samples of two planes each (layers k − 1, k; `pipeline._sample_costs`)
     # and none of the job's 60,000 layers; the planes are counted where they are cut (`slice.section_planes`); the
     # seconds are reported, not asserted
@@ -211,7 +211,7 @@ def test_suggest_scale_wraps_min_printable_scale(synth, prof_v02):
 def test_suggest_scale_eiffel(eiffel_stl, prof_v02):
     from ajslice.io.stl import load_mesh
     s = pipeline.suggest_scale(load_mesh(eiffel_stl), prof_v02)
-    # v0.4 follow-up (process rule): the minimum printable scale is the AREA test (≥ 95 % of the probed
+    # v0.4 follow-up: the minimum printable scale is the AREA test (≥ 95 % of the probed
     # contour area at least min-trace thick) — 0.1009 / 12.2 mm / 6,100 layers under the v0.2–v0.3 per-contour rule
     assert s.scale == pytest.approx(0.1098, abs=5e-4) and s.height_mm == pytest.approx(13.28, abs=0.06)
     assert s.n_layers == pytest.approx(6640, abs=30)
@@ -247,7 +247,7 @@ def test_parallel_is_identical_to_serial_on_eiffel_750um(eiffel_stl, prof_v02, f
     """P4: same polygons, same plan, same flags, same summary, same .lsp bytes (2 spawned workers)."""
     from ajslice.lisp.emit import emit_lisp
     from ajslice.tests.cachekit import cached_slice
-    # T-d (process rule, design rule; 2026-11-14): the serial run is the cached one (shared with the layer-status
+    # (2026-11-14): the serial run is the cached one (shared with the layer-status
     # test); one worker never starts a pool (pipeline.slice_mesh_obj: LazyPool only when workers > 1), so the
     # force_parallel patch does not touch it; the two-worker run is computed here
     a = cached_slice(eiffel_stl, prof_v02, target_height_mm=0.75, workers=1)
@@ -269,7 +269,7 @@ def test_parallel_is_identical_to_serial_on_eiffel_750um(eiffel_stl, prof_v02, f
 
 
 def test_parallel_cancel_stops_the_pool(synth, prof_v02, force_parallel, record_property):
-    # T-c (process rule, design rule; changed 2026-11-14): "cancelled within 120 s" became the work not done — once
+    # (changed 2026-11-14): "cancelled within 120 s" became the work not done — once
     # cancelled during classify, no later stage starts and classify does not finish its layers; seconds are reported
     tok = CancelToken()
     seen = []
@@ -293,7 +293,7 @@ def test_pool_that_cannot_start_falls_back_to_serial(synth, prof_v02, force_para
         raise parallel.PoolUnavailable("process pool could not start (test)")
 
     monkeypatch.setattr(parallel.WorkerPool, "__init__", nope)
-    # T-d (process rule, design rule; 2026-11-14): the serial run is the shared cached bowl (one worker never builds
+    # (2026-11-14): the serial run is the shared cached bowl (one worker never builds
     # a WorkerPool, so the patch does not touch it); the two-worker run is computed here
     from ajslice.tests.test_v17_t2 import sliced_bowl30
     a = sliced_bowl30(synth, prof_v02)
@@ -309,9 +309,9 @@ def test_layer_status_30deg_cylinder_all_layers_fail(synth, prof_v02):
     res = pipeline.slice_stl(synth("SYNTH_cyl_tilt30_d60_h400"), prof_v02, workers=1)
     st = res.layer_status()
     assert len(st) == res.plan.n_layers == 200 and all(isinstance(s, LayerStatus) for s in st)
-    # v0.4.1/v0.4.2 (parent): the mesh check marks a layer amber at most — layer 0 (no leaning step yet) is WARN
+    # v0.4.1/v0.4.2: the mesh check marks a layer amber at most — layer 0 (no leaning step yet) is WARN
     # from it; ANGLE (unchanged) fails every leaning step k ≥ 1
-    # v1.6 D1 + M1 + work-package (process rule): the Ø60 µm strut leaning 30° is a strut on its true section, but its one
+    # v1.6 D1 + M1 +: the Ø60 µm strut leaning 30° is a strut on its true section, but its one
     # drop (printed r ≈ 30 µm) covers ≈ 50 % of the 60 × 120 µm sliced section — the STRUT_DROP WARN joins layer 0
     # (1.5's ArcR 30 drop printed r 45 and covered it); every later layer FAILs ANGLE as before
     assert [s.k for s in st] == list(range(200)) and st[0].severity == "warn"
@@ -322,7 +322,7 @@ def test_layer_status_30deg_cylinder_all_layers_fail(synth, prof_v02):
     fr = res.failure_ranges()
     assert len(fr) == 1 and isinstance(fr[0], FailureRange)
     assert (fr[0].k0, fr[0].k1, fr[0].n_layers, fr[0].severity) == (0, 199, 200, "fail")
-    # v1.6: D1 + M1: STRUT_DROP (above).  (work-package plan item 2 had each 30° step FAIL SUPPORT too; v1.6 work-package fix 3,
+    # v1.6: D1 + M1: STRUT_DROP (above).  (plan had each 30° step FAIL SUPPORT too; v1.6 fix 3,
     # 2026-11-11, one cause one verdict: a moving drop whose step FAILs ANGLE is ANGLE's alone — the SUPPORT part of
     # e0d5292 reverted, 1.5's codes again)
     assert fr[0].codes == ("ANGLE", "OVERHANG", "STRUT_DROP")
@@ -330,7 +330,7 @@ def test_layer_status_30deg_cylinder_all_layers_fail(synth, prof_v02):
     s = res.summary()
     assert s["layer_status_counts"] == {"ok": 0, "info": 0, "warn": 1, "fail": 199}
     assert s["failure_ranges"] == [{"k0": 0, "k1": 199, "z0_um": 1.0, "z1_um": 399.0, "n_layers": 200,
-                                    "severity": "fail", "codes": ["ANGLE", "OVERHANG", "STRUT_DROP"]}]   # v1.6 work-package
+                                    "severity": "fail", "codes": ["ANGLE", "OVERHANG", "STRUT_DROP"]}]   # v1.6
 
 
 def test_layer_status_60deg_cylinder_none_fail(synth, prof_v02):
@@ -358,7 +358,7 @@ def test_bowl_fails_only_where_the_wall_is_shallow(prof_v02):
 
 def test_layer_status_eiffel_750um_matches_the_flags(eiffel_stl, prof_v02):
     from ajslice.tests.cachekit import cached_slice
-    res = cached_slice(eiffel_stl, prof_v02, target_height_mm=0.75, workers=1)   # T-d (design rule; 2026-11-14): cached
+    res = cached_slice(eiffel_stl, prof_v02, target_height_mm=0.75, workers=1)   # (2026-11-14): cached
     st = res.layer_status()
     assert len(st) == 375
     n = len(st)
@@ -366,7 +366,7 @@ def test_layer_status_eiffel_750um_matches_the_flags(eiffel_stl, prof_v02):
         if f.severity in (Severity.WARN, Severity.FAIL) and f.k is not None and f.code != "OVERHANG":
             assert f.code in st[f.k].codes and st[f.k].severity in ("warn", "fail")
     oh_layers = [s.k for s in st if "OVERHANG" in s.codes]
-    # 17.3 % of the surface → the mesh check FAILs at model level; v0.4.1 (parent, [ASSUMED]): per layer it marks
+    # 17.3 % of the surface → the mesh check FAILs at model level; v0.4.1 ([ASSUMED]): per layer it marks
     # amber only (OVERHANG_LAYER_MAX_RANK = 2), only where the slab's own share ≥ 1 % and above the substrate band
     _, codes, _ = res._layer_ranks()
     share = res._slab_shares()

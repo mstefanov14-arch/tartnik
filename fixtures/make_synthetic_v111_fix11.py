@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-fixtures/make_synthetic_v111_fix11.py — SYNTHETIC test meshes for v1.1.1 FIX11 (jointed links must hold together; maintainer
-recorded date: "the mantas articulation is not attached").  Written into fixtures/optimizer/synthetic/ and MERGED into
+fixtures/make_synthetic_v111_fix11.py — SYNTHETIC test meshes for v1.1.1 FIX11 (jointed links must hold together; the
+manta's articulation was not attached).  Written into fixtures/optimizer/synthetic/ and MERGED into
 its MANIFEST.json (the other entries stay).
 
 TEST FIXTURES, not data: never a print, never a measurement.  Every file has the SYNTH_ prefix and the STL header
-"SYNTHETIC TEST FIXTURE".  Units mm as loaded; the tests slice them at their own size (no scaling) with user/process app
+"SYNTHETIC TEST FIXTURE".  Units mm as loaded; the tests slice them at their own size (no scaling) with the app
 profile (preset 300, droplet 30 µm, layer 2 µm, critical 40°) and 300-LFP (55° [ASSUMED]).
 
   * SYNTH_pin_hinge — two parts that hold as designed, like the manta's links: part A (a block with a loop on its edge)

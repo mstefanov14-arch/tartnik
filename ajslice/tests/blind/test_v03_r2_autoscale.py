@@ -6,7 +6,7 @@ contour area survives the min trace).  I compute the expected threshold myself f
 (`scale_case_mesh`: the answer is set by an L-shaped contour whose width is its corner inscribed circle, not its
 bounding rectangle), check the tool's own min-trace filter at and just below the suggestion, apply it (stated
 height and layer count), override it, and compare the CLI (`estimate`, `slice --auto-scale`) with the pipeline.
-2026-11-30 (1.8.1): the comparison with the retired browser app (AppTest) was removed (D-166 item 2;
+2026-11-30 (1.8.1): the comparison with the retired browser app (AppTest) was removed (
 docs/v1.8/RETIRED_TESTS.md).
 """
 from __future__ import annotations
@@ -42,7 +42,7 @@ def _tool_survive_fraction(mesh, scale: float) -> float:
 
 
 def _my_opening_fraction(mesh, scale: float, min_trace_um: float = 30.0, n: int = 40) -> float:
-    """Parent edit 2026-10-25: my own area-opening share (independent of the tool): at n relative probe levels, the area of
+    """2026-10-25: the test's own area-opening share (independent of the tool): at n relative probe levels, the area of
     each section opened by the min trace (shrink by mt/2, grow back) over the section area."""
     m = mesh.copy()
     m.apply_scale(scale)
@@ -66,13 +66,13 @@ def test_suggestion_is_min_printable_scale_and_matches_my_threshold(case):
     prof = C.profile()
     sug = suggest_scale(mesh, prof)
     rep = min_printable_scale(mesh, prof)
-    # parent edit 2026-10-24 (v0.3 fix round, P-F3): a model that already prints as loaded and is within 3,000 layers
+    # edit 2026-10-24 (v0.3 fix round, P-F3): a model that already prints as loaded and is within 3,000 layers
     # is kept at x1; the min-printable-scale report is still attached. This case prints as loaded -> x1.
     assert sug.scale == 1.0 and sug.report is not None and sug.report.scale == rep.scale, (sug.scale, rep.scale)
     assert "min-printable-scale" in sug.method and "95" in sug.method
     # the attached minimum-scale report keeps the original checks: my threshold x the 0.5 % margin, within 1 %
     assert s_star * 1.0 < rep.scale < s_star * 1.01, (rep.scale, s_star)
-    # parent edit 2026-10-25: the definition is now the AREA opening (maintainer 23:44), checked with my own computation
+    # edit 2026-10-25: the definition is now the AREA opening, checked with my own computation
     assert _my_opening_fraction(mesh, rep.scale) >= 0.95
     assert _my_opening_fraction(mesh, 0.99 * s_star) < 0.95
     # stated height and layer count follow from the kept scale (x1)
@@ -126,5 +126,5 @@ def test_user_override_beats_the_suggestion_cli(tmp_path):
 
 
 # 2026-11-30 (1.8.1): `test_app_prefills_the_suggestion_and_the_user_can_override` drove the retired
-# browser app (design rule item 2) and was removed; docs/v1.8/RETIRED_TESTS.md says what it checked and what covers it
+# browser app and was removed; docs/v1.8/RETIRED_TESTS.md says what it checked and what covers it
 # in the desktop app now.

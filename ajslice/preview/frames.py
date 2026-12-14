@@ -206,7 +206,7 @@ def plan_bounds(plan: BuildPlan, margin_frac: float = 0.0) -> tuple[float, float
     for c in plan.columns:
         arr = np.asarray([(x, y) for (_, x, y) in c.centers], dtype=float)
         if arr.size:
-            xs += [arr[:, 0].min() - c.max_radius_mm, arr[:, 0].max() + c.max_radius_mm]     # (v1.6 work-package: widest)
+            xs += [arr[:, 0].min() - c.max_radius_mm, arr[:, 0].max() + c.max_radius_mm]     # (v1.6: widest)
             ys += [arr[:, 1].min() - c.max_radius_mm, arr[:, 1].max() + c.max_radius_mm]
     for pf in plan.paths:
         pts = path_polyline(pf)
@@ -371,7 +371,7 @@ class LayerSweep:
         items = self._cols_by_k.get(k, [])
         if items:
             offsets = np.array([(x, y) for (_, x, y) in items])
-            diam = np.array([2.0 * c.radius_at(k) for (c, _, _) in items])        # v1.6 (work-package): per layer
+            diam = np.array([2.0 * c.radius_at(k) for (c, _, _) in items])        # v1.6: per layer
             if ghost_alpha is None:
                 colors = [STATUS_COLOR[column_status(c, k, self._flags)] for (c, _, _) in items]
                 alpha = 1.0
@@ -533,7 +533,7 @@ class LayerSweep:
         n_cols = len(self._cols_by_k.get(k, []))
         n_paths = len(self._paths_by_k.get(k, []))
         # compact (contact-sheet tiles): the plan name is in the sheet's header, and the status sits INSIDE the tile's
-        # top-right corner on a backing box — beside the title it overprinted it (v0.8 fix round, blind QA #28)
+        # top-right corner on a backing box — beside the title it overprinted it (v0.8 fix round)
         title = f"k={k}   z={self.z_um(k):.1f} µm" if compact else f"{plan.name}    k={k}    z={self.z_um(k):.1f} µm"
         ax.set_title(title, color=TEXT, fontsize=8 if compact else 11, loc="left", pad=6)
         sev, codes = self.layer_verdict(k)
@@ -654,7 +654,7 @@ class LayerSweep:
         p = self.plan
         txt = (f"{p.name}  |  {self.n_layers} layers  {len(p.columns)} columns  {len(p.paths)} paths  "
                f"|  {p.predicted_features()} predicted features  |  worst: {p.worst_flag().value.upper()}  "
-               f"|  layer {p.profile.layer_height_um:g} µm  droplet {p.profile.droplet_um:g} µm  "
+               f"|  layer {p.profile.layer_height_um:g} µm  droplet {p.profile.arc_diameter_um:g} µm  "
                f"crit {p.profile.critical_angle_deg:g}°")
         d.text((8, 9), txt, fill=TEXT, font=_sheet_font(14))
         out = io.BytesIO()

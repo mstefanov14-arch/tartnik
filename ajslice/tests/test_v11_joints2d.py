@@ -1,5 +1,5 @@
 """
-v1.1 Phase 1, builder J (joints + 2D generators) — Mike's 2026-11-01 notes 5, 6, 7 and his 2026-11-02 answers.
+v1.1 Phase 1, (joints + 2D generators) — notes 5, 6, 7 and his 2026-11-02 answers.
 
 * A5 — multi-layer pads rotate each layer ("rotate the arc each layer due to the shutter of the nozzle, to prevent
   accidental peak build ups"); wavy walls get the same layer semantics; `gen pad / wavy --layers N --rotate DEG`.
@@ -12,8 +12,9 @@ v1.1 Phase 1, builder J (joints + 2D generators) — Mike's 2026-11-01 notes 5, 
   tongue drops out): separate parts, as in the original — the gap kept as before, never called moving, never fused
   (test_v111_joints_hold.py has the links that hold).
 
-Only SYNTHETIC geometry (fixtures/optimizer/synthetic or built here); Mike's own models are checked in scratch only.
+Only SYNTHETIC geometry (fixtures/optimizer/synthetic or built here); the models are checked in scratch only.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import math
@@ -39,8 +40,8 @@ def lfp():
 
 @pytest.fixture(scope="module")
 def p40():
-    # user/process app values: preset 300, droplet 30 µm, layer 2 µm, critical 40°
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    # The app values: preset 300, droplet 30 µm, layer 2 µm, critical 40°
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 def _fails(result) -> int:
@@ -228,7 +229,7 @@ def _prism(poly, n: int, h: float = 0.002) -> SectionStack:
 @pytest.mark.parametrize("which", ["lfp", "p40"])
 def test_a6_every_suggested_height_rebuilds_the_promised_count(which, request):
     """For each height the diagnosis suggests ("Try N µm tall"), F1 at that height (same profile) keeps at least the
-    promised number of scallops — the rounding never promises a height below the threshold (Mike's 640 µm)."""
+    promised number of scallops — the rounding never promises a height below the threshold (the 640 µm of note 6)."""
     from shapely import affinity
     from ajslice.optimize import contour as C
     prof = request.getfixturevalue(which)
@@ -255,7 +256,7 @@ def test_a6_every_suggested_height_rebuilds_the_promised_count(which, request):
 
 def test_a6_one_function_decides_f1_and_the_diagnosis(lfp):
     from ajslice.optimize import contour as C
-    P, n = 1.96, 320                                                       # user/process trash bin rim at 640 µm (ours)
+    P, n = 1.96, 320                                                       # The trash bin rim at 640 µm (ours)
     ps = C.printable_scallops(90, P, n, lfp, sym=4)
     assert ps["too_fine"] and not ps["fits"] and ps["N_new"] == 8           # 245.0 µm < 245.6 µm: not at 640
     x = C.height_for_count(8, P, 0.64, n, lfp, N=90, sym=4)
@@ -314,9 +315,9 @@ def test_a7_link_pair_keeps_two_bodies_apart_and_prints(which, request, link_pai
     # "Jointed (1 of 1 link move)")
     assert e["style"] == "chevron" and e["state"] == "separate" and not e["captured"] and not e["moves"]
     assert e["gap_um"] == pytest.approx(rep.params["gap_um"], abs=0.06)
-    # v1.3 (item 3, 2026-11-06): the title is ≤ 6 words; 1.2's long name stays in params["jointed_long"]
+    # v1.3 (2026-11-06): the title is ≤ 6 words; 1.2's long name stays in params["jointed_long"]
     assert rep.params["jointed_long"] == "Jointed (0 of 1 link move: separate parts, as in the original)"
-    # work-package item 2 (2026-11-13; TARTNIK_v1.7_INSTRUCTIONS §6, the plan maintainer approved recorded date): the title counts PARTS
+    # (2026-11-13; TARTNIK_v1.7_INSTRUCTIONS §6, the plan): the title counts PARTS
     # where it says parts (2 parts, 1 link); was "Jointed · 1 separate part"
     lab = "Jointed · 2 separate parts"
     assert rep.params["jointed_label"] == lab and rep.summary.startswith(lab)
@@ -373,11 +374,11 @@ def test_a7_fused_link_reports_the_size_at_which_it_would_joint(lfp):
     from ajslice.optimize.joints import _scaled, articulate_chevron
     st = lip_over_bar(n=100)
     new, rep = articulate_chevron(st, lfp)
-    # v1.3 (item 1, 2026-11-06): never fused any more — separate parts, as designed, laid apart (the lip rests on the
+    # v1.3 (2026-11-06): never fused any more — separate parts, as designed, laid apart (the lip rests on the
     # bar, so they cannot part in place; tests/test_v13_joints.py).  Was: fused, with the size at which a style keeps
     # them apart (the estimate 1.2 gave: ×2.0, a bracket) — that size is still checked below
     assert rep.elements_after["fused_links"] == 0 and rep.elements_after["moving_links"] == 0
-    # work-package item 2 (2026-11-13; TARTNIK_v1.7_INSTRUCTIONS §6, the plan maintainer approved recorded date): the title counts PARTS
+    # (2026-11-13; TARTNIK_v1.7_INSTRUCTIONS §6, the plan): the title counts PARTS
     # where it says parts (2 parts, 1 link); was "Jointed · 1 separate part"
     assert rep.params["jointed_label"] == "Jointed · 2 separate parts" and "fused" not in rep.summary
     e = rep.params["links"][0]

@@ -1,16 +1,17 @@
 """
 ajslice.rules.constraints — the fabrication rules, as code.
 
-Every rule here was learned the hard way in the Panat-group AJ300 sessions
-(see docs/AJD_AutoLISP_Reference_Prompt.md and the launch-prompt facts 1-10).
+Every rule here was learned the hard way in AJ300 printing
+(see docs/AJD_AutoLISP_Reference_Prompt.md).
 Keep this module free of geometry libraries (numpy only) so it can be
 unit-tested in isolation.
 
 Flag codes produced here (consumers render any code generically):
 
     ANGLE      FAIL  column lean below the critical angle (fact 2; lean uses the
-                     user's layer-height ESTIMATE, fact 4)
-               WARN  1.8 (design rule, triage item 4): the step's printed drop juts past the
+                     user's layer-height ESTIMATE, fact 4 — or, with a fitted preset's
+                     growth range, the low end of the pillars' growth: `lean_z_lookup`)
+               WARN  1.8: the step's printed drop juts past the
                      allowed step but under 3 of them, within the angle over a 2-5
                      layer window — the band of RULES P-4, as any section (`drop_step_band`)
     OVERLAP    WARN  layer-to-layer overlap below OVERLAP_MIN (also per band
@@ -19,7 +20,7 @@ Flag codes produced here (consumers render any code generically):
     CLEARANCE  WARN  two DISTINCT features closer than clearance_um on the same
                      layer (overspray fuse risk, fact 7): pillar-pillar,
                      pillar-path and path-path; feature_ids = both ids
-    (v1.6, process rule: every edge gap is measured edge to edge of what PRINTS — a drop's printed disc, M1 —
+    (v1.6: every edge gap is measured edge to edge of what PRINTS — a drop's printed disc, M1 —
     against `clearance_um`, the calibration gap comb's smallest gap that stayed open, else the preset's.)
     CONVERGE   WARN  two columns on a collision course: the edge gap falls below
                      clearance_um while the centres approach (fact 7)
@@ -48,14 +49,15 @@ from typing import Iterable, Optional, Sequence
 
 import numpy as np
 
-from ..model import BandSpec, BuildPlan, Column, Flag, PathFeature, ProcessProfile, Severity, printed_arc_radius_for
+from ..model import (BandSpec, BuildPlan, Column, Flag, PathFeature, ProcessProfile, Severity, check_layer_count,
+                     checks_by_layers, printed_arc_radius_for)
 
 # --------------------------------------------------------------------------- #
 # Tolerances / caps (ours)
 # --------------------------------------------------------------------------- #
 #: Layer-to-layer overlap below which OVERLAP warns.  [ASSUMED: carried over from the
-#: v0.1 starter; no lab source found — confirm with maintainer.  The 2026-10-23 addendum's SUPPORT
-#: rule (module, any angled build) uses the same 50 %.]
+#: v0.1 starter; no lab source found — for the maintainer to confirm.  The 2026-10-23 SUPPORT
+#: rule (any angled build) uses the same 50 %.]
 OVERLAP_MIN = 0.5
 #: A column whose base->tip effective lean is within this many degrees of vertical is
 #: treated as NOT leaning for the CONVERGE INFO rule.  [ASSUMED: numerical tolerance (ours)]
@@ -64,7 +66,7 @@ LEAN_TOL_DEG = 1.0
 #: converging = 1 um.  [ASSUMED: tolerance (ours); 100x the 0.01 um print precision of
 #: the .lsp (5 dp in mm), so rounding never fakes a convergence.]
 CONVERGE_TOL_MM = 0.001
-#: v1.6.0 (blind QA Q2-06): a printed edge gap equal to the clearance is clear — compared with 1 nm of slack, so float
+#: v1.6.0: a printed edge gap equal to the clearance is clear — compared with 1 nm of slack, so float
 #: error never says "edge gap 60 µm < 60 µm" (the upright struts stand exactly one clearance apart)
 CLEARANCE_TOL_MM = 1e-6
 #: Individual CONVERGE INFO flags before they are aggregated into one summary flag.
@@ -164,30 +166,62 @@ def _z_lookup(plan: BuildPlan):
 z_lookup = _z_lookup
 
 
+def lean_z_lookup(plan: BuildPlan, kind: Optional[str] = "pillar"):
+    """The growth over layers k0 → k1 a lean is judged at, in mm: `z_lookup` scaled by the profile's
+    `lean_growth_factor(kind)` (the low end of a fitted preset's growth range, less the growth margin).  Without a range
+    and a margin the factor is 1 and this IS `z_lookup(plan)`: every lean as before."""
+    _dz = _z_lookup(plan)
+    f = plan.profile.lean_growth_factor(kind)
+    if f == 1.0:
+        return _dz
+    return lambda k0, k1: _dz(k0, k1) * f
+
+
 def _basis(p: ProcessProfile) -> str:
+    judged = p.lean_growth_text("pillar")
+    if judged is not None:
+        return f"lean {judged}"
     if str(p.preset_notes.get("layer_height_um", "")).startswith("measured") and "layer_height_um" not in p.user_supplied:
         return f"lean from the measured {p.layer_height_um:g} um layer height"
     return f"lean from the {p.layer_height_um:g} um layer-height estimate [ASSUMED]"
 
 
-def path_clearance_mm(plan: BuildPlan) -> float:
+def path_clearance_mm(plan: BuildPlan, k: Optional[int] = None) -> float:
     """v0.7: the clearance for features as tall as this plan — the measured clearance grown by the width growth of a
-    stack this many layers tall (`ProcessProfile.clearance_at_um`); the plain clearance without a width table."""
-    return plan.profile.clearance_at_mm(max(1, plan.n_layers))
+    stack this many layers tall (`ProcessProfile.clearance_at_um`); the plain clearance without a width table.
+    With `width_by_layers_in_checks` and a layer `k`: grown to the stack height under layer k instead
+    (`model.check_layer_count`); off, `k` changes nothing."""
+    return plan.profile.clearance_at_mm(check_layer_count(plan.profile, plan.n_layers, k))
 
 
-def clearance_text(plan: BuildPlan) -> str:
-    """'75 µm' or '133 µm (clearance at 120 layers)'."""
+def clearance_text(plan: BuildPlan, k: Optional[int] = None) -> str:
+    """'75 µm' or '133 µm (clearance at 120 layers)' — with `width_by_layers_in_checks` and a layer `k`, at the stack
+    height under layer k."""
     p = plan.profile
-    c = path_clearance_mm(plan) * 1000.0
-    return f"{p.clearance_um:g} µm" if abs(c - p.clearance_um) < 1e-6 else f"{c:.0f} µm (clearance at {plan.n_layers} layers)"
+    n = check_layer_count(p, plan.n_layers, k)
+    c = p.clearance_at_mm(n) * 1000.0
+    return f"{p.clearance_um:g} µm" if abs(c - p.clearance_um) < 1e-6 else f"{c:.0f} µm (clearance at {n} layers)"
+
+
+def by_layer_clearance(plan: BuildPlan) -> bool:
+    """True when the checks read the clearance layer by layer: `width_by_layers_in_checks` on and a width growth to
+    read (a width table and the layer count the clearance was measured at, so `clearance_at_um` differs by layer)."""
+    return checks_by_layers(plan.profile)
+
+
+def clearance_text_all(plan: BuildPlan) -> str:
+    """The clearance as a summary line names it: `clearance_text(plan)`, or, read layer by layer, 'the clearance at
+    each layer's stack height (up to 133 µm)'."""
+    if not by_layer_clearance(plan):
+        return clearance_text(plan)
+    return f"the clearance at each layer's stack height (up to {path_clearance_mm(plan) * 1000.0:.0f} µm)"
 
 
 # --------------------------------------------------------------------------- #
 # Checks that produce Flags
 # --------------------------------------------------------------------------- #
 def drop_step_band(p: ProcessProfile, c: Column, k0: int, k1: int, dz) -> tuple:
-    """1.8 (design rule, triage item 4; RULES P-4; docs/v1.8/ONE_BAND.md): the verdict on a column's step from its drop on
+    """1.8 (RULES P-4; docs/explanation/slicing-and-rules.md): the verdict on a column's step from its drop on
     layer k0 to its drop on layer k1 whose centre steps past the allowed step — the same band as any section's jut
     (`slicer.support`, D5): one rule for everything that prints.
 
@@ -199,7 +233,8 @@ def drop_step_band(p: ProcessProfile, c: Column, k0: int, k1: int, dz) -> tuple:
       j = 2 … `support.ANGLE_WINDOW_LAYERS` layers of the column below within the angle: ``("fail",)``;
     * else ``("warn", jut mm, δ mm, j)`` with j the longest run within the angle — the disc on layer k1 reaches past
       the column's disc on layer k1 − j by at most what the angle allows over those layers.
-    ``dz(ka, kb)``: the layers' spacing (`z_lookup`).  No new number: the band and the window are SUPPORT's."""
+    ``dz(ka, kb)``: the growth the step is judged at (`lean_z_lookup`: the layers' spacing without a fitted growth
+    range).  No new number: the band and the window are SUPPORT's."""
     from ..slicer.support import ANGLE_WINDOW_LAYERS, FLAT_STEP_ALLOWED, _measured_ledge_mm
     pos = {k: (x, y) for (k, x, y) in c.centers}
     x1, y1 = pos[k1]
@@ -233,7 +268,9 @@ def check_columns(plan: BuildPlan, *, cancel=None) -> list[Flag]:
     """
     p = plan.profile
     flags: list[Flag] = []
-    _dz = _z_lookup(plan)
+    # the growth each step is judged at: the layer spacing, or with a fitted growth range the low end of the pillars'
+    # (less the growth margin) — the same lean in `Column.lean_deg`, the flags and the DRIFT line (`lean_z_lookup`)
+    _dz = lean_z_lookup(plan, "pillar")
     # v0.7: the measured lateral-step limit per drop, checked on the drops that get PRINTED (slicer.growth): one per
     # layer, or the growth-matched schedule — an extra drop sits at the same centre (the layer's whole step is one
     # drop's step), a left-out drop puts two layer steps into the next printed one
@@ -252,7 +289,7 @@ def check_columns(plan: BuildPlan, *, cancel=None) -> list[Flag]:
             c.lean_deg.append(ang)
             step = math.hypot(x1 - x0, y1 - y0) / max(1, (k1 - k0))
             if step_below_critical(p, x1 - x0, y1 - y0, dz):   # equal to critical within noise → PASS
-                # 1.8 (design rule, triage item 4, docs/v1.8/ONE_BAND.md): the drop's step is judged as any jut (RULES P-4)
+                # 1.8 (docs/explanation/slicing-and-rules.md): the drop's step is judged as any jut (RULES P-4)
                 band = drop_step_band(p, c, k0, k1, _dz)
                 if band[0] == "pass":                  # its printed disc stays within the step (a drop that narrows)
                     pass
@@ -272,7 +309,7 @@ def check_columns(plan: BuildPlan, *, cancel=None) -> list[Flag]:
                                       f"{c.id}: {ang:.1f}° < critical {p.critical_angle_deg:g}° at k={k1} "
                                       f"({_basis(p)}; lean (ours))",
                                       k=k1, xy_mm=(x1, y1), feature_id=c.id))
-            ov = overlap_ratio(step, 2 * c.radius_at(k1))                # v1.6 (work-package): the drop on layer k1
+            ov = overlap_ratio(step, 2 * c.radius_at(k1))                # v1.6: the drop on layer k1
             if _overlap_below_min(ov):
                 flags.append(Flag(Severity.WARN, "OVERLAP",
                                   f"{c.id}: layer-to-layer overlap {ov:.0%} < {OVERLAP_MIN:.0%} at k={k1} "
@@ -281,7 +318,7 @@ def check_columns(plan: BuildPlan, *, cancel=None) -> list[Flag]:
         if step_lim is not None and len(c.centers) > 1:
             ndrops = pillar_drop_counts(plan, c)
             printed = [ctr for ctr, n in zip(c.centers, ndrops) if n > 0]
-            # 1.8 (design rule, triage item 4): an ANGLE FAIL is the step's one verdict; an ANGLE warning leaves the measured
+            # 1.8: an ANGLE FAIL is the step's one verdict; an ANGLE warning leaves the measured
             # per-drop limit its FAIL (a step under three allowed steps can still split into a fan)
             ang_ks = {f.k for f in flags if f.code == "ANGLE" and f.feature_id == c.id and f.severity == Severity.FAIL}
             for (k0, x0, y0), (k1, x1, y1) in zip(printed, printed[1:]):
@@ -309,7 +346,7 @@ def check_columns(plan: BuildPlan, *, cancel=None) -> list[Flag]:
     return flags
 
 
-#: v1.5 (B1, process rule "as close to the 3D body as possible"): two features whose space between them is
+#: v1.5 (B1: as close to the 3D body as possible): two features whose space between them is
 #: material of the design on a layer at most this many layers above or below are ONE design shape there — their
 #: CLEARANCE is information ("touching by design"), not a WARN (ours [ASSUMED]: the study's 5 layers, 10 µm at 2 µm)
 BY_DESIGN_LAYERS = 5
@@ -385,7 +422,7 @@ def by_design(layers: _DesignLayers, mids: dict, gaps: dict, reach: int = BY_DES
       run adds no new join; or
     * every layer of the run has, within `reach` layers above or below and outside the run, a layer whose design holds
       that layer's midpoint — the space between them is material there: they merge into one design shape.
-    * 1.8 (design rule, triage item 6, ``closing=True``): the run is a closing (`closes_within_angle`) — however many layers
+    * 1.8 (``closing=True``): the run is a closing (`closes_within_angle`) — however many layers
       it takes.
     Anything else stays a WARN (ours).  (2026-11-09: beads that overlap across a gap the model keeps — two walls 6 µm
     apart, each under one line — are the overspray fuse itself, not a join by design: they stay a WARN.)"""
@@ -418,7 +455,7 @@ def by_design(layers: _DesignLayers, mids: dict, gaps: dict, reach: int = BY_DES
 
 def closes_within_angle(layers: _DesignLayers, mids: dict, gaps: dict, reach: int = BY_DESIGN_LAYERS
                         ) -> Optional[str]:
-    """1.8 (design rule, user/process "pencil tip", 2026-11-13; calculus §4; triage item 6; `docs/v1.8/CLOSINGS.md`): why a
+    """1.8 (the "pencil tip", 2026-11-13; calculus §4; `docs/explanation/slicing-and-rules.md`): why a
     CLEARANCE run is a closing — two faces that close in within the critical angle and meet — or None.
 
     The run is a closing when (all three):
@@ -443,6 +480,7 @@ def closes_within_angle(layers: _DesignLayers, mids: dict, gaps: dict, reach: in
             return None
         La, Lb = layers.by_k.get(a), layers.by_k.get(b)
         dz = (Lb.z_mm - La.z_mm) if (La is not None and Lb is not None) else p.layer_height_mm
+        dz = p.lean_dz_mm(dz, None)            # the growth the faces' lean is judged at (without a range: the spacing)
         if dz <= 0:
             return None
         shrink = gaps[a] - gaps[b]
@@ -507,7 +545,8 @@ def settle_clearance(plan: BuildPlan, flags: Optional[list] = None) -> int:
         if why is None:
             continue
         kind = "path–path " if "path–path" in f.message else ("path–pillar " if "path–pillar" in f.message else "")
-        flags[i] = by_design_flag(tuple(f.feature_ids), kind, g0, int(f.k), f.xy_mm, why, clearance_text(plan))
+        flags[i] = by_design_flag(tuple(f.feature_ids), kind, g0, int(f.k), f.xy_mm, why,
+                                  clearance_text(plan, int(f.k)))      # off: the plan's clearance, as before
         n += 1
     if own and n:
         plan.flags = flags                             # a new list: the result's layer statuses are counted again
@@ -516,7 +555,7 @@ def settle_clearance(plan: BuildPlan, flags: Optional[list] = None) -> int:
 
 def check_clearance(plan: BuildPlan, *, cancel=None) -> list[Flag]:
     """Overspray: separate features closer than `clearance` fuse into a block (fact 7:
-    36 µm centres fused; default clearance ~60 µm edge to edge, process rule).  Edge gaps between DISTINCT features on the same
+    36 µm centres fused; default clearance ~60 µm edge to edge).  Edge gaps between DISTINCT features on the same
     layer: pillar–pillar (`check_column_clearance`) and pillar–path / path–path
     (`check_path_clearance`).  One WARN per pair, `feature_ids` = both ids.  v1.5 (B1): a pair that touches or joins
     by design (`by_design`) is one INFO line instead.
@@ -527,7 +566,7 @@ def check_clearance(plan: BuildPlan, *, cancel=None) -> list[Flag]:
 
 
 def designed_junctions(plan: BuildPlan) -> frozenset:
-    """v1.1 (process rule, asked whether lattice nodes may be exempted: "Exempt designed junctions"): the pairs of
+    """v1.1 (designed junctions, such as lattice nodes, are exempt): the pairs of
     column ids a generator joins ON PURPOSE (a lattice strut and the pillar / node it leaves from or lands on, the two
     struts of an X crossing). Set by the generator as `plan.designed_junctions` (sorted id pairs); empty for sliced
     parts and every other plan. CLEARANCE (pillar–pillar) and CONVERGE skip exactly these pairs; every other pair —
@@ -545,20 +584,21 @@ def check_designed_junctions(plan: BuildPlan) -> list[Flag]:
     return [Flag(Severity.INFO, "CLEARANCE",
                  f"{len(dj)} designed junction pair(s) — struts meeting their pillars / nodes or crossing, and the "
                  "regions of a closing cap, joined on purpose — are not flagged as CLEARANCE / CONVERGE (they merge "
-                 "by design; process rule). Every other pair is checked as usual.")]
+                 "by design). Every other pair is checked as usual.")]
 
 
 def check_column_clearance(plan: BuildPlan, *, cancel=None) -> list[Flag]:
     """Pillar–pillar CLEARANCE on column centres per layer; one WARN per pair at the first
     layer it happens, `feature_ids` = both ids.  Edge gap = centre distance − r_a − r_b.
-    1.8 (design rule, triage item 3): against the clearance for a stack this tall (`path_clearance_mm`), as every other pair
+    1.8: against the clearance for a stack this tall (`path_clearance_mm`), as every other pair
     of printed edges (was the plain clearance).
 
     Spatial hash per layer (cell = clearance + 2 × largest radius) → O(n) per layer
     instead of the v0.1 all-pairs loop.  Pairs in `designed_junctions(plan)` are skipped (v1.1).
     """
     p = plan.profile
-    clr = path_clearance_mm(plan)          # 1.8 (design rule, triage item 3): one clearance, grown with the stack (was c)
+    clr = path_clearance_mm(plan)          # 1.8: one clearance, grown with the stack (was c)
+    per_k = by_layer_clearance(plan)       # switch on: the clearance at each layer's stack height
     flags: list[Flag] = []
     designed = designed_junctions(plan)
     by_k: dict[int, list[tuple[str, float, float, float]]] = {}
@@ -566,7 +606,7 @@ def check_column_clearance(plan: BuildPlan, *, cancel=None) -> list[Flag]:
         if cancel is not None:
             cancel.check()
         for (k, x, y) in c.centers:
-            by_k.setdefault(k, []).append((c.id, x, y, printed_arc_radius_for(p, c.radius_at(k))))   # M1 / work-package
+            by_k.setdefault(k, []).append((c.id, x, y, printed_arc_radius_for(p, c.radius_at(k))))   # M1 /
     # v1.5 (B1): a pair whose conflicts so far all touch or join by design is followed over every layer it conflicts
     # on; its first real near miss is its WARN, else it ends as one INFO line
     pending: dict[tuple[str, str], dict] = {}
@@ -577,6 +617,8 @@ def check_column_clearance(plan: BuildPlan, *, cancel=None) -> list[Flag]:
         items = by_k[k]
         if len(items) < 2:
             continue
+        if per_k:
+            clr = path_clearance_mm(plan, k)
         rmax = max(it[3] for it in items)
         cell = max(clr + 2 * rmax, 1e-6)
         grid: dict[tuple[int, int], list[int]] = {}
@@ -609,11 +651,12 @@ def check_column_clearance(plan: BuildPlan, *, cancel=None) -> list[Flag]:
     clr_txt = clearance_text(plan)
     for key, rec in pending.items():
         why = by_design(layers, rec["mids"], rec["gaps"], closing=True)
+        txt = clearance_text(plan, rec["k"]) if per_k else clr_txt
         if why is not None:
-            flags.append(by_design_flag(key, "", rec["gap"], rec["k"], rec["xy"], why, clr_txt))
+            flags.append(by_design_flag(key, "", rec["gap"], rec["k"], rec["xy"], why, txt))
             continue
         flags.append(Flag(Severity.WARN, "CLEARANCE",
-                          f"{key[0]}–{key[1]}: edge gap {rec['gap']*1000:.0f} µm < {clr_txt} "
+                          f"{key[0]}–{key[1]}: edge gap {rec['gap']*1000:.0f} µm < {txt} "
                           f"at k={rec['k']} (overspray fuse risk)",
                           k=rec["k"], xy_mm=rec["xy"], feature_id=key[0], feature_ids=key))
     flags.sort(key=lambda f: (f.k, f.feature_ids))
@@ -694,7 +737,7 @@ def check_path_clearance(plan: BuildPlan, *, cancel=None) -> list[Flag]:
     (pillar–path, path–path; pillar–pillar is `check_column_clearance`).
 
     Deposits (ours, [ASSUMED]): a path = its centreline (bulge arcs expanded) with a bead of the
-    printed LINE width (`ProcessProfile.line_width_mm`, 55 µm preset — process rule: one wall trace makes
+    printed LINE width (`ProcessProfile.line_width_mm`, 55 µm preset — one wall trace makes
     a 50–60 µm wall; v0.2–v0.4 used the droplet), i.e. half-width line_width/2; a pillar Arc = its printed disc, of
     radius stroke / 2 + ArcR − droplet / 2 (`model.printed_arc_radius_for`, the v1.6 drop model, as pillar–pillar;
     2026-11-30, 1.8 D4: this line said "a disc of its arc radius").  Edge gap = centreline/centre distance − both
@@ -716,6 +759,9 @@ def check_path_clearance(plan: BuildPlan, *, cancel=None) -> list[Flag]:
     p = plan.profile
     clr = path_clearance_mm(plan)                 # v0.7: grows with the plan's height when the preset has a width table
     clr_txt = clearance_text(plan)
+    per_k = by_layer_clearance(plan)              # switch on: the clearance at each layer's stack height
+    if per_k:
+        clr_txt = clearance_text_all(plan)
     hw_path = p.line_width_mm / 2.0
     paths_by_k: dict[int, list[PathFeature]] = {}
     for pf in plan.paths:
@@ -734,6 +780,8 @@ def check_path_clearance(plan: BuildPlan, *, cancel=None) -> list[Flag]:
     for k in sorted(paths_by_k):
         if cancel is not None:
             cancel.check()
+        if per_k:
+            clr = path_clearance_mm(plan, k)
         groups: dict[str, list[PathFeature]] = {}
         for pf in paths_by_k[k]:
             groups.setdefault(path_feature_key(plan, pf), []).append(pf)
@@ -837,7 +885,7 @@ def check_path_clearance(plan: BuildPlan, *, cancel=None) -> list[Flag]:
             continue
         ids = tuple(sorted(R["ids"]))
         flags.append(by_design_flag(ids, "–".join(sorted(R["kinds"])) + " ", R["gap0"], R["k0"], R["xy"], why,
-                                    clr_txt))
+                                    clearance_text(plan, R["k0"]) if per_k else clr_txt))
     if len(joined) > MAX_PATH_CLEARANCE_FLAGS:
         rest = joined[MAX_PATH_CLEARANCE_FLAGS:]
         flags.append(Flag(Severity.INFO, "CLEARANCE",
@@ -850,10 +898,11 @@ def check_path_clearance(plan: BuildPlan, *, cancel=None) -> list[Flag]:
         what = "–".join(sorted(R["kinds"]))
         span = (f"on {R['n']} layer(s) k={R['k0']}–{R['k_last']}" if R["n"] > 1 else "on this layer only")
         flags.append(Flag(Severity.WARN, "CLEARANCE",
-                          f"{ids[0]}–{ids[1]}: {what} edge gap {R['gap0']*1000:.0f} µm < {clr_txt} "
+                          f"{ids[0]}–{ids[1]}: {what} edge gap {R['gap0']*1000:.0f} µm < "
+                          f"{clearance_text(plan, R['k0']) if per_k else clr_txt} "
                           f"at k={R['k0']} (overspray fuse risk); closest {R['gap_min']*1000:.0f} µm at "
                           f"k={R['k_min']}, {span} (edge gap (ours): bead = line width {p.line_width_mm * 1000:g} µm, "
-                          f"pillar = its printed drop)",                    # v1.6 work-package (was: the arc radius)
+                          f"pillar = its printed drop)",                    # v1.6 (was: the arc radius)
                           k=R["k0"], xy_mm=R["xy"], feature_id=ids[0], feature_ids=ids))
     if len(runs) > MAX_PATH_CLEARANCE_FLAGS:
         rest = runs[MAX_PATH_CLEARANCE_FLAGS:]
@@ -879,7 +928,7 @@ class _Track:
         arr = arr[order]
         self.ks = arr[:, 0].astype(np.int64)
         self.xs, self.ys = arr[:, 1], arr[:, 2]
-        self.r = float(pr(col.max_radius_mm))           # v1.6 (work-package): the widest (= the radius, one size), printed
+        self.r = float(pr(col.max_radius_mm))           # v1.6: the widest (= the radius, one size), printed
         self.rs = (np.array([pr(col.radius_at(int(k))) for k in self.ks], dtype=float) if getattr(col, "radii", None)
                    else None)                           # its printed drop per layer, only when it has one
         k0, k1 = int(self.ks[0]), int(self.ks[-1])
@@ -920,7 +969,7 @@ def check_convergence(plan: BuildPlan, *, cancel=None) -> list[Flag]:
     distance d(k) and edge gap g(k) = d(k) − r_a − r_b are evaluated on the layers both
     columns print.  Closest approach = min d(k).
 
-    * WARN — the closest-approach gap is below the clearance AND the centres converge (1.8, design rule, triage item 3:
+    * WARN — the closest-approach gap is below the clearance AND the centres converge (1.8:
       the clearance for a stack this tall, `path_clearance_mm`, as every pair of printed edges; was `clearance_um`)
       (d at closest approach < d at the first shared layer − CONVERGE_TOL_MM).  k is the
       first layer of the violation run that contains the closest approach, xy the centre
@@ -935,8 +984,10 @@ def check_convergence(plan: BuildPlan, *, cancel=None) -> list[Flag]:
     of vertical columns are CLEARANCE's job, not this rule's.
     """
     p = plan.profile
-    clr = path_clearance_mm(plan)          # 1.8 (design rule, triage item 3): one clearance, grown with the stack (was c)
+    clr = path_clearance_mm(plan)          # 1.8: one clearance, grown with the stack (was c)
     clr_txt = clearance_text(plan)
+    per_k = by_layer_clearance(plan)       # switch on: the clearance per layer (the prefilter keeps the largest)
+    clr_k = np.array([path_clearance_mm(plan, k) for k in range(max(1, plan.n_layers))]) if per_k else None
     lclr = p.leaning_clearance_um / 1000.0
     dz = _z_lookup(plan)
     tracks = [_Track(c, dz, p) for c in plan.columns if c.centers]
@@ -961,19 +1012,22 @@ def check_convergence(plan: BuildPlan, *, cancel=None) -> list[Flag]:
         dys = a.ys[ia] - b.ys[ib]
         d = np.hypot(dxs, dys)
         gap = (d - a.r - b.r) if a.rs is None and b.rs is None else \
-            (d - (a.r if a.rs is None else a.rs[ia]) - (b.r if b.rs is None else b.rs[ib]))   # v1.6 (work-package)
+            (d - (a.r if a.rs is None else a.rs[ia]) - (b.r if b.rs is None else b.rs[ib]))   # v1.6
         i_min = int(np.argmin(d))
         converging = bool(d[i_min] < d[0] - CONVERGE_TOL_MM)
-        if gap[i_min] < clr and converging:
+        # switch on: the clearance at each shared layer's stack height (a number per layer); off: the plan's
+        cl = clr_k[np.clip(shared, 0, len(clr_k) - 1)] if per_k else clr
+        if gap[i_min] < (cl[i_min] if per_k else cl) and converging:
             i0 = i_min
-            while i0 > 0 and gap[i0 - 1] < clr:
+            while i0 > 0 and gap[i0 - 1] < (cl[i0 - 1] if per_k else cl):
                 i0 -= 1
             k_first, k_min = int(shared[i0]), int(shared[i_min])
             mid = (float((a.xs[ia[i0]] + b.xs[ib[i0]]) / 2), float((a.ys[ia[i0]] + b.ys[ib[i0]]) / 2))
             warns.append(Flag(
                 Severity.WARN, "CONVERGE",
                 f"{ida}–{idb}: converging columns — edge gap {gap[i0]*1000:.0f} µm < clearance "
-                f"{clr_txt} at k={k_first}; closest approach {gap[i_min]*1000:.0f} µm edge gap "
+                f"{clearance_text(plan, k_first) if per_k else clr_txt} at k={k_first}; closest approach "
+                f"{gap[i_min]*1000:.0f} µm edge gap "
                 f"(centres {d[i_min]*1000:.0f} µm) at k={k_min}, started {d[0]*1000:.0f} µm apart at "
                 f"k={int(shared[0])} (order columns so the lean diverges, or widen the spacing)",
                 k=k_first, xy_mm=mid, feature_id=ida, feature_ids=(ida, idb)))
@@ -1026,7 +1080,7 @@ def check_band_overlap(plan: BuildPlan, bands: Sequence[BandSpec]) -> list[Flag]
     """OVERLAP lost through a per-band droplet taper (fact 6).
 
     dx stays constant across bands (the emitter never rescales XY); only the arc radius
-    tapers by band.droplet_um / profile.droplet_um.  A step is reported only when the
+    tapers by band.arc_diameter_um / profile.arc_diameter_um.  A step is reported only when the
     TAPER causes the problem: overlap with the band's diameter < OVERLAP_MIN while the
     untapered overlap was ≥ OVERLAP_MIN (steps already below at full size are
     `check_columns`' OVERLAP flags — never reported twice).  Bands with no taper (or a
@@ -1035,10 +1089,10 @@ def check_band_overlap(plan: BuildPlan, bands: Sequence[BandSpec]) -> list[Flag]
     """
     p = plan.profile
     flags: list[Flag] = []
-    if not bands or p.droplet_um <= 0:
+    if not bands or p.arc_diameter_um <= 0:
         return flags
     for b in bands:
-        scale = b.droplet_um / p.droplet_um
+        scale = b.arc_diameter_um / p.arc_diameter_um
         if scale >= 1.0:
             continue
         for c in plan.columns:
@@ -1048,7 +1102,7 @@ def check_band_overlap(plan: BuildPlan, bands: Sequence[BandSpec]) -> list[Flag]
             for (k0, x0, y0), (k1, x1, y1) in zip(c.centers, c.centers[1:]):
                 if not (b.k_start <= k1 < b.k_end):
                     continue
-                if c.radii:                              # v1.6 (work-package): the drop on layer k1
+                if c.radii:                              # v1.6: the drop on layer k1
                     dia_full = 2.0 * c.radius_at(k1)
                     dia = dia_full * scale
                 step = math.hypot(x1 - x0, y1 - y0) / max(1, k1 - k0)
@@ -1058,7 +1112,7 @@ def check_band_overlap(plan: BuildPlan, bands: Sequence[BandSpec]) -> list[Flag]
                     worst = (ov, k1, x1, y1)
             if worst is not None:
                 flags.append(Flag(Severity.WARN, "OVERLAP",
-                                  f"{c.id}: band {b.index} ({b.droplet_um:g} µm droplet) layer-to-layer overlap "
+                                  f"{c.id}: band {b.index} ({b.arc_diameter_um:g} µm droplet) layer-to-layer overlap "
                                   f"{worst[0]:.0%} < {OVERLAP_MIN:.0%} at k={worst[1]} — lost to the taper "
                                   "(dx kept constant, fact 6; linear overlap (ours))",
                                   k=worst[1], xy_mm=(worst[2], worst[3]), feature_id=c.id))

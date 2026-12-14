@@ -1,8 +1,8 @@
-"""The command line after a stop (1.8 wave 3, package E1b): it says what it does while it writes the designs scored by
+"""The command line after a stop (1.8 E1b): it says what it does while it writes the designs scored by
 then (each checked to reopen first, B-12), and a second Ctrl-C / stop signal during that writing is safe — the design
 being written is finished or its folder removed, and `optimize_summary.json` lists exactly the designs fully written.
 Every step is triggered on an event of the run (a design scored, a design's STL check begun, a design written), never
-on a time.  Synthetic model only (`SYNTH_v160_tee` at 110 µm), presets 300 (Mike's values typed) and 300-LFP."""
+on a time.  Synthetic model only (`SYNTH_v160_tee` at 110 µm), presets 300 (the usual values typed) and 300-LFP."""
 from __future__ import annotations
 
 import json

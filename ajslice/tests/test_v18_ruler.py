@@ -3,6 +3,7 @@
 On one tiny synthetic fixture the result with the ruler on equals the result with it off — the same flags, the same
 `.lsp` bytes, the same scores of `metrics.compare` — every wrapper is gone when the ruler closes, and the rows it
 writes are well formed."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import csv
@@ -26,8 +27,8 @@ def ruler():
 
 def _profile():
     from ajslice.model import ProcessProfile
-    return ProcessProfile.from_nozzle(300, user_supplied=("critical_angle_deg", "layer_height_um", "droplet_um"),
-                                      critical_angle_deg=40.0, layer_height_um=2.0, droplet_um=30.0)
+    return ProcessProfile.from_nozzle(300, user_supplied=("critical_angle_deg", "layer_height_um", "arc_diameter_um"),
+                                      critical_angle_deg=40.0, layer_height_um=2.0, arc_diameter_um=30.0)
 
 
 def _run(out: Path):

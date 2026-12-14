@@ -1,9 +1,9 @@
 """
-Blind QA v1.1 (QA1, 2026-11-02) — Mike's seven v1.0.0 test notes (docs/MIKE_TESTING_2026-11-01.md, PLAN_v1.1 §0/§1/§4)
-checked the way he uses the app, on SYNTHETIC fixtures only (built here in code, or the committed fixtures/…/synthetic
+Blind QA v1.1 (2026-11-02) — the seven v1.0.0 test notes (PLAN_v1.1 §0/§1/§4)
+checked the way the app is used, on SYNTHETIC fixtures only (built here in code, or the committed fixtures/…/synthetic
 files). Nothing here reads or refers to a third-party model.
 
-Profiles: Mike's header profile (preset 300: droplet 30 µm, layer 2 µm, critical 40°) and 300-LFP (55° [ASSUMED]).
+Profiles: the header profile (preset 300: droplet 30 µm, layer 2 µm, critical 40°) and 300-LFP (55° [ASSUMED]).
 
 1. Preview without saving: *Use this design* asks for no folder and writes nothing; New / Open / Close ask Export /
    Discard / Cancel; Export writes the .lsp, plan, summary AND the design's STL.
@@ -21,6 +21,7 @@ Calibrate from images (nothing written next to the images).
 A test that shows a real defect is xfail with the reason (so the suite stays green and the defect stays visible).
 Optimizer runs are cached per module (one run per fixture × profile × intent).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import io
@@ -51,7 +52,7 @@ _RUNS: dict = {}
 # --------------------------------------------------------------------------- #
 def synth_chimney():
     """A tube Ø200 / bore Ø80 µm, 200 µm tall, under a cap Ø260 µm × 20 µm: a flat 30 µm jut in one layer (a 90°
-    overhang, Mike's Benchy chimney at a printable size). Returns (mesh mm, height mm, bore radius mm)."""
+    overhang, the Benchy chimney at a printable size). Returns (mesh mm, height mm, bore radius mm)."""
     from trimesh.creation import annulus
     tube = annulus(r_min=0.040, r_max=0.100, height=0.200, sections=64)
     tube.apply_translation([0, 0, 0.100])
@@ -63,7 +64,7 @@ def synth_chimney():
 def synth_cabin():
     """A hollow cabin 600 × 400 × 340 µm (walls 60 µm, floor 40 µm) under a flat 40 µm roof: two windows straight
     through both long walls (seen from the side) and a door through both short walls (seen from the front). The flat
-    roof over the cavity is what does not print; the windows and the door are design elements (Mike: openings, doors,
+    roof over the cavity is what does not print; the windows and the door are design elements (openings, doors and
     windows are never deleted). Returns (mesh mm, height mm)."""
     import manifold3d as m3
 
@@ -83,7 +84,7 @@ def run(key: str, mesh, prof_key: str, intent: str, height_mm: float):
     k = (key, prof_key, intent, round(height_mm, 6))
     if k not in _RUNS:
         prof = PROFILES[prof_key]()
-    # 2026-11-14, T-d (process rule, design rule: a shared cached run; this file keeps its own mesh developer and
+    # 2026-11-14, (a shared cached run; this file keeps its own mesh builder and
     # its own assertions): the run goes through the test cache (`test_v17_t3.app_run`); the cabin and the pin hinge
     # carry one shared label so that the files that optimize them with the same mesh, profile and options share
     # one stored result (was `optimize(…, name=key, …)` here, once per module)
@@ -151,8 +152,8 @@ from ajslice.tests.test_gui_app import load, pump, qapp, settle, slice_and_wait,
 
 
 def test_note1_use_writes_nothing_asks_nothing_and_export_writes_the_stl(win, tmp_path):
-    """Mike: "Do I have to save a directory to preview the adjusted geometry? … I shouldnt have to save a permanent
-    file until I do the last export." """
+    """Note 1: the adjusted geometry is previewed without saving a folder; no permanent file until the last
+    export."""
     from ajslice.gui.optimizer import candidate_fail_layers
     calls = []
     for name in ("folder", "save_path", "open_path"):
@@ -160,7 +161,7 @@ def test_note1_use_writes_nothing_asks_nothing_and_export_writes_the_stl(win, tm
         setattr(win.dialogs, name, lambda *a, _fn=fn, _n=name: (calls.append(_n), _fn(*a))[1])
     win.settings.confirm.setChecked(True)
     win.settings.set_nozzle(300)
-    win.settings.set_values({"critical_angle_deg": 40.0, "droplet_um": 30.0, "layer_height_um": 2.0})
+    win.settings.set_values({"critical_angle_deg": 40.0, "arc_diameter_um": 30.0, "layer_height_um": 2.0})
     load(win, OPT_SYN / "SYNTH_mushroom.stl")
     win.model_card.height.setValue(120.0)
     win.model_card._typed("height")
@@ -168,7 +169,8 @@ def test_note1_use_writes_nothing_asks_nothing_and_export_writes_the_stl(win, tm
     slice_and_wait(win)
     win.open_optimizer()
     sh = win._opt_sheet
-    assert sh.prof_line.text() == "300 · droplet 30 µm · layer 2 µm · critical 40°"
+    # 2026-12-11 (1.9): the droplet is called the arc diameter wherever the user meets it
+    assert sh.prof_line.text() == "300 · arc diameter 30 µm · layer 2 µm · critical 40°"
     sh.height.setValue(120.0)
     sh.start()
     assert wait(lambda: sh.job is None, 600)
@@ -212,8 +214,8 @@ def test_note1_use_writes_nothing_asks_nothing_and_export_writes_the_stl(win, tm
 # --------------------------------------------------------------------------- #
 @pytest.mark.parametrize("prof_key", list(PROFILES))
 def test_note2_chimney_cap_supported_and_bore_open(prof_key):
-    """Mike: "The optimized design with benchy still fails. Specifically at the chimney, which has a 2D Circle larger
-    than the chimney below it being printed, IE a 90 degree overhang." """
+    """Note 2: the optimized Benchy still failed at the chimney, whose 2D circle is larger than the chimney below
+    it — a 90° overhang."""
     mesh, h, r = synth_chimney()
     prof, orig, cands = run("QA_chimney", mesh, prof_key, "solid", h)
     assert own_slice_fails(orig, prof) >= 1                           # the original's cap jut fails
@@ -231,7 +233,7 @@ def test_note2_chimney_cap_supported_and_bore_open(prof_key):
 @pytest.mark.parametrize("prof_key", list(PROFILES))
 @pytest.mark.parametrize("case", ["mushroom", "chimney"])
 def test_note3_every_candidate_is_0_fail_in_an_independent_reslice(case, prof_key):
-    """Mike: "Any optimized geometry should not FAIL." The candidate's own metrics, its result (what the app shows
+    """No optimized geometry may FAIL. The candidate's own metrics, its result (what the app shows
     after Use this design) and a fresh slice of its sections all read 0 FAIL."""
     from ajslice.io.stl import load_mesh
     if case == "mushroom":
@@ -260,7 +262,7 @@ def test_note3_when_nothing_prints_the_run_says_why_and_what_could_work():
 
 @pytest.mark.parametrize("prof_key", list(PROFILES))
 def test_note3_never_closes_a_window_or_door_without_saying_so(prof_key):
-    """Mike: "Never delete a design element. Redesign it: thicker, coarser, re-angled, supported." A window may become
+    """A design element is never deleted: it is redesigned — thicker, coarser, re-angled, supported. A window may become
     a pointed arch or narrower; a candidate that still closes one must say so in plain words."""
     mesh, h = synth_cabin()
     prof, orig, cands = run("QA_cabin", mesh, prof_key, "preserve", h)
@@ -303,7 +305,7 @@ def _ws(plan, gl=None, size=(1400, 860)):
 
 
 def test_note4_watch_it_print_is_labelled_in_every_view_and_saves_mp4_and_gif(qapp, grid_plan, tmp_path):
-    """Mike: "Where's the deposition animation functionality? To watch how it prints layer by layer?" """
+    """Note 4: the deposition animation — watching it print layer by layer."""
     import imageio.v2 as iio
     from ajslice.gui import contracts as GC
     from ajslice.gui import video as V
@@ -337,7 +339,7 @@ def test_note4_watch_it_print_is_labelled_in_every_view_and_saves_mp4_and_gif(qa
 
 
 def test_note4_the_3d_follows_the_2d_layer_at_every_paint_in_split(qapp, grid_plan):
-    """Mike's recording: the 3D build-up "doesn't seem to follow" the 2D layer (k 213 vs ≈ 120)."""
+    """A screen recording: the 3D build-up did not follow the 2D layer (k 213 vs ≈ 120)."""
     import time as _t
     from PySide6.QtWidgets import QApplication
     from ajslice.gui import view3d as V3
@@ -387,8 +389,8 @@ def _layer_starts(lsp: str) -> dict:
 
 
 def test_note5_pad_x8_is_eight_layers_each_rotated_in_the_lsp(tmp_path):
-    """Mike: "I should be able to define the number of layers (or desired height)" and "rotate the arc each layer due
-    to the shutter of the nozzle, to prevent accidental peak build ups." """
+    """Note 5: the number of layers (or the height) is the user's to set, and the arc rotates each layer because of
+    the nozzle's shutter, so that no peak builds up."""
     import json
     from ajslice.cli import main
     rc = main(["gen", "pad", "--dia", "4", "--layers", "8", "--nozzle", "300", "--droplet", "30", "--layer", "2",
@@ -434,7 +436,7 @@ def test_note5_pad_card_layers_and_height_make_pad_x8(win):
 # --------------------------------------------------------------------------- #
 @pytest.mark.parametrize("prof_key", list(PROFILES))
 def test_note6_scalloped_rim_is_redesigned_where_the_app_says_it_can_be(prof_key):
-    """Mike: "the trash bin (500 micron tall, and 640) both resulted in no redesign". At 500 µm the slice's DETAIL
+    """Note 6: the trash bin at 500 µm tall and at 640 µm both gave no redesign. At 500 µm the slice's DETAIL
     reason says how many scallops can be kept and at which height; the optimizer then rebuilds fewer, larger scallops
     (F1) either at 500 µm or — when it says why not — at the "Try N µm tall" height the sheet offers."""
     from ajslice.io.stl import load_mesh
@@ -465,7 +467,7 @@ def test_note6_scalloped_rim_is_redesigned_where_the_app_says_it_can_be(prof_key
 # note 7 — a linked pair: exactly two outputs, the jointed one really jointed (slice, STL)
 # --------------------------------------------------------------------------- #
 def _pair(prof_key):
-    # 2026-11-13, design rule (process rule: 'Separate, not articulated'): note 7's two outputs are tested on SYNTH_pin_hinge (the original
+    # 2026-11-13 (separate, not articulated): note 7's two outputs are tested on SYNTH_pin_hinge (the original
     # holds 2 of 2); SYNTH_link_pair's original holds neither part, so it is one design of separate parts (was
     # SYNTH_link_pair)
     from ajslice.io.stl import load_mesh
@@ -474,8 +476,8 @@ def _pair(prof_key):
 
 @pytest.mark.parametrize("prof_key", list(PROFILES))
 def test_note7_two_outputs_and_the_jointed_stl_stays_jointed(prof_key):
-    """Mike: "there should be 2 potential outputs, a solid bodied version … and then a version where joints are
-    POSSIBLE"; "The chevron optimized mantas prints as a solid manta instead of making the brackets." """
+    """Note 7: two outputs, a solid-bodied version and a version where joints are POSSIBLE; the chevron-optimized
+    mantas printed as a solid manta instead of making the brackets."""
     from ajslice.gui import design as D
     from ajslice.optimize import metrics as M
     from ajslice.optimize.contracts import Candidate
@@ -528,8 +530,8 @@ def test_note7_the_solid_body_stl_is_one_body_and_reopens_to_0_fail(prof_key):
 # --------------------------------------------------------------------------- #
 @pytest.mark.parametrize("prof_key", list(PROFILES))
 def test_lattice_every_offered_family_prints_struts_at_least_critical(prof_key):
-    """Mike: struts "based on critical angle of the given print (IE, if 40 degrees, than 40 degrees or MORE)";
-    "Drop log-pile"; "Exempt designed junctions"; cells are the user's "with a warning about the overall print time"."""
+    """Struts follow the critical angle of the print (at 40°, 40° or MORE); no log-pile; designed junctions are
+    exempt; the cells are the user's, with a warning about the overall print time."""
     from ajslice import lattice as L
     prof = PROFILES[prof_key]()
     crit = float(prof.critical_angle_deg)

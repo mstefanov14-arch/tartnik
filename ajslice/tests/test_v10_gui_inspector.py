@@ -1,5 +1,5 @@
 """
-v1.0 (builder B1): progressive disclosure in the desktop inspector (docs/PLAN_v1.0.md §3 A, E).
+v1.0: progressive disclosure in the desktop inspector (docs/PLAN_v1.0.md §3 A, E).
 
 * the word budget: the default inspector — the verdict (chip, plain headline, FAIL / WARN chips, one plain sentence per
   range, the prompt, the tiles), the layer panel and the action bar — ≤ 60 words, numbers excluded, on the SYNTH tilt30
@@ -27,7 +27,7 @@ from ajslice.ui import plain as P  # noqa: E402
 
 from .test_gui_app import FIX, TILT30, load, pump, qapp, settle, slice_and_wait, wait, win  # noqa: E402,F401
 
-#: work-package (2026-11-14; brief work-package, T-d, maintainer "Keep the plan" recorded date): one window for this module, reset
+#: (2026-11-14): one window for this module, reset
 #: between tests, and the app's slices shared (test_gui_app.win, ajslice/tests/test_v17_t4.py)
 SHARED_WINDOW = True
 
@@ -58,9 +58,9 @@ def shown_texts(root, rel, *, whatif: bool = False) -> list[str]:
     return out
 
 
-#: v1.6.0 (dated test edit, 2026-11-12): the what-if line under a verdict at an assumed layer height or angle (work-package,
-#: maintainer Q6 "yes": "If the layer is 1.7–2.3 µm and the angle 35–45°: …") is counted on its own, not in the 60 — work-package
-#: specified it after this budget was set and it alone takes 8–11 of the 60 (open for maintainer: docs/qa/FOLLOWUPS_v1.6.1.md)
+#: v1.6.0 (dated test edit, 2026-11-12): the what-if line under a verdict at an assumed layer height or angle (
+#: "If the layer is 1.7–2.3 µm and the angle 35–45°: …") is counted on its own, not in the 60 —
+#: specified it after this budget was set and it alone takes 8–11 of the 60 (an open question)
 WHATIF_BUDGET = 12
 
 
@@ -179,7 +179,7 @@ def test_engineering_detail_opens_everything_and_is_remembered(win):
         assert str(win.prefs.get("ui/engineering")) == "1"
         n, _ = default_words(win)
         assert n > BUDGET                                           # the full rationale is there
-        # v1.3 (item 3, 2026-11-07), pinned wording changed: the app's own counts say so ("counted by Tartnik"), never
+        # v1.3 (2026-11-07), pinned wording changed: the app's own counts say so ("counted by Tartnik"), never
         # "(ours)". Was: assert "ours" in ins.verdict.counts.text()
         assert "counted by Tartnik" in ins.verdict.counts.text() and "(ours)" not in ins.verdict.counts.text()
         assert ins.verdict.counts.isVisible()
@@ -195,7 +195,7 @@ def test_v08_detail_stays_reachable_in_the_details(win):
     v = win.inspector.verdict
     lines = [w.text() for w in v.details.findChildren(StatusLine)]
     assert any("not confirmed by you" in t for t in lines)          # the v0.8 check line, collapsed
-    # v1.3 (item 3, 2026-11-07), pinned wording changed: the time basis says "Est." / "(est.)", never "(ours)".
+    # v1.3 (2026-11-07), pinned wording changed: the time basis says "Est." / "(est.)", never "(ours)".
     # Was: assert "(ours)" in v.time_line.text()
     assert v.time_line.text().startswith("Est. ") and "(ours)" not in v.time_line.text()
     assert not v.details.expanded()

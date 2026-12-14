@@ -2,6 +2,7 @@
 Golden tests: the parametric generators + emit_lisp reproduce the hand-written
 reference .lsp files (fixtures/reference_lsp), which are KNOWN GOOD on the AJ300.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import math
@@ -244,7 +245,8 @@ def _assert_route_header(text: str, plan, predicted: int) -> None:
     assert to_ascii(LAB_ROUTE) in text
     assert "DXF" not in text.upper()
     assert "[ASSUMED] estimate" in text
-    for ln in plan.profile.provenance_lines():
+    # 2026-12-11 (1.9): the header and the run sheet give the provenance lines with the arc diameter and the bead width named
+    for ln in plan.profile.provenance_lines(named=True):
         assert to_ascii(ln) in text
     assert header_predicted_features(text) == predicted
     assert "(geometry only)" in text
@@ -270,7 +272,7 @@ def test_headers_pad_wavy_band(prof, tmp_path):
         assert to_ascii(Z_RAISE_DATUM) in res.text
     # critical angle given vs defaulted is labelled
     assert "[ASSUMED: default, not user-supplied]" in be[0].text    # prof sets only layer_height_um
-    p2 = ProcessProfile.from_nozzle(300, layer_height_um=2.0, critical_angle_deg=40, droplet_um=30)
+    p2 = ProcessProfile.from_nozzle(300, layer_height_um=2.0, critical_angle_deg=40, arc_diameter_um=30)
     r2 = emit_lisp(pad_2d(4, 8, p2), tmp_path / "p2")
     assert "[ASSUMED: default, not user-supplied]" not in r2.text
     assert "user-supplied values: layer_height_um, critical_angle_deg, droplet_um" in r2.text
@@ -289,7 +291,7 @@ def test_to_ascii_keeps_lsp_plain():
 # Plans are hand-built test fixtures (mm); a strut column with ArcR 30 µm stands in for a
 # sliced Ø60 µm strut (decision (a): ArcR = D/2 clamped to [droplet/2, 3·droplet/2]).
 # --------------------------------------------------------------------------- #
-from ajslice.lisp.emit import ARC_R_RULE, NEW_DRAWING_LINE, NEW_DRAWING_LINE_NO_COPY, drawn_arc_radii
+from ajslice.lisp.emit import ARC_R_RULE_NAMED, NEW_DRAWING_LINE, NEW_DRAWING_LINE_NO_COPY, drawn_arc_radii
 from ajslice.model import BuildPlan, Column, SliceLayer
 
 
@@ -305,13 +307,14 @@ def _arc_lines(text):
 
 
 def test_header_states_the_drawn_arc_radius(tmp_path):
-    p = ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    p = ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
     plan = _strut_plan(p)
     r = emit_lisp(plan, tmp_path)
     assert {a["r"] for a in parse_arcs(r.text)} == {0.03}
     lines = _arc_lines(r.text)
     assert len(lines) == 1 and lines[0].split("ArcR ")[1].startswith("0.0300 mm drawn")
-    assert to_ascii(ARC_R_RULE) in lines[0] and "[0.0150, 0.0450] mm" in lines[0]
+    # 2026-12-11 (1.9): the droplet is called the arc diameter wherever the user meets it (the header's rule line)
+    assert to_ascii(ARC_R_RULE_NAMED) in lines[0] and "[0.0150, 0.0450] mm" in lines[0]
     # band with a taper: drawn = 30 µm × 21/30
     bands = make_bands(plan, n_bands=2, droplets_um=[30, 21])
     be = emit_bands(plan, tmp_path / "b", bands)
@@ -327,7 +330,7 @@ def test_header_states_the_drawn_arc_radius(tmp_path):
 
 
 def test_header_labels_ours_and_records_drops_and_checks(tmp_path):
-    p = ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=70.0)
+    p = ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=70.0)
     plan = _strut_plan(p, dropped=1)                                    # 60° strut checked at crit 70 → ANGLE FAIL
     from ajslice.rules.constraints import run_all_checks
     run_all_checks(plan)
@@ -340,14 +343,15 @@ def test_header_labels_ours_and_records_drops_and_checks(tmp_path):
     assert "CHECKS (ours" in t and "FAIL 19 (ANGLE 19)" in t and "1 column(s) below the 70 deg critical" in flat
     assert "min layer-to-layer overlap" in t
     assert "min trace 30 um (preset - see PROVENANCE)" in t
-    assert "pillar max diam 120 um (= 4 x droplet, default [ASSUMED]" in t
+    # 2026-12-11 (1.9): the droplet is called the arc diameter wherever the user meets it
+    assert "pillar max diam 120 um (= 4 x arc diameter, default [ASSUMED]" in t
     # without a slice report the drop count still comes from the layers
     t2 = emit_lisp(plan, tmp_path / "n").text
     assert "were DROPPED" in re.sub(r"\n;\s+", " ", t2) and "hole(s)" not in t2
 
 
 def test_band_headers_say_new_drawing_without_touching_the_checklist(tmp_path):
-    p = ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    p = ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
     plan = _strut_plan(p)
     be = emit_bands(plan, tmp_path, make_bands(plan, n_bands=2))
     for r in be:

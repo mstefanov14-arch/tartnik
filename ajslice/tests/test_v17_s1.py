@@ -1,4 +1,4 @@
-"""WP-S1: the SUPPORT check's near-threshold refinement is cheaper and gives the very same answer.
+"""The SUPPORT check's near-threshold refinement is cheaper and gives the very same answer.
 
 `support._max_on_lines` refines around the coarse samples that could still hold the maximum by sampling every piece
 next to them at h.  A wall within about 1° of the critical angle makes σ (the distance to the layer below) nearly the
@@ -8,11 +8,12 @@ line), and only the samples whose bound can reach the coarse best are measured. 
 a run of 2 … w − 1 layers whose triangle is below the angle already on a subset of the samples records nothing, so it
 is not measured in full.  Asserted here: the bound is a bound, the answer (value AND point) is bit for bit the one of
 measuring every sample, a run said to FAIL fails when measured in full, the SUPPORT report is v1.6's, and the work
-(distances measured, refinement calls — 2026-11-15, WP-S1: fewer calls, every verdict identical) drops.  Nothing here
+(distances measured, refinement calls — 2026-11-15: fewer calls, every verdict identical) drops.  Nothing here
 asserts seconds.
 
 Geometry is built here (regular and perturbed polygons, a short 39° frustum from `test_v17_t2.cone_mesh`); profile:
 preset 300 with droplet 30 µm, layer 2 µm [ASSUMED estimate], critical 40°."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import math
@@ -166,7 +167,7 @@ def _v16(m):
 
 def test_a_run_that_fails_anyway_fails_when_measured_in_full():
     """`_run_fails_anyway` says FAIL only where the full measurement (`_protrusion`) gives a slope below critical."""
-    prof = ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    prof = ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
     said = [0, 0]
     for spot, dist, h, lim in _cases():
         for j in (2, 3, 5):
@@ -182,7 +183,7 @@ def test_a_run_that_fails_anyway_fails_when_measured_in_full():
 def test_a_short_39_degree_frustum_keeps_every_support_verdict(monkeypatch):
     """The slice's SUPPORT report (flags, per-layer records) is the same as v1.6's work gives; only the count of
     refinement calls drops (the runs of 2 … 4 layers that FAIL anyway are not refined)."""
-    prof = ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    prof = ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
     res = pipeline.slice_mesh_obj(cone_mesh(39, 50, 6), prof, name="cone", center_xy=False, workers=1)
     new = S.check_support(res.plan)
     with monkeypatch.context() as m:

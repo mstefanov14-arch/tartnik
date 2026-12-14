@@ -1,10 +1,10 @@
 """
-ajslice.gui.library — the Library page and the save-to-library form (v0.8, module).
+ajslice.gui.library — the Library page and the save-to-library form (v0.8).
 
 The Streamlit `mode_library`: the root folder (`--library DIR`, `$AJSLICE_LIBRARY`, remembered), *Save current
 design* (category, name, notes → `H.save_to_library` → the next frozen `vNN`), and the browser: search, the versions
 table, a version's preview (contact sheet), `StructureLibrary.verify` (SHA256SUMS), its plan facts, its files (Save a
-copy… / Show in folder), the provenance lines and design.json.  Nothing here edits or deletes a version (design rule).
+copy… / Show in folder), the provenance lines and design.json.  Nothing here edits or deletes a version.
 """
 from __future__ import annotations
 
@@ -112,7 +112,7 @@ class SaveForm(QWidget):
         self.refresh_version()
 
     def refresh_version(self) -> None:
-        """"Save as vNN" — also before the form is first shown (a sheet's first open: QA #8)."""
+        """"Save as vNN" — also before the form is first shown (a sheet's first open:)."""
         if self._root is None or not getattr(self, "_ok", False):
             return
         v = next_version_text(self._root, self.cat.currentText(), self.name.text().strip() or "x")
@@ -179,7 +179,7 @@ class LibraryPage(QWidget):
         hl.addLayout(r1)
         note = label("Each save makes the next version; older versions are frozen.", "caption", wrap=True)
         note.setToolTip("Saving always creates the next version; older versions are frozen and checked against their "
-                        "SHA256SUMS.")                  # v1.3 (item 3): one line + its tooltip
+                        "SHA256SUMS.")                  # v1.3: one line + its tooltip
         hl.addWidget(note)
         outer.addWidget(head)
         split = QSplitter(Qt.Orientation.Horizontal)

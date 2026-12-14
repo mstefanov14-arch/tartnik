@@ -1,9 +1,11 @@
 """
-ajslice.optimize.infill — *Fill with lattice*: a solid skin plus an internal lattice at a chosen density (v1.2 module, item A2; design specification, §4; design notes, §8.3; v1.3 module, design specification).
+ajslice.optimize.infill — *Fill with lattice*: a solid skin plus an internal lattice at a chosen density (v1.2 Builder
+A, item A2; docs/PLAN_v1.2.md §1, §4; docs/RESEARCH_v1.2.md §3–§5, §8.3; v1.3, docs/PLAN_v1.3.md §3
+).
 
-process rule (primary focus): research-led lattices / infill. process rule ("if its not messing with the
-print path, why is this command line only?") and 01:50 (B: the slicer's SUPPORT check may count the PRINTED discs of
-real strut drops under a section — `slicer.support`, design rule; nothing else in the classifier changes): v1.3 makes the
+The primary focus: research-led lattices and infill, in the app as well as on the command line (it does not change
+the print path), and (B) the slicer's SUPPORT check may count the PRINTED discs of
+real strut drops under a section — `slicer.support`; nothing else in the classifier changes): v1.3 makes the
 infill print with 0 FAIL in its own slice and as its STL reopens, so the app can offer it.
 
 The design is carried by the sections alone (an STL can carry nothing else); the slicer's own strut rule
@@ -18,7 +20,7 @@ The design is carried by the sections alone (an STL can carry nothing else); the
    node to node 8 % steeper than the active critical angle (whole layers per strut, `infill_step`) and meet a post from
    opposite sides at the same layer, so the slicer's column tracker never jumps: a strut's disc joins the post's
    section symmetrically, and a disc leaving it is more than one droplet away (beyond the tracker's reach) before it is
-   a section of its own. A strut that would join a post from one side only is cut short of it. v1.6 (work-package): the slicer
+   a section of its own. A strut that would join a post from one side only is cut short of it. v1.6: the slicer
    prints a merged section as ONE Arc of that section's own width (a drop size per layer), so while a strut is within
    `apart_mm` of the post it leaves, the post's section is one round disc holding the strut's printed disc (it prints
    as drawn and grows one strut step per layer); the strut, once apart, prints inside it. A strut ARRIVING at a post
@@ -30,7 +32,7 @@ The design is carried by the sections alone (an STL can carry nothing else); the
    SUPPORT now counts below a section) cover the whole top within the allowed step. The posts reach it through a few
    levels of symmetric splits (each post into 4, or 2, children leaning at the strut angle, so the density ramps up
    under the top); the leaves widen in steps the drops below carry; along the walls, where no leaf fits, the skin's
-   inside grows inward by less than one allowed step per layer (a chamfer). v1.6 (work-package; M1, D1: a drop prints one line,
+   inside grows inward by less than one allowed step per layer (a chamfer). v1.6 (M1, D1: a drop prints one line,
    27.5 µm at 300, not ArcR + droplet / 2): leaves all alike cannot carry the top, so the leaves are an A/B checkerboard
    (`leaf_field`) — the B's stay one line, the A's widen one allowed step of printed radius per layer (the slicer gives
    their columns a drop size per layer) to a gap from the B's discs; what is left open is within the cover share. Along
@@ -67,7 +69,7 @@ from .contracts import OpReport, SectionStack
 log = logging.getLogger(__name__)
 
 #: the operator's name (its OpReport.op and the stack's meta["ops"]) — not in contracts.OPERATOR_NAMES (read-only):
-#: the parent adds it there with the candidates wiring
+#: it is added there with the candidates wiring
 OP_NAME = "fill_with_lattice"
 #: the cells Fill with lattice builds: node (the truss node = BCC geometry), diamond (truss), x (pillars + crossing
 #: struts) — RESEARCH §6
@@ -89,7 +91,7 @@ SOLVE_RTOL = 0.005
 SOLVE_MAX_IT = 12
 #: tiny areas (mm²) treated as nothing
 AREA_EPS = 1e-10
-#: the candidate the optimizer offers (design specification; module brief A2)
+#: the candidate the optimizer offers (docs/PLAN_v1.2.md §4; brief A2)
 CANDIDATE_CELL = "node"
 CANDIDATE_DENSITY = 0.15
 
@@ -137,9 +139,9 @@ SECTION_DISC_MARGIN = 1.05
 
 
 def printed_radius(profile, r_design):
-    """v1.6 (work-package; M1, D1): the printed radius (mm) of a design disc of radius `r_design` (scalar or array) as the
+    """v1.6 (M1, D1): the printed radius (mm) of a design disc of radius `r_design` (scalar or array) as the
     slicer prints it — one Arc whose radius the classifier picks from the disc's width on that layer
-    (`slicer.classify.strut_arc_radius_mm`, per layer since work-package), the drop model's printed radius
+    (`slicer.classify.strut_arc_radius_mm`, per layer since), the drop model's printed radius
     (`model.printed_arc_radius_for`): the disc's own radius from one line up, one line (stroke / 2) below it."""
     from ..model import printed_arc_radius_for
     from ..slicer.classify import strut_arc_radius_mm
@@ -158,7 +160,7 @@ def printed_radius(profile, r_design):
 def strut_radii(profile, strut_drops: int = 1) -> tuple[float, float]:
     """(design disc radius, printed disc radius) mm of a strut `strut_drops` drops thick: ArcR = drops × droplet / 2
     (the lattice module's struts), at least SECTION_DISC_MARGIN × the min trace / 2 (a narrower disc would be dropped as
-    sub-trace), and the radius that disc prints (`printed_radius`; v1.6 work-package: M1's drop model through D1's Arc radius
+    sub-trace), and the radius that disc prints (`printed_radius`; v1.6: M1's drop model through D1's Arc radius
     — one line, 27.5 µm at preset 300, for a one-drop strut; was ArcR + droplet / 2, 30.75 µm)."""
     d = float(profile.droplet_mm)
     r = max(int(strut_drops) * d / 2.0, float(profile.min_trace_mm) / 2.0 * SECTION_DISC_MARGIN)
@@ -447,7 +449,7 @@ def _erode(g, w: float):
 # the operator
 # --------------------------------------------------------------------------- #
 def cavity_corner_mm(profile, strut_drops: int = 1) -> float:
-    """v1.6 (work-package) the radius (mm) the cavity's convex corners are rounded to: the widest disc a post's section takes
+    """v1.6 the radius (mm) the cavity's convex corners are rounded to: the widest disc a post's section takes
     while a strut leaves it (`apart_mm` + a strut's printed radius) plus the apart gap — 86.5 µm at preset 300. A disc
     no wider than the round crosses the cavity's outline at two points at most, so it never closes a corner into a hole
     the slicer would fill flat in one layer [ASSUMED] (ours)."""
@@ -483,7 +485,7 @@ def _grade_map(grade, density: float, n: int) -> np.ndarray:
     return out
 
 # --------------------------------------------------------------------------- #
-# v1.3 (module, design specification): posts at the nodes, the closing under the top, the leaf field
+# v1.3 (PLAN v1.3): posts at the nodes, the closing under the top, the leaf field
 # --------------------------------------------------------------------------- #
 #: two design discs that must stay apart keep at least this gap (mm) (ours)
 APART_GAP_MM = 0.002
@@ -493,7 +495,7 @@ TRACK_MARGIN_MM = 0.0015
 #: the leaf field: each printed drop is counted to reach this share of the allowed step beyond itself (the rest is
 #: margin for the polygons' facets) (ours)
 COVER_STEP_SHARE = 0.75
-#: (v1.3–v1.5) a leaf widened in steps, each width held this many layers; v1.6 (work-package): unused, the A leaves widen
+#: (v1.3–v1.5) a leaf widened in steps, each width held this many layers; v1.6: unused, the A leaves widen
 #: one step per layer (`LEAF_STEP_FACTOR`), the drop size per layer read by the slicer
 WIDEN_HOLD_LAYERS = 2
 #: at most this many splits between the posts and the leaves (ours)
@@ -503,12 +505,12 @@ CHAMFER_MAX_LAYERS = 160
 #: an uncovered speck under the top smaller than this (mm², 2 µm²) needs nothing: the slicer's SUPPORT check ignores
 #: interior spots below (droplet / 2)² as tessellation noise (`slicer.support.NOISE_AREA_DROPLETS2`) (ours)
 GAP_SPECK_MM2 = 2e-6
-#: v1.6 (work-package) a gap under the top within this share of the allowed step of what carries it needs no closing (the
+#: v1.6 a gap under the top within this share of the allowed step of what carries it needs no closing (the
 #: rest is margin for the polygons' facets, ≤ 0.1 µm on the leaves' discs) [ASSUMED] (ours)
 GAP_SETTLE_SHARE = 0.95
-#: v1.6 (work-package) the wall's growth under the top stays this share of the allowed step clear of an A leaf [ASSUMED] (ours)
+#: v1.6 the wall's growth under the top stays this share of the allowed step clear of an A leaf [ASSUMED] (ours)
 GROW_A_GAP_SHARE = 0.5
-#: v1.6 (work-package) a pocket the wall's growth cannot reach is left only below the slicer's noise size and shallower than
+#: v1.6 a pocket the wall's growth cannot reach is left only below the slicer's noise size and shallower than
 #: this share of the SUPPORT FAIL depth (3 L) [ASSUMED] (ours)
 LEFT_SPECK_FAIL_SHARE = 0.9
 #: the slicer's SUPPORT noise size, (droplet / 2)² (`slicer.support.NOISE_AREA_DROPLETS2`; read here, not changed)
@@ -520,7 +522,7 @@ BALANCE_TOL_MM = 2e-4
 #: the chamfer and the inner-ceiling fill grow by this share of the allowed step per layer (the lattice cap's 2 %
 #: margin, `lattice.CAP_GROWTH_FACTOR`) [ASSUMED] (ours)
 CHAMFER_STEP_FACTOR = 0.98
-#: v1.6 (work-package): an A leaf widens by this share of the allowed step per layer of printed radius (the chamfer's)
+#: v1.6: an A leaf widens by this share of the allowed step per layer of printed radius (the chamfer's)
 LEAF_STEP_FACTOR = CHAMFER_STEP_FACTOR
 #: the infill's struts move this share of the strut angle's step per layer (an 8 % margin, ≈ 57.2° at 55°, 42.4° at
 #: 40°): the exported STL is cut at 1 µm, and on a strut's first layer clear of the wall the export trims a sliver
@@ -540,14 +542,14 @@ def post_grid(cell: str) -> tuple[float, float]:
 def apart_mm(profile, r_d: float) -> float:
     """How far a disc must be from a post before it is its own section: its discs as they print no longer touch (+ a
     gap) AND it is beyond the slicer's tracker reach (one droplet), so the post's column never jumps to it (ours).
-    v1.6 (work-package, process rule: "fix lattice infill now"): computed with the PRINTED radius (`printed_radius`; was the
+    v1.6: computed with the PRINTED radius (`printed_radius`; was the
     design radius r_d) — while a drop is merged with another its section disc is its printed one (`_section_radii`), so
     it is apart only when those no longer touch: 57 µm at preset 300 (was 33.5 µm)."""
     return max(2.0 * printed_radius(profile, r_d) + APART_GAP_MM, float(profile.droplet_mm) + TRACK_MARGIN_MM)
 
 
 def arrive_short_mm(profile, r_d: float) -> float:
-    """v1.6 (work-package): how far short of a post an ARRIVING strut ends: its disc a gap clear of the post's and beyond the
+    """v1.6: how far short of a post an ARRIVING strut ends: its disc a gap clear of the post's and beyond the
     slicer's tracker reach — the design radii (v1.3's apart; 33.5 µm at preset 300; ours). Their printed drops overlap."""
     return max(2.0 * r_d * DISC_POLY_SCALE + APART_GAP_MM, float(profile.droplet_mm) + TRACK_MARGIN_MM)
 
@@ -557,7 +559,7 @@ LEAF_RESIDUAL_GRID = 81
 
 
 def leaf_field(q: float, profile, r_d: float, gap: float = APART_GAP_MM) -> dict:
-    """v1.6 (work-package) the leaf field of pitch `q` (mm) under the top: the leaves on a checkerboard, A and B. A B leaf
+    """v1.6 the leaf field of pitch `q` (mm) under the top: the leaves on a checkerboard, A and B. A B leaf
     stays a sub-line disc (r_d) to the top and prints one line (`printed_radius`, r_b); an A leaf widens, one allowed
     step per layer of PRINTED radius (its disc then prints as drawn: one line or wider, per-layer Arc radii), to its
     cap: `gap` from the nearest B's disc (the discs' polygons, DISC_POLY_SCALE, counted). Two A's on a diagonal may
@@ -586,7 +588,7 @@ def closing_plan(q0: float, phi0: float, profile, r_d: float, step: float) -> Op
     / 2) or 2 children along one diagonal (pitch / √2, the grid turns 45°); each child travels q / (2√2) at the strut
     step and must end apart from its post (`apart_mm`, printed radius).
 
-    v1.6 (work-package; M1, D1 — a drop prints one line, 27.5 µm at 300, not ArcR + droplet / 2): leaves all alike cannot
+    v1.6 (M1, D1 — a drop prints one line, 27.5 µm at 300, not ArcR + droplet / 2): leaves all alike cannot
     carry the top any more (one line apart is closer than a split's children can end), so the leaves are an A/B
     checkerboard (`leaf_field`): the A's widen by LEAF_STEP_FACTOR × the allowed step L per layer of printed radius to
     their cap, the B's stay one line. A field is taken when what its A's at the cap and its B's printed lines leave
@@ -639,7 +641,7 @@ class _Drops:
         self.rows: list = []
         self.n_col = 0
         self.post_ids: dict = {}
-        self.start: dict = {}                            # v1.6 (work-package): strut column → the node it leaves (x, y)
+        self.start: dict = {}                            # v1.6: strut column → the node it leaves (x, y)
         self.end: dict = {}                              # … and the node it reaches
 
     def col(self) -> int:
@@ -832,23 +834,23 @@ def _supported(D: np.ndarray, keep: np.ndarray, solid: list, tol: float, r_p: fl
 
 def _section_discs(D: np.ndarray, RP: np.ndarray, start: dict, solid: list, k_end: int, apart: float,
                    gap: float, end: Optional[dict] = None, short: float = 0.0) -> tuple[np.ndarray, int, int, int]:
-    """v1.6 (work-package; process rule: "a child strut leaves its post's printed drop within one step"): the radius of each
+    """v1.6 (a child strut leaves its post's printed drop within one step): the radius of each
     drop's disc in its layer's section (0 = drawn inside its post's disc), for the layers below `k_end` (the leaves
     stand apart: theirs as planned).
 
     A one-drop strut's disc is narrower than one line (15.75 µm at preset 300) and prints one line (27.5 µm). Where it
     leaves a post the two are one section, and the slicer prints that section as ONE Arc at its centroid, its size per
     layer from the section's width (`slicer.classify._layer_radii`): the strut's own drop is not printed until it stands
-    alone, and then its printed disc reaches ≈ 14 µm past what the layer below printed (work-package). So while a strut is
+    alone, and then its printed disc reaches ≈ 14 µm past what the layer below printed. So while a strut is
     within `apart` of the post it leaves, the post's section is ONE ROUND DISC holding the strut's printed disc (radius
     = the farthest such strut's offset + its printed radius): the slicer prints that disc as drawn (one Arc up to the
     widest one Arc prints, outline + fill above), it grows by the strut's step per layer, and the strut, once apart,
     prints inside it. A strut drop merged with the skin (within `gap`) takes its printed disc there (the skin prints
-    as drawn), so one that leaves the skin prints inside what the layer below printed — work-package's experiment left
+    as drawn), so one that leaves the skin prints inside what the layer below printed — the experiment left
     one-trace holes where such a disc met both walls of a cavity's corner (300-LFP), so the cavity's corners are rounded
     (`cavity_corner_mm`). A strut ARRIVING at a post (`end`) ends `short` from it (its disc a gap clear of the post's,
     beyond the tracker's reach): merged, the post and the struts closing in on it are one section the slicer prints as
-    one disc of that section's width, past the section's concave sides (work-package, 300: 9.4 µm); apart, each prints its own
+    one disc of that section's width, past the section's concave sides (300: 9.4 µm); apart, each prints its own
     drop and the two printed drops overlap (by 21.5 µm at 300; ours). Returns (radii, drops inside a post's disc,
     drops widened in the skin, arriving drops left out)."""
     n = len(D)
@@ -981,7 +983,7 @@ def fill_with_lattice(stack: SectionStack, profile, *, cell: str = DEFAULT_CELL,
     S = [as_section(g) for g in stack.sections]
     E = [_erode(g, skin_w) for g in S]
     C = _window_intersection(E, nb, nt)
-    # v1.6 (work-package): the cavity's convex corners rounded (`cavity_corner_mm`): a strut drop's printed disc in the skin
+    # v1.6: the cavity's convex corners rounded (`cavity_corner_mm`): a strut drop's printed disc in the skin
     # never closes a corner of the cavity into a one-trace hole the slicer would fill flat in one layer
     rc = cavity_corner_mm(profile, sd)
     C = [g if (g is None or g.is_empty) else _open(g, rc) for g in C]
@@ -1058,7 +1060,7 @@ def fill_with_lattice(stack: SectionStack, profile, *, cell: str = DEFAULT_CELL,
         dw = shapely.distance(shapely.points(leaves), wall_hi) if (len(leaves) and not wall_hi.is_empty) else \
             np.full(len(leaves), np.inf)
         free = dw >= r_d * DISC_POLY_SCALE + APART_GAP_MM
-        # v1.6 (work-package) the A/B checkerboard (`leaf_field`): an A widens to its cap — apart from every B's disc and
+        # v1.6 the A/B checkerboard (`leaf_field`): an A widens to its cap — apart from every B's disc and
         # from the wall (two A's on a diagonal may touch: what they close off against the wall, the wall grows into)
         is_a = np.zeros(len(leaves), dtype=bool)
         enclosed = np.zeros(len(leaves), dtype=bool)
@@ -1073,7 +1075,7 @@ def fill_with_lattice(stack: SectionStack, profile, *, cell: str = DEFAULT_CELL,
             is_a = (ij.sum(axis=1) % 2) == 0
             s_ = DISC_POLY_SCALE
             # (an A stays a gap clear of the wall: one meeting it pinched the room between it, its neighbour and the
-            # wall into one-trace holes the slicer fills flat — 7.3 µm at 300, work-package)
+            # wall into one-trace holes the slicer fills flat — 7.3 µm at 300)
             cap = np.where(free, (dw - APART_GAP_MM) / s_, r_d)
             fb = free & ~is_a
             if np.any(fb):
@@ -1104,11 +1106,11 @@ def fill_with_lattice(stack: SectionStack, profile, *, cell: str = DEFAULT_CELL,
         gaps = C[k_hi].difference(held.buffer(COVER_STEP_SHARE * delta, quad_segs=16)) if not held.is_empty \
             else C[k_hi]
         grow: list = []                                  # the wall's growth into the gaps, layer by layer (k_hi last)
-        specks = (0, 0.0, 0.0)                           # v1.6 (work-package): (n, deepest mm, largest mm²) left under the top
+        specks = (0, 0.0, 0.0)                           # v1.6: (n, deepest mm, largest mm²) left under the top
         noise_area = SUPPORT_NOISE_AREA_DROPLETS2 * float(profile.droplet_mm) ** 2
         # (gap specks far below the slicer's noise size — the leaf grid's farthest points, short of the margin by a
         # fraction of a µm — need nothing)
-        # v1.6 (work-package): a gap piece within GAP_SETTLE_SHARE × L of what carries the top needs nothing either (it is
+        # v1.6: a gap piece within GAP_SETTLE_SHARE × L of what carries the top needs nothing either (it is
         # carried within one step; the A/B field leaves such slivers by the walls, where an A stops short of the wall)
         held_l = held.buffer(GAP_SETTLE_SHARE * delta, quad_segs=16) if not held.is_empty else held
         gl = [g for g in shapely.get_parts(gaps) if g.area > GAP_SPECK_MM2 and not g.within(held_l)] \
@@ -1116,7 +1118,7 @@ def fill_with_lattice(stack: SectionStack, profile, *, cell: str = DEFAULT_CELL,
         if gl:
             base = shapely.union_all([wall_hi] + ([shapely.union_all(shapely.buffer(
                 shapely.points(leaves[~free]), r_d, quad_segs=8))] if np.any(~free) else []))
-            # (v1.6 work-package: an enclosed B — a one-line island — is kept APART_GAP_MM clear, a B by the wall not (its
+            # (v1.6: an enclosed B — a one-line island — is kept APART_GAP_MM clear, a B by the wall not (its
             # pocket may be wider than the residual: the growth covers it); an A only GROW_A_GAP_SHARE × L: a band that
             # thin, closed off, is filled within one step — a 2 µm band was more than 0.95 L at 300-LFP and could not
             # be reached)
@@ -1143,7 +1145,7 @@ def fill_with_lattice(stack: SectionStack, profile, *, cell: str = DEFAULT_CELL,
             break_fail = False
             for _ in range(CHAMFER_MAX_LAYERS):
                 held_g = base if G.is_empty else shapely.union_all([base, G])
-                # (v1.6 work-package: the first layer grows GROW_OVERLAP_MM less — each layer's growth is drawn that much
+                # (v1.6: the first layer grows GROW_OVERLAP_MM less — each layer's growth is drawn that much
                 # into the wall, so the first one reached gstep + 0.1 µm past the wall: 2.44 µm, a WARN at 300)
                 G = held_g.buffer(gstep - (GROW_OVERLAP_MM if G.is_empty else 0.0), quad_segs=8).intersection(zone)
                 # (only what stays attached to the wall: a piece the keep-outs cut off would print on its own)
@@ -1157,7 +1159,7 @@ def fill_with_lattice(stack: SectionStack, profile, *, cell: str = DEFAULT_CELL,
                 if not rest:
                     break
                 if len(grow) > 1 and G.area - grow[-2].area <= AREA_EPS:
-                    # v1.6 (work-package): the growth reaches no further — what is left are pockets round a B by the wall
+                    # v1.6: the growth reaches no further — what is left are pockets round a B by the wall
                     # whose A stops short at the wall; taken only when each is smaller than the slicer's noise size and
                     # shallower than LEFT_SPECK_FAIL_SHARE × the FAIL depth (3 L): a WARN at most (reported)
                     H_ = shapely.union_all([held, G])
@@ -1177,7 +1179,7 @@ def fill_with_lattice(stack: SectionStack, profile, *, cell: str = DEFAULT_CELL,
                                                                   for g_ in shapely.get_parts(left)][:12])
                 return (f"the field of drops under the top leaves gaps along the walls that more than "
                         f"{CHAMFER_MAX_LAYERS} layers of closing do not reach", "the top cannot be closed along the walls")
-        # v1.6 (work-package): the A's widen over the last n_widen layers, LEAF_STEP_FACTOR × L of printed radius each
+        # v1.6: the A's widen over the last n_widen layers, LEAF_STEP_FACTOR × L of printed radius each
         r_top = float(r_fin.max()) if len(r_fin) else r_b
         n_widen = int(math.ceil((r_top * DISC_POLY_SCALE - r_b) / (LEAF_STEP_FACTOR * delta) - 1e-9)) \
             if r_top > r_b + 1e-12 else 0
@@ -1303,7 +1305,7 @@ def fill_with_lattice(stack: SectionStack, profile, *, cell: str = DEFAULT_CELL,
         k += m
     k_leaf0 = k + 1
     kk_all = np.arange(k_leaf0, k_hi + 1)
-    # v1.6 (work-package) the leaves: vertical; the B's stay sub-line, each A widens over the last n_widen layers by
+    # v1.6 the leaves: vertical; the B's stay sub-line, each A widens over the last n_widen layers by
     # LEAF_STEP_FACTOR × L of printed radius per layer to its cap (drawn = printed from one line up: the slicer gives
     # its column a drop size per layer, `slicer.classify._layer_radii`)
     gl_ = LEAF_STEP_FACTOR * delta
@@ -1322,7 +1324,7 @@ def fill_with_lattice(stack: SectionStack, profile, *, cell: str = DEFAULT_CELL,
     D = drops.array()
     check()
     # ------------------------------------------------------------------ clip to the cavity, balance, support
-    # judged on what PRINTS (v1.6 work-package: `printed_radius`, M1 through D1; was ArcR + droplet / 2): a drop is kept while
+    # judged on what PRINTS (v1.6: `printed_radius`, M1 through D1; was ArcR + droplet / 2): a drop is kept while
     # its printed disc touches the cavity (a strut that meets the skin ends on it)
     keep = np.zeros(len(D), dtype=bool)
     Ki = D[:, 0].astype(int)
@@ -1353,7 +1355,7 @@ def fill_with_lattice(stack: SectionStack, profile, *, cell: str = DEFAULT_CELL,
     new = list(S)
     lattice_part: dict = {}
     k_ch0 = k_hi - n_ch                                   # the walls grow on layers k_ch0 + 1 … k_hi
-    # v1.6 (work-package): each drop's disc in the section — a strut leaving its post inside the post's round disc, one
+    # v1.6: each drop's disc in the section — a strut leaving its post inside the post's round disc, one
     # leaving the skin widened in it first (`_section_discs`); RPS = what each drawn disc prints
     RS, n_blob, n_ramp, n_short = _section_discs(D, RP, drops.start, solid0, k_leaf0, apart_mm(profile, r_d),
                                                  APART_GAP_MM, drops.end, arrive_short_mm(profile, r_d))
@@ -1379,8 +1381,12 @@ def fill_with_lattice(stack: SectionStack, profile, *, cell: str = DEFAULT_CELL,
         lattice_part[kk] = lat
         g = sol if lat.is_empty else shapely.union_all([sol, lat])
         new[kk] = _slicer_view(g, mt)[0]
+    # (1.9: the rings the slicer prints over itself — `skeleton.ring_gaps`, one body only — are left open here.  The
+    #  slicer closes them and judges each as a closing; drawn into the layer as material, the ring under the top where
+    #  the lattice closes would be a roof over the wider gaps of the layer below, a SUPPORT FAIL in the design's own
+    #  slice: 1.8's layers, which print the same.)
     # ------------------------------------------------------------------ the numbers (ours)
-    def printed(kk: int):                                 # v1.6 (work-package): each drop's printed disc (`printed_radius`)
+    def printed(kk: int):                                 # v1.6: each drop's printed disc (`printed_radius`)
         a_, b_ = starts[kk], starts[kk + 1]
         if b_ <= a_:
             return Polygon()
@@ -1482,7 +1488,7 @@ def fill_with_lattice(stack: SectionStack, profile, *, cell: str = DEFAULT_CELL,
     st.meta["infill"] = info
     return st, rep
 # --------------------------------------------------------------------------- #
-# the optimizer's extra candidate (module brief A2 "Wiring"; the parent places / defaults it)
+# the optimizer's extra candidate (brief A2 "Wiring")
 # --------------------------------------------------------------------------- #
 def parse_infill_spec(spec) -> Optional[tuple[str, float]]:
     """`optimize(infill=…)` / CLI `--infill CELL:DENSITY` → (cell, density share) or None (off). Accepts None / "off",

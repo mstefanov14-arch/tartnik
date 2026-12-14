@@ -1,12 +1,12 @@
 """
-ajslice.calib_images — calibration from photos (v1.1 Phase 2, module; calibration imaging guide).
+ajslice.calib_images — calibration from photos (v1.1 Phase 2; docs/CALIBRATION_IMAGES.md).
 
-process rule: "Calibration from photos would be great", "You have the Keyence images as a reference already".
-Today he fills `<name>_measurements.csv` by hand; this package fills it from images (optical top / side views,
+Calibration from photos, with the Keyence images as the reference.
+Without it, `<name>_measurements.csv` is filled by hand; this package fills it from images (optical top / side views,
 Keyence height-map screenshots, SEM TIFFs), each value with a confidence, an overlay and the method, for review —
 then `ajslice calibrate-fit DIR/measurements.csv` (or the joint coupon's `--fit`) runs unchanged.
 
-FROZEN API (2026-11-02) — the GUI page (module) builds on exactly these names:
+FROZEN API (2026-11-02) — the GUI page builds on exactly these names:
 
     load_image(path) -> Image
     scale_from_metadata(img) -> Scale | None

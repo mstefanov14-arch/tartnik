@@ -18,14 +18,14 @@ pytest.importorskip("PySide6")
 from ajslice.tests.blind.test_v08_gui_common import (TILT30, cli, click_slice, load, pump, settle, type_into,  # noqa
                                                      wait, win)  # noqa: F401  (fixture)
 
-#: work-package (2026-11-14; brief work-package, T-d, maintainer "Keep the plan" recorded date): one window for this module, reset
+#: (2026-11-14): one window for this module, reset
 #: between tests, and the app's slices shared (test_v08_gui_common.win, ajslice/tests/test_v17_t4.py)
 SHARED_WINDOW = True
 
 
 @pytest.fixture(scope="module")
 def _cli_runs(tmp_path_factory):
-    """WP-T4 (2026-11-14; T-d, D-121): a CLI run with the same arguments is made once per file, into a folder of the
+    """(2026-11-14): a CLI run with the same arguments is made once per file, into a folder of the
     module's; each test reads it (none writes there)."""
     runs = {}
 
@@ -131,7 +131,8 @@ def test_per_band_speeds_and_droplets_reach_the_band_files(sliced):
     assert [r["speed_mm_s"] for r in sh.bands.rows] == [0.2, 0.25, 0.3]
     with zipfile.ZipFile(_save(win, sh.b_zip)) as zf:
         b3 = zf.read(f"{win.ps.plan.name}_B3.lsp").decode()
-    assert "droplet 24.0 um" in b3
+    # 2026-12-11 (1.9): the droplet is called the arc diameter wherever the user meets it (the band file's header)
+    assert "arc diameter 24.0 um" in b3
 
 
 def test_layer_frames_are_written_where_chosen(sliced, tmp_path):

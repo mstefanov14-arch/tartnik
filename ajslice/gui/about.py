@@ -1,11 +1,11 @@
 """
-ajslice.gui.about — v1.1 D2 (module): the About sheet (version, build, git ref, preset table, library versions,
+ajslice.gui.about — v1.1 D2: the About sheet (version, build, git ref, preset table, library versions,
 third-party licences read from the installed metadata), *What's new* (the current version's section of
 docs/CHANGELOG.md; opens once after an update and from the menu) and the opt-in update check (Settings › App: off by
 default, disabled until a release-feed URL is set; it only says that a newer version exists, with the links — it never
 downloads or installs anything).  The data side is `ajslice.appinfo` (Qt-free).
 
-v1.1 fix round 2 (F4) — process rule: "no update check for now".  `UPDATE_CHECK_ENABLED` is False: the window
+v1.1 fix round 2 (F4) — no update check for now.  `UPDATE_CHECK_ENABLED` is False: the window
 builds no Settings › App group and no check ever starts (`UpdateChecker.start` refuses).  The code stays here so it
 can come back by setting the constant to True.
 """
@@ -25,12 +25,12 @@ from .. import appinfo as AI
 from .sheets import Sheet
 from .widgets import Button, CollapsibleSection, label, overline
 
-#: process rule: "no update check for now" — False: no Settings › App rows, no check is ever started (the code is
+#: No update check for now — False: no Settings › App rows, no check is ever started (the code is
 #: kept so it can come back)
 UPDATE_CHECK_ENABLED = False
 #: QSettings keys (Prefs)
 K_UPDATE_ON = "app/update_check"            # bool, default False (opt-in)
-K_FEED_URL = "app/update_feed_url"          # str, default "" — [MISSING]: maintainer has not chosen a feed
+K_FEED_URL = "app/update_feed_url"          # str, default "" — [MISSING]: no feed chosen yet
 K_LAST_CHECK = "app/update_last_check"      # ISO time of the last automatic check
 K_LAST_SEEN = "app/last_seen_version"       # the version whose What's new was last shown
 FEED_PLACEHOLDER = "[MISSING] release feed URL — https://… or file://…"
@@ -100,7 +100,7 @@ class AboutSheet(Sheet):
         self.dists = dists
         self.body.addLayout(self._grid([(d.name, f"{d.version} · {d.licence}") for d in dists]))
         self.body.addLayout(self._grid([(n, w) for n, w, _ in OWN_ASSETS]))
-        # v1.3 (item 3): the notices (Qt's LGPL terms, ffmpeg, the font and icon licence files) behind one collapsed
+        # v1.3: the notices (Qt's LGPL terms, ffmpeg, the font and icon licence files) behind one collapsed
         # Details section; the full texts stay in THIRD_PARTY_NOTICES.txt / Save notices…
         self.lic_details = CollapsibleSection("Licence details", expanded=False, key="licences")
         self.lic_details.content.setProperty("uiText", "detail")

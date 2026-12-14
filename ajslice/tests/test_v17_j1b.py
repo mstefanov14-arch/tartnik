@@ -1,5 +1,5 @@
-"""v1.7 WP-J1b (Mike 2026-11-14 11:59: "Use the "as-defined" layer as the no-go"; asked how a pin's fit is judged:
-"As designed, warn if tight") on SYNTHETIC parts: a pin that fits as designed stays when the preset's as-printed
+"""v1.7 (the as-defined layer is the no-go; a pin's fit is judged as designed, with a warning when tight) on
+SYNTHETIC parts: a pin that fits as designed stays when the preset's as-printed
 estimate is short of the fit; the narrowing towards the fit as printed still runs first; the link carries the warning
 as data (its record, its line, the GUI's link object, the op summary). `fit_as_printed` is patched, as
 `test_v15_pins.py` does, so the measures are set by the test."""
@@ -117,8 +117,8 @@ def test_the_warning_reaches_the_line_the_gui_and_the_op_summary(short_run):
 
 def test_a_kept_pin_that_fails_layers_keeps_its_pin_and_warns(p300, monkeypatch):
     """Where keeping a tight pin makes the design fail layers, the pin stays with its warning and the design goes on to
-    the repair like any other; the estimate never makes the link loose.  Changed 2026-11-21 (1.7a package A3,
-    FOLLOWUPS_v1.7a row H; Mike 2026-11-14 11:59, "As designed, warn if tight", and his go on 1.7a 2026-11-20 23:53):
+    the repair like any other; the estimate never makes the link loose.  Changed 2026-11-21 (1.7a; as designed,
+    with a warning when tight):
     was "prints loose as in 1.6" — the link loose with "as printed its pin would sit … clear" as its reason and a
     `fit_tight_loose` record.  A link still prints loose here for a reason of the design itself (the support its
     failing layers need would stand in its partner's room: `test_v17_j7`), recorded there."""
@@ -139,7 +139,7 @@ def test_the_narrowing_stops_at_one_drop_when_the_pin_fits_as_designed(p300, mon
     monkeypatch.setattr(P, "fit_as_printed", _short_measure(P, [], -0.2))      # 200 µm overlap a side
     st, new, rep = _run(p300, _pair(), "SYNTH_j1b_onedrop")
     e = _pin(rep)
-    # 2026-11-24, design rule (maintainer 01:09, "sounds fine", read as yes to lowering [ASSUMED]): one drop is its printed width by
+    # 2026-11-24 (read as yes to lowering [ASSUMED]): one drop is its printed width by
     # the drop model, 55 µm at preset 300 (ours; was one droplet's radius each side, 60 µm)
     assert e["pin_um"] == pytest.approx(2000 * P.one_drop_printed_mm(p300), abs=0.2) == pytest.approx(55.0, abs=0.2)
     assert e["fit_tight"] and e["fit_warning"]["clear_um"] == pytest.approx(-200.0)

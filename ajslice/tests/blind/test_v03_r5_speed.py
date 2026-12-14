@@ -7,7 +7,7 @@ Blind v0.3 — requirement 5, speed and safety.
   3,000 layers does not ask;
 * the exports use every layer: the export bundle's `.lsp` = its header = a CLI run;
 * 2026-11-30 (1.8.1): the retired browser app's big-slice dialog and sampled preview (AppTest) were removed
-  (D-166 item 2; docs/v1.8/RETIRED_TESTS.md);
+  (docs/v1.8/RETIRED_TESTS.md);
 * `workers=2` output is byte-identical to `workers=1` on a model big enough to start the pool (checked: the
   summary says 2 workers were used).
 """
@@ -38,7 +38,7 @@ def test_estimate_returns_in_seconds_for_a_huge_job(scale, n_expected, capsys):
     assert est.n_layers == n_expected
     assert est.needs_confirmation and est.n_layers > LAYER_CONFIRM
     assert est.est_seconds is not None and est.est_seconds > 120
-    # T-c (process rule, design rule; changed 2026-11-14): "returned in ≤ 15 s" became the work it did — it timed a
+    # (changed 2026-11-14): "returned in ≤ 15 s" became the work it did — it timed a
     # sample of at most its 20 sample layers (estimate_slice's default) and sliced none of the job; the seconds are
     # printed above, not asserted
     assert 0 < est.sample_layers <= 20 < est.n_layers, est.sample_layers
@@ -100,7 +100,7 @@ def test_cli_stops_above_two_minutes_even_below_3000_layers(tmp_path):
     err = [ln for ln in r.err.splitlines() if ln.startswith("error:")]
     assert len(err) == 1 and "> 2.0 min" in err[0] and "layers >" not in err[0], err
     assert not out.exists()
-    # T-c (process rule, design rule; changed 2026-11-14): "the refusal took < 60 s" became the work it did — the
+    # (changed 2026-11-14): "the refusal took < 60 s" became the work it did — the
     # estimate timed at most its 20 sample layers and no pipeline stage ran (no "[load]" … "[done]" progress line)
     import re
     timed = re.search(r"timed (\d+) sample layer\(s\)", r.err)
@@ -111,7 +111,7 @@ def test_cli_stops_above_two_minutes_even_below_3000_layers(tmp_path):
 
 
 # 2026-11-30 (1.8.1): was `test_app_export_uses_every_layer_like_a_run_without_preview`, which drove the retired browser
-# app (design rule item 2): it sliced in the app, swept the sampled layer slider and compared the app's download with a CLI
+# app: it sliced in the app, swept the sampled layer slider and compared the app's download with a CLI
 # run.  The slider sweep was the browser app's own; the part that still exists is kept here against its new home: the
 # export bundle the desktop app writes (`services.helpers.build_exports`, called by `gui/export.py`) from a slice made
 # the way the desktop app makes it (`services.helpers.run_pipeline`).  The assertions on the .lsp are unchanged.
@@ -140,7 +140,7 @@ def test_export_bundle_uses_every_layer_like_a_cli_run(tmp_path):
 
 
 def test_workers_2_is_byte_identical_to_workers_1(tmp_path, capsys):
-    # parent edit 2026-10-24 (v0.4): faster classify left the 300 µm bowl below the pool threshold; a taller bowl starts it
+    # edit 2026-10-24 (v0.4): faster classify left the 300 µm bowl below the pool threshold; a taller bowl starts it
     case = C.bowl_wall(h1_um=500.0, h2_um=150.0)
     stl = C.write_mesh(case.mesh, tmp_path / "BT3_SYNTH_bowl_h650.stl")
     outs = {}

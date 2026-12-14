@@ -82,7 +82,7 @@ def prepare_mesh(mesh: trimesh.Trimesh, target_height_mm: Optional[float] = None
 
     Exactly one of `target_height_mm` / `scale` may be given; neither = no scaling.
     Scaling is uniform so the Z extent becomes `target_height_mm`.  v0.6: `z_scale` (with `scale` only) gives Z its
-    own factor — X / Y stay ×scale (`sizing.fit_box`, 'scale height separately', process rule).  With
+    own factor — X / Y stay ×scale (`sizing.fit_box`, 'scale height separately').  With
     `z_floor` the lowest vertex is moved to z=0; with `center_xy` the XY
     bounding-box centre is moved to the origin (the shared AJ300 origin).
     """

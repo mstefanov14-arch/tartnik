@@ -6,8 +6,8 @@ reason beside the expected outcome.
 
 Expected outcomes are formulas over the profile (`expected_link`; text in the manifest's `expected_rule`), never
 numbers copied from a run. Everything computed here is (ours). A pin's fit is judged as designed (the formulas use the
-designed sizes); the preset's estimate of the fit as printed only warns (process rule, "As designed, warn if
-tight"): the table marks each pin the estimate calls tight, with the estimate and the fit.
+designed sizes); the preset's estimate of the fit as printed only warns (as designed, with a warning when
+tight): the table marks each pin the estimate calls tight, with the estimate and the fit.
 
 Runs are resumable and safe for several workers: each run (model × size × preset) is claimed by creating
 `<out>/runs/<tag>/claim` exclusively; a finished run leaves `done.json`; a claim whose process is gone is taken over.
@@ -22,7 +22,7 @@ Usage
 300-NMC; `--slice all` (default) = every model × sizes 0.75 / 1 / 1.5 × the three presets. `--wrap` prefixes each
 optimizer run (e.g. the build machine's shared lock helper). `--workers N` (default 2, 1.7a: both of the machine's
 slots) runs N runs at once, each still through `--wrap` (one lock per run, never one per worker); the claims keep them
-apart and a resume takes up what a dead run left. Preset 300 is run with user/process usual values typed
+apart and a resume takes up what a dead run left. Preset 300 is run with the usual values typed
 (droplet 30 µm, layer 2 µm, critical 40°), as the 1.6.0 baselines; 300-LFP and 300-NMC with the preset's own.
 """
 from __future__ import annotations
@@ -49,9 +49,9 @@ PRESETS = ("300", "300-LFP", "300-NMC")
 SIZES = (0.75, 1.0, 1.5)
 #: [ASSUMED] per-run time limit, s: articulated chains have a 600 s budget at 1.6.0; twice that, for the slow ones
 RUN_TIMEOUT_S = 1200
-#: runs at once (1.7a, FOLLOWUPS §3: the build machine's two slots; the lock helper given as --wrap holds each run)
+#: runs at once (1.7a: the build machine's two slots;  the lock helper given as --wrap holds each run)
 WORKERS = 2
-#: the flags for preset 300: user/process usual values, typed (the 1.6.0 baselines' runs)
+#: the flags for preset 300: the usual values, typed (the 1.6.0 baselines' runs)
 PRESET_FLAGS = {"300": ["--preset", "300", "--crit", "40", "--layer", "2", "--droplet", "30"],
                 "300-LFP": ["--preset", "300-LFP"], "300-NMC": ["--preset", "300-NMC"]}
 _USER = {"300": dict(critical_angle_deg=40.0, layer_height_um=2.0, droplet_um=30.0)}
@@ -83,7 +83,7 @@ def numbers(prof) -> dict:
     from ajslice.model import printed_arc_radius_for
     d = float(prof.droplet_um)
     # r1: one drop's printed radius by the 1.6 drop model (the one-drop column, ArcR = d / 2): 27.5 µm at preset 300,
-    # 28.15 µm at 300-LFP / 300-NMC — the pin size floor since design rule (process rule; was the droplet d)
+    # 28.15 µm at 300-LFP / 300-NMC — the pin size floor since (was the droplet d)
     r1 = float(printed_arc_radius_for(prof, float(prof.droplet_mm) / 2.0)) * 1000.0
     return dict(d=d, L=float(prof.line_width_mm) * 1000.0, f=pin_clearance_mm(prof)[0] * 1000.0,
                 cap=float(CUT_MAX_SHARE), layer=float(prof.layer_height_um), r1=r1)
@@ -156,8 +156,8 @@ def _size_from(cond, s_now: float) -> Optional[float]:
 def expected_link(link: dict, entry: dict, prof, s: float, stl: Optional[Path] = None,
                   taken_holes: Optional[set] = None, share_fn=None) -> dict:
     """The expected outcome of one link at size s (× native) and the profile — the manifest's `expected_rule`:
-    separate (the original holds neither part, or only hooks them — process rule) · pin (the widest top-view hole one part has and the other reaches
-    into is ≥ 2 (one drop's printed radius + f) across — design rule, was 2 (d + f) —, the knob ≤ the cap, the hole not taken) · slotted loop (§2.3: a vertical and a
+    separate (the original holds neither part, or only hooks them) · pin (the widest top-view hole one part has and the other reaches
+    into is ≥ 2 (one drop's printed radius + f) across, was 2 (d + f) —, the knob ≤ the cap, the hole not taken) · slotted loop (§2.3: a vertical and a
     horizontal loop; channel k = max(s·wire, L) + 2 f; the vertical loop ≥ k + 2 L wide where cut, else it grows —
     reading 3 [VERIFY]; the horizontal loop's hole ≥ max(s·arm, L) + 2 f) · loose, with the size at which a pin or
     a slotted loop fits. Returns {kind, why, pin_from, slot_from, grow_um, hole}."""
@@ -166,13 +166,13 @@ def expected_link(link: dict, entry: dict, prof, s: float, stl: Optional[Path] =
     H = float(entry["native_height_um"])
     if link["hold"] == "none":
         return dict(kind="separate", why="the original holds neither part: separate parts, not articulated")
-    if link["hold"] == "hooked":                       # process rule: a part that can leave one way
+    if link["hold"] == "hooked":                       # A part that can leave one way
         return dict(kind="separate", why="the original only hooks the parts (one way off): separate parts, "
-                                         "not articulated (process rule)")
+                                         "not articulated")
     a, b = link["parts"]
     holes = [h for h in entry["measured_ours"]["top_view_holes"] if {h["C"], h["P"]} == {a, b}]
     best = max(holes, key=lambda h: h["inscribed_diameter_um"]) if holes else None
-    need = 2.0 * (n["r1"] + f)                            # design rule: 2·(one drop as printed + f); was 2·(d + f)
+    need = 2.0 * (n["r1"] + f)                            # 2·(one drop as printed + f); was 2·(d + f)
     why = []
     pin_ok = False
     if best is None:
@@ -212,9 +212,9 @@ def expected_link(link: dict, entry: dict, prof, s: float, stl: Optional[Path] =
     ok, k, grow, hole_need = slot(s)
     sf = _size_from(lambda q: slot(q)[0], s)
     out.update(slot_from_um=None if sf is None else round(sf * H), channel_um=round(k, 1), grow_um=round(grow, 1))
-    # v1.7 work-package (2026-11-15): two cases the build leaves loose — the horizontal loop's part already holds a pin of an
+    # v1.7 (2026-11-15): two cases the build leaves loose — the horizontal loop's part already holds a pin of an
     # earlier link (a slotted loop is not made beside a pin), and reading 4 of §2.3 (the horizontal loop's contour
-    # does not reach the plate where its part prints apart: loose parts, process rule, answer 4)
+    # does not reach the plate where its part prints apart: loose parts, answer 4)
     if ok and link.get("shares_hole_with") is not None:
         why.append(f"part {Hz['part']} already holds a pin: no slotted loop beside a pin")
         out.update(kind="loose", why="; ".join(why))
@@ -261,9 +261,9 @@ def classify(text: str) -> str:
         return "flange pin"            # the older method: a pin on a flange and a new hole (no top-view loop)
     if t.startswith("pin"):
         return "pin"
-    if t.startswith("slotted loop"):  # (v1.7 work-package: a loose link's line may say why it has no slotted loop)
+    if t.startswith("slotted loop"):  # (v1.7: a loose link's line may say why it has no slotted loop)
         return "slotted loop"
-    if t.startswith("flat slotted ring"):              # v1.7 work-package: the flat form of a slotted link
+    if t.startswith("flat slotted ring"):              # v1.7: the flat form of a slotted link
         return "flat slotted ring"
     if t.startswith("loose"):
         return "loose"
@@ -279,13 +279,13 @@ def got_links(summary: dict) -> dict:
     one "Separate parts" design of a model whose original holds none of its parts); with neither but a Solid body,
     every link of the Solid body is 'fused'."""
     cands = summary.get("candidates") or []
-    # 1.7a (FOLLOWUPS row P): a Jointed design that sets no joint is named "Loose parts · N, no joint"
+    # 1.7a: a Jointed  design that sets no joint is named "Loose parts · N, no joint"
     jointed = [c for c in cands if str(c.get("name", "")).startswith(("Jointed", "Separate parts", "Loose parts"))]
     out = dict(designs=[f"{c['name']} ({(c.get('metrics') or {}).get('fail_layers')} / "
                         f"{(c.get('metrics') or {}).get('warn_layers')})" for c in cands],
                notes=[str(n) for n in summary.get("notes") or []], links=[], source=None)
     if len(jointed) > 1:
-        # v1.7 work-package (process rule): beside a design with slotted loops the loose parts are offered as their
+        # v1.7: beside a design with slotted loops the loose parts are offered as their
         # own design — read the one that joins its links (the fewest loose / separate words in its title)
         jointed.sort(key=lambda c: (str(c.get("name")).startswith("Loose parts")
                                     or ("loose" in str(c.get("name")) and "slotted" not in str(c.get("name"))
@@ -296,7 +296,7 @@ def got_links(summary: dict) -> dict:
             pa = op.get("params") or {}
             warn = {int(w["link"]): w for w in pa.get("fit_warnings") or [] if isinstance(w, dict) and "link" in w}
             out["tight_loose"] = out.get("tight_loose", []) + list(pa.get("fit_tight_loose") or [])
-            # v1.7 work-package: the parts printed turned (their own pose), with the support each saves
+            # v1.7: the parts printed turned (their own pose), with the support each saves
             out["turned"] = out.get("turned", []) + [p for p in pa.get("poses") or [] if isinstance(p, dict)]
             for ln in op.get("details") or []:
                 m = _LINK_RE.match(str(ln))
@@ -341,27 +341,22 @@ def _alive(pid: int) -> bool:
         return False
     if os.name == "nt":
         import ctypes
-        from ctypes import wintypes
-
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        # Avoid os.kill(pid, 0) on Windows (sends CTRL_C_EVENT to console group)
-        handle = kernel32.OpenProcess(0x1000, False, int(pid))
-        if not handle:
-            return ctypes.get_last_error() == 5
+        h = ctypes.windll.kernel32.OpenProcess(0x1000, False, int(pid))
+        if not h:
+            return False
         try:
-            code = wintypes.DWORD()
-            if kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
-                return code.value == 259
-            return True
+            code = ctypes.c_ulong()
+            ok = ctypes.windll.kernel32.GetExitCodeProcess(h, ctypes.byref(code))
+            return bool(ok and code.value == 259)
         finally:
-            kernel32.CloseHandle(handle)
+            ctypes.windll.kernel32.CloseHandle(h)
     try:
         os.kill(pid, 0)
-        return True
     except ProcessLookupError:
         return False
     except PermissionError:
         return True
+    return True
 
 
 def claim(rd: Path) -> bool:
@@ -457,19 +452,19 @@ def rows(out: Path, man: dict) -> list:
                                                               f"no summary (exit {rec['rc']})"))
         ek = sorted(e["kind"] for e in exp)
         gk = sorted(g["kind"] for g in got["links"])
-        # v1.7 work-package (process rule, "whichever is easiest to print"): the expected "slotted loop" is a slotted
+        # v1.7 (the easier to print is taken): the expected "slotted loop" is a slotted
         # link in either form — the standing loop or the flat slotted ring, whichever the code found easier to print
         same = sorted(SLOTTED_ANY.get(k, k) for k in ek) == sorted(SLOTTED_ANY.get(k, k) for k in gk)
         res.append(dict(rec, expected=exp, got=got, match=same, expected_kinds=ek, got_kinds=gk))
     return res
 
 
-#: v1.7 work-package: the two slotted forms count as one kind when the expected outcome is compared
+#: v1.7: the two slotted forms count as one kind when the expected outcome is compared
 SLOTTED_ANY = {"slotted loop": "slotted", "flat slotted ring": "slotted"}
 
 
 def tight_mark(w: Optional[dict]) -> str:
-    """The table's mark of a pin the preset's estimate calls tight (it stays; process rule): "" when none."""
+    """The table's mark of a pin the preset's estimate calls tight (it stays): "" when none."""
     if not w:
         return ""
     return (f"[tight with {w.get('preset') or 'this preset'}: est. {float(w['clear_um']):.0f} µm clear < "

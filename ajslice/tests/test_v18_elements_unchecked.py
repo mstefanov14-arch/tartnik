@@ -1,4 +1,4 @@
-"""1.8 wave 3 (package E5b): when finding the model's design elements (holes, bores, rooms) raises, no design is offered
+"""1.8 E5b: when finding the model's design elements (holes, bores, rooms) raises, no design is offered
 (E5's rule: none could be checked for keeping them), and the run says so once in plain words — the command line's
 "no candidate" line and summary, and the app's line and empty page. The run's own result is pinned in
 `test_v18_work_budget.py::test_a_route_that_raises_is_listed_and_counted`.

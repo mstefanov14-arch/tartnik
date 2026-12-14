@@ -1,4 +1,4 @@
-"""v1.1 fix round 2, builder S1 (QA2 defect 16, Mike 2026-11-03 "fix in 1.1"): thin walls of a WIDER section print.
+"""v1.1 fix round 2: thin walls of a WIDER section print.
 
 Benchy's hull side walls (≈ 20 µm at 500 µm) are joined to the wide bow / stern section of their layer: no separate
 contour, so the min-trace filter and widening never saw them, and the fill outline set half a line inside the contour
@@ -8,6 +8,7 @@ with widening on, and the layer says they are skipped (WARN SUBTRACE, with their
 SYNTHETIC fixtures only: a hull-like part — a solid floor, then two curved side walls (0.4 / 0.7 × the line width),
 open at the top and at the stern, joined to a wider bow block with a hawse hole (the hole makes the fill outline sit
 inside the contour, as on Benchy)."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import importlib
@@ -33,7 +34,7 @@ FLOOR_MM, WALL_MM = 0.010, 0.020          # 5 floor layers, 10 wall layers at 2 
 
 @pytest.fixture(scope="module")
 def prof():
-    return ProcessProfile.from_nozzle(300, droplet_um=30, layer_height_um=2, critical_angle_deg=40)
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30, layer_height_um=2, critical_angle_deg=40)
 
 
 def hull_parts(t_mm: float):
@@ -243,7 +244,7 @@ def test_strip_width_is_exact_for_a_strip():
     assert W.strip_width(disc) == pytest.approx(2 * disc.area / disc.length)
 
 
-# --------------------------------------------------------------------------- follow-ups (parent, 2026-11-03)
+# --------------------------------------------------------------------------- follow-ups (2026-11-03)
 def test_the_verdict_lines_name_the_thin_walls(prof):
     """The app's verdict lines (`ui._helpers.widen_lines`) give the count, the layers and the width range."""
     from ajslice.ui import _helpers as H
@@ -323,7 +324,7 @@ def test_a_thin_wall_trace_too_close_to_another_part_gets_a_clearance_warning(pr
     assert len(mine) == 1 and mine[0].severity.name == "WARN"
     m = re.match(r"^(N0_\d+_\d+)–(W0_\d+_\d+): path–path edge gap (\d+) µm < 60 µm at k=0 \(overspray fuse risk\); "
                  r"closest \d+ µm at k=\d+, on 3 layer\(s\) k=0–2 \(edge gap \(ours\): bead = line width 55 µm, "
-                 r"pillar = its printed drop\)$", mine[0].message)          # v1.6 work-package (was "pillar = arc radius")
+                 r"pillar = its printed drop\)$", mine[0].message)          # v1.6 (was "pillar = arc radius")
     assert m and 20 <= int(m.group(3)) <= 30 and mine[0].feature_ids == (m.group(1), m.group(2))
     assert mine[0].k == 0 and mine[0].xy_mm[0] < -0.12
     _, cl_off, _ = _clearance_part(prof, g, thin="drop")                    # widening off: no trace, no flag

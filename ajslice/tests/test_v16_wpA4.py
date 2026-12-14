@@ -1,4 +1,4 @@
-"""v1.6 WP-A4: what the optimizer makes prints with 0 FAIL under WP-A's printed check (Mike's binding rule: "An
+"""v1.6: what the optimizer makes prints with 0 FAIL under the printed check (the binding rule: "An
 optimized design never FAILs in the program's own slice").
 
 * Fix 1 — the slicer prints within the design where it can: a strut section whose one drop prints a disc (M1) reaching
@@ -14,8 +14,9 @@ optimized design never FAILs in the program's own slice").
   it); a moving drop whose step ANGLE passes, or that grows, is still SUPPORT's.
 
 Every rule runs at presets 300 (40°, 2 µm), 300-LFP (55°) and 300-NMC (69.1°, 3.59 µm) (M3), on SYNTHETIC shapes made
-here (blocks, discs, a closing hollow) — none of Mike's samples, no third-party model.  Numbers "(ours)".
+here (blocks, discs, a closing hollow) — none of the maintainer's samples, no third-party model.  Numbers "(ours)".
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import math
@@ -34,7 +35,7 @@ PRESETS = ("300", "300-LFP", "300-NMC")
 
 def _prof(name: str) -> ProcessProfile:
     if name == "300":
-        return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+        return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
     return ProcessProfile.from_nozzle(name)
 
 
@@ -194,11 +195,11 @@ def test_support_below_carries_a_ceiling_the_slicer_makes_of_a_hole_under_the_mi
         secs = _closing_hollow(p, _disc(0, 0, 0.12), lambda r: box(-r, -r, r, r))
     st = _stack(secs, p, shape)
     f0 = _support_fails(slice_sections(st, p, name=shape))
-    # 2026-12-02 (1.8 F1, design rule, triage item 1): the hollow closes within the angle down to a last gap under the min
+    # 2026-12-02 (1.8 F1): the hollow closes within the angle down to a last gap under the min
     # trace — a closing, not a flat ceiling: no SUPPORT FAIL as built any more (was: one FAIL, the printed-over gap)
     assert f0 == []
     out, added = support_below(st.sections, p)
-    # 2026-12-03 (1.8 E6, design rule): the optimizer judges by the slicer's rule — the printed-over gap is the last gap of a
+    # 2026-12-03 (1.8 E6): the optimizer judges by the slicer's rule — the printed-over gap is the last gap of a
     # closing, no ceiling, so no post stands under it: nothing is added (was: > 0, a post under the gap)
     assert sum(added) == 0
     for k in range(st.n_layers):                                 # only adds
@@ -221,7 +222,7 @@ def test_printed_over_keeps_a_kept_open_hole_open():
 @pytest.mark.parametrize("preset", PRESETS)
 def test_g3_seats_a_struts_first_drop_by_its_printed_disc(preset):
     """A leg (a one-line disc column) and a G3 strut whose lower end sits 6 µm off the leg's centre (`reangle` puts it
-    on the parent's centroid track, which a brace stub pulls aside): its printed first drop would reach ≈ 6 µm past the
+    on its parent's centroid track, which a brace stub pulls aside): its printed first drop would reach ≈ 6 µm past the
     leg — over 3 steps at every preset (ours).  Seated, it stands within the step and still leans at ≥ θc."""
     from ajslice.optimize.skeleton import WIDEN_FRACTION, _printed_below, _seat_struts, min_drop_r
     p = _prof(preset)

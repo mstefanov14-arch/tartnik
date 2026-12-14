@@ -3,7 +3,7 @@
   "note": "SYNTHETIC TEST FIXTURES for ajslice tests — not prints, not measurements, never data",
   "generator": "fixtures/make_links_v170.py --qa",
   "units": "mm",
-  "_doc": "v1.7 work-package: three of blind QA wave 3's linked models, rebuilt by their construction (holes that take a pin as designed). Drawn at µm scale; QA's heights 346 / 354 / 225 µm.",
+  "_doc": "v1.7 WP-J7: three of blind QA wave 3's linked models, rebuilt by their construction (holes that take a pin as designed). Drawn at µm scale; QA's heights 346 / 354 / 225 µm.",
   "files": {
     "SYNTH_v170_qa_chain3.stl": {
       "is_synthetic": true,

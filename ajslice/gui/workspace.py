@@ -1,25 +1,25 @@
 """
-ajslice.gui.workspace — the central workspace of the desktop application (v0.8, module).
+ajslice.gui.workspace — the central workspace of the desktop application (v0.8).
 
 `Workspace(QWidget)` implements `ajslice.gui.contracts.WorkspaceAPI` (the shell drives it only through that API):
 
 * the viewports — Model (3D), Build-up 3D, Layer 2D and Split (2D | 3D in two panes of identical size) —
   `view3d.ModelView` / `view3d.BuildupView` / `view2d.LayerView`;
 * the contextual floating toolbar (top-left of the viewport): the mode segmented control, then the tools of the views
-  on screen (camera presets for 3D, the 2D toggles and the ruler, ghost and the display Z scale for the build-up, fit,
-  legend, save view as PNG);
+  on screen (camera presets for 3D, the 2D toggles and the ruler, ghost, Solid / Lines and the display Z scale for the
+  build-up, fit, legend, save view as PNG);
 * the layer navigator under the views (`navigator.Navigator`: previous / next failure, Play, slider, the status strip,
   exact layer, read-out), hidden without a plan;
 * the empty state (a quiet drop target: Open a model… / drop a mesh / Generate a structure…), drag-and-drop on the
   whole workspace at any time, the slim busy overlay of a running slice, the theme, and the OpenGL fallback.
 
 Keys (when the workspace or a child has focus; `QShortcut`, widget-with-children context): ← / → layer ∓ 1 · PgUp /
-PgDn ± 10 · Home / End · F / Shift+F next / previous failure (contracts.py, parent 2026-10-30) · Space play / pause · 1–4 the
+PgDn ± 10 · Home / End · F / Shift+F next / previous failure (contracts.py, 2026-10-30) · Space play / pause · 1–4 the
 modes · Ctrl+0 fit view.
 
 It computes nothing: it shows the plan, the statuses and `explain(k)` the shell hands it (see contracts.py), with
-display geometry from `viewdata` (Qt-free).  Per-user view options (the 2D toggles, ghost, Z scale, legend, the PNG
-folder) persist in QSettings ("PanatLab" / "ajslice", group "workspace").
+display geometry from `viewdata` (Qt-free).  View options per user (2D toggles, ghost, Solid / Lines, Z scale, legend, PNG
+folder) persist in QSettings ("Tartnik" / "ajslice", group "workspace"; `settings_org`).
 """
 from __future__ import annotations
 
@@ -45,12 +45,13 @@ MESH_SUFFIXES = (".stl", ".3mf", ".obj", ".ply", ".off")
 #: the mode control's icons when the pane is too narrow for its labels
 MODE_ICONS = {"model": "box", "build": "layers-3", "layer": "square", "split": "columns-2", "echem": "flask-conical"}
 EXPLAIN_DELAY_MS = 140         # the explanation of a layer is fetched once the layer has stayed this long (scrubbing)
-SETTINGS_ORG, SETTINGS_APP, SETTINGS_GROUP = "PanatLab", "ajslice", "workspace"
+from .settings_org import APP as SETTINGS_APP, ORG as SETTINGS_ORG, user_settings   # 1.9 (settings_org)
+SETTINGS_GROUP = "workspace"
 log = logging.getLogger(__name__)
 
 
 def _settings() -> QtCore.QSettings:
-    return QtCore.QSettings(SETTINGS_ORG, SETTINGS_APP)
+    return user_settings()                          # SETTINGS_ORG / SETTINGS_APP, carried over once
 
 
 def mesh_paths(mime: QtCore.QMimeData) -> list[str]:
@@ -67,7 +68,7 @@ def mesh_paths(mime: QtCore.QMimeData) -> list[str]:
 
 
 # --------------------------------------------------------------------------- #
-# the scoped stylesheet of the workspace (view-specific; the application QSS is Q1's style.py)
+# the scoped stylesheet of the workspace (view-specific; the application QSS is the style.py)
 # --------------------------------------------------------------------------- #
 def workspace_qss(theme: str) -> str:
     p = T.palette(theme)
@@ -122,7 +123,7 @@ QSpinBox#wsWatchEnd {{ font-family: "{mono}"; font-size: 12px; min-height: 22px;
 # the floating toolbar
 # --------------------------------------------------------------------------- #
 class Toolbar(QtWidgets.QFrame):
-    """A contextual tool strip: ONE row of tool groups (QA #17).  Groups that do not fit the pane collapse, from the
+    """A contextual tool strip: ONE row of tool groups.  Groups that do not fit the pane collapse, from the
     end, into a "⋯" overflow menu that mirrors their tools (same names, icons, checked states, sub-menus); a group
     never splits.  The workspace assigns the groups (in split mode the 3D tools float over the 3D pane)."""
 
@@ -304,7 +305,7 @@ class EmptyState(QtWidgets.QWidget):
         self.title.setObjectName("wsEmptyTitle")
         self.title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         bl.addWidget(self.title)
-        self.text = QtWidgets.QLabel("or drop an STL, OBJ, PLY or OFF file here", box)   # v1.6 work-package: no 3MF (Q7)
+        self.text = QtWidgets.QLabel("or drop an STL, OBJ, PLY or OFF file here", box)   # v1.6: no 3MF
         self.text.setObjectName("wsEmptyText")
         self.text.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.text.setWordWrap(True)
@@ -331,7 +332,7 @@ class EmptyState(QtWidgets.QWidget):
                                      "every length in µm.", box)
         self.foot.setObjectName("wsEmptyFoot")
         self.foot.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.foot.setWordWrap(True)                  # QA #22: wraps in a narrow viewport, never clipped
+        self.foot.setWordWrap(True)                  # Wraps in a narrow viewport, never clipped
         bl.addWidget(self.foot)
         h = QtWidgets.QHBoxLayout()
         h.addStretch(1)
@@ -347,7 +348,7 @@ class EmptyState(QtWidgets.QWidget):
     def set_kind(self, kind: str):
         """'stl' — no model: a drop target, Open a model… (primary) and Generate a structure…; 'param' — Parametric
         with nothing generated yet: Generate a structure… (primary) and "or open a model…", no drop-target text
-        (round 2, QA #31)."""
+        (round 2)."""
         if kind not in self.KINDS:
             raise ValueError(f"kind must be one of {self.KINDS} (got {kind!r})")
         self.kind = kind
@@ -371,7 +372,7 @@ class EmptyState(QtWidgets.QWidget):
             self.text.setText("Pick its kind and size in the card on the right, then Generate.")
             self.gen_btn.setText("Generate")
             self.gen_btn.setToolTip("Builds the structure set in the card on the right (Ctrl+Enter)")
-            self.open_btn.setText("Open a model…")             # v1.3 (item 3): a button says ≤ 3 words
+            self.open_btn.setText("Open a model…")             # v1.3: a button says ≤ 3 words
             self.foot.setText("A generated structure is printed exactly as the generator writes it — every length "
                               "in µm.")
         # the main action first
@@ -552,8 +553,8 @@ class PrintBar(QtWidgets.QFrame):
     """The Watch it print controls (v1.0 Print, v1.1 A4), floating over the pane that plays: restart the layer, play /
     pause, step one feature, step one layer, scrub (within the layer; the navigator's slider picks the layer), the
     speed multiplier (×0.5 … ×16), play up to layer N, skip repeated layers, the layers below, the coverage overlay,
-    the read-out, Save as video…, Stop (Esc).  The marker moves at ONE constant on-screen speed (process rule: "keep
-    the speed a uniform constant, its not a physics simulation") — the multiplier is the only speed control."""
+    the read-out, Save as video…, Stop (Esc).  The marker moves at ONE constant on-screen speed (a uniform
+    speed: it is not a physics simulation) — the multiplier is the only speed control."""
 
     def __init__(self, ws: "Workspace", parent=None):
         super().__init__(parent)
@@ -561,7 +562,7 @@ class PrintBar(QtWidgets.QFrame):
         self.ws = ws
         self.setProperty("role", "printbar")
         self.setObjectName("wsPrintBar")
-        # v1.6 work-package (review G15): two rows when the pane is too narrow for one (Split at 1440 px put the "1 / 2"
+        # v1.6: two rows when the pane is too narrow for one (Split at 1440 px put the "1 / 2"
         # counter under two icons) — the transport and the scrubber above, the rest below
         outer = QtWidgets.QVBoxLayout(self)
         outer.setContentsMargins(6, 4, 8, 4)
@@ -651,14 +652,14 @@ class PrintBar(QtWidgets.QFrame):
         self.set_theme(ws.theme)
 
     def one_row_width(self) -> int:
-        """The width every control needs on one row (the scrubber at its minimum) — v1.6 work-package (G15)."""
+        """The width every control needs on one row (the scrubber at its minimum) — v1.6 (G15)."""
         ws = [self.restart, self.play, self.step, self.step_layer, *self._tail]
         n = len(ws) + 1
         return (14 + sum(max(w.sizeHint().width(), w.minimumSizeHint().width()) for w in ws)
                 + self.slider.minimumWidth() + 4 * (n - 1) + 16)
 
     def fit(self, width: int) -> None:
-        """v1.6 work-package (G15): one row when `width` holds every control, else two (nothing sits under another)."""
+        """v1.6 (G15): one row when `width` holds every control, else two (nothing sits under another)."""
         wrap = int(width) < self.one_row_width()
         if wrap != self._wrapped:
             self._wrapped = wrap
@@ -717,7 +718,9 @@ class Workspace(QtWidgets.QWidget):
     openRequested = Signal()
     fileDropped = Signal(str)
     parametricRequested = Signal()
-    viewSaved = Signal(str)            # fix round (QA #14): a file the workspace wrote (Save view as PNG…)
+    viewSaved = Signal(str)            # fix round: a file the workspace wrote (Save view as PNG…)
+    splitMenuRequested = Signal(int, object)   # 1.9 (C3): the layer slider's Split here menu, for layer k (int, QMenu)
+    modelClicked = Signal(float, float, object)   # 1.9 (C4): a click (no drag) in the model view: x, y, its camera
 
     def __init__(self, parent=None, *, gl: Optional[bool] = None, persist: bool = True, theme: str = T.DEFAULT_THEME):
         super().__init__(parent)
@@ -728,7 +731,7 @@ class Workspace(QtWidgets.QWidget):
         self.persist = bool(persist)
         self._mode = "model"
         self._k = 0
-        self._echem_on = False                  # v1.3 (item 4): the Echem mode (Settings › Ink › Show Echem tab)
+        self._echem_on = False                  # v1.3: the Echem mode (Settings › Ink › Show Echem tab)
         self._echem = None                      # its EchemPage, made on first use
         self.pd: Optional[VD.PlanData] = None
         self.md: Optional[VD.ModelData] = None
@@ -801,6 +804,12 @@ class Workspace(QtWidgets.QWidget):
             sig = getattr(v, "glFailed", None)
             if sig is not None:
                 sig.connect(self._on_gl_failed)
+        clicked = getattr(self.model_view, "clicked", None)        # 1.9 (C4): a click picks a body
+        if clicked is not None:
+            clicked.connect(self._model_clicked)
+        ready = getattr(self.build_view, "solidReady", None)     # 1.9: the solid's build time (wall s), as buildup_s
+        if ready is not None:
+            ready.connect(lambda: self.perf.__setitem__("solid_s", float(self.build_view.solid_build_s or 0.0)))
         self.divider = QtWidgets.QFrame(self.stage)
         self.divider.setObjectName("wsDivider")
         self.empty = EmptyState(self.stage)
@@ -819,6 +828,7 @@ class Workspace(QtWidgets.QWidget):
         self.nav.layerRequested.connect(self._nav_layer)
         self.nav.playToggled.connect(self._play_toggled)
         self.nav.watchToggled.connect(lambda on: self.watch(on))
+        self.nav.splitMenuRequested.connect(self.splitMenuRequested)
         self.nav.spin.setAcceptDrops(False)
         self.nav.spin.lineEdit().setAcceptDrops(False)
         self.nav.setVisible(False)
@@ -886,7 +896,7 @@ class Workspace(QtWidgets.QWidget):
             self.mode_group.addButton(b)
             sl.addWidget(b)
             self.mode_btns[m] = b
-        for i, m in enumerate(C.OPTIONAL_MODES, len(C.MODES) + 1):     # v1.3 (item 4): shown only while on
+        for i, m in enumerate(C.OPTIONAL_MODES, len(C.MODES) + 1):     # v1.3: shown only while on
             b = QtWidgets.QToolButton(seg)
             b.setProperty("role", "segment")
             b.setText(C.MODE_LABELS[m])
@@ -927,7 +937,24 @@ class Workspace(QtWidgets.QWidget):
             ag.addAction(a)
             self.z_actions[z] = a
         self.z_btn.setMenu(menu)
-        add("buildup", [self.ghost_btn, self.z_btn])
+        # 1.9: Solid / Lines — the printed layers below the slider's layer as solid slabs or as tool-path lines
+        self.solid_btn = self._tool("", "Solid or lines — the printed layers below the slider's layer as solid slabs "
+                                        "of the bead width, or as tool-path lines (display only)", obj="wsSolid",
+                                    text="Solid")
+        self.solid_btn.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.solid_btn.setAccessibleName("Solid or lines")
+        smenu = QtWidgets.QMenu(self.solid_btn)
+        sg = QtGui.QActionGroup(smenu)
+        self.solid_actions = {}
+        for on, txt in ((True, "Solid — the layers below as slabs of the bead width"),
+                        (False, "Lines — the layers below as tool-path lines")):
+            a = smenu.addAction(txt)
+            a.setCheckable(True)
+            a.triggered.connect(lambda _=False, oo=on: self.set_solid(oo))
+            sg.addAction(a)
+            self.solid_actions[on] = a
+        self.solid_btn.setMenu(smenu)
+        add("buildup", [self.ghost_btn, self.solid_btn, self.z_btn])
         # 2D toggles
         self.opt_btns = {
             "below": self._tool("layers-2", "Show the layer below (dashed)", checkable=True),
@@ -1010,7 +1037,7 @@ class Workspace(QtWidgets.QWidget):
                     ot.setVisible(False)
         self.toolbar.relayout(avail)
         self.toolbar.move(12, 12)
-        if self._echem is not None:                   # v1.3 (item 4): the Echem tab fills the stage under the toolbar
+        if self._echem is not None:                   # v1.3: the Echem tab fills the stage under the toolbar
             on = mode == "echem"
             self._echem.setVisible(on)
             if on:
@@ -1031,7 +1058,7 @@ class Workspace(QtWidgets.QWidget):
             pane_w = half if split else W
             x0 = 12
             y0 = (self.toolbar.geometry().bottom() + 8) if self.toolbar.isVisible() else 12
-            self.printbar.fit(max(220, min(640, pane_w - 24)))       # v1.6 work-package (G15): wraps when narrow
+            self.printbar.fit(max(220, min(640, pane_w - 24)))       # v1.6 (G15): wraps when narrow
             self.printbar.move(x0, y0)
             self.printbar.raise_()
         top_2d = self.toolbar.height() + 18 if self.toolbar.isVisible() else 8
@@ -1039,7 +1066,7 @@ class Workspace(QtWidgets.QWidget):
             top_2d = self.printbar.geometry().bottom() + 10
         self.layer_view.set_top_margin(top_2d)
         bars = [b.geometry() for b in (self.toolbar, self.toolbar3d, self.printbar) if b.isVisible()]
-        # the busy card sits under the toolbars, centred; legends move below it where they would meet (QA #26)
+        # the busy card sits under the toolbars, centred; legends move below it where they would meet
         self.busy.top = max([b.bottom() for b in bars] or [0]) + 10
         self.busy.relayout()
         blocks = list(bars)
@@ -1191,15 +1218,34 @@ class Workspace(QtWidgets.QWidget):
         self.set_mode("model")
         self._refresh_toolbar()
 
-    def show_plan(self, plan, statuses, *, ranges=(), mesh=None, explain=None, keep_layer: bool = False):
+    def show_plan(self, plan, statuses, *, ranges=(), mesh=None, explain=None, keep_layer: bool = False,
+                  part_mesh=None):
         """A sliced / generated plan: enables build / layer / split, the navigator and the strip; layer 0 unless
-        keep_layer; switches to "split" the first time a plan is shown (after clear_plan / show_empty)."""
+        keep_layer; switches to "split" the first time a plan is shown (after clear_plan / show_empty).  1.9:
+        `part_mesh` — the design's own mesh when `mesh` (the build-up view's ghost) is another, for the Echem tab's
+        3-D inset (an optimizer design: the ghost is the original's skin, the inset shows the design)."""
         t0 = time.perf_counter()
+        pd = VD.PlanData(plan, statuses or (), ranges or (), mesh=mesh, explain=explain)
+        pd.part_mesh = part_mesh
+        self.show_plan_data(pd, keep_layer=keep_layer, t0=t0)
+
+    @staticmethod
+    def _inset_mesh(pd):
+        """1.9: the mesh the Echem tab's 3-D inset draws for `pd`: the design's own (`part_mesh`) when the plan was
+        shown with one, else the ghost's (`mesh`)."""
+        own = getattr(pd, "part_mesh", None)
+        return own if own is not None else getattr(pd, "mesh", None)
+
+    def show_plan_data(self, pd, *, keep_layer: bool = False, t0: Optional[float] = None):
+        """`show_plan` of a `viewdata.PlanData` made beforehand (1.9: the inks of a multi-material plan,
+        `inkplan.InkPlanData`, built off the GUI thread)."""
+        t0 = time.perf_counter() if t0 is None else t0
+        plan = pd.plan
         first = self.pd is None
         k_old = self._k
         self.nav.set_playing(False)
         self._explain_timer.stop()
-        self.pd = VD.PlanData(plan, statuses or (), ranges or (), mesh=mesh, explain=explain)
+        self.pd = pd
         self._print_reset_plan()
         self._keep_view = bool(keep_layer) and not first
         self.empty.setVisible(False)
@@ -1207,8 +1253,9 @@ class Workspace(QtWidgets.QWidget):
         self._build_stale = True
         self.nav.set_plan(self.pd)
         self.nav.setVisible(self._mode != "echem")
-        if self._echem is not None:                   # v1.3 (item 4): the Echem tab follows the plan on screen
+        if self._echem is not None:                   # v1.3: the Echem tab follows the plan on screen
             self._echem.set_design(plan, getattr(plan, "profile", None))
+            self._echem.set_part_mesh(self._inset_mesh(pd), plan)         # 1.9 (E1): its 3D inset's model
         k = self.pd.clamp(k_old) if keep_layer else 0
         self._k = k
         self.perf["show_plan_s"] = time.perf_counter() - t0
@@ -1219,6 +1266,30 @@ class Workspace(QtWidgets.QWidget):
             self._refresh_toolbar()
         self._apply_layer(k, emit=True, force=True)
         self.perf["show_plan_total_s"] = time.perf_counter() - t0
+
+    def set_inks(self, ink):
+        """1.9 (C3): colour the plan on screen by the inks of `ink` (`inkplan.InkPlan`, e.g. the Z bands of a split on
+        the single-ink plan) — the 2D deposits, the build-up, the strip and the legends; None = as before."""
+        pd = self.pd
+        if pd is None:
+            return
+        from . import inkplan as IP
+        pd.ink = ink
+        bb = getattr(pd, "_buildup", None)
+        if bb is not None or self.gl.ok:
+            data = pd.buildup().data
+            pd._buildup = IP.InkBuildupBuffers(data, ink) if ink is not None else VD.BuildupBuffers(data)
+            self._build_stale = True
+        self.nav.strip.set_plan(pd)
+        self.nav.set_layer(self._k)
+        self.layer_view.redraw()
+        if self._mode in ("build", "split") and self.gl.ok:
+            self._ensure_build()
+            self.build_view.set_layer(self._k, force=True)
+
+    def set_split_enabled(self, on: bool, tip: str = ""):
+        """1.9 (C3): offer Split here on the layer slider (`tip`: why it is greyed out)."""
+        self.nav.set_split_enabled(on, tip)
 
     def clear_plan(self):
         """Back to the model (or empty) view; the navigator hides."""
@@ -1232,7 +1303,7 @@ class Workspace(QtWidgets.QWidget):
         self.nav.setVisible(False)
         if self._echem is not None:
             self._echem.set_design(None)
-        if self._mode == "echem" and self._echem_on:   # v1.3 (item 4): the Echem tab stays, empty
+        if self._mode == "echem" and self._echem_on:   # v1.3: the Echem tab stays, empty
             self._refresh_toolbar()
             return
         if self._has_model:
@@ -1254,7 +1325,7 @@ class Workspace(QtWidgets.QWidget):
         return self._mode
 
     def set_mode(self, mode: str):
-        if mode == "echem":                            # v1.3 (item 4): only while switched on
+        if mode == "echem":                            # v1.3: only while switched on
             if not self._echem_on:
                 return
             changed = mode != self._mode
@@ -1326,7 +1397,7 @@ class Workspace(QtWidgets.QWidget):
         then restored).  Another mode than the one on screen is shown for the capture and switched back (no
         modeChanged)."""
         target_mode = mode or self._mode
-        if target_mode == "echem" and self._echem_on:   # v1.3 (item 4): the Echem tab as laid out (or at `size`)
+        if target_mode == "echem" and self._echem_on:   # v1.3: the Echem tab as laid out (or at `size`)
             page = self.echem_page()
             QtWidgets.QApplication.processEvents()
             if size is not None:
@@ -1402,6 +1473,17 @@ class Workspace(QtWidgets.QWidget):
         buf.close()
         return bytes(ba.data())
 
+    def _model_clicked(self, x: float, y: float) -> None:
+        """1.9 (C4): a click in the model view → `modelClicked(x, y, camera)` (the camera's numbers, `pick.view_camera`:
+        the window casts the ray in Python, no GL needed)."""
+        from .pick import view_camera
+        try:
+            cam = view_camera(self.model_view)
+        except Exception:
+            log.debug("model view camera", exc_info=True)
+            return
+        self.modelClicked.emit(float(x), float(y), cam)
+
     # ================================================================ teardown
     def shutdown(self) -> None:
         """The workspace's teardown, from its window's close: timers stop, the coverage pool ends, the Echem page
@@ -1412,6 +1494,9 @@ class Workspace(QtWidgets.QWidget):
             return
         for t in (self._ptimer, self._cov_timer, self._cov_poll, self._explain_timer):
             t.stop()
+        stop = getattr(self.build_view, "shutdown_solid", None)    # 1.9: the solid's build is cancelled and joined
+        if callable(stop):
+            stop()
         self._pplaying = False
         if self._cov_pool is not None:
             self._cov_pool.shutdown(wait=False, cancel_futures=True)
@@ -1422,7 +1507,7 @@ class Workspace(QtWidgets.QWidget):
         from .view2d import close_plots
         close_plots(self)
 
-    # ================================================================ v1.3 (item 4): the Echem tab
+    # ================================================================ v1.3: the Echem tab
     def echem_enabled(self) -> bool:
         return bool(self._echem_on)
 
@@ -1434,6 +1519,7 @@ class Workspace(QtWidgets.QWidget):
             self._echem.setVisible(False)
             if self.pd is not None:
                 self._echem.set_design(self.pd.plan, getattr(self.pd.plan, "profile", None))
+                self._echem.set_part_mesh(self._inset_mesh(self.pd), self.pd.plan)   # 1.9 (E1)
         return self._echem
 
     def set_echem_enabled(self, on: bool):
@@ -1565,6 +1651,7 @@ class Workspace(QtWidgets.QWidget):
         if self._build_stale or self.build_view.pd is not self.pd:
             t0 = time.perf_counter()
             keep = bool(getattr(self, "_keep_view", False)) and self.build_view.pd is not None
+            self.build_view.solid_on = bool(self._solid)        # 1.9: Solid builds its mesh as the plan arrives
             self.build_view.set_plan(self.pd, keep_camera=keep)
             self.build_view.set_ghost(self.ghost_btn.isChecked())
             self.build_view.set_zscale(self._zscale, refit=not (keep and not self.build_view._auto_fit))
@@ -1782,7 +1869,7 @@ class Workspace(QtWidgets.QWidget):
         bb = getattr(self.build_view, "bb", None)
         if tl is None or bb is None:
             return None
-        z = self._pk * float(bb.data.dz_um)
+        z = VD.layer_z_um(bb.data, self._pk)
         n = tl.done_count(self._ps)
         c = self._pseg
         if c is None or c[0] is not tl or c[1] > n or c[3] != z:
@@ -1820,7 +1907,7 @@ class Workspace(QtWidgets.QWidget):
         if tl is None or bb is None:
             return None
         m = tl.marker(self._ps)
-        return None if m is None else (m[0], m[1], self._pk * float(bb.data.dz_um))
+        return None if m is None else (m[0], m[1], VD.layer_z_um(bb.data, self._pk))
 
     def print_play(self, on: Optional[bool] = None):
         """Play / pause the print — v1.1 A4: layer after layer up to the chosen layer (at the end of the range: it
@@ -2107,6 +2194,9 @@ class Workspace(QtWidgets.QWidget):
         self.build_view = V3.GLFallback("Build-up 3D", reason, self.stage)
         for v in old:
             try:
+                stop = getattr(v, "shutdown_solid", None)     # 1.9: its solid's build stops (never waited for here)
+                if callable(stop):
+                    stop(0.0)
                 v.setVisible(False)
                 sig = getattr(v, "glFailed", None)
                 if sig is not None:
@@ -2158,6 +2248,21 @@ class Workspace(QtWidgets.QWidget):
         if self.gl.ok:
             self.build_view.set_ghost(on)
         self._save_setting("ghost", bool(on))
+
+    _solid = True
+
+    def set_solid(self, on: bool):
+        """1.9: the Solid / Lines switch of the build-up: the printed layers below the slider's layer as solid slabs of
+        the bead width (one mesh per plan, built in the background) or as tool-path lines.  Saved like the view's other
+        choices."""
+        on = bool(on)
+        self._solid = on
+        self.solid_btn.setText("Solid" if on else "Lines")
+        for oo, a in self.solid_actions.items():
+            a.setChecked(oo == on)
+        if self.gl.ok and hasattr(self.build_view, "set_solid"):
+            self.build_view.set_solid(on)
+        self._save_setting("solid", on)
 
     _zscale = 1
 
@@ -2241,7 +2346,7 @@ class Workspace(QtWidgets.QWidget):
         self._sc["esc"].setEnabled(False)
         for i, m in enumerate(C.MODES, 1):
             add(getattr(Qt.Key, f"Key_{i}"), lambda mm=m: self.set_mode(mm), f"mode{i}")
-        for i, m in enumerate(C.OPTIONAL_MODES, len(C.MODES) + 1):     # v1.3 (item 4): on while the mode is on
+        for i, m in enumerate(C.OPTIONAL_MODES, len(C.MODES) + 1):     # v1.3: on while the mode is on
             add(getattr(Qt.Key, f"Key_{i}"), lambda mm=m: self.set_mode(mm), f"mode{i}")
             self._sc[f"mode{i}"].setEnabled(False)
         add(QtGui.QKeySequence(Qt.Modifier.CTRL | Qt.Key.Key_0), self.fit_view, "fit")
@@ -2314,6 +2419,7 @@ class Workspace(QtWidgets.QWidget):
                 self.layer_view.set_option(name, on)
             g = self._bool(self._get_setting("ghost", True), True)
             self.ghost_btn.setChecked(g)
+            self.set_solid(self._bool(self._get_setting("solid", True), True))
             try:
                 z = int(self._get_setting("zscale", 1))
             except (TypeError, ValueError):

@@ -1,8 +1,8 @@
 """
-ajslice.optimize.elements — the design elements user/process rule protects, one by one (v1.1 F1).
+ajslice.optimize.elements — the design elements the rule protects, one by one (v1.1 F1).
 
-maintainer (2026-11-02): "Never delete a design element. Redesign it: thicker, coarser, re-angled, supported. More material
-is fine."  The blind QA found every optimized Benchy filling its cabin, door and windows without a word, and the
+A design element is never deleted: it is redesigned — thicker, coarser, re-angled, supported; more material is
+fine.  A blind test found every optimized Benchy filling its cabin, door and windows without a word, and the
 chimney's bore present only in the design (the slicer prints that column as one Arc per layer).  So each element of
 the ORIGINAL is found here, and every candidate is judged on it twice: in its design (the sections) and in the app's
 own slice of it — the paths and drops the .lsp gets (`printed_views`).
@@ -18,7 +18,7 @@ Elements (each with its layers and where it is; µm in text, mm in geometry):
 * **holes** — the empty holes of the layer sections (one that holds another part is a link's eye, not an
   opening), joined across layers where they overlap.  A hole whose every top is
   covered by the layer above is ROOFED: a hollow under a ceiling (a cabin's inside, a recess under a hull, an
-  engraved bottom lettering).  The slicer prints over a hole narrower than the min trace; since 1.8 (F1, design rule) that
+  engraved bottom lettering).  The slicer prints over a hole narrower than the min trace; since 1.8 (F1) that
   last gap is a closing, so a ceiling that steps in within the critical angle down to it prints, and only a ceiling
   with a flatter stretch (a bridge) fails its SUPPORT check (`ceiling_ok0`, E6, says which, on the original's own
   slice).  A roofed hollow whose ceiling is a bridge stays open only where an opening looks into it; elsewhere a
@@ -28,11 +28,11 @@ Elements (each with its layers and where it is; µm in text, mm in geometry):
   slicer prints a column that compact as one drop per layer when the bore is narrower than the min trace, or the ring
   as one pillar Arc; `widen_bores` redesigns it (a wider bore, a wall of one line around it: the column grows).
 
-v1.1 fix round 3 (E1, process rule, design specification):
+v1.1 fix round 3 (E1, docs/PLAN_v1.1.md §4 items 16–18):
 
-* **Hollows are of two kinds** (`classify_hollows`, numbers in ``Element.facts``).  maintainer: "Items with overhangs like text
-  can be filled in, if its an overhang like a bridge or strut, these should aim to be preserved with support, or
-  redesigned to make them viable and preserve design elements."
+* **Hollows are of two kinds** (`classify_hollows`, numbers in ``Element.facts``).  Items with overhangs like text may
+  be filled in; an overhang like a bridge or a strut is preserved with support, or redesigned to make it viable and
+  keep the design element.
   - a **recess** — lettering and other shallow surface recesses: no opening looks into it, it is open below (on the
     substrate, or an underside with no walls under its rim) and it is no deeper than RECESS_DEPTH_FACTOR × max(its
     stroke width, one printed line).  It may be filled; the candidate says so in one line with the count.
@@ -42,15 +42,15 @@ v1.1 fix round 3 (E1, process rule, design specification):
     its whole ROOM (``Element.room``): the hollow plus the room below it down to its floor.
 * **The vault claim, measured** (ours, SYNTHETIC, `tests/test_v11_e1.py`): until 1.8 a pointed vault over a closed
   hollow FAILed — its last gap, printed over, was judged a ceiling jutting ≥ min trace / 2 in one layer (15.3 µm at
-  300 / 40°, 16.1 µm at 300-LFP / 55°, where the check allows 3 × the step: 7.2 / 4.2 µm).  Since 1.8 (F1, design rule)
+  300 / 40°, 16.1 µm at 300-LFP / 55°, where the check allows 3 × the step: 7.2 / 4.2 µm).  Since 1.8 (F1)
   that last gap is a closing and the vault prints (0 FAIL at both).  A ceiling held by COLUMNS whose corbelled capitals stay separate islands until
   the last layer prints (0 FAIL at both): the gap that closes is a ring around an island, it narrows by less than one
   step per layer, and the slicer judges a hole by its outer ring.  `openings.redesign` builds that support.
-* **Viability** replaces the original's print share as the gate's test (maintainer, item 18: "if it was open, it was an
-  intentional design, if viable to print it should be preserved, if not, then it gets filled in").  An element is
+* **Viability** replaces the original's print share as the gate's test (an opening was an
+  intentional design: if it is viable to print it is preserved, if not it is filled in).  An element is
   VIABLE when the original's own slice or its redesign's (`openings.redesign`: a widened hole or bore with a wall, a
   supported space) prints at least VIABLE_SHARE of it open; then every offered candidate keeps it (≥ KEEP_PRINT_MIN of
-  it in print, narrower is fine — item 17), else the candidate is not offered (the gate).  An element no redesign
+  it in print, narrower is fine), else the candidate is not offered (the gate).  An element no redesign
   prints open may be filled, and the line says why with numbers (the width it needs, the width it has, and the height
   at which it would print open).  PRINTABLE_SHARE is retired from the gate: it only says which elements get a
   redesign (those the original prints less than half open) and decides for elements judged without a redesign (a
@@ -61,6 +61,11 @@ v1.1 fix round 3 (E1, process rule, design specification):
 closed by this candidate: the gate's case), "filled" (not viable: filled, said with numbers) and "recess" (a recess
 filled).  Thresholds are ours [ASSUMED]: KEEP_SHARE, KEEP_PRINT_MIN, VIABLE_SHARE, PRINTABLE_SHARE, ROOFED_SHARE,
 BORE_MIN_LAYERS, RECESS_DEPTH_FACTOR, BELOW_OPEN_SHARE, WALLED_SHARE.
+
+1.9 (D1c) — **the element floor**: an element narrower than FLOOR_TRACES min traces, or judged on at most FLOOR_LAYERS
+layers (`below_floor`), is too small to decide a design.  A candidate that closes it gets the status "floor" in place
+of "lost": said in its notes, never a reason to withhold the design, and not counted as a lost element (the Voronoi cat
+at 500 µm: a 16 µm hole on one layer and a 22 µm hole on two layers no longer stop a design).
 """
 from __future__ import annotations
 
@@ -76,7 +81,7 @@ from .contracts import OpReport, SectionStack
 from .stack import EMPTY, as_section, derive, layer_geometry, layer_runs, section_parts, volume_mm3
 from ..model import printed_arc_radius_mm                     # v1.6 M1: the one drop model
 
-#: an element counts as KEPT when at least this share of it is still open (ours [ASSUMED]; the blind QA's probe
+#: an element counts as KEPT when at least this share of it is still open (ours [ASSUMED]; a blind test's probe
 #: threshold: a window may become narrower or a pointed arch)
 KEEP_SHARE = 0.25
 #: … and, in the candidate's own slice, at least KEEP_SHARE of what the original's own slice keeps open — or this share
@@ -87,10 +92,10 @@ KEEP_PRINT_MIN = 0.10
 #: (`openings.redesign`), and it still decides for an element judged without one (``Element.viable`` None)
 PRINTABLE_SHARE = 0.5
 #: v1.1 fix round 3 (E1): an element is VIABLE when the original's own slice or its redesign's prints at least this
-#: share of it open (ours [ASSUMED]: = KEEP_PRINT_MIN — maintainer item 17, "a small hole for a window feature is still the
-#: element being preserved, thus its narrower": what a candidate may keep of an element is enough to keep it)
+#: share of it open (ours [ASSUMED]: = KEEP_PRINT_MIN — a small hole for a window is still the
+#: element preserved, only narrower: what a candidate may keep of an element is enough to keep it)
 VIABLE_SHARE = KEEP_PRINT_MIN
-#: a hollow is a RECESS (lettering, maintainer item 16) when it is no deeper than this × max(its stroke width, one printed
+#: a hollow is a RECESS (lettering) when it is no deeper than this × max(its stroke width, one printed
 #: line) — and open below, with no opening looking in (ours [ASSUMED]: an engraving is shallower than it is wide)
 RECESS_DEPTH_FACTOR = 1.0
 #: … and its strokes are at most this many printed lines wide (ours [ASSUMED]: lettering is thin; a wide pocket under a
@@ -113,13 +118,19 @@ BORE_HOST_PILLARS = 2.0
 #: share of a bore's layers on which its column has to be compact (ours [ASSUMED])
 BORE_HOST_SHARE = 0.8
 #: a redesigned bore is this much wider than the min trace, and its wall this many line widths (ours [ASSUMED]:
-#: user/process brief — "the profile's minimum printable opening, with a wall of ≥ 1 trace around it")
+#: the brief — "the profile's minimum printable opening, with a wall of ≥ 1 trace around it")
 BORE_WIDTH_MARGIN = 1.15
 BORE_WALL_LINES = 1.05
 #: a front / side opening counts when it is at least this many line widths wide somewhere and covers at least
 #: (this × L)² of the view (ours [ASSUMED]; smaller gaps are slivers between parts)
 OPENING_MIN_W_L = 0.25
 OPENING_MIN_AREA_L = 0.5
+#: 1.9 (D1c): the element floor.  An element narrower than this many min traces (the narrowest gap the slicer keeps
+#: open: a narrower one is printed over by the trace itself), or judged on at most FLOOR_LAYERS layers, is too small to
+#: decide a design: a candidate that closes it says so in its notes ("floor"), and it never stops a design from being
+#: offered (ours [ASSUMED]: "a hole under one trace across, or on one or two layers, is reported, never a veto")
+FLOOR_TRACES = 1.0
+FLOOR_LAYERS = 2
 
 
 @dataclass
@@ -145,7 +156,7 @@ class Element:
     share_redesign_design: Optional[float] = None  # … and in its design
     info: dict = field(default_factory=dict)       # the redesign's numbers (widths, columns, why not)
     print0_layers: dict = field(default_factory=dict)  # spaces: k → open share of the room on layer k, original's print
-    # 1.8 (E6, design rule): spaces — True when no FAIL of the ORIGINAL's own slice hangs over its room (`with_print_shares`,
+    # 1.8 (E6): spaces — True when no FAIL of the ORIGINAL's own slice hangs over its room (`with_print_shares`,
     # `openings._space_fails`): by the slicer's rule its ceiling is no bridge (it closes within the critical angle down
     # to a last gap the trace closes by itself), so the original keeps the room as it is; None: not measured
     ceiling_ok0: Optional[bool] = None
@@ -164,8 +175,8 @@ class Element:
 
     @property
     def is_socket(self) -> bool:
-        """A space that is a blind pocket open to the substrate under its roof, no opening looking in (process rule,
-        PLAN §4 item 30: "i believe its a socket")."""
+        """A space that is a blind pocket open to the substrate under its roof, no opening looking in
+        (a socket)."""
         return self.is_space and bool((self.facts or {}).get("socket"))
 
     @property
@@ -194,7 +205,7 @@ class Element:
         x, y = (round(v * 1000.0) + 0 for v in self.where_mm)        # (+ 0: never "-0")
         if self.is_socket:
             return f"the socket near ({x:.0f}, {y:.0f}) µm at {r} ({self.width_mm * 1000:.0f} µm across)"
-        if self.is_space:                              # v1.1 F9 (QA3 10): the pane's name, "Room under a roof"
+        if self.is_space:                              # v1.1 F9 (10): the pane's name, "Room under a roof"
             return f"the room under a roof near ({x:.0f}, {y:.0f}) µm at {r} ({self.width_mm * 1000:.0f} µm across)"
         if self.is_recess:
             return f"the recess near ({x:.0f}, {y:.0f}) µm at {r} ({self.width_mm * 1000:.0f} µm wide)"
@@ -235,7 +246,7 @@ def printed_views(result, profile=None) -> list:
     for col in plan.columns:
         r = printed_arc_radius_mm(col.radius_mm, d, prof.arc_stroke_mm)          # v1.6 M1 (was ArcR + d/2)
         for (k, x, y) in col.centers:
-            rk = printed_arc_radius_mm(col.radius_at(k), d, prof.arc_stroke_mm) if col.radii else r   # v1.6 work-package
+            rk = printed_arc_radius_mm(col.radius_at(k), d, prof.arc_stroke_mm) if col.radii else r   # v1.6
             discs.setdefault(int(k), []).append(Point(x, y).buffer(rk, quad_segs=8))
     out = []
     for k in range(n):
@@ -422,7 +433,7 @@ def holes(stack: SectionStack, profile, views: Optional[list] = None) -> list[El
                 if h.area < amin:
                     continue
                 # a hole that holds another part (a link's eye around another body's tongue, a socket) is a joint,
-                # not an empty opening: the solid body fills it on purpose (user/process manta)
+                # not an empty opening: the solid body fills it on purpose (the manta)
                 if any(j != i and h.contains(q.representative_point()) for j, q in enumerate(parts)):
                     continue
                 hs.append((h, p))
@@ -548,7 +559,7 @@ def classify_hollows(elements: Sequence[Element], stack: SectionStack, profile, 
       opening's gap lies across it — → space;
     * else open below (on the substrate, or an underside whose rim has no walls under it), no deeper than
       RECESS_DEPTH_FACTOR × max(stroke width, one printed line) and its strokes at most RECESS_MAX_STROKE_L printed
-      lines wide → recess (lettering, maintainer item 16);
+      lines wide → recess (lettering);
     * else → space (a closed room, a deep pocket, or unsure: kept)."""
     dv = design_views(stack) if views is None else views
     n = len(dv)
@@ -610,7 +621,7 @@ def classify_hollows(elements: Sequence[Element], stack: SectionStack, profile, 
             # part): its open share is the share of its room left empty, not the share connected to the outside (which
             # is 0 for it by definition, so it could never be kept)
             e.facts["sealed"] = bool(_space_open_layers(e, dv)[0] <= 0.0)
-            # a socket (maintainer item 30): its room reaches the substrate (open at layer 0) and no opening looks in
+            # a socket: its room reaches the substrate (open at layer 0) and no opening looks in
             if not looks_in and min(room) == 0:
                 e.facts["socket"] = True
                 e.facts["rule"] = (f"a blind pocket open to the substrate under its roof ({depth_um:.0f} µm deep, "
@@ -730,7 +741,7 @@ def with_print_shares(elements: list[Element], result, profile=None) -> list[Ele
 
 
 def _ceiling_holds(e: Element, result, profile=None) -> Optional[bool]:
-    """1.8 (E6, design rule): True when no FAIL of `result` (the ORIGINAL's own slice) hangs over space `e`'s room — the test
+    """1.8 (E6): True when no FAIL of `result` (the ORIGINAL's own slice) hangs over space `e`'s room — the test
     `openings.redesign` judges a support by (`openings._space_fails`, half a step in from the room's edge); None when
     it cannot be told (no profile)."""
     prof = profile if profile is not None else getattr(getattr(result, "plan", None), "profile", None)
@@ -822,7 +833,7 @@ def socket_mouth_um(e: Element, views: list) -> Optional[dict]:
     """How wide socket `e` is near its mouth in `views` (a candidate's design), the column in it aside: {"k", "before_um",
     "after_um"} at the layer of its lowest MOUTH_SHARE where the candidate's walls narrow it most (the socket's outline
     in the design — the empty region's outer ring, so a column standing in it does not count), or None when nothing
-    is measured (v1.1 F9, QA3 defect 8: SYNTH_pocket_block's hollow support left the pocket ≈ 41 % of its area)."""
+    is measured (v1.1 F9: SYNTH_pocket_block's hollow support left the pocket ≈ 41 % of its area)."""
     regs = _regions_of(e)
     ks = sorted(regs)
     if not ks:
@@ -865,6 +876,23 @@ def mouth_words(m: Optional[dict]) -> str:
             f"(layer {int(m['k'])})")
 
 
+def below_floor(e: Element, profile) -> str:
+    """1.9 (D1c): why element `e` is under the element floor, in plain words ("16 µm across, under one trace (30 µm)" /
+    "on 1 layer"), or "" when it is not.  The width is the element's widest opening (a hole's or bore's inscribed
+    diameter, an opening's widest gap); the layers are the ones it is judged on (a room's whole span)."""
+    if e.is_recess:                                    # (a recess may be filled anyway: no floor needed)
+        return ""
+    mt = float(profile.min_trace_mm)
+    bits = []
+    if e.width_mm < FLOOR_TRACES * mt:
+        bits.append(f"{e.width_mm * 1000:.0f} µm across, under one trace ({FLOOR_TRACES * mt * 1000:.0f} µm)")
+    a, b = e.span
+    n = int(b) - int(a) + 1
+    if n <= FLOOR_LAYERS:
+        bits.append(f"on {n} layer{'s' if n != 1 else ''}")
+    return " and ".join(bits)
+
+
 def judge(original_elements: Sequence[Element], cand_stack: SectionStack, cand_result, profile, *,
           height_um: float, skip_kinds: Sequence[str] = (), views: Optional[tuple] = None,
           socket_column: bool = False) -> list[dict]:
@@ -879,7 +907,9 @@ def judge(original_elements: Sequence[Element], cand_stack: SectionStack, cand_r
     * "too_small" — the original's own slice already prints it closed and it is narrower than the profile prints at this
       size (the line names about which height would keep it); "closed_before" — the same, for a wide one the slicer
       mostly prints over;
-    * "roofed" — a hollow under a flat ceiling that the support had to fill (no size helps).
+    * "roofed" — a hollow under a flat ceiling that the support had to fill (no size helps);
+    * "floor" (1.9, D1c) — what would be "lost", for an element under the element floor (`below_floor`): said in the
+      notes, never the gate's case (the record then also holds "floor_why").
 
     `skip_kinds`: kinds a pattern operator re-tiled on purpose (its own report states the new count); `views` =
     (design views, printed views) when the caller has them."""
@@ -902,7 +932,7 @@ def judge(original_elements: Sequence[Element], cand_stack: SectionStack, cand_r
             sd = open_share(e, dv)
             sp = open_share(e, pv)
         p0 = e.share_print0 if e.share_print0 is not None else 1.0
-        if e.is_recess:                                # maintainer item 16: lettering may be filled
+        if e.is_recess:                                # lettering may be filled
             status = "kept" if (sd >= KEEP_SHARE and sp >= KEEP_SHARE) else "recess"
         elif e.viable is None:                         # judged without a redesign: v1.1 F1's statuses
             if p0 >= PRINTABLE_SHARE:
@@ -918,7 +948,7 @@ def judge(original_elements: Sequence[Element], cand_stack: SectionStack, cand_r
                     narrow = (e.width_mm < L + mt) if e.kind in ("front", "side") else \
                         (e.kind == "bore" or e.width_mm < BORE_WIDTH_MARGIN * mt)
                     status = "too_small" if narrow else "closed_before"
-        elif not e.viable:                             # no redesign prints it open: it may be filled (item 18)
+        elif not e.viable:                             # no redesign prints it open: it may be filled
             status = "kept" if (sd >= KEEP_SHARE and sp >= KEEP_SHARE) else "filled"
         else:                                          # viable: every offered candidate keeps it (narrower is fine)
             ref = e.ref_print
@@ -928,10 +958,13 @@ def judge(original_elements: Sequence[Element], cand_stack: SectionStack, cand_r
                 status = e.redesign or ("narrower" if sp < 0.5 * ref else "kept")
                 if status.startswith("pointed"):       # 1.8 (E6): "pointed cut" / "pointed add" → one status
                     status = "pointed"
-                if socket_column and status == "clear":    # the column version of a clear socket (item 30)
+                if socket_column and status == "clear":    # the column version of a clear socket
                     status = "supported"
             else:
                 status = "lost"
+        floor_why = below_floor(e, profile) if status == "lost" else ""
+        if floor_why:                                  # 1.9 (D1c): too small to decide a design — reported only
+            status = "floor"
         if runs and status in ("kept", "narrower"):    # a room kept only in part: said with its layers (a room the
             status = "part_filled"                     # redesign holds open stays "supported", its words say them)
         elif e.is_space and status == "kept" and sp < 0.5 * p0:      # more than half of its open share lost
@@ -958,13 +991,15 @@ def judge(original_elements: Sequence[Element], cand_stack: SectionStack, cand_r
                     "filled_runs": [list(r_) for r_ in runs] or None, "open_to": open_to,
                     "socket": bool(e.is_socket), "clear_why": e.info.get("clear_why"),
                     "clear_layer": ((e.info.get("clear_try") or {}).get("first") or (None,))[0],
-                    # v1.1 F9 (QA3 8 / 10): the layers the clear version fails, the roof's layer, and how much the
+                    # v1.1 F9 (8 / 10): the layers the clear version fails, the roof's layer, and how much the
                     # candidate's own walls narrow the socket's mouth (wording only: no status depends on them)
                     "clear_runs": (e.info.get("clear_try") or {}).get("runs") if e.is_socket else None,
                     "roof_layer": int(b) if e.is_socket else None,
                     "mouth_um": mouth,
                     "text": _sentence(e, status, sp, p0, profile, height_um, runs=runs, open_to=open_to,
-                                      mouth=mouth)})
+                                      mouth=mouth, floor_why=floor_why)})
+        if floor_why:                                  # (only on such a record: every other record is as before)
+            out[-1]["floor_why"] = floor_why
     return out
 
 
@@ -1002,6 +1037,8 @@ def lost_in_design(original_elements: Sequence[Element], cand_stack: SectionStac
         else:
             rdd = 1.0 if e.share_redesign_design is None else min(1.0, float(e.share_redesign_design))
             lost = sd < KEEP_SHARE * rdd
+        if lost and below_floor(e, profile):           # 1.9 (D1c): judged "floor", never "lost"
+            lost = False
         if lost:
             out.append(e)
     return out
@@ -1010,7 +1047,7 @@ def lost_in_design(original_elements: Sequence[Element], cand_stack: SectionStac
 #: the statuses that are said in the candidate's warnings (one line per kind of statement, grouped)
 SAID = ("lost", "narrower", "part_filled", "too_small", "closed_before", "roofed", "widened", "supported", "clear",
         "pointed",
-        "filled", "recess")
+        "filled", "recess", "floor")
 
 
 def why_not_text(e: Element) -> str:
@@ -1043,10 +1080,13 @@ def opened_now(p0: float, sp: float) -> bool:
 
 
 def _sentence(e: Element, status: str, sp: float, p0: float, profile, height_um: float, *, runs: Sequence = (),
-              open_to: Optional[int] = None, mouth: Optional[dict] = None) -> str:
+              open_to: Optional[int] = None, mouth: Optional[dict] = None, floor_why: str = "") -> str:
     lab = e.label()
+    if status == "floor":                              # 1.9 (D1c)
+        return (f"closes {lab}: below the element floor ({floor_why}), so it is reported and does not decide the "
+                f"design ({100 * p0:.0f} % open in the original's print, {100 * sp:.0f} % in this one)")
     narrow = mouth_words(mouth) if e.is_socket else ""
-    if narrow and status in ("kept", "narrower"):      # v1.1 F9 (QA3 8): a socket its candidate's walls narrow
+    if narrow and status in ("kept", "narrower"):      # v1.1 F9 (8): a socket its candidate's walls narrow
         return f"keeps {lab}, narrower: {narrow}; {100 * sp:.0f} % open in print ({100 * p0:.0f} % on the original's)"
     if status == "part_filled":
         return (f"keeps {lab} only in part — {filled_words(runs, open_to)} ({100 * sp:.0f} % open in print, "
@@ -1062,7 +1102,7 @@ def _sentence(e: Element, status: str, sp: float, p0: float, profile, height_um:
             size = "; " + column_size_words(float(i["model_outer_um"]) / 1000.0, float(i["outer_um"]) / 1000.0,
                                             profile).replace("×", f"its column {float(i['outer_um']):.0f} µm, ×", 1)
         if float(i.get("after_um") or 0) <= float(i.get("has_um") or 0) + 0.5:     # wide enough: only its wall grew
-            # v1.1 F9 (QA3 10): one the original printed closed is opened, not "kept" (as the pane says it)
+            # v1.1 F9 (10): one the original printed closed is opened, not "kept" (as the pane says it)
             verb = "opens" if opened_now(p0, sp) else "keeps"
             return (f"{verb} {lab}: its wall thickened to ≥ {i.get('wall_um', 0):.0f} µm, {100 * sp:.0f} % open in "
                     f"print ({100 * p0:.0f} % before)" + size)
@@ -1093,7 +1133,7 @@ def _sentence(e: Element, status: str, sp: float, p0: float, profile, height_um:
         return f"fills {lab}: {why_not_text(e)}"
     if status == "recess":
         f = e.facts or {}
-        if e.span[0] == 0:                             # v1.1 F9 (QA3 10): in the bottom face, under no ceiling
+        if e.span[0] == 0:                             # v1.1 F9 (10): in the bottom face, under no ceiling
             return (f"fills {lab}: a shallow recess in the bottom face ({f.get('depth_um', 0):.0f} µm deep, like "
                     f"lettering cut into the base), printed solid")
         return (f"fills {lab}: a shallow recess ({f.get('depth_um', 0):.0f} µm deep, like lettering) under a flat "
@@ -1144,6 +1184,7 @@ def fold_gaps(judged: Sequence[dict], plan, profile) -> int:
     from ..model import Flag, Severity
     flags = list(plan.flags)
     n = 0
+    folded: set = set()
     for j in judged:
         if j.get("kind") not in ("bore", "hole") or j.get("status") != "widened" or not j.get("where_um"):
             continue
@@ -1158,12 +1199,16 @@ def fold_gaps(judged: Sequence[dict], plan, profile) -> int:
                 continue
             if math.hypot(float(f.xy_mm[0]) - cx, float(f.xy_mm[1]) - cy) > reach:
                 continue
-            if f.severity != Severity.WARN:
+            # 1.9: a layer of a run of the same closed gaps (one warning for the run, `slicer.widen._gap_flags`) is
+            # judged by its own warning, carried as a fact, as when every layer warned
+            own = getattr(f, "ajslice_layer_warning", None)
+            if f.severity != Severity.WARN and own is None:
                 continue
             ks.append(int(f.k))
-            closes = closes or " close" in f.message
-            flags[i] = Flag(Severity.INFO, "GAP", f.message + f" — said in the {j['kind']}'s own line",
+            closes = closes or " close" in (own or f.message)
+            flags[i] = Flag(Severity.INFO, "GAP", (own or f.message) + f" — said in the {j['kind']}'s own line",
                             k=f.k, xy_mm=f.xy_mm, feature_id=f.feature_id, feature_ids=f.feature_ids)
+            folded.add(i)
         if ks:
             j["gap_layers"] = sorted(set(ks))
             j["text"] = (str(j.get("text") or "") + f"; on layer{'s' if len(set(ks)) > 1 else ''} {_k_runs(ks)} its "
@@ -1171,6 +1216,20 @@ def fold_gaps(judged: Sequence[dict], plan, profile) -> int:
                          + ("closes it" if closes else "narrows it"))
             n += len(ks)
     if n:
+        # 1.9: a run of the same closed gaps that is folded only in part — its other layers warn each on its own, as
+        # when every layer warned, so the fold never takes a warning from a layer it does not say
+        orig = list(plan.flags)
+        runs: dict = {}
+        for i, f in enumerate(orig):
+            if getattr(f, "ajslice_gap_run", None) is not None and f.code == "GAP":
+                runs.setdefault(tuple(f.ajslice_gap_run), []).append(i)
+        for idx in runs.values():
+            if folded.intersection(idx):
+                for i in idx:
+                    if i not in folded:
+                        f = orig[i]
+                        flags[i] = Flag(Severity.WARN, "GAP", f.ajslice_layer_warning, k=f.k, xy_mm=f.xy_mm,
+                                        feature_id=f.feature_id, feature_ids=f.feature_ids)
         plan.flags = flags
     return n
 
@@ -1185,7 +1244,7 @@ def _runs(js: Sequence[dict]) -> str:
 
 
 def recess_line(js: Sequence[dict]) -> str:
-    """One line for the recesses a candidate fills (maintainer item 16): "fills 7 shallow recesses in the bottom face (layers
+    """One line for the recesses a candidate fills: "fills 7 shallow recesses in the bottom face (layers
     0–1 ×7, 4 µm deep, like lettering cut into the base): printed solid"; in an underside: "… under a flat ceiling"."""
     n = len(js)
     deep = [float(j["depth_um"]) for j in js if j.get("depth_um") is not None]
@@ -1195,7 +1254,7 @@ def recess_line(js: Sequence[dict]) -> str:
         d = f", {lo:.0f} µm deep" if round(lo) == round(hi) else f", {lo:.0f}–{hi:.0f} µm deep"
     what = "a shallow recess" if n == 1 else f"{n} shallow recesses"
     where = recesses_where(js)
-    if where == "in the bottom":                       # v1.1 F9 (QA3 10): marks cut into the base, under no ceiling
+    if where == "in the bottom":                       # v1.1 F9 (10): marks cut into the base, under no ceiling
         return f"fills {what} in the bottom face ({_runs(js)}{d}, like lettering cut into the base): printed solid"
     return f"fills {what} {where} ({_runs(js)}{d}, like lettering) under a flat ceiling"
 
@@ -1206,7 +1265,7 @@ def summary_lines(judged: Sequence[dict], *, limit: int = 3) -> list[str]:
     ceiling cannot print over a hollow at any size"."""
     out = [j["text"] for j in judged if j["status"] == "lost"]
     for st in ("narrower", "part_filled", "widened", "supported", "clear", "pointed", "filled", "too_small",
-               "closed_before"):
+               "closed_before", "floor"):
         js = [j for j in judged if j["status"] == st]
         out += [j["text"] for j in js[:limit]]
         if len(js) > limit:
@@ -1232,7 +1291,7 @@ def summary_lines(judged: Sequence[dict], *, limit: int = 3) -> list[str]:
 # --------------------------------------------------------------------------- #
 # the bore redesign: a wider bore with a wall of one line (the column grows)
 # --------------------------------------------------------------------------- #
-#: v1.5 (B1, process rule): a bored column the redesign widens should stay within this × the model's width
+#: v1.5 (B1): a bored column the redesign widens should stay within this × the model's width
 #: ("chimney-like features … keep the outer size within 1.2× the model"); when the slicer's rules need more, its line
 #: says so with the numbers
 BORE_COLUMN_KEEP = 1.2
@@ -1348,7 +1407,7 @@ def widen_bores(stack: SectionStack, profile, bores: Sequence[Element], *, cance
             below = secs[k - 1] if secs[k - 1] is not None else EMPTY
             under = shapely.clip_by_rect(below, zx0 - d, zy0 - d, zx1 + d, zy1 + d).buffer(0.98 * d, quad_segs=8)
             secs[k] = as_section(shapely.union_all([base, secs[k].intersection(zone).intersection(under)]))
-        # v1.1 F9 (QA3 10, QA2 13): no "-0" in a coordinate, no unchanged "36 → 36 µm across"
+        # v1.1 F9 (10, 13): no "-0" in a coordinate, no unchanged "36 → 36 µm across"
         bx, by = (round(v * 1000.0) + 0 for v in (cx, cy))
         w0, w1 = round(e.width_mm * 1000.0), round(2 * r_in * 1000.0)
         across = f"{w0} µm across (wide enough)" if w0 == w1 else f"{w0} → {w1} µm across"

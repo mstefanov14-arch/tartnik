@@ -1,9 +1,10 @@
-"""A stop lands promptly (1.8 wave 3, package E1; FOLLOWUPS W2): the user's stop is polled between units of work that
+"""A stop lands promptly (1.8 E1): the user's stop is polled between units of work that
 are already separate (a layer, a column, a piece), inside the steps that ran minutes without looking at it.
 
 Every test counts units of work done after the stop was asked, never seconds (no test depends on the machine's speed).
 The stop is asked from inside a unit (the request arrives while unit N runs); the bound is the units started after it.
-Synthetic models only (`SYNTH_v160_mug`, `SYNTH_v160_tee`), at preset 300 (Mike's values typed) and 300-LFP."""
+Synthetic models only (`SYNTH_v160_mug`, `SYNTH_v160_tee`), at preset 300 (the usual values typed) and 300-LFP."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import importlib
@@ -25,7 +26,7 @@ AFTER_MAX = 1
 def _profile(preset: str):
     from ajslice.model import ProcessProfile
     if preset == "300":
-        return ProcessProfile.from_nozzle(300, critical_angle_deg=40.0, layer_height_um=2.0, droplet_um=30.0)
+        return ProcessProfile.from_nozzle(300, critical_angle_deg=40.0, layer_height_um=2.0, arc_diameter_um=30.0)
     return ProcessProfile.from_nozzle(preset)
 
 

@@ -1,11 +1,10 @@
-"""Tartnik 1.7a A10 — multi-material after Mike's answers of 2026-11-23 01:26.
+"""Tartnik 1.7a A10 — multi-material as decided on 2026-11-23.
 
-Mike 2026-11-23 01:26: inks "will be stacked on top layer by layer, or in seperate bodies side by side. There is no
-method of doing simultaneous or alternating depositions"; the calibration mark "should only be printed once on the
-first layer of the entire print body".  So: (1) by body, every ink prints in exactly one run; inks that pass through
+Inks are stacked layer by layer, or stand in separate bodies side by side; they are never deposited at once or
+alternately; the calibration mark is printed once, on the first layer of the whole print.  So: (1) by body, every ink prints in exactly one run; inks that pass through
 each other are refused with the pair named; (2) by-body run files number their layers on the ink's grid from the plate
-and the total counts each run file's own findings (FOLLOWUPS row X); (3) the calibration mark (Tartnik's 10 mm square,
-`plan.cal_box_mm`; shape and place kept — Mike 2026-11-23 02:16: "calibration square is fine as well, so long as its one layer pass") is drawn by file 1 only, one entity never copied by the copy passes — bands, by layer range, by body — and later
+and the total counts each run file's own findings; (3) the calibration mark (Tartnik's 10 mm square,
+`plan.cal_box_mm`; shape and place kept — the calibration square is fine, as one layer pass) is drawn by file 1 only, one entity never copied by the copy passes — bands, by layer range, by body — and later
 files say XY is found on it.
 
 Every shape is SYNTHETIC (fixtures/synthetic_mm/, or made here with a SYNTH_ name); the presets are the existing table
@@ -127,7 +126,7 @@ def test_a_b_a_by_body_is_refused_but_by_layer_range_is_three_files(tmp_path, mo
     msg = str(e.value)
     assert "the inks 300-LFP, 300-NMC hold each other from below and above (bodies 1, 2, 3)" in msg
     assert "would have to print in two runs" in msg and "--segments" in msg
-    # by layer range the same ink may come back: that is stacking, three files in order [ASSUMED: user/process "stacked on
+    # by layer range the same ink may come back: that is stacking, three files in order [ASSUMED: "stacked on
     # top layer by layer"]
     monkeypatch.chdir(tmp_path)
     rc = main(["multi", str(p), "--segments", "300-LFP:20,300-NMC:12,300-LFP:top", "--out", "o", "--name", "Ab",
@@ -210,7 +209,7 @@ def test_banded_build_holds_the_mark_in_file_1_only(tmp_path, monkeypatch):
     sheet = (tmp_path / "o" / "Bd_runsheet.md").read_text(encoding="utf-8")
     _check_files_mark_once([tmp_path / "o" / f"Bd_B{i}.lsp" for i in (1, 2, 3)], sheet)
     assert "--cal-box-kept" in sheet.split("### Band 2")[0] and "--cal-box-kept" not in sheet.split("### Band 2")[1]
-    assert "drawn only in file 1 (process rule" in sheet
+    assert "drawn only in file 1 (printed once" in sheet     # 2026-12-13 (1.9): no name or date in the run sheet
 
 
 def test_bands_api_mark_once_and_one_band_keeps_the_16_sentence(tmp_path):
@@ -225,7 +224,7 @@ def test_bands_api_mark_once_and_one_band_keeps_the_16_sentence(tmp_path):
     one = emit_bands(plan, tmp_path / "b1", make_bands(plan, n_bands=1))
     assert (CAL_BOX_PRINTS_LINE + ONE_BAND_CAL_BOX_TAIL ==
             "the calibration box prints as one more feature and its text does not, so each band's .prg holds the "
-            "predicted count + 1 (process rule).")
+            "predicted count + 1.")     # 2026-12-13 (1.9): no name or date in the line
     assert CAL_BOX_PRINTS_LINE + ONE_BAND_CAL_BOX_TAIL in one.runsheet and MARK_FIND_XY not in one.runsheet
     # no mark at all: nothing to find XY on, nothing said
     plan.cal_box_mm = None
@@ -267,7 +266,7 @@ def test_one_segment_keeps_the_mark_and_the_slice_file(tmp_path, monkeypatch):
 
 
 # --------------------------------------------------------------------------- one calibration square, one pass
-# process rule: "calibration square is fine as well, so long as its one layer pass" — the mark stays the 10 mm
+# the calibration square is fine as one layer pass — the mark stays the 10 mm
 # square about the origin, drawn by the first file of a print only, and is ONE entity printed once: the writer's copy
 # passes (`(repeat …) ._copy` of an ssget by the geometry layers) never select the CALIB_BOX layer.
 _SET = re.compile(r'\(command "\._-layer" "_s" "([^"]+)" ""\)')

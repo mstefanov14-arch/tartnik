@@ -4,7 +4,7 @@ no Streamlit) — run on any OS with Python 3 and internet (PyPI + GitHub).
 
     python3 packaging/windows/build_windows_bundle.py --out dist/ajslice_windows_v0.5.4 [--ref v0.5.4] [--cache DIR] [--zip]
 
-Steps:
+Steps (ours):
   1. CPython for Windows x64 from astral-sh/python-build-standalone (`install_only`), checked against the release's
      SHA256SUMS; the debug symbols (*.pdb) are left out.
   2. The libraries as win_amd64 wheels from PyPI, pinned to the versions the test suite ran against (`PINS`), installed
@@ -12,23 +12,23 @@ Steps:
      bundled site-packages; then slimmed (each library's own test suite, Jupyter files, C headers / stubs, Streamlit's
      agent templates — none are imported at run time).
   3. The ajslice source of `--ref` (git archive; screenshots left out) as app\.
-  4. The launchers Tartnik.exe (the desktop app; v1.2 item 8: Tartnik is the display name) / ajslice-cli.exe
+  4. The launchers Tartnik.exe (the desktop app; v1.2: Tartnik is the display name) / ajslice-cli.exe
      cross-compiled from launcher.c with Zig (`pip install ziglang`), each with the Tartnik icon and a version
      resource (launcher.rc, compiled by zig's own resource compiler), the .cmd fallbacks, selftest.cmd and
      README_WINDOWS.txt.
   5. The Visual C++ runtime (msvcp140*.dll, concrt140.dll) next to python.exe, from PyPI's `msvc-runtime` wheel
      (Microsoft's redistributable files): rtree's spatialindex DLLs import msvcp140.dll and do not bundle it.
   6. No precompiled bytecode (Python writes __pycache__ on first start), then optionally a ZIP.
-  v1.1 (module):
-  7. app\ajslice\_build_info.json (version, build date, git commit / ref — the About sheet reads it),
-     LICENSE and THIRD_PARTY_NOTICES.md copied to the bundle root, and THIRD_PARTY_NOTICES.txt at the bundle root:
-     every bundled distribution's licence from its own metadata (appinfo.third_party on the bundled site-packages),
-     the Qt / PySide6 LGPL notice, the ffmpeg executable's own licence strings (read from its bytes), and the
-     LGPL / GPL texts fetched from gnu.org (the PySide6 wheel ships none; an offline build says so).
+  v1.1:
+  7. app\ajslice\_build_info.json (version, build date, git commit / ref — the About sheet reads it) and
+     THIRD_PARTY_NOTICES.txt at the bundle root: every bundled distribution's licence from its own metadata
+     (appinfo.third_party on the bundled site-packages), the Qt / PySide6 LGPL notice, the ffmpeg executable's own
+     licence strings (read from its bytes), and the LGPL / GPL texts fetched from gnu.org (the PySide6 wheel ships
+     none; an offline build says so).
   8. --installer: the per-user NSIS installer Tartnik_setup_<version>.exe (installer.nsi; makensis 3 on PATH or
      --makensis); --from-bundle DIR wraps an existing bundle without rebuilding it (the portable ZIP stays).
   9. --sign: signtool on the launchers and the installer, ONLY when AJSLICE_SIGNTOOL + AJSLICE_SIGN_DLIB +
-     AJSLICE_SIGN_METADATA are set (Azure Artifact Signing); otherwise skipped with a note — never
+     AJSLICE_SIGN_METADATA are set (Azure Artifact Signing, docs/INSTALL.md); otherwise skipped with a note — never
      required.  Unsigned, Windows SmartScreen asks once: More info -> Run anyway.
   10. app\docs\USER_GUIDE.pdf: the user guide (docs/USER_GUIDE.md + its pictures) as a PDF, written from the packaged
      source with the build machine's PySide6 (`python -m ajslice.gui.help --pdf`, Qt offscreen); without PySide6 here
@@ -63,7 +63,7 @@ SUMS_URL = f"https://github.com/astral-sh/python-build-standalone/releases/downl
 #: the versions the full test suite passed with (Linux, Python 3.13, 2026-10-26; brotli: fontTools reads the .woff2
 #: fonts in test_ui_theme — missing from v0.5.3, 2026-10-28); colorama / tzdata are Windows-only
 #: dependencies pip would skip when resolving from a Linux host (markers are evaluated on the host)
-#: v0.8 (process rule: "a stand alone executable, not opening a streamhost"): the desktop app is Qt (PySide6 Widgets +
+#: v0.8 (a stand-alone executable, not a page served from a local host): the desktop app is Qt (PySide6 Widgets +
 #: pyqtgraph / PyOpenGL); Streamlit, pandas and pyarrow are no longer bundled (the Streamlit app stays in the source;
 #: its tests skip without it)
 PINS = ["numpy==2.5.3", "scipy==1.18.1", "trimesh==5.1.1", "shapely==2.2.0", "rtree==1.4.1", "networkx==3.7",
@@ -74,7 +74,7 @@ PINS = ["numpy==2.5.3", "scipy==1.18.1", "trimesh==5.1.1", "shapely==2.2.0", "rt
         "fast-simplification==0.2.0", "manifold3d==3.5.4",
         # v1.1 Save as video (win_amd64 wheel with ffmpeg checked 2026-11-02)
         "imageio-ffmpeg==0.6.0",
-        # v1.2 battery model check (win_amd64 cp313 / pure-Python wheels checked 2026-11-05, module)
+        # v1.2 battery model check (win_amd64 cp313 / pure-Python wheels checked 2026-11-05)
         "pybamm==26.10.1.1", "pybammsolvers==0.11.1", "casadi==3.8.1", "pandas==3.1.1", "xarray==2026.9.0",
         "sympy==1.14.0", "mpmath==1.3.0", "black==26.10.1", "pooch==1.9.0", "anytree==2.13.0",
         "platformdirs==4.14.5", "posthog==7.84.0", "python-dateutil==4.0.0",
@@ -85,7 +85,7 @@ PINS = ["numpy==2.5.3", "scipy==1.18.1", "trimesh==5.1.1", "shapely==2.2.0", "rt
         "colorama", "tzdata"]
 #: Qt parts a Widgets app never loads (design tools, QML, translations, build metadata) — and Qt's software OpenGL
 #: (opengl32sw.dll): PyOpenGL drives the system opengl32.dll and cannot use a context Qt made through the software DLL,
-#: so without real OpenGL the 3D views show their fallback message instead of failing later
+#: so without real OpenGL the 3D views show their fallback message instead of failing later (ours)
 QT_SLIM_DIRS = ("translations", "qml", "metatypes", "typesystems", "include", "doc", "glue", "scripts")
 QT_SLIM_FILES = ("opengl32sw.dll",)
 QT_SLIM_GLOBS = ("*.exe", "Qt6Designer*.dll", "QtDesigner*.pyd", "Qt6Quick*.dll", "QtQuick*.pyd", "Qt6Qml*.dll",
@@ -256,7 +256,7 @@ def app_source(ref: str, out: Path) -> str:
     return commit
 
 
-#: v1.2 (item 8, 2026-11-05): the app's display name and launcher; the package, the CLI and the files stay ajslice
+#: v1.2 (2026-11-05): the app's display name and launcher; the package, the CLI and the files stay ajslice
 APP_DISPLAY_NAME = "Tartnik"
 APP_EXE = "Tartnik.exe"
 CLI_EXE = "ajslice-cli.exe"
@@ -309,7 +309,7 @@ def launchers(bundle: Path, cache: Path) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# v1.1 (module): build info, third-party notices, the NSIS installer, signing
+# v1.1: build info, third-party notices, the NSIS installer, signing
 # --------------------------------------------------------------------------- #
 #: the GNU texts the notices need (the PySide6 wheel ships none): the build host's installed copy (Debian / Ubuntu
 #: base-files: /usr/share/common-licenses), else gnu.org; never typed from memory
@@ -372,12 +372,12 @@ def write_notices(bundle: Path, version: str, *, fetch: bool = True) -> Path:
                 lp.read_text(encoding="utf-8", errors="replace")
             continue
         if not fetch:
-            extra[name] = f"(not bundled offline: {url})"
+            extra[name] = f"(not in this build: {url}) [VERIFY]"
             continue
         try:
             extra[name] = f"{url}\n\n" + _fetch_text(url)
         except Exception as e:                           # offline build: say so, never type the text from memory
-            extra[name] = f"(could not fetch {url}: {e.__class__.__name__}: {e})"
+            extra[name] = f"(could not fetch {url}: {e.__class__.__name__}: {e}) [VERIFY]"
     txt = ai.notices_text(dists, ffs, extra_texts=extra,
                           python_licence=str(bundle / "python" / "LICENSE.txt"),
                           title=f"ajslice {version} for Windows — third-party notices")
@@ -385,25 +385,6 @@ def write_notices(bundle: Path, version: str, *, fetch: bool = True) -> Path:
     p.write_bytes(txt.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-8"))
     print(f"notices: {p} ({len(dists)} packages, {len(ffs)} ffmpeg executable(s), {p.stat().st_size / 1e3:,.0f} kB)")
     return p
-
-
-ROOT_NOTICE_FILES = ("LICENSE", "THIRD_PARTY_NOTICES.md")
-
-
-def copy_root_notices(bundle: Path, *, overwrite: bool = True) -> list[Path]:
-    """Copy ``LICENSE`` and ``THIRD_PARTY_NOTICES.md`` from ``bundle/app`` (or repo root) into the bundle root."""
-    copied: list[Path] = []
-    for name in ROOT_NOTICE_FILES:
-        dst = bundle / name
-        if dst.is_file() and not overwrite:
-            continue
-        src = bundle / "app" / name
-        if not src.is_file():
-            src = REPO / name
-        if src.is_file():
-            shutil.copyfile(src, dst)
-            copied.append(dst)
-    return copied
 
 
 def user_guide_pdf(bundle: Path) -> Optional[Path]:
@@ -424,10 +405,11 @@ def user_guide_pdf(bundle: Path) -> Optional[Path]:
 
 
 def sign_files(files: list, *, required: bool = False) -> list:
-    """Run signtool (Azure Artifact Signing) on each file when AJSLICE_SIGN* settings exist; returns signed paths."""
+    """signtool (Azure Artifact Signing, docs/INSTALL.md) on each file, only when the three AJSLICE_SIGN* settings
+    exist; returns the files signed ([] = skipped)."""
     missing = [k for k in SIGN_ENV if not os.environ.get(k)]
     if missing:
-        msg = "signing skipped: set " + ", ".join(missing) + " — the files stay unsigned"
+        msg = "signing skipped: set " + ", ".join(missing) + " (docs/INSTALL.md › Signing) — the files stay unsigned"
         if required:
             raise SystemExit(msg)
         print(msg)
@@ -478,7 +460,6 @@ def main() -> int:
         version = a.version or a.ref
         if not (b / "THIRD_PARTY_NOTICES.txt").is_file():
             write_notices(b, version, fetch=not a.no_fetch)
-        copy_root_notices(b, overwrite=False)
         if not (b / "app" / "ajslice" / "_build_info.json").is_file():
             write_build_info(b, version, a.ref, "—")
         if not (b / "app" / "docs" / "USER_GUIDE.pdf").is_file():
@@ -515,7 +496,6 @@ def main() -> int:
     (out / "README_WINDOWS.txt").write_bytes(readme.replace("\n", "\r\n").encode("utf-8"))
     write_build_info(out, version, a.ref, commit)                       # v1.1: the About sheet's build / git ref
     write_notices(out, version, fetch=not a.no_fetch)                   # v1.1: THIRD_PARTY_NOTICES.txt
-    copy_root_notices(out, overwrite=True)                              # LICENSE + THIRD_PARTY_NOTICES.md at bundle root
     user_guide_pdf(out)                                                 # v1.1: app/docs/USER_GUIDE.pdf
     if a.sign:
         sign_files([out / APP_EXE, out / CLI_EXE])

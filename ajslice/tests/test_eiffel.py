@@ -1,4 +1,5 @@
 """End-to-end on fixtures/eiffel_final.stl scaled to 750 µm."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import time
@@ -41,7 +42,7 @@ def test_eiffel_mesh_health(eiffel_prepared):
 
 
 def test_eiffel_slice_classify_under_90s(eiffel_prepared, eiffel_profile, record_property):
-    # T-c (process rule, design rule; changed 2026-11-14): "slice < 60 s, slice + classify < 90 s" became counts of
+    # (changed 2026-11-14): "slice < 60 s, slice + classify < 90 s" became counts of
     # work — every plane is cut once and every layer classified once (the progress hooks of both steps); the seconds
     # are reported (record_property), not asserted
     m = eiffel_prepared["mesh"]
@@ -88,14 +89,14 @@ def test_eiffel_dense_layers_do_not_raise(eiffel_prepared, eiffel_profile):
     m = eiffel_prepared["mesh"]
     # first platform (~0.29–0.31 mm): the only solid cross-section of the mid tower.
     # At 750 µm it is a ~105 µm square → compact (≤ 4 droplets) → a pillar column by contract.
-    # v1.6 D1, process rule: one Arc up to one line + 2 droplets (115 µm): 7 of the 8 sections are one column
+    # v1.6 D1: one Arc up to one line + 2 droplets (115 µm): 7 of the 8 sections are one column
     # (ArcR 40.7 µm, so it prints their width), the one wider than 115 µm prints traced, outline + fill (was 8 drops)
     layers = slice_mesh(m, eiffel_profile, z0=0.29, z1=0.31, n_layers=8)
     assert all(len(L.polygons) == 1 for L in layers)
     assert max(len(L.polygons[0].exterior.coords) for L in layers) > 200     # 257-vertex frame
     res = classify(layers, eiffel_profile)
-    # v1.6 work-package fix 1 / fix 3 (coordinator 2026-11-11): was one column of 7 drops (k 0–2, 4–7), 1 outline + 1 fill.
-    # work-package's per-layer ArcR grows 37.8 → 42.4 µm from k = 4 to 5, so the drop at 5 would print 4.6 µm past layer 4's
+    # v1.6 fix 1 / fix 3 (2026-11-11): was one column of 7 drops (k 0–2, 4–7), 1 outline + 1 fill.
+    # The per-layer ArcR grows 37.8 → 42.4 µm from k = 4 to 5, so the drop at 5 would print 4.6 µm past layer 4's
     # print (step 4.47 µm, ours) while the section at 5 lies inside layer 4's (0.00 µm): k = 5 prints traced, and k = 6
     # (its drop past the traced 5) too — 2 columns (k 0, 1, 2, 4 and k 7), 3 outlines + 3 fills (k 3, 5, 6)
     assert [[k for k, _, _ in c.centers] for c in res.columns] == [[0, 1, 2, 4], [7]]
@@ -140,17 +141,17 @@ from ajslice.model import ProcessProfile
 
 
 def _prof(layer_um: float) -> ProcessProfile:
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=layer_um, critical_angle_deg=40.0)
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=layer_um, critical_angle_deg=40.0)
 
 
-# T-d / T-c (process rule, design rule; changed 2026-11-14): the two pipeline runs go through the test cache, and
+# (changed 2026-11-14): the two pipeline runs go through the test cache, and
 # "the pipeline took < 90 s" became counts of work (`_check_work`): every layer cut, classified and rule-checked once;
 # the seconds of a fresh run are reported (record_property), not asserted.
 @pytest.fixture(scope="module")
 def eiffel_750(eiffel_stl):
     from ajslice.tests.cachekit import cached_slice
     t0 = time.perf_counter()
-    res = cached_slice(eiffel_stl, _prof(2.0), target_height_mm=0.75, thin="drop")  # Checkpoint 2 file; v0.6: the v0.5 drop mode (default now widens, process rule)
+    res = cached_slice(eiffel_stl, _prof(2.0), target_height_mm=0.75, thin="drop")  # Checkpoint 2 file; v0.6: the v0.5 drop mode (default now widens)
     return res, time.perf_counter() - t0
 
 
@@ -158,7 +159,7 @@ def eiffel_750(eiffel_stl):
 def eiffel_4mm(eiffel_stl):
     from ajslice.tests.cachekit import cached_slice
     t0 = time.perf_counter()
-    res = cached_slice(eiffel_stl, _prof(10.0), target_height_mm=4.0, thin="drop")  # v0.6: the v0.5 drop mode (default now widens, process rule)
+    res = cached_slice(eiffel_stl, _prof(10.0), target_height_mm=4.0, thin="drop")  # v0.6: the v0.5 drop mode (default now widens)
     return res, time.perf_counter() - t0
 
 
@@ -177,14 +178,14 @@ def test_eiffel_750um_pipeline(eiffel_750, record_property):
     s = res.summary()
     json.dumps(s)                                             # the console/app schema is JSON-able
     # 29 → 26 paths vs the first v0.2 run: the square platform frames at k = 66–69 are ring walls, now ONE
-    # closed ring per layer (process rule) instead of a cut cycle + corner-spur paths.
+    # closed ring per layer instead of a cut cycle + corner-spur paths.
     # Fix round (2026-10-23, after the blind test): 26 → 17 paths / 142 → 133 features — the leaning frame at
     # k = 74–76 (4 chained thick-wall rings per layer) is ONE leaning ring per layer (A3)
     # v0.4 (S3, 2026-10-24): 17 → 12 paths / 133 → 128 features — a one-hole thin section is always ONE closed
-    # ring (process rule; the medial graph no longer has to be a single cycle): the platform frame at
+    # ring (the medial graph no longer has to be a single cycle): the platform frame at
     # k = 70–73 is one closed ring per layer (v0.3: two open halves of ~268 µm, plus a 12 µm stub at k = 71).
     # Eiffel 4 mm / 10 µm: the same 516 paths.
-    # v1.6 work-package (D1, process rule; D2): 57 → 58 columns, 12 → 14 paths, 128 → 129 features (ours) — ArcR =
+    # v1.6 (D1; D2): 57 → 58 columns, 12 → 14 paths, 128 → 129 features (ours) — ArcR =
     # d/2 + (D − line)/2 moves where the widening breaks fall; one section wider than one Arc prints (115 µm) is traced
     assert (s["layers"], s["columns"], s["paths"], s["predicted_features"]) == (375, 58, 14, 129)
     assert s["dropped_subtrace"] == 24815
@@ -197,8 +198,8 @@ def test_eiffel_750um_pipeline(eiffel_750, record_property):
     assert codes["fail:SUPPORT"] == s["support"]["fail"] > 0  # columns that start above dropped trusses
     assert any(n.startswith("more than 5%") for n in s["notes"])
     assert {f["code"] for f in s["worst_flags"]} >= {"OVERHANG", "SUPPORT"}
-    assert s["lean"]["n_columns"] == 58 and "[ASSUMED]" in s["lean"]["basis"]           # v1.6 work-package (was 57)
-    _check_work(s)                                            # T-c (2026-11-14): was dt < 90 s
+    assert s["lean"]["n_columns"] == 58 and "[ASSUMED]" in s["lean"]["basis"]           # v1.6 (was 57)
+    _check_work(s)                                            # (2026-11-14): was dt < 90 s
     record_property("pipeline_s", round(dt, 2))
 
 
@@ -216,34 +217,34 @@ def test_eiffel_4mm_pipeline(eiffel_4mm, record_property):
     # 180° and ties broken by the shape, not by rounding noise; at k = 25, 26, 43, 59 (square platforms, a frame)
     # v0.2.1 had picked the reversed direction (−90.16° vs 89.84°, 180° vs 0°, …) of the SAME rows, which chained
     # into 6 more fill zones.  Flag counts unchanged.
-    # v0.8 (design rule, fill edges auto by default): 20 patterned sections (close neighbours) are inset by half a line
+    # v0.8 (fill edges auto by default): 20 patterned sections (close neighbours) are inset by half a line
     # width — at k = 60 / 61 the shrunk fill zones need one raster zone fewer each: 516 → 514 paths / 1,984 → 1,982
-    # features; with edge="contour" (v0.7) the counts are unchanged (parent check 2026-10-30).
+    # features; with edge="contour" (v0.7) the counts are unchanged (checked 2026-10-30).
     # v1.5 (E1, 2026-11-09): edges auto are decided per body over its whole height — every body is inset except the
     # 21 flat-pad bodies (7 fill sections stay on the contour), so 166 fill sections are inset instead of 20 and their
     # shrunk fill zones need fewer raster zones: 514 → 503 paths / 1,982 → 1,971 features; with edge="contour" the
     # counts are unchanged (516 / 1,984, as v0.7), and the flags of every rule below too (ours)
-    # v1.6 work-package (2026-11-10; D1 per process rule): 267 → 243 columns, 503 → 602 paths, 1,971 → 1,969
-    # features (ours) — the strut rule (review F2): 4 sections whose drop would miss them and 97 whose one drop covers
+    # v1.6 (2026-11-10; D1 per): 267 → 243 columns, 503 → 602 paths, 1,971 → 1,969
+    # features (ours) — the strut rule: 4 sections whose drop would miss them and 97 whose one drop covers
     # < 75 % print as walls / fills; D1: the columns take ArcR = d/2 + (D − line)/2, so the diagonal-truss steps that
     # FAIL ANGLE are 415 → 366, and no section is a near miss (no --pillar-max hint: nothing over the 120 µm limit is
     # one Arc's 115 µm); D2: no flat-pad bodies — every fill section is inset (166 → 173)
-    # v1.6 work-package (2026-11-10; process rule "Check the true section"): 602 → 610 paths (ours) — 8 leaning
+    # v1.6 (2026-11-10; the true section checked): 602 → 610 paths (ours) — 8 leaning
     # diagonal-truss sections at k = 44 whose one drop covers < 75 % of their TRUE section print as walls / fills
     # (strut_low_cover 97 → 105, STRUT_DROP 123 → 115); columns, features, ANGLE and dropped_subtrace unchanged.  With
     # thin="drop" (widening off) one ≈ 13 µm branch of a k = 44 wall (779 µm²) is skipped with its SUBTRACE WARN, as
-    # every sub-trace part in that mode; the default (widen) skips nothing there (coordinator check, ours)
-    # v1.6 work-package fix 1 / fix 3 (coordinator 2026-11-11): 610 → 614 paths (ours) — 4 drops whose printed disc would jut
+    # every sub-trace part in that mode; the default (widen) skips nothing there (ours)
+    # v1.6 fix 1 / fix 3 (2026-11-11): 610 → 614 paths (ours) — 4 drops whose printed disc would jut
     # past the layer below while their section does not print traced (strut_drop_jut 4); columns and features unchanged
     # (4 Arcs → 4 paths).  SUPPORT FAIL flags 515 → 390 and WARN 257 → 91 (fix 3: a step that FAILs ANGLE is ANGLE's;
     # fix 1), STRUT_DROP WARN 76 → 92; ANGLE 366 and the 272 FAIL layers unchanged
     assert (s["layers"], s["columns"], s["paths"], s["predicted_features"]) == (400, 243, 614, 1969)
     assert res.classify_counts["strut_drop_jut"] == 4
-    # (v1.6 work-package, coordinator 2026-11-11: the 4 traced sections are fills with their outline inset, 173 → 177)
+    # (v1.6, 2026-11-11: the 4 traced sections are fills with their outline inset, 173 → 177)
     assert res.classify_counts["edge_inset"] == 177 and res.classify_counts["edge_fallback"] == 0
     assert res.classify_counts["edge_contour"] == 0 and "edge_pad_bodies" not in res.classify_counts
     assert s["dropped_subtrace"] == 24429 and s["closed_subtrace_holes"] == 39
-    # 2026-12-03 (1.8 F2, design rule, triage item 4): a column step past the allowed step is a warning while the column over
+    # 2026-12-03 (1.8 F2): a column step past the allowed step is a warning while the column over
     # the last 2-5 layers stays within the angle (RULES P-4, as any section), its jut read on the printed discs: 47 of
     # the 366 truss steps (1.15-1.77 steps) are ANGLE warnings and 4 pass (their drop narrows); each checked with
     # rules.morph (scratch/f2/scan.py, ours); FAIL layers 272 → 271
@@ -254,7 +255,7 @@ def test_eiffel_4mm_pipeline(eiffel_4mm, record_property):
     w = s["worst_flags"]
     assert w and all(f["severity"] == "fail" for f in w[:3])
     assert {"ANGLE", "OVERHANG", "SUPPORT"} <= {f["code"] for f in w}   # codes interleave
-    _check_work(s)                                            # T-c (2026-11-14): was dt < 90 s
+    _check_work(s)                                            # (2026-11-14): was dt < 90 s
     record_property("pipeline_s", round(dt, 2))
 
 

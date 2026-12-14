@@ -30,7 +30,7 @@ from ..rules.constraints import validate_name
 # presets & naming helpers
 # --------------------------------------------------------------------------- #
 #: the three values a preset must carry to be sliced here, with the words the app uses for them
-PRESET_VALUES: tuple[tuple[str, str], ...] = (("critical_angle_deg", "critical angle"), ("droplet_um", "droplet"),
+PRESET_VALUES: tuple[tuple[str, str], ...] = (("critical_angle_deg", "critical angle"), ("arc_diameter_um", "arc diameter"),
                                               ("layer_height_um", "layer height"))
 
 
@@ -54,7 +54,7 @@ def available_presets() -> list[dict[str, Any]]:
             "label": str(entry.get("label", k)),
             "layer_height_um": _value(entry, "layer_height_um"),
             "critical_angle_deg": _value(entry, "critical_angle_deg"),
-            "droplet_um": _value(entry, "droplet_um"),
+            "arc_diameter_um": _value(entry, "arc_diameter_um"),
         })
     return out
 
@@ -64,7 +64,7 @@ def preset_values_text(preset: dict[str, Any]) -> str:
     def f(key: str, unit: str) -> str:
         v = preset.get(key)
         return "—" if v is None else f"{float(v):g}{unit}"
-    return (f"critical angle {f('critical_angle_deg', '°')} · droplet {f('droplet_um', ' µm')} · "
+    return (f"critical angle {f('critical_angle_deg', '°')} · arc diameter {f('arc_diameter_um', ' µm')} · "
             f"layer height {f('layer_height_um', ' µm')}")
 
 
@@ -97,17 +97,19 @@ class PresetGap:
         return f"Use the assumed {self.words} of {self.assumed:g}{'°' if self.field == 'critical_angle_deg' else ' µm'}"
 
 
-def check_preset_values(profile_refs: Sequence[str]) -> list[PresetGap]:
+def check_preset_values(profile_refs: Sequence[str], values: Optional[dict] = None) -> list[PresetGap]:
     """What the used presets do not hold in their preset table, one `PresetGap` each (no refusal here: the caller asks
-    the user, see `require_preset_values`). No typical value is put in place of a missing one without the user's yes."""
+    the user, see `require_preset_values`). No typical value is put in place of a missing one without the user's yes.
+    A value given for every ink in `values` (the user's, see `multimat.user_values`) is no gap."""
     out: list[PresetGap] = []
+    given = {k for k, v in dict(values or {}).items() if v is not None}
     for ref in dict.fromkeys(str(r) for r in profile_refs if r):
         try:
             prof, entry = MM.resolve_profile(ref)
         except Exception:
             continue                              # an unknown reference is reported where it is read
         for key, words in PRESET_VALUES:
-            if (entry or {}).get(key) is None:
+            if key not in given and (entry or {}).get(key) is None:
                 out.append(PresetGap(ref, key, words, float(getattr(prof, key)) if key in ASSUMABLE else None))
     return out
 
@@ -127,9 +129,10 @@ def preset_gap_message(gaps: Sequence[PresetGap], accepted: Sequence[str] = ()) 
     return None
 
 
-def require_preset_values(profile_refs: Sequence[str], accepted: Sequence[str] = ()) -> list[PresetGap]:
+def require_preset_values(profile_refs: Sequence[str], accepted: Sequence[str] = (),
+                          values: Optional[dict] = None) -> list[PresetGap]:
     """`check_preset_values`, then `SegmentError` with the plain message when a gap is not accepted."""
-    gaps = check_preset_values(profile_refs)
+    gaps = check_preset_values(profile_refs, values)
     msg = preset_gap_message(gaps, accepted)
     if msg:
         raise SegmentError(msg)
@@ -418,11 +421,13 @@ def plan_height_preview(
     *,
     name: str = "Sliced_part",
     raise_on_error: bool = False,
+    values: Optional[dict] = None,
 ) -> HeightPreview:
-    """Non-slicing validation and arithmetic planning for By-Height segments."""
+    """Non-slicing validation and arithmetic planning for By-Height segments (`values`: the user's values for every
+    ink, `multimat.resolve_profile`)."""
     try:
         specs = MM.parse_segments(segments_text)
-        profiles = [MM.resolve_profile(s.profile_ref) for s in specs]
+        profiles = [MM.resolve_profile(s.profile_ref, values) for s in specs]
         segs, notes = MM.plan_segments(specs, float(model_height_um), profiles)
         stems = [f"{name}_{s.label}" for s in segs]
         check_multi_stems(name, stems)
@@ -478,14 +483,17 @@ def validate_body_plan(
     moves: Sequence[str] = (),
     name: str = "Sliced_part",
     raise_on_error: bool = False,
+    values: Optional[dict] = None,
 ) -> tuple[dict[int, str], dict[int, tuple[float, float, float]], list[str], Optional[str]]:
-    """Non-slicing validation of By-Body assignments, moves, and placement."""
+    """Non-slicing validation of By-Body assignments, moves, and placement (`values`: the user's values for every
+    ink, `multimat.resolve_profile`)."""
     try:
+        values = MM.user_values(values) or None
         bmap = MB.parse_body_map(body_map_text)
         mv = MB.parse_moves(moves)
-        kept, left = MB.sort_out(bodies, bmap, default_profile or None, mv)   # as `plan_by_body`: the same refusals
+        kept, left = MB.sort_out(bodies, bmap, default_profile or None, mv, values)   # as `plan_by_body`
         refs = MB.assign_profiles(kept, bmap, default_profile or None)
-        placed, notes = MB.place(kept, refs, mv)
+        placed, notes = MB.place(kept, refs, mv, values)
         notes = MB.left_out_notes(left) + notes
         unclosed = [p.n for p in placed if not p.body.closed]
         if unclosed:
@@ -586,8 +594,45 @@ def inspect_bodies(
 
 
 # --------------------------------------------------------------------------- #
-# CLI command developer
+# CLI command builder
 # --------------------------------------------------------------------------- #
+#: the user's values for every ink and the `multi` flags that take them (the names `slice` uses)
+VALUE_FLAGS: tuple[tuple[str, str], ...] = (("critical_angle_deg", "--crit"), ("arc_diameter_um", "--arc-diameter"),
+                                            ("layer_height_um", "--layer"))
+
+
+def _num_text(v: Any) -> str:
+    """A number as the command line is given it: the short form when it reads back to the same float, else every
+    digit (so the command line slices at exactly the value the sheet sliced at)."""
+    f = float(v)
+    short = f"{f:g}"
+    return short if float(short) == f else repr(f)
+
+
+def height_text(target_height_mm: float) -> str:
+    """`--height` (µm) for a target height in mm, written so that the command line, which takes ``float(text) /
+    1000.0`` as the target in mm, slices exactly the size the sheet slices: the shortest of the value's own short forms
+    and of its nearest neighbours (a few units in the last place, where µm × 1000 rounding lands) that reads back to
+    the same mm; every digit of the nearest µm value when none does (a size the command line cannot be given
+    exactly)."""
+    import math
+    mm = float(target_height_mm)
+    x = mm * 1000.0
+    near = [x]
+    lo = hi = x
+    for _ in range(4):
+        lo, hi = math.nextafter(lo, -math.inf), math.nextafter(hi, math.inf)
+        near += [lo, hi]
+    for v in near:
+        for s in [_num_text(v)] + [f"{v:.{d}g}" for d in range(7, 18)]:
+            if "e" not in s and float(s) / 1000.0 == mm:
+                return s
+    for v in near:
+        if float(repr(v)) / 1000.0 == mm:
+            return repr(v)
+    return repr(x)
+
+
 def build_multi_cli_command(
     mode: str,
     stl_path: str | Path,
@@ -602,8 +647,15 @@ def build_multi_cli_command(
     moves: Sequence[str] = (),
     settings: Optional[dict[str, Any]] = None,
     out_dir: Optional[str | Path] = None,
+    values: Optional[dict] = None,
+    reference_set: bool = False,
+    alternate_starts: bool = False,
+    lead_in: bool = False,
 ) -> str:
-    """Build an accurate ``ajslice multi ...`` CLI command for the given configuration."""
+    """Build an accurate ``ajslice multi ...`` CLI command for the given configuration (`values`: the user's critical
+    angle, arc diameter and layer height for every ink → ``--crit`` / ``--arc-diameter`` / ``--layer``;
+    `reference_set` → ``--reference-set``; the settings' order, growth and edge when not the default, and the start
+    switches → ``--order`` / ``--growth`` / ``--edge`` / ``--alternate-starts`` / ``--lead-in``)."""
     q = lambda s: shlex.quote(str(s)) if (" " in str(s) or ";" in str(s) or "," in str(s) and "#" in str(s)) else str(s)
     parts: list[str] = ["ajslice", "multi", shlex.quote(str(stl_path)) if " " in str(stl_path) else str(stl_path)]
 
@@ -621,24 +673,39 @@ def build_multi_cli_command(
 
     if name:
         parts += ["--name", q(name)]
+    # 1.9: every digit the size needs (it was 6 significant digits): the command slices the size the sheet slices
     if target_height_mm is not None:
-        parts += ["--height", f"{float(target_height_mm) * 1000.0:g}"]
+        parts += ["--height", height_text(target_height_mm)]
     elif scale is not None:
-        parts += ["--scale", f"{float(scale):g}"]
+        parts += ["--scale", _num_text(scale)]
     if not center_xy:
         parts.append("--no-center")
+    for key, flag in VALUE_FLAGS:
+        v = (values or {}).get(key)
+        if v is not None:
+            parts += [flag, _num_text(v)]
 
     st = dict(settings or {})
     if st.get("fill") and st["fill"] != "auto":
         parts += ["--fill", str(st["fill"])]
     if st.get("cal_box_mm"):
         parts.append("--cal-box")
+    if reference_set:
+        parts.append("--reference-set")
     if st.get("thin") and st["thin"] != "widen":
         parts += ["--thin", str(st["thin"])]
     if st.get("square_fillets") is False:
         parts.append("--keep-fillets")
     if st.get("passes") and int(st["passes"]) != 1:
         parts += ["--passes", str(int(st["passes"]))]
+    for key, flag, default in (("order", "--order", "nearest"), ("growth", "--growth", "auto"),
+                               ("edge", "--edge", "auto")):
+        if st.get(key) and st[key] != default:
+            parts += [flag, str(st[key])]
+    if alternate_starts:
+        parts.append("--alternate-starts")
+    if lead_in:
+        parts.append("--lead-in")
     if out_dir:
         parts += ["--out", shlex.quote(str(out_dir)) if " " in str(out_dir) else str(out_dir)]
 
@@ -656,6 +723,8 @@ def _classify_file_kind(fname: str) -> str:
         return "Run sheet"
     if low.endswith(".json"):
         return "Summary JSON"
+    if low.endswith("_reference.csv"):
+        return "Reference sheet"
     return "File"
 
 
@@ -763,6 +832,16 @@ def _body_badges(outcome: MB.Outcome) -> tuple[list[CheckBadge], int, int]:
 # --------------------------------------------------------------------------- #
 # slicing execution
 # --------------------------------------------------------------------------- #
+def _start_switches(plans: Sequence[Any], alternate_starts: bool, lead_in: bool) -> None:
+    """The print order's start switches onto every file's plan, as `ajslice multi --alternate-starts / --lead-in`
+    sets them (off: the plans keep their defaults)."""
+    for plan in plans:
+        if alternate_starts:
+            plan.alternate_starts = True
+        if lead_in:
+            plan.lead_in = True
+
+
 def slice_by_height(
     stl_path: str | Path,
     segments_text: str,
@@ -777,20 +856,29 @@ def slice_by_height(
     cancel_token: Any = None,
     demo_note: str = "",
     accept_assumed: Sequence[str] = (),
+    values: Optional[dict] = None,
+    reference_set: bool = False,
+    alternate_starts: bool = False,
+    lead_in: bool = False,
 ) -> HeightSliceOutcome:
     """Slice ``stl_path`` by height segments with cooperative cancellation and CLI-identical outputs.
 
     A preset lacking a value is refused unless the value may be assumed (`ASSUMABLE`) and its field is in
-    `accept_assumed` (the user's yes); then it slices at the value `ajslice multi` uses, so the files stay the CLI's."""
+    `accept_assumed` (the user's yes); then it slices at the value `ajslice multi` uses, so the files stay the CLI's.
+    `values`: the user's critical angle, arc diameter and layer height for every ink (`ajslice multi --crit
+    --arc-diameter --layer`); None: each ink's preset values.  `reference_set`: one reference pillar and wall per
+    segment file, after the checks (`ajslice multi --reference-set`).  `alternate_starts` / `lead_in`: the print
+    order's start switches on every file (`--alternate-starts` / `--lead-in`; off: as before)."""
     _check_cancel(cancel_token)
     _validate_scale_args(target_height_mm, scale)
     p = Path(stl_path)
     if not p.is_file():
         raise FileNotFoundError(f"STL file not found: {p}")
 
+    values = MM.user_values(values)
     specs = MM.parse_segments(segments_text)
-    profiles = [MM.resolve_profile(s.profile_ref) for s in specs]
-    require_preset_values([s.profile_ref for s in specs], accept_assumed)
+    profiles = [MM.resolve_profile(s.profile_ref, values) for s in specs]
+    require_preset_values([s.profile_ref for s in specs], accept_assumed, values)
     _check_cancel(cancel_token)
 
     use_name = name or derived_name(p)
@@ -826,6 +914,11 @@ def slice_by_height(
     _check_cancel(cancel_token)
     interfaces = MM.check_interfaces(results)
     _check_cancel(cancel_token)
+    if reference_set:                              # one reference set per segment file, after the checks (as the CLI)
+        from .. import refset
+        refset.attach_print([r.plan for r in results], [f"{r.name}.lsp" for r in results],
+                            f"{use_name}_reference.csv")
+    _start_switches([r.plan for r in results], alternate_starts, lead_in)
 
     with tempfile.TemporaryDirectory(prefix="ajslice_mm_h_") as td:
         written = MM.write_outputs(
@@ -853,6 +946,10 @@ def slice_by_height(
         center_xy=center_xy,
         segments=segments_text,
         settings=use_settings,
+        values=values,
+        reference_set=reference_set,
+        alternate_starts=alternate_starts,
+        lead_in=lead_in,
     )
     return HeightSliceOutcome(
         mode="height",
@@ -890,17 +987,26 @@ def slice_by_body(
     cancel_token: Any = None,
     demo_note: str = "",
     accept_assumed: Sequence[str] = (),
+    values: Optional[dict] = None,
+    reference_set: bool = False,
+    alternate_starts: bool = False,
+    lead_in: bool = False,
 ) -> BodySliceOutcome:
     """Slice ``stl_path`` by body with cooperative cancellation and CLI-identical outputs.
 
     A preset lacking a value is refused unless the value may be assumed (`ASSUMABLE`) and its field is in
-    `accept_assumed` (the user's yes); then it slices at the value `ajslice multi` uses, so the files stay the CLI's."""
+    `accept_assumed` (the user's yes); then it slices at the value `ajslice multi` uses, so the files stay the CLI's.
+    `values`: the user's critical angle, arc diameter and layer height for every ink (`ajslice multi --crit
+    --arc-diameter --layer`); None: each ink's preset values.  `reference_set`: one reference pillar and wall per ink
+    run file, after the checks (`ajslice multi --reference-set`).  `alternate_starts` / `lead_in`: the print order's
+    start switches on every file (`--alternate-starts` / `--lead-in`; off: as before)."""
     _check_cancel(cancel_token)
     _validate_scale_args(target_height_mm, scale)
     p = Path(stl_path)
     if not p.is_file():
         raise FileNotFoundError(f"STL file not found: {p}")
 
+    values = MM.user_values(values)
     use_name = name or derived_name(p)
     loaded = MB.load_bodies(p, target_height_mm=target_height_mm, scale=scale, center_xy=center_xy)
     _check_cancel(cancel_token)
@@ -917,8 +1023,9 @@ def slice_by_body(
         moves=moves,
         name=use_name,
         raise_on_error=True,
+        values=values,
     )
-    require_preset_values(list(refs.values()), accept_assumed)
+    require_preset_values(list(refs.values()), accept_assumed, values)
     _check_cancel(cancel_token)
 
     wrapped_progress = _wrap_progress(progress, cancel_token)
@@ -935,9 +1042,15 @@ def slice_by_body(
         workers=workers,
         progress=wrapped_progress,
         loaded=loaded,
+        values=values or None,
     )
     _check_cancel(cancel_token)
     check_multi_stems(use_name, [r.name for r in outcome.runs_res])
+    if reference_set:                              # one reference set per ink run file, after the checks (as the CLI)
+        from .. import refset
+        refset.attach_print([rr.plan for rr in outcome.runs_res], [f"{rr.name}.lsp" for rr in outcome.runs_res],
+                            f"{use_name}_reference.csv")
+    _start_switches([rr.plan for rr in outcome.runs_res], alternate_starts, lead_in)
 
     with tempfile.TemporaryDirectory(prefix="ajslice_mm_b_") as td:
         written = outcome.write(Path(td), demo_note=demo_note)
@@ -958,6 +1071,10 @@ def slice_by_body(
         default_profile=default_profile,
         moves=moves,
         settings=use_settings,
+        values=values,
+        reference_set=reference_set,
+        alternate_starts=alternate_starts,
+        lead_in=lead_in,
     )
     return BodySliceOutcome(
         mode="body",
@@ -1153,6 +1270,7 @@ __all__ = [
     "validate_body_plan",
     "inspect_bodies",
     "build_multi_cli_command",
+    "height_text",
     "build_multimat_files",
     "export_multimat_folder",
     "write_multimat_zip",

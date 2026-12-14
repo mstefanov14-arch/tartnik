@@ -1,13 +1,13 @@
 """
-ajslice.preview.buildup — the 3D build-up view of the PLANNED deposits (v0.4, module).
+ajslice.preview.buildup — the 3D build-up view of the PLANNED deposits (v0.4).
 
-process rule: "the layer slider should also drive a 3D view that builds the scaled part layer by layer"
+The layer slider also drives a 3D view that builds the scaled part layer by layer
 (the 2D slice view stays).  What is drawn, in µm, with equal-aspect axes fixed to the whole plan (the view
 does not jump while the slider moves):
 
 * a pillar layer → the Arc the .lsp draws: a ring of radius ArcR (``Column.radius_mm``) around the column
   centre, ``arc_sweep_deg`` (350°) long, starting at k × ``arc_rotation_deg`` (k global, as ``lisp.emit``) — the
-  printed disc is Ø 2·ArcR (process rule), so no droplet is added;
+  printed disc is Ø 2·ArcR, so no droplet is added;
 * a path (wall, outline, fill, raster) → its polyline with the bulges expanded (``frames.path_polyline``);
 * layer k at z = k × layer height (the user's ``[ASSUMED]`` estimate), every layer from 0 up to the
   slider's k (cumulative); the current layer thick and bright; layers whose status
@@ -16,7 +16,7 @@ does not jump while the slider moves):
 * optionally a translucent ghost of the scaled mesh (the mesh the pipeline sliced, display-decimated);
 * optionally the overhang spots of layer k (``explain.OverhangSpot``) as numbered red markers.
 
-Speed (user/process vase: 375 layers, 8,663 paths; the test plate: 456 layers, 1,652 paths):
+Speed (the vase: 375 layers, 8,663 paths; the test plate: 456 layers, 1,652 paths):
 :func:`build_buildup_data` expands every layer ONCE into one float32 (x, y, z) array with per-layer offsets
 (NaN rows separate features; plotly ≥ 6 sends float32 arrays as base64), simplified by a display
 tolerance; :func:`buildup_figure` only slices and concatenates those arrays into a few traces.  When the
@@ -136,7 +136,7 @@ def build_buildup_data(plan: BuildPlan, layer_status: Optional[Sequence] = None,
             # v0.8: a drop growth matching leaves out (extra_drops[k] = -1) is not drawn — the .lsp does not print it
             if 0 <= k < n and int(c.extra_drops.get(k, 0)) > -1:
                 per_layer[k].append(ring_points(x, y, c.radius_at(k) if c.radii else r, (k * rot) % 360.0, sweep,
-                                                ring_segments))                  # v1.6 (work-package): its size per layer
+                                                ring_segments))                  # v1.6: its size per layer
     paths_by_layer: list[list[np.ndarray]] = [[] for _ in range(max(n, 0))]
     for pf in plan.paths:
         if 0 <= pf.k < n:

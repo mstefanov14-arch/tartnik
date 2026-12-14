@@ -1,4 +1,4 @@
-"""AJ-MM1 (Mike 2026-11-21, method 2): one solid model printed as segments of different inks by height.
+"""AJ-MM1 (method 2): one solid model printed as segments of different inks by height.
 
 Every shape here is SYNTHETIC (made in the test); the presets are the existing table rows, used to check the
 arithmetic, not as a printable pair of inks.  Numbers are ours (hand-computed below)."""
@@ -189,7 +189,7 @@ def test_files_in_order_and_z_raise_is_the_height_below(shapes, tmp_path, monkey
     rows = [ln for ln in sheet.splitlines() if ln.startswith("| 1 |") or ln.startswith("| 2 |")]
     assert rows[0].split("|")[2].strip() == "Tee_S1.lsp" and rows[1].split("|")[2].strip() == "Tee_S2.lsp"
     assert rows[1].split("|")[7].strip() == "+40" and rows[0].split("|")[7].strip() == "+0"
-    # AJ-F1 2026-11-21 (user/process answers of recorded date): the ink change is a plain caution, the Z raise absolute
+    # AJ-F1 2026-11-21 (the answers of 2026-11-21 14:34): the ink change is a plain caution, the Z raise absolute
     assert "SYNTHETIC shape; demonstration presets" in sheet and "[MISSING: Mike" not in sheet
     assert "(the plate) [VERIFY]" not in sheet
     assert "find the origin again; the software does not check registration between files" in sheet

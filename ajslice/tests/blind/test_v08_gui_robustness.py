@@ -1,5 +1,5 @@
 """
-Blind QA (v0.8 desktop app) — robustness (brief §5 "clear error, warning and success states", QA brief item 5): bad
+Blind QA (v0.8 desktop app) — robustness (brief §5 "clear error, warning and success states", QA brief): bad
 files, impossible sizes, a zero-height mesh, theme switching mid-result, closing and reopening (QSettings), the
 OpenGL fallback (docs/GUI_VIEWPORTS.md), the headless screenshot mode's promise not to touch the user's preferences.
 """
@@ -18,7 +18,7 @@ from ajslice.tests.blind.test_v08_gui_common import (FLAT, TILT30, VERTICAL, clo
                                                      make_window, pump, redirect_user_settings, settle, toasts,
                                                      type_into, visible_text, wait, win)  # noqa: F401  (fixture)
 
-#: work-package (2026-11-14; brief work-package, T-d, maintainer "Keep the plan" recorded date): one window for this module, reset
+#: (2026-11-14): one window for this module, reset
 #: between tests, and the app's slices shared (test_v08_gui_common.win, ajslice/tests/test_v17_t4.py)
 SHARED_WINDOW = True
 
@@ -146,11 +146,11 @@ def test_minimum_window_size(win):
 
 def test_headless_screenshot_does_not_use_the_users_workspace_options(tmp_path, monkeypatch):
     """app.py: in --screenshot mode 'never touch the user's preferences'.  The workspace's own options (QSettings
-    PanatLab/ajslice, group workspace) must not change the picture either."""
+    Tartnik/ajslice, group workspace) must not change the picture either."""
     import ajslice.gui.app as GA
     import ajslice.gui.window as W
     redirect_user_settings()
-    s = QSettings("PanatLab", "ajslice")
+    s = QSettings("Tartnik", "ajslice")          # 2026-12-13 (1.9): the settings organisation's new name
     s.setValue("workspace/zscale", 20)
     s.setValue("workspace/ghost", False)
     s.sync()

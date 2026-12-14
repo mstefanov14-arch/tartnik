@@ -1,5 +1,5 @@
 """slicer.scale.min_printable_scale — hand-computed oracles + a second route through the real slicer filter.
-v0.4 (Mike 2026-10-24 23:44): the AREA test (opening by the min trace); the oracles below are re-derived for it."""
+v0.4: the AREA test (opening by the min trace); the oracles below are re-derived for it."""
 from __future__ import annotations
 
 import math
@@ -25,8 +25,8 @@ def _surviving_fraction(mesh, profile, scale, n=40) -> float:
 
 
 def test_two_prisms_hand_answer(synth, prof_v02):
-    """100 µm square prism (area 1/3) + 20 µm × 1 mm slab (area 2/3), 30 µm min trace.  v0.4 AREA test (Mike
-    2026-10-24 23:44): the share of each contour that is ≥ min-trace thick = its opening by a 30 µm disc.
+    """100 µm square prism (area 1/3) + 20 µm × 1 mm slab (area 2/3), 30 µm min trace.  v0.4 AREA test
+    (2026-10-24): the share of each contour that is ≥ min-trace thick = its opening by a 30 µm disc.
     Hand answers (scale-invariant radius r = 15 µm / s on the mesh as loaded):
     * the slab opens only when its width 20·s ≥ 30, i.e. s ≥ 1.5, and is then (almost) whole;
     * the square keeps 1 − (4 − π)·r²/a² of its area (rounded corners), a = 100 µm, while r ≤ a/2.
@@ -52,7 +52,7 @@ def test_two_prisms_hand_answer(synth, prof_v02):
 
 
 def test_area_test_needs_most_of_a_wall_thick_not_just_one_spot(prof_v02):
-    """Mike 2026-10-24 23:44 (the vase): a ring whose wall is 20 µm wide all round except one 40 µm spot passes the
+    """(the vase): a ring whose wall is 20 µm wide all round except one 40 µm spot passes the
     v0.3 per-contour test as soon as the spot is 30 µm wide (×0.75), but most of its area is still too thin —
     the area test waits until the 20 µm wall is 30 µm thick (×1.5)."""
     import shapely

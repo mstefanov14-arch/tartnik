@@ -10,6 +10,7 @@
 
 Models are SYNTHETIC: `fixtures/synthetic_v160/SYNTH_v160_mushroom.stl` and `SYNTH_v160_table.stl` (ours) and a
 cylinder built here.  Profile: preset 300 with droplet 30 µm, layer 2 µm [ASSUMED estimate], critical 40°."""
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import subprocess
@@ -32,7 +33,7 @@ H_MM = 0.3                     # 150 layers at 2 µm: long enough to time one sa
 
 
 def _prof():
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 def _slice(path, **kw):

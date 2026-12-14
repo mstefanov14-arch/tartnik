@@ -1,10 +1,9 @@
 """
-ajslice.optimize.lowpoly — G4 `lowpoly_rigid`: a low-polygon rigid body whose faces all print (design specification;
-module).
+ajslice.optimize.lowpoly — G4 `lowpoly_rigid`: a low-polygon rigid body whose faces all print (docs/PLAN_v1.0.md §3 G4;
+).
 
-process rule (articulated manta, option a): "a low polygon design with angles sufficient for printing, which are
-joined instead of linked".  So the bodies are fused into one rigid part (the links closed, never deleted — user/process
-"removing details should NOT be done"), the surface is reduced to a few planar faces, and every downward face is made
+The articulated manta, option a: a low-polygon design with angles that print, joined instead of linked.  So the
+bodies are fused into one rigid part (the links closed, never deleted — details are not removed), the surface is reduced to a few planar faces, and every downward face is made
 steep enough to build (≥ θc from the substrate).
 
 Method (ours):
@@ -22,7 +21,7 @@ Method (ours):
    (`skeleton.support_below`: slopes at θc toward the material below); re-mesh that, decimate again … until a round
    adds less than SETTLED_SHARE of the volume.  The planar faces settle at ≥ θc; a last `make_printable` pass
    guarantees the result builds.
-4. **openings** (``keep_holes``, QA M4) — the original's holes and see-through windows (`original_openings`) are
+4. **openings** (``keep_holes``) — the original's holes and see-through windows (`original_openings`) are
    carved back: a hole widened toward the clearance + one line where the wall keeps one line (`keep_openings`); the
    last supports build each roof back down at θc and leave the rest open; a link between two bodies is not an
    opening (G4 joins those).
@@ -63,7 +62,7 @@ BOTTOM_LAYERS = 1.0
 SURFACE_PER_L = 6.0
 SURFACE_MAX_VOXELS = 4_000_000
 SMOOTH_SIGMA = 0.7
-#: openings kept (QA M4): a hole is widened to the clearance + this many line widths where the wall around it keeps
+#: openings kept: a hole is widened to the clearance + this many line widths where the wall around it keeps
 #: at least one line [ASSUMED]
 OPENING_TARGET_L = 1.0
 #: hairlines a cut leaves narrower than twice this are dropped (0.1 µm) [ASSUMED]
@@ -91,7 +90,7 @@ def prism_faces(stack: SectionStack) -> int:
 
 
 def original_openings(stack: SectionStack, profile: Any) -> tuple[list, dict]:
-    """The through-openings of the original design that G4 must keep (maintainer: "removing details should NOT be done"),
+    """The through-openings of the original design that G4 must keep (details are not removed),
     per layer one geometry: (a) its holes — a polygon's interiors ≥ (L/2)² with no other part inside (a hole another
     body passes through is a link, which G4 joins); (c) the openings through its top silhouette (a well on every
     layer, where one body surrounds it); (b) its windows — the openings of the front and side silhouettes
@@ -296,7 +295,7 @@ class _WindowUnion:
 
 #: the Solid body's run unions are taken one layer at a time as before (`_WindowUnion`) unless one of them holds more
 #: than this many times the coordinates of the sections it unions — a vertex flood — and then from the sections at
-#: once (`_RunUnion`) [ASSUMED] (ours, work-package: the link fixtures stay at 1.0 at all three presets; QA's 194 µm ring
+#: once (`_RunUnion`) [ASSUMED] (ours: the link fixtures stay at 1.0 at all three presets; a blind test's 194 µm ring
 #: reached 90 at preset 300 and about 870 at 300-LFP, where the bridged chain then held 100 M coordinates)
 FLOOD_FACTOR = 64.0
 
@@ -314,7 +313,7 @@ class _RunUnion(_WindowUnion):
 
     (Unioning the near-identical outlines of consecutive layers one by one can multiply their vertices — about ×2 every
     4 layers — so the cost grew exponentially with m, the joint gap or the clearance in layers: at 300-LFP (161 µm /
-    2 µm, m = 82) the bridged chain on QA's 194 µm model held 100 M coordinates (+4.8 GB, 363 s, ours) where preset 300
+    2 µm, m = 82) the bridged chain on a blind test's 194 µm model held 100 M coordinates (+4.8 GB, 363 s, ours) where preset 300
     (88 µm, m = 45) held 1.9 M.  Where nothing floods the unions are `_WindowUnion`'s, bit for bit: test_v17_m.)"""
 
     def __init__(self, secs: list, m: int):
@@ -550,8 +549,8 @@ LOWPOLY_LABEL = "Solid body (low-poly)"
 
 def bridged_body(stack: SectionStack, profile: Any, *, intent: str = "preserve", r_mm: Optional[float] = None,
                  cancel=None) -> tuple[SectionStack, OpReport]:
-    """v1.2 B2 (process rule: "join the outer edges, and maybe add a fillet of appropriate size so it looks
-    clean"; 02:54: "filling links is fine"): the Solid body of an articulated design = its links BRIDGED
+    """v1.2 B2 (the outer edges joined, with a fillet of fitting size so the join looks clean; filling links is
+    fine): the Solid body of an articulated design = its links BRIDGED
     (`bridge.bridge_links`: each link's gap filled, the join rounded with a fillet of r = max(gap, 2 line widths)
     [ASSUMED]), every part kept as designed, then made to stand (`make_printable`).  The report is a `lowpoly_rigid`
     report with params["mode"] = "bridge" (the operator name is the contract's; the app knows a Solid body by it)."""
@@ -656,7 +655,7 @@ def lowpoly_rigid(stack: SectionStack, profile: Any, *, intent: str = "preserve"
         cur = nxt
         if not bad or frac < SETTLED_SHARE:
             break
-    # v1.1 fix round 2 (F3, QA2 defect 8; maintainer: "Never delete a design element"): the low-poly surface rounds off what
+    # v1.1 fix round 2 (F3; a design element is never deleted): the low-poly surface rounds off what
     # it cannot hold — the manta's wing-tip islands on layers ≈ 110–130 and its top 12 µm were gone — so every layer
     # now covers the fused design's own section (more material is fine); the openings are carved and the supports
     # built after this, as before

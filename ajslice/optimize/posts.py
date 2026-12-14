@@ -1,6 +1,6 @@
 """
-ajslice.optimize.posts — a post keeps one radius (v1.5 B1, process rule: "make the printed file as close to the
-3D body as possible, while maintaining printability via AJ").
+ajslice.optimize.posts — a post keeps one radius (v1.5 B1: the printed file as close to the
+3D body as possible while it still prints by AJ).
 
 The slicer prints a compact section as one drop per layer and tracks the drops into columns (`slicer.classify`): a
 section whose drop would be wider than the one below by more than the step limit starts a NEW column with its own
@@ -127,7 +127,7 @@ def steady_posts(stack: SectionStack, profile, result, *, keep=None) -> tuple[Se
     from ..model import printed_arc_radius_for
     from ..slicer.classify import ARC_R_CAP_DROPLETS
     d = float(profile.droplet_mm)
-    # v1.6 (work-package; M1, D1): the discs are SECTIONS, which the classifier prints at their width — so a section is as
+    # v1.6 (M1, D1): the discs are SECTIONS, which the classifier prints at their width — so a section is as
     # wide as the drop prints (`model.printed_arc_radius_for`), at most the widest one Arc prints (was the ArcR and its
     # cap, 3 droplets / 2, used as a section radius)
     cap = printed_arc_radius_for(profile, ARC_R_CAP_DROPLETS * d)

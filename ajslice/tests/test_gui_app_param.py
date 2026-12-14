@@ -1,5 +1,5 @@
 """
-Tests of the desktop application shell, part 2 (builder Q1, v0.8): parametric structures (pad, wavy wall, pillar grid)
+Tests of the desktop application shell, part 2 (v0.8): parametric structures (pad, wavy wall, pillar grid)
 and the calibration coupon reach the workspace with the same plan the generators make; the coupon's sheet / map and
 the fit (= calibration.sheet_csv / map_png / fit / preset_table); library save creates v01 then v02 and browses /
 verifies it; the entry point (`python -m ajslice.gui --screenshot …`), its exit codes and its console-less logging.
@@ -23,7 +23,7 @@ from ajslice.ui import _helpers as H  # noqa: E402
 
 from .test_gui_app import pump, qapp, settle, wait, win  # noqa: E402,F401  (fixtures)
 
-#: work-package (2026-11-14; brief work-package, T-d, maintainer "Keep the plan" recorded date): one window for this module, reset
+#: (2026-11-14): one window for this module, reset
 #: between tests, and the app's slices shared (test_gui_app.win, ajslice/tests/test_v17_t4.py)
 SHARED_WINDOW = True
 
@@ -44,7 +44,7 @@ def _same_plan(gui_plan, ref_plan) -> None:
 # parametric
 # --------------------------------------------------------------------------- #
 def test_pad_reaches_the_workspace_as_the_generator_makes_it(win):
-    # v1.0 (B1): the app's pad follows the CLI default pitch "auto" (dense, process rule) — compared with the
+    # v1.0 (B1): the app's pad follows the CLI default pitch "auto" (dense) — compared with the
     # generator at that default explicitly (v0.8: pitch_mm=0.1, the Python API's reference default)
     generate(win, "pad")
     ps = win.ps
@@ -71,8 +71,8 @@ def test_passes_and_cal_box_reach_the_structures(win):
     pump(0.05)
     win.set_source("param")
     assert win.struct_card.params()["name"] == "Pad_2D_4mm_x2"
-    # v1.0 (B1): the app's wavy wall trims its arcs at the circle by default, as the CLI (process rule: "Cut at the
-    # circle, like the trim function in AutoCAD") — compared with the generator at trim=True explicitly
+    # v1.0 (B1): the app's wavy wall trims its arcs at the circle by default, as the CLI (cut at the
+    # circle, like AutoCAD's trim) — compared with the generator at trim=True explicitly
     generate(win, "wavy")
     assert win.ps.plan.name == "WavyWall_4mm_x2" and win.ps.plan.passes == 2 and win.ps.plan.cal_box_mm == 10.0
     ref = wavy_wall(4.0, 2, win.settings.state().prof, y_spacing_mm=0.175, x_step_mm=0.1, name="WavyWall_4mm_x2",
@@ -158,7 +158,13 @@ def test_coupon_fit_and_the_preset_table(win, tmp_path):
     res = CAL.fit(sheet.read_text(encoding="utf-8"))
     lines, table_json, pid = card.fit_result()
     assert lines == res.lines() and pid == "300-TEST-INK"
-    ref = CAL.preset_table(res, win.settings.nozzle(), preset_id="300-TEST-INK", ink="TEST-INK", layer_from="pillars")
+    # 2026-12-14 (1.9): the app writes a preset table as 1.9 saves one, every entry with the arc diameter under its
+    # earlier key droplet_um alone (and its note), so that 1.8.3 opens it: the pin is the table in that form, every
+    # value the same (`model.saved_preset_table`)
+    from ajslice.model import saved_preset_table
+    ref = saved_preset_table(CAL.preset_table(res, win.settings.nozzle(), preset_id="300-TEST-INK", ink="TEST-INK",
+                                              layer_from="pillars"))
+    assert "droplet_um" in ref["presets"]["300-TEST-INK"] and "arc_diameter_um" not in ref["presets"]["300-TEST-INK"]
     assert json.loads(table_json) == ref
     card.b_preset.click()
     assert json.loads(win.dialogs.saved[-1].read_text(encoding="utf-8")) == ref

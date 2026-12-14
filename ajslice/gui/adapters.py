@@ -1,5 +1,5 @@
 """
-ajslice.gui.adapters — framework-free display adapters for the desktop app (v0.8, module).
+ajslice.gui.adapters — framework-free display adapters for the desktop app (v0.8).
 
 Everything here composes what `ajslice.services.helpers` (H) already computes into the pieces the Qt widgets show: rich
 text from H's markdown fragments, provenance tags, the verdict's tiles and check lines, the layer inspector's lines.
@@ -88,7 +88,7 @@ def prov_source(profile, f: str) -> str:
         return ui_marks(text)
     if sep and tail and note.startswith(tail.rstrip("…")):
         return ui_marks(f"{head} — {note}")
-    return ui_marks(f"{text} — {note}")         # v1.3 (item 3): the tooltip says "(est.)", never "(ours)"
+    return ui_marks(f"{text} — {note}")         # v1.3: the tooltip says "(est.)", never "(ours)"
 
 
 def field_tags(profile, f: str) -> list[tuple[str, str]]:
@@ -103,7 +103,7 @@ def field_tags(profile, f: str) -> list[tuple[str, str]]:
     if kind == "user" and not tags:
         tags = ["yours"]
     tags = sorted(dict.fromkeys(tags), key=lambda t: _TAG_RANK.get(t, 9))
-    # v1.3 (item 3): our own estimate shows as "est." (written files keep "(ours)")
+    # v1.3: our own estimate shows as "est." (written files keep "(ours)")
     return [("est." if t == "ours" else t, TAG_STYLE.get(t, "default")) for t in tags]
 
 
@@ -112,9 +112,10 @@ def field_tags(profile, f: str) -> list[tuple[str, str]]:
 # --------------------------------------------------------------------------- #
 #: preset fields the settings edit that `H.PROFILE_WIDGET_FIELDS` may not list yet.  v0.8: the shutter-time baseline
 #: (`shutter_cycle_s`, "Time per feature").  While H does not list a field, `build_profile` below applies a CHANGED
-#: value on top of `H.build_profile` exactly as H does for its own fields (value + `user_supplied`); once the parent
-#: adds the field to H, H handles it and this adapter does nothing.  (Request to the parent in Q1's return.)
-EXTRA_WIDGET_FIELDS: tuple[str, ...] = ("shutter_cycle_s",)
+#: value on top of `H.build_profile` exactly as H does for its own fields (value + `user_supplied`); once H
+#: lists the field, H handles it and this adapter does nothing.
+#: The growth margin (`growth_margin`, "Growth margin") is not a preset value: its default is 0 (none).
+EXTRA_WIDGET_FIELDS: tuple[str, ...] = ("shutter_cycle_s", "growth_margin")
 
 
 def _preset_value(nozzle, f: str):
@@ -153,6 +154,31 @@ def preset_entry(nozzle) -> dict:
     return dict(NOZZLE_PRESETS.get(nozzle) or {})
 
 
+#: a preset's growth range per type, in the words the settings use
+_GROWTH_WORDS = {"pillar": "pillars", "wall": "walls", "pad": "pads"}
+
+
+def preset_growth_line(nozzle) -> tuple[str, str]:
+    """(caption, tooltip) for a preset whose calibration record keeps a growth range: the low end per type, which the
+    leans are judged and designed at — "Leans judged at the measured low end: pillars 2.9 µm per layer (typical 3.6)."
+    ("", "") for a preset without one (every built-in preset)."""
+    from ..model import growth_low_from_entry
+    rng = growth_low_from_entry(preset_entry(nozzle))
+    if not rng:
+        return "", ""
+    parts = [(w, rng[k]) for k, w in _GROWTH_WORDS.items() if k in rng]
+    if len(parts) == 1:
+        w, r = parts[0]
+        cap = f"Leans judged at the measured low end: {w} {r['low']:.3g} µm per layer (typical {r['typical']:.3g})."
+    else:
+        cap = ("Leans judged at the measured low end: " + ", ".join(f"{w} {r['low']:.3g}" for w, r in parts)
+               + " µm per layer.")
+    tip = ("This preset was fitted on the calibration coupon and keeps the spread of each growth it measured. Leans "
+           "are judged, and asked angles turned into steps, at the low end, so they hold on a print that grows less: "
+           + "; ".join(f"{w} {r['low']:.3g} µm per layer (typical {r['typical']:.3g})" for w, r in parts) + ".")
+    return cap, tip
+
+
 def preset_is_measured(nozzle) -> bool:
     """A preset fitted from a calibration coupon: it carries a `calibration` block or "measured …" notes."""
     e = preset_entry(nozzle)
@@ -187,7 +213,7 @@ class Tile:
     help: str = ""
     status: Optional[str] = None
 
-    def __post_init__(self) -> None:            # v1.3 (item 3): a tile's tooltip says "(est.)", never "(ours)"
+    def __post_init__(self) -> None:            # v1.3: a tile's tooltip says "(est.)", never "(ours)"
         self.help = ui_marks(self.help)
 
 
@@ -234,7 +260,7 @@ def plain_lines(plan, summary: dict, statuses: Sequence, ranges: Sequence) -> li
         fl = [f for f in plan.flags if f.k is not None and sev_of(f.severity) == g.severity
               and any(a <= int(f.k) <= b for a, b in g.runs) and f.code not in P.INFO_CODES]
         r = P.range_rationale(g.codes, g.runs, g.severity, profile=prof, flags=fl, z_um=g.z_um, n_layers=g.n_layers,
-                              code_meaning=meaning)
+                              code_meaning=meaning, stack_layers=plan.n_layers)
         out.append(PlainLine(g.severity, g.sentence(), r, g.k0, g.code))
         covered |= set(g.codes)
     model = [f for f in plan.flags if f.k is None and sev_of(f.severity) in ("fail", "warn")
@@ -249,7 +275,7 @@ def plain_lines(plan, summary: dict, statuses: Sequence, ranges: Sequence) -> li
                                   ("Largest", f"{sl['max_um2']:,.2f} µm²"),
                                   ("Limit", f"< {sl['limit_um2']:,.2f} µm² each — {P.SLIVER_TRACE_SHARE:g} of one "
                                             f"trace's area ({prof.line_width_um:g} µm square) [ASSUMED]"),
-                                  ("One droplet", f"≈ {sl['droplet_um2']:,.0f} µm²")],
+                                  ("One droplet", f"≈ {sl['arc_disc_um2']:,.0f} µm²")],
                             bullets=["Slicing a curved or fused outline leaves pieces far smaller than one droplet; "
                                      "the slicer skips them and prints everything else.",
                                      "No part of the design is left out: every contour wider than these slivers "
@@ -270,7 +296,7 @@ def plain_lines(plan, summary: dict, statuses: Sequence, ranges: Sequence) -> li
                 ("Narrowed", f"{narrow:,}")]
         if merged:
             rows.append(("Merged lines", f"{merged:,}"))
-        rows.append(("Limit", f"{prof.min_trace_um:g} µm min trace · {prof.clearance_um:g} µm clearance"))
+        rows.append(("Limit", f"{prof.min_trace_um:g} µm min trace · {P.clearance_limit(prof, plan.n_layers)}"))
         if wd.get("keep_gaps_factor"):
             rows.append(("Keeps 95 % at", f"×{float(wd['keep_gaps_factor']):.3g} this size (est.)"))
         r = P.Rationale(heading="Why the pattern is not kept", rows=rows,
@@ -285,7 +311,7 @@ def plain_lines(plan, summary: dict, statuses: Sequence, ranges: Sequence) -> li
 
 def sliver_info(plan) -> Optional[dict]:
     """The contours the min-trace filter dropped, as slivers (v1.1 fix round, F2): {"n", "area_um2", "max_um2",
-    "limit_um2", "droplet_um2", "all"} — "all" when EVERY dropped contour is listed and smaller than
+    "limit_um2", "arc_disc_um2", "all"} — "all" when EVERY dropped contour is listed and smaller than
     `ui.plain.SLIVER_TRACE_SHARE` of one trace's area (line width²); None when nothing was dropped."""
     from ..services import plain as P
     layers = list(getattr(plan, "layers", None) or [])
@@ -298,17 +324,17 @@ def sliver_info(plan) -> Optional[dict]:
     small = [float(p.area) for p in polys if float(p.area) < lim]
     d = float(plan.profile.droplet_mm)
     return dict(n=len(small), area_um2=sum(small) * 1e6, max_um2=max(small, default=0.0) * 1e6, limit_um2=lim * 1e6,
-                droplet_um2=3.141592653589793 * (d / 2.0) ** 2 * 1e6, total=total,
+                arc_disc_um2=3.141592653589793 * (d / 2.0) ** 2 * 1e6, total=total,
                 all=bool(small) and len(polys) == total and len(small) == total)
 
 
 def optimize_offer(plan, summary: dict, statuses: Sequence, lines: Sequence[PlainLine], *, stl_mode: bool,
                    optimized: bool = False) -> Optional[dict]:
-    """The "Slice as is / Optimize for AJ…" prompt: after a SLICE (STL) with FAIL layers or "pattern
+    """The "Slice as is / Optimize for AJ…" prompt (PLAN_v1.0 §3 E): after a SLICE (STL) with FAIL layers or "pattern
     not kept" — {code, reason, pattern}; None otherwise (an OK / WARN-only slice, a parametric structure).
 
-    Never shown for an already optimized design (``optimized``: one the optimizer made in this
-    run, or a reopened STL ajslice exported — its header) — it is already redesigned."""
+    v1.1 fix round (F2): never for an optimized design (``optimized``: one the optimizer made in this
+    session, or a reopened STL ajslice exported — its header) — it is already redesigned."""
     from ..services import plain as P
     if optimized or not stl_mode or not plan.n_layers or plan.predicted_features() == 0:
         return None
@@ -323,8 +349,8 @@ def optimize_offer(plan, summary: dict, statuses: Sequence, lines: Sequence[Plai
                 pattern=pattern)
 
 
-#: v1.3 (item 3): an attribution or a decision leftover inside a core line — "process rule", "process rule",
-#: "design rule", "QA m7" — never shown; a bracket or parenthesis left empty goes with it
+#: v1.3: an attribution or a decision leftover inside a core line — a name with a date, a decision number, a
+#: review item number — never shown; a bracket or parenthesis left empty goes with it
 _WHO_WHEN = re.compile(r"\bMike(?:'s)?(?:,?\s+\d{4}-\d{2}-\d{2}(?:\s+\d{1,2}:\d{2})?)?|\bD-\d{3}\b|\bQA ?m\d+\b")
 _VERSION_TAG = re.compile(r"(?<![\w.])v\d+\.\d+(?:\.\d+)?:\s*")
 _GROUP = re.compile(r"\(([^()]*)\)|\[([^\[\]]*)\]")
@@ -359,7 +385,7 @@ def um_text(text: Any) -> str:
 
 
 def preset_short(n: Any) -> str:
-    """v1.3 (item 3): a preset as a combo or a menu shows it — its id and the machine, ≤ 6 words ("300-LFP · Optomec
+    """v1.3: a preset as a combo or a menu shows it — its id and the machine, ≤ 6 words ("300-LFP · Optomec
     AJ300, 300 µm nozzle"); `preset_label` (the note, [ASSUMED], the measurement date) is the item's tooltip."""
     short = um_text(preset_label(n).split(" — ", 1)[0].split(" (", 1)[0].split(" [", 1)[0]).strip()
     return short if str(n) in short else f"{n} · {short}"
@@ -382,9 +408,9 @@ def preset_label(n: Any) -> str:
 
 
 def ui_marks(text: str) -> str:
-    """v1.2 (item 8, 2026-11-05): a core line shown in the app says "(est.)" where written files say "(ours)";
-    "Est. … time (ours)" needs no second mark.  v1.3 (item 3): every form of the mark — "(ours, …)", "(…, ours)",
-    "(est., ours)" — and no attribution, decision ID or version tag ("(process rule)", "v0.7: ") in app text."""
+    """v1.2 (2026-11-05): a core line shown in the app says "(est.)" where written files say "(ours)";
+    "Est. … time (ours)" needs no second mark.  v1.3: every form of the mark — "(ours, …)", "(…, ours)",
+    "(est., ours)" — and no attribution, decision ID or version tag ("v0.7: ") in app text."""
     t = um_text(text)                           # v1.3 (2026-11-07): "µm", never "um"
     for k in ("Est. print time", "Est. deposition time", "deposition"):
         t = t.replace(f"{k} (ours)", k)
@@ -399,7 +425,7 @@ _CODE_RE: Optional[re.Pattern] = None
 
 
 def code_names(text: str) -> str:
-    """v1.6 work-package: a check code with an underscore ("STRUT_DROP", "FILL_GAP", "OPEN_MESH" …) is an identifier — the
+    """v1.6: a check code with an underscore ("STRUT_DROP", "FILL_GAP", "OPEN_MESH" …) is an identifier — the
     app says its plain short name instead ("strut covered in part by one drop"); codes without one ("ANGLE") stay
     where the app shows them as codes (the Checks row, Engineering detail)."""
     global _CODE_RE
@@ -412,13 +438,13 @@ def code_names(text: str) -> str:
     return _CODE_RE.sub(lambda m: H.code_short(m.group(1)), str(text))
 
 
-#: v1.6 work-package: "k 0–49", "k 3, 7–9 and 2 more ranges", "k=12" — the code's letter for a layer, as the core writes it
+#: v1.6: "k 0–49", "k 3, 7–9 and 2 more ranges", "k=12" — the code's letter for a layer, as the core writes it
 _N = r"\d+(?:,\d{3})*"
 _K_NUM = re.compile(rf"(?<![\w.\-/])k(?: |\s*=\s*)({_N}(?:\s*[–-]\s*{_N})?(?:, {_N}(?:\s*[–-]\s*{_N})?)*)")
 
 
 def layer_words(text: str) -> str:
-    """v1.6 work-package (review G14): the app says "layer 12" / "layers 0–49", never "k 12" — lab-mates read words, not the
+    """v1.6: the app says "layer 12" / "layers 0–49", never "k 12" — lab-mates read words, not the
     code's letter.  At the start of a line the word is capitalised ("Where: Layers 0–49")."""
     def one(m: re.Match) -> str:
         nums = m.group(1)
@@ -427,6 +453,17 @@ def layer_words(text: str) -> str:
             word = word.capitalize()
         return f"{word} {nums}"
     return _K_NUM.sub(one, str(text))
+
+
+def reference_count_note(plan) -> str:
+    """' Includes the reference set: …' for a plan that carries the reference pillar and wall (`ajslice.refset`):
+    how many of the predicted features (and of the time) are theirs; '' without one."""
+    rs = getattr(plan, "reference_set", None)
+    if rs is None or not hasattr(rs, "count"):
+        return ""
+    n = int(rs.count(plan)) * max(1, int(getattr(plan, "passes", 1) or 1))
+    return (f" Includes the reference set: {n:,} features (one pillar Arc and one wall a layer), also counted in the "
+            "print time.")
 
 
 def print_time_tile(summary: dict, empty: bool) -> Optional[Tile]:
@@ -442,11 +479,11 @@ def print_time_tile(summary: dict, empty: bool) -> Optional[Tile]:
         return Tile(label, "—", "Nothing to deposit at this size.")
     value = H.fmt_hours(float(total)) if total is not None else str(pti["value"])
     help_ = pti["help"] + (f" Total: {pt['total_text']}." if pt.get("total_text") else "")
-    return Tile(label, value or "—", ui_marks(help_))          # v1.3 (item 3): the tile's tooltip says "(est.)"
+    return Tile(label, value or "—", ui_marks(help_))          # v1.3: the tile's tooltip says "(est.)"
 
 
 def detail_lines(reasons: Sequence) -> list[PlainLine]:
-    """DETAIL reasons of `candidates.diagnose` (F1: a scalloped edge finer than one printed line — QA v1.0 M5) → ONE
+    """DETAIL reasons of `candidates.diagnose` (F1: a scalloped edge finer than one printed line) → ONE
     warning sentence; every reason's numbers in its Why dropdown (the first one's rows, the others' sentences in the
     Basis)."""
     from ..services import plain as P
@@ -474,7 +511,7 @@ def verdict_for(plan, summary: dict, statuses: Sequence, ranges: Sequence, lean:
     # minimum printable size offer (U1)
     min_size, min_none = None, None
     if empty and stl_mode and (zero_height or not plan.n_layers):
-        # no layers at all: no size advice applies (round 2, QA #33)
+        # no layers at all: no size advice applies (round 2)
         min_none = ("The model has no height (z extent 0) — nothing to slice. A flat sheet has no layers; give the part "
                     "a thickness in CAD." if zero_height else
                     "This size gives no layers — nothing to slice (see Notes); a taller target height gives layers.")
@@ -482,8 +519,8 @@ def verdict_for(plan, summary: dict, statuses: Sequence, ranges: Sequence, lean:
         sug = result_sug or {}
         m, h_mm = sug.get("min_scale"), sug.get("min_height_mm")
         if not m or not h_mm:
-            min_none = ("The min-printable-scale check found no printable size for this model — try a smaller droplet "
-                        "or min trace (settings).")
+            min_none = ("The min-printable-scale check found no printable size for this model — try a smaller arc "
+                        "diameter or min trace (settings).")
         else:
             h_um = float(h_mm) * 1000.0
             n = H.n_layers_for(float(h_mm), prof.layer_height_mm)
@@ -504,7 +541,8 @@ def verdict_for(plan, summary: dict, statuses: Sequence, ranges: Sequence, lean:
                    if isinstance(pred, (int, float)) else str(pred)),
                   "Geometry only: 1 AutoCAD entity = 1 PRG feature (× passes). "
                   + (f"+1 feature ({int(pred) + 1:,}) for the calibration box: it prints, its text does not (M7)."
-                     if plan.cal_box_mm else "No calibration square in this plan."))]
+                     if plan.cal_box_mm else "No calibration square in this plan.")
+                  + reference_count_note(plan))]
     tt = print_time_tile(summary, empty)
     if tt:
         tiles.append(tt)
@@ -645,7 +683,7 @@ def said_once(lv: "LayerView", lines: Sequence) -> "LayerView":
     above." ("See layer 0 above." for a one-layer line) — the sentence is said once on the screen; it is the line's
     tooltip.  `lines`: the verdict's PlainLines."""
     full = str(lv.sentence or "").strip()
-    # v1.6 work-package: a layer with two reasons says two sentences ("A column leans … . A strut printed as one drop …"):
+    # v1.6: a layer with two reasons says two sentences ("A column leans … . A strut printed as one drop …"):
     # the first is compared, the second stays after it
     m = re.match(r"(.+?\.)\s+(?=[A-Z])(.*)$", full)
     first, more = (m.group(1), m.group(2)) if m else (full, "")
@@ -712,8 +750,14 @@ def layer_view(plan, k: int, statuses: Sequence, exp: Optional[dict], *, has_mes
         sd = P.strut_drop_layer_sentence(plan.flags, k)     # v1.1 (S2): slow down here, with this layer's number
         if sd:
             lv.sentence = sd if code == P.STRUT_DROP else f"{lv.sentence} {sd}"
+        rn = P.run_layer_note(plan.flags, k)                # 1.9: a warning that stands for a run of layers
+        if rn:
+            lv.sentence = f"{lv.sentence} {rn}"
     elif here is not None:
         lv.sentence = P.ok_layer_sentence()
+        rn = P.run_layer_note(plan.flags, k)                # 1.9: a layer inside a run warned on its first layer
+        if rn:
+            lv.sentence = f"{lv.sentence} {rn}"
     if exp is None:
         lv.ok_title = f"Layer {k:,} is OK"
         lv.ok_text = (f"Layer {k:,} has no WARN / FAIL flag, so there is nothing to explain. Next failure moves to a "
@@ -730,7 +774,7 @@ def layer_view(plan, k: int, statuses: Sequence, exp: Optional[dict], *, has_mes
     text = str(getattr(ex, "text", "") or "")
     if text:
         lv.text = H.no_fail_start(text)
-    lv.other = [H.no_fail_start(o) for o in (getattr(ex, "other", None) or [])
+    lv.other = [_run_line(plan.flags, k, H.no_fail_start(o)) for o in (getattr(ex, "other", None) or [])
                 if str(o).split(": ", 1)[-1].strip() not in text]
     lv.spots = spot_rows(ex)
     frac = float(getattr(ex, "overhang_edge_fraction", 0.0) or 0.0)
@@ -752,6 +796,24 @@ def layer_view(plan, k: int, statuses: Sequence, exp: Optional[dict], *, has_mes
                                      include_source=False)          # the caption (Basis) names the source
     lv.rationale.heading = ""                 # the dropdown's header already asks the question
     return lv
+
+
+def _run_line(flags: Sequence, k: int, line: str) -> str:
+    """1.9: a line of the layer's warning list from a SHORT warning or a folded GAP run ("SHORT (WARN): …") starts
+    with the plain sentence that names the run's layers ("SHORT (WARN): Layers 8–149: a short line printed on many
+    layers builds up as a cone, not a wall — …"); every other line as it is."""
+    from ..services import plain as P
+    m = re.match(r"(SHORT|GAP) \((WARN|INFO)\): (.*)$", str(line), re.S)
+    if m is None:
+        return line
+    run = P.message_run(m.group(1), m.group(2).lower(), m.group(3))
+    if run is None or run[1] == run[0]:
+        return line
+    if m.group(2) == "WARN":
+        said = P.range_sentence([m.group(1)], [run], "warn").rstrip(".")
+    else:
+        said = f"part of the warning on layer {run[0]:,} (layers {run[0]:,}–{run[1]:,})"
+    return f"{m.group(1)} ({m.group(2)}): {said[:1].upper() + said[1:]} — {m.group(3)}"
 
 
 def needs_explain(statuses: Sequence, k: int) -> bool:
@@ -812,12 +874,12 @@ def fmt_num(v: Any, nd: int = 1) -> str:
 # v1.4 (R06, R13): the three values in one line; the Notes tab's Setting / Value / Source table
 # --------------------------------------------------------------------------- #
 #: v1.4 (R06): the three values' short names, for the check box beside Slice (one line in a narrow panel)
-SHORT_NAMES = {"droplet_um": "droplet", "layer_height_um": "layer", "critical_angle_deg": "angle"}
+SHORT_NAMES = {"arc_diameter_um": "arc Ø", "layer_height_um": "layer", "critical_angle_deg": "angle"}
 
 
 def confirm_values_line(profile, short: bool = False) -> str:
-    """"Droplet 30 µm · layer height 2 µm · critical angle 40°" — what *These are my values* records (R06);
-    `short`: "Droplet 30 µm · layer 2 µm · angle 40°" (the check box beside Slice)."""
+    """"Arc diameter 30 µm · layer height 2 µm · critical angle 40°" — what *These are my values* records (R06);
+    `short`: "Arc Ø 30 µm · layer 2 µm · angle 40°" (the check box beside Slice: at most six words)."""
     if profile is None:
         return ""
     bits = []
@@ -834,10 +896,10 @@ def confirm_values_line(profile, short: bool = False) -> str:
 
 #: the Notes tab's settings, in the settings column's names and units: field → (label, unit, decimals)
 PROVENANCE_FIELDS: dict[str, tuple[str, str, int]] = {
-    "droplet_um": ("Droplet", "µm", 1), "layer_height_um": ("Layer height (est.)", "µm", 2),
+    "arc_diameter_um": ("Arc diameter", "µm", 1), "layer_height_um": ("Layer height (est.)", "µm", 2),
     "critical_angle_deg": ("Critical angle", "°", 1), "min_trace_um": ("Min trace", "µm", 1),
     "clearance_um": ("Clearance", "µm", 1), "leaning_clearance_um": ("Leaning clearance", "µm", 1),
-    "line_width_um": ("Printed line width", "µm", 1), "pillar_max_diam_um": ("Pillar max Ø", "µm", 1),
+    "line_width_um": ("Bead width", "µm", 1), "pillar_max_diam_um": ("Pillar max Ø", "µm", 1),
     "scan_speed_mm_s": ("Scan speed", "mm/s", 3), "rapid_speed_mm_s": ("Rapid speed", "mm/s", 1),
     "focus_ratio": ("Focus ratio", "", 2), "shutter_cycle_s": ("Time per feature", "s", 2),
 }
@@ -879,7 +941,7 @@ def provenance_rows(profile) -> list[dict]:
         tag, style = (tags[0] if tags else ("preset", "preset"))
         num = f"{float(v):,.{nd}f}".rstrip("0").rstrip(".") if isinstance(v, (int, float)) else str(v)
         val = f"{num}{unit}" if unit == "°" else f"{num} {unit}".strip()
-        # v1.6 work-package: an ASSUMED / VERIFY badge's tooltip is built by the badge itself around what it is about
+        # v1.6: an ASSUMED / VERIFY badge's tooltip is built by the badge itself around what it is about
         out.append({"label": lbl, "value": val, "tag": tag, "style": style,
                     "tip": f"{lbl} {val}" if tag in ("ASSUMED", "VERIFY", "MISSING") else SOURCE_TIPS.get(tag, "")})
     return out
@@ -938,17 +1000,22 @@ def group_flag_rows(rows: Sequence[dict]) -> list[dict]:
                     "what": H.code_short(str(r.get("code") or "")).capitalize(), "k": k, "k0": k,
                     "k1": None if k is None else int(k), "n": 1, "message": plain_marks(msg),
                     "x_um": r.get("x_um"), "y_um": r.get("y_um"), "features": r.get("features") or ""})
+    from ..services import plain as P
     for g in out:
         g.pop("_key", None)
+        run = P.message_run(str(g["code"] or ""), str(g["severity"] or ""), g["message"]) if g["n"] == 1 else None
+        if run is not None and g["k0"] is not None and run[0] == int(g["k0"]) and run[1] > run[0]:
+            g["k1"] = run[1]                             # 1.9: one warning that stands for a run names its layers
         g["layers"] = _layers_text(g["k0"], g["k1"])
-        # v1.6 work-package (review G3): the row reads as the Inspect tab's plain sentence; the rule's own string is the
+        # v1.6: the row reads as the Inspect tab's plain sentence; the rule's own string is the
         # Details (its column when the inspector is wide, the tooltip always)
         g["sentence"] = flag_sentence(str(g["code"] or ""), str(g["severity"] or ""), g["message"])
         many = g["k1"] is not None and g["k1"] != g["k0"]
         g["lead"] = (f"Layer{'s' if many else ''} {g['layers']} · {g['sentence']}" if g["k0"] is not None
                      else f"All layers · {g['sentence']}")
         meaning = H.CODE_INFO.get(str(g["code"]), ("", ""))[1]
-        g["tip"] = (f"{g['what']} on layer{'s' if g['n'] > 1 else ''} {g['layers']}. "
+        g["tip"] = (f"{g['what']} on layer{'s' if many else ''} {g['layers']}"
+                    + (" — one warning for the run" if run is not None and many and g["n"] == 1 else "") + ". "
                     + (plain_marks(meaning)[:1].upper() + plain_marks(meaning)[1:] + ". " if meaning else "")
                     + "Click to go to the first layer.")
         details = f"Details: {g['message']}" if g["message"] else ""
@@ -958,7 +1025,7 @@ def group_flag_rows(rows: Sequence[dict]) -> list[dict]:
 
 
 def code_legend_words(codes: Sequence[str]) -> list[str]:
-    """v1.6 work-package: `H.code_legend` in words — "Column lean — a pillar column leans below the critical angle", never the
+    """v1.6: `H.code_legend` in words — "Column lean — a pillar column leans below the critical angle", never the
     code's name ("ANGLE — …")."""
     out = []
     for c in dict.fromkeys(str(c) for c in codes if c):
@@ -969,7 +1036,7 @@ def code_legend_words(codes: Sequence[str]) -> list[str]:
 
 
 def flag_sentence(code: str, severity: str, message: str = "") -> str:
-    """v1.6 work-package (G3): a flag code as the Inspect tab says it — `ui.plain.CODE_PLAIN` (the FAIL or the WARN wording),
+    """v1.6 (G3): a flag code as the Inspect tab says it — `ui.plain.CODE_PLAIN` (the FAIL or the WARN wording),
     "A column leans further than the ink can stack."; a code the table does not know: its meaning in words, else the
     flag's own message."""
     from ..services import plain as P
@@ -979,6 +1046,9 @@ def flag_sentence(code: str, severity: str, message: str = "") -> str:
     else:
         t = H.CODE_INFO.get(str(code), ("", ""))[1] or str(message or code)
     t = plain_marks(t).strip()
+    grown = P.growth_phrase(message)                   # a lean judged at a fitted preset's low end: say which growth
+    if t and grown:
+        t = f"{t.rstrip('.')} — {plain_marks(grown)}"
     return (t[:1].upper() + t[1:] + ("" if t[-1:] in ".?!" else ".")) if t else ""
 
 

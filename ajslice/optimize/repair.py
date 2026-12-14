@@ -1,15 +1,14 @@
 """
 ajslice.optimize.repair — the 0-FAIL guarantee: local repair of what still fails in a candidate's own slice (v1.1,
-module; design specification).
+; docs/PLAN_v1.1.md §2 A3).
 
-process rule: "Any optimized geometry should not FAIL. Warnings are fine if applicable as usual, but the optimizer
-should resolve failed layers. If its too steep to stack something, then it should create struts or tweak geometry
-accordingly."  On Benchy: "Specifically at the chimney, which has a 2D Circle larger than the chimney below it being
-printed, IE a 90 degree overhang."
+No optimized geometry may FAIL.  Warnings are fine as usual, but the optimizer resolves failed layers: where it is
+too steep to stack something, it adds struts or changes the geometry.  On Benchy: the chimney, whose 2D circle is
+larger than the chimney below it — a 90° overhang.
 
 `repair(stack, profile, result, *, intent, max_rounds=4, cancel=None) -> (stack, [OpReport])` takes a candidate and its
-OWN slice (`pipeline.slice_sections(stack, profile)` with the ACTIVE profile — user/process one-profile rule) and changes the
-DESIGN where the slicer reports a FAIL layer — never the check (the slicer's classify rules are user/process, verified on
+OWN slice (`pipeline.slice_sections(stack, profile)` with the ACTIVE profile — the one-profile rule) and changes the
+DESIGN where the slicer reports a FAIL layer — never the check (the slicer's classify rules are, verified on
 prints).  Everything is measured on the slicer's own view of each layer (`SliceLayer.polygons`: the contours after the
 min-trace filter, sub-trace holes printed over, thin contours widened), so a repair is judged exactly as the check
 judges it.  Per FAIL, by its flag code:
@@ -20,7 +19,7 @@ judges it.  Per FAIL, by its flag code:
   footprint: a cone / chamfer at ≥ θc down to the material below.  What the erosion cannot reach (a part thinner than
   2δ: a thin rim) continues straight down as a column (vertical is always printable), widened to one trace — a ring of
   vertical struts from the stack below to the jut's rim.  A hole of layer j that the layer above roofs over with a
-  bridge is filled down to its floor.  1.8 (E6, design rule; the slicer's rule since F1, `slicer.support._closings`): a hole
+  bridge is filled down to its floor.  1.8 (E6; the slicer's rule since F1, `slicer.support._closings`): a hole
   whose roof is only the last gap of the layer above (narrower than the min trace: printed over, closed by the trace
   itself) and material within the step is a closing, not a ceiling — it is left open; so are the last gaps in the
   repair's own spot search (`local_spots`).  (Until 1.8 every such hole was filled: the check called the printed-over
@@ -37,14 +36,14 @@ judges it.  Per FAIL, by its flag code:
 
 Every round slices the stack again (`pipeline.slice_sections`) and repairs what is left, up to `max_rounds`.
 
-v1.6 work-package (user/process Q4 2026-11-10: "a printed wall, or angled strut"): under a slender ledge the support is one wall as
+v1.6 (2026-11-10: "a printed wall, or angled strut"): under a slender ledge the support is one wall as
 wide as the ledge rising at the angle from the nearest material (`envelope._with_gussets`); a cone or a filled hole says
 "filled: no wall or strut holds this".  What the repair adds prints as a wall / fill, never as a drop column
 (``meta["no_strut"]``).  A ledge WARN (D5) is repaired like a FAIL.  A round that adds more than REPAIR_ROUND_MAX_SHARE
 of the design is set aside and tried on the highest failing layer only; when nothing lighter reaches 0 FAIL, the
 set-aside rounds stand and the line names their share (never less than 1.5 repaired).
 
-Rules (maintainer; design specification):
+Rules (docs/PLAN_v1.1.md §1):
 * never delete material (repairs only add — unless the user allowed removal, they never remove);
 * never close a joint gap or an opening the candidate keeps: added material stays out of the keep-out of every layer —
   the other bodies ⊕ the joint gap (on the layer and the layers next to it), the joint open space G5 records in
@@ -71,7 +70,7 @@ from shapely.geometry import Point, Polygon
 from .contracts import OpReport, SectionStack
 from .stack import EMPTY, as_section, derive, section_parts, volume_mm3
 from ..model import printed_arc_radius_mm                     # v1.6 M1: the one drop model
-from ..assumptions import Assumption, register as _register_assumption   # v1.6 work-package
+from ..assumptions import Assumption, register as _register_assumption   # v1.6
 from ..progress import poll
 
 log = logging.getLogger(__name__)
@@ -105,7 +104,7 @@ SEAM_MM = 1e-5
 #: lie within 6e-17 mm of their edge, ours) — a numerical step, not a print value [ASSUMED]
 COLLINEAR_MM = 1e-12
 #: ... and do so only when the struts hold more than this many times the coordinates of their shape — a vertex flood;
-#: below it the walk is unchanged (as `lowpoly.FLOOD_FACTOR`) [ASSUMED] (ours, work-package: the tilted bore's struts reach it
+#: below it the walk is unchanged (as `lowpoly.FLOOD_FACTOR`) [ASSUMED] (ours: the tilted bore's struts reach it
 #: about 25 layers into the flood, at under 4,000 coordinates)
 CURTAIN_FLOOD_FACTOR = 64.0
 #: v1.1 F1: the repair keeps out of this middle share of every front / side opening (1 = all of it).  Below 1 a post
@@ -117,9 +116,9 @@ OPENING_CORE = 1.0
 #: these; at 300-LFP / 55° one ANGLE layer is left, and a 0.5-line give reaches 0 FAIL only by closing the side
 #: window (22 % open in the design, 6 % in print, ours) — so it is not used
 OPENING_GIVE = (0.15, 0.3)
-#: v1.6 work-package (item 4; review F4: the bracket's first repair round added +87 % of its design, ours): a round that adds
+#: v1.6 (the bracket's first repair round added +87 % of its design, ours): a round that adds
 #: more than this share of the design's volume (the stack the repair started from) is set aside and the next strategy
-#: tried — the same round on the highest failing layer only.  Tentative (coordinator 2026-11-11, maintainer: nothing in 1.6
+#: tried — the same round on the highest failing layer only.  Tentative (2026-11-11: nothing in 1.6
 #: may lose a 1.5 capability): when no lighter repair reaches 0 FAIL, the set-aside rounds stand and say so [ASSUMED]
 REPAIR_ROUND_MAX_SHARE = 0.25
 #: the strategies a round is tried with, in order (`_round`)
@@ -128,11 +127,21 @@ ROUND_STRATEGIES = ("all", "top")
 #: mesh-only OVERHANG / OPEN_MESH never occur on a candidate's own slice)
 REPAIRABLE = ("SUPPORT", "ANGLE", "STEP", "DROPPED")
 
+#: 1.9 (D1e): the rounds that may close a gap inside one body run only when the repair leaves at most this many failing
+#: layers — a last spot the keep-out stops (the Voronoi cat at 500 µm: one layer), not a design that fails broadly
+#: (ours [ASSUMED])
+INSIDE_BODY_MAX_FAIL = 2
+
+_register_assumption(Assumption(
+    "INSIDE_BODY_MAX_FAIL", __name__, lambda: INSIDE_BODY_MAX_FAIL, "layers",
+    "a repair that still leaves at most this many failing layers may go on with a support that closes a gap inside "
+    "one body (never between two bodies), when the run has no printable design yet (1.9)", "ours [ASSUMED]", ""))
+
 _register_assumption(Assumption(
     "REPAIR_ROUND_MAX_SHARE", __name__, lambda: REPAIR_ROUND_MAX_SHARE, "× the design's volume",
     "the most one repair round may add before a smaller repair is tried first (the support under one failing layer "
     "only); when nothing smaller holds the design, the larger round is kept and the design's line says so",
-    "work-package brief 2026-11-11 (review F4: the bracket's repair grew it ×2.0 → ×8.55) [ASSUMED]", ""))
+    "ours, 2026-11-11 (the bracket's repair grew it ×2.0 → ×8.55) [ASSUMED]", ""))
 
 
 # --------------------------------------------------------------------------- #
@@ -149,7 +158,7 @@ class Fail:
     feature_id: Optional[str] = None
     reach_um: Optional[float] = None
     ceiling: Optional[str] = None    # 1.8 (F3): SUPPORT — "open" (a ceiling over open space, RULES B-6) | "sealed" (a
-                                     # sealed hollow's ceiling, design rule) | None; the check's fact, never read from words
+                                     # sealed hollow's ceiling) | None; the check's fact, never read from words
 
 
 def fail_layers(result) -> list[int]:
@@ -163,7 +172,7 @@ def fail_layers(result) -> list[int]:
 
 
 def ledge_layers(result) -> list[int]:
-    """v1.6 work-package (item 5, D5): the layers with a ledge WARN — a one-layer jut past one allowed step whose triangle is
+    """v1.6 (D5): the layers with a ledge WARN — a one-layer jut past one allowed step whose triangle is
     within the angle (`slicer.support`'s kind "jut").  The repair holds them like a FAIL: an optimized design carries no
     ledge warning."""
     sup = getattr(result, "support", None)
@@ -174,7 +183,7 @@ def ledge_layers(result) -> list[int]:
 
 def fails_of(result, ledges: bool = False) -> list[Fail]:
     """Every FAIL of the slice's FAIL layers: the SUPPORT spots (with their regions) and the ANGLE / STEP / DROPPED
-    flags (with their feature), in layer order.  v1.6 work-package (item 5): with ``ledges`` also every ledge WARN spot (kind
+    flags (with their feature), in layer order.  v1.6: with ``ledges`` also every ledge WARN spot (kind
     "jut", `ledge_layers`) — repaired like a FAIL one."""
     from ..model import Severity
     ks = set(fail_layers(result))
@@ -345,7 +354,7 @@ def _at_least_under(g, w: float, room, mt: float | None = None):
     the whole shortfall and cut back to `room`, so it widens on the side where `room` is (inward from a rim) and never
     out past it.  A part whose own room is too narrow for that — it is still thinner than the min trace `mt` after the
     cut — is drawn w wide on its own outline, as `_at_least` (1.7.0's rule): left thin, the slicer widens it past the
-    part anyway and the layer keeps failing (wave 2's gate, 2026-11-23: `SYNTH_v170_tilted_bore` lost its design in 5
+    part anyway and the layer keeps failing (a gate run of 2026-11-23: `SYNTH_v170_tilted_bore` lost its design in 5
     of 9 runs of the link matrix, "still fails on 1 layer after 4 repair rounds").  No `room`: `_at_least`."""
     if g is None or g.is_empty:
         return EMPTY
@@ -372,9 +381,15 @@ class KeepOut:
     ``stack.meta["keep_open"]`` (G5's open space, when recorded), the see-through openings (`openings_exclude`) and
     the kept design elements' open part (``stack.meta["keep_open_elements"]``, v1.1 fix round 3)."""
 
-    def __init__(self, stack: SectionStack, profile, *, openings: bool = True) -> None:
+    def __init__(self, stack: SectionStack, profile, *, openings: bool = True, inside_body: bool = False) -> None:
+        """``inside_body`` (1.9, D1e): the keep-out of a repair that may close a gap inside one body — the other
+        bodies ⊕ the joint gap and G5's open space only; the see-through openings and the kept elements' open part
+        are left out (a support there closes them: the design then names the element it loses)."""
         from .envelope import label_bodies
         self.n = stack.n_layers
+        self.inside_body = bool(inside_body)
+        if inside_body:
+            openings = False
         self.extra: list = [None] * self.n
         ko = (stack.meta or {}).get("keep_open")
         if isinstance(ko, (list, tuple)) and len(ko) == self.n:
@@ -382,7 +397,7 @@ class KeepOut:
         # v1.1 fix round 3 (E1): the open part of the design elements the redesign keeps (`openings.redesign`)
         self.elements: list = [None] * self.n
         ke = (stack.meta or {}).get("keep_open_elements")
-        if isinstance(ke, (list, tuple)) and len(ke) == self.n:
+        if isinstance(ke, (list, tuple)) and len(ke) == self.n and not inside_body:
             self.elements = [as_section(g) if g is not None and hasattr(g, "is_empty") and not g.is_empty else None
                              for g in ke]
         self.openings: list = [None] * self.n
@@ -462,13 +477,13 @@ class _Work:
 
     design: list = field(default_factory=list)
     views0: list = field(default_factory=list)
-    #: v1.3 (2026-11-07, design rule): layer k → the printed discs of the slice's drop columns on it (stroke / 2 + ArcR − droplet / 2, as
+    #: v1.3 (2026-11-07): layer k → the printed discs of the slice's drop columns on it (stroke / 2 + ArcR − droplet / 2, as
     #: `slicer.support` counts them), for `_support`
     drops: dict = field(default_factory=dict)
-    #: v1.6 work-package (item 2): layer k → what `_support` added there (its walls, cones and filled holes): the parts holding
+    #: v1.6: layer k → what `_support` added there (its walls, cones and filled holes): the parts holding
     #: it print as a wall / fill, never as a drop column (`envelope.mark_support` → ``meta["no_strut"]``)
     support: dict = field(default_factory=dict)
-    #: 1.8 (E6, design rule): layer k → the last gaps of the slicer's view of layer k (the gaps narrower than one trace it
+    #: 1.8 (E6): layer k → the last gaps of the slicer's view of layer k (the gaps narrower than one trace it
     #: prints over: `SliceLayer.filled_holes` of the slice, then the holes `solid_view` fills after an addition) — the
     #: SUPPORT check takes them out of its spots (`slicer.support._closings`), and so does this repair
     gaps: list = field(default_factory=list)
@@ -542,7 +557,7 @@ def _pockets(new, add, width: float, mt: float, already: list) -> list:
 
 def _roofed_holes(new, above_solid, zone, mt: float, above_gaps=None, d: float = 0.0) -> list:
     """The visible holes of `new` near `zone` that the layer above roofs over (at most ROOF_OPEN_SHARE of each open in
-    `above_solid`) with a bridge: each one is a flat ceiling for the check.  1.8 (E6, design rule; the slicer's rule,
+    `above_solid`) with a bridge: each one is a flat ceiling for the check.  1.8 (E6; the slicer's rule,
     `slicer.support._closings`): the part of the roof that lies in a last gap of the layer above (`above_gaps`: the
     gaps narrower than one trace the slicer prints over there) is what the trace closes by itself, not a roof; a hole
     whose roof is nothing but that gap and material within the step `d` of the hole's own layer is a closing — it
@@ -578,7 +593,7 @@ def _support(w: _Work, f: Fail, delta_of: Callable[[int], float], cancel) -> int
     R = _u([spot.buffer(0.5 * delta_of(k), quad_segs=4).intersection(w.view(k))])
     if R.is_empty:
         R = spot
-    # v1.3 (2026-11-07, design rule): the check counts the printed discs of layer k−1's drops as support, so its spot can be
+    # v1.3 (2026-11-07): the check counts the printed discs of layer k−1's drops as support, so its spot can be
     # only the rim beyond them — a 50 µm cap on a 30 µm sub-trace tube (one drop column, printed 45 µm wide) fails on
     # 45–50 µm alone, and material under that rim alone is a ring of one-trace struts reaching outside the design (out
     # to 62 µm, the bore roofed over).  The repair holds the whole jut beyond layer k−1's SECTION near the spot (the
@@ -597,7 +612,7 @@ def _support(w: _Work, f: Fail, delta_of: Callable[[int], float], cancel) -> int
     blocked = False
     filled = 0
     struts = 0
-    walls = 0                                          # v1.6 work-package: layers where the support is a wall (gusset)
+    walls = 0                                          # v1.6: layers where the support is a wall (gusset)
     wall_prev = None
     curtain = EMPTY                                    # struts that continue straight down (never eroded again: a
     for j in range(k - 1, -1, -1):                     # strut that shrinks and re-widens reads as a leaning column)
@@ -615,7 +630,7 @@ def _support(w: _Work, f: Fail, delta_of: Callable[[int], float], cancel) -> int
             near = cone_r.buffer(d, quad_segs=QUAD)
             ab = _clip(above, near.bounds, d)
             er = ab.buffer(-d, quad_segs=QUAD).intersection(near)
-            # v1.6 work-package (user/process Q4, item 3): under a slender ledge the support is ONE wall as wide as the ledge,
+            # v1.6: under a slender ledge the support is ONE wall as wide as the ledge,
             # rising at the angle from the nearest material (its sides vertical), not a cone that also closes in from
             # its sides and thins to a ring of one-trace struts (the bracket's arm)
             if not below.is_empty:
@@ -674,7 +689,7 @@ def _support(w: _Work, f: Fail, delta_of: Callable[[int], float], cancel) -> int
             break
         add = _simplify_inside(add, eps)
         w.add(j, add)
-        w.support[j] = _u([w.support.get(j), add])     # v1.6 work-package: support material (prints as a wall / fill)
+        w.support[j] = _u([w.support.get(j), add])     # v1.6: support material (prints as a wall / fill)
         n_lay += 1
         R = add
         curtain = _carried(new_curtain)
@@ -698,7 +713,7 @@ def _carried(curtain):
     """The struts `_support` carries to the next layer down: `curtain` as it is — unless it floods, holding more than
     CURTAIN_FLOOD_FACTOR × the coordinates of its shape (`_no_collinear`); then its shape alone.  Each layer's
     difference against the part beside the struts, whose edge they share, adds points along that edge — ×1.17 a layer,
-    138 → 550,000 coordinates over 50 layers and +1.3 GB in one walk on the tilted bore at 300 / 439 µm (ours, work-package).
+    138 → 550,000 coordinates over 50 layers and +1.3 GB in one walk on the tilted bore at 300 / 439 µm (ours).
     Below the factor the walk is the old one, bit for bit (dropping the points at once moves a 0.3 µm² sliver of an
     addition on that bore: test_v17_r)."""
     if curtain is None or curtain.is_empty:
@@ -849,7 +864,7 @@ def local_spots(w: _Work, layers, lim_of: Callable[[int], float]) -> list[Fail]:
             continue
         O = _diff(S, B.buffer(lim * 1.02, quad_segs=QUAD))
         gk = w.gaps[k] if w.gaps and k < len(w.gaps) else None
-        if gk is not None and not gk.is_empty and not O.is_empty:     # 1.8 (E6, design rule): the last gaps the trace
+        if gk is not None and not gk.is_empty and not O.is_empty:     # 1.8 (E6): the last gaps the trace
             O = _diff(O, gk)                                          # closes by itself are no spot (`_closings`)
         if O.is_empty:
             continue
@@ -944,7 +959,7 @@ def _views_of(result, n: int, mt: float) -> list:
 
 
 def _gaps_of(result, n: int) -> list:
-    """1.8 (E6, design rule): layer k → the gaps narrower than one trace the slicer printed over on layer k of `result`
+    """1.8 (E6): layer k → the gaps narrower than one trace the slicer printed over on layer k of `result`
     (`SliceLayer.filled_holes`: holes, and rings round an island of the same body) — the last gaps of closings."""
     out = []
     for k in range(n):
@@ -955,7 +970,7 @@ def _gaps_of(result, n: int) -> list:
 
 
 def _drop_discs_of(result, droplet_mm: float) -> dict:
-    """v1.3 (2026-11-07, design rule): layer k → the union of the printed discs of the slice's drop columns on layer k (ArcR +
+    """v1.3 (2026-11-07): layer k → the union of the printed discs of the slice's drop columns on layer k (ArcR +
     droplet / 2 around each column centre, as `slicer.support` counts them as support for the layer above)."""
     out: dict = {}
     try:
@@ -966,7 +981,7 @@ def _drop_discs_of(result, droplet_mm: float) -> dict:
     for c in cols:
         for (k, x, y) in getattr(c, "centers", ()):
             per.setdefault(int(k), []).append(Point(float(x), float(y)).buffer(        # v1.6 M1 (was ArcR + d/2)
-                printed_arc_radius_mm(c.radius_at(k) if hasattr(c, 'radius_at') else c.radius_mm,   # work-package
+                printed_arc_radius_mm(c.radius_at(k) if hasattr(c, 'radius_at') else c.radius_mm,   # 
                                       droplet_mm, getattr(getattr(result.plan, 'profile', None),
                                                                        'arc_stroke_mm', None)),
                                                                               quad_segs=QUAD))
@@ -978,7 +993,7 @@ def _drop_discs_of(result, droplet_mm: float) -> dict:
 def _round(stack: SectionStack, profile, result, angle_deg: float, keep: KeepOut, cancel,
            strategy: str = "all") -> tuple[list, dict, int]:
     """One repair round on `result` (the slice of `stack`): (added geometry per layer, what was done, fails seen).
-    v1.6 work-package (item 4): ``strategy`` "all" repairs every FAIL (and ledge WARN); "top" only those of the highest such
+    v1.6: ``strategy`` "all" repairs every FAIL (and ledge WARN); "top" only those of the highest such
     layer — the next strategy when a round over everything adds more than REPAIR_ROUND_MAX_SHARE (a support from the
     top often holds what fails below it)."""
     from .envelope import step_mm
@@ -1000,7 +1015,7 @@ def _round(stack: SectionStack, profile, result, angle_deg: float, keep: KeepOut
         dz = (z[k] - z[k - 1]) if 0 < k < len(z) else float(stack.layer_height_mm)
         return step_mm(profile, dz, angle_deg=angle_deg, slack=SLACK)
 
-    fails = fails_of(result, ledges=True)              # v1.6 work-package (item 5): the ledge WARNs too
+    fails = fails_of(result, ledges=True)              # v1.6: the ledge WARNs too
     if strategy == "top" and fails:
         hard = [f for f in fails if f.code != "SUPPORT" or f.kind != "jut"]
         k_top = max(f.k for f in (hard or fails))
@@ -1036,6 +1051,7 @@ def _round(stack: SectionStack, profile, result, angle_deg: float, keep: KeepOut
 
     def lim_of(k: int) -> float:
         dz = (z[k] - z[k - 1]) if 0 < k < len(z) else float(stack.layer_height_mm)
+        dz = profile.lean_dz_mm(dz, None)               # SUPPORT's growth (the layer spacing without a growth range)
         return dz / tanc if tanc != math.inf else 0.0
     seen_spots: set = set()
     for _pass in range(LOCAL_PASSES):
@@ -1095,7 +1111,7 @@ def _apply(stack: SectionStack, adds: list, profile=None, support: Optional[dict
     if not changed:
         return stack
     out = derive(stack, sections=secs)
-    if support and profile is not None:               # v1.6 work-package (item 2): the support prints as a wall / fill
+    if support and profile is not None:               # v1.6: the support prints as a wall / fill
         from .envelope import mark_support
         mark_support(stack, out, profile, adds=[support.get(k) for k in range(out.n_layers)])
     return out
@@ -1127,7 +1143,7 @@ def _lines(did: dict, angle_deg: float, crit: float) -> list[str]:
                 "jut": "a ledge (a warning: it juts past one allowed step in one layer)"}.get(r["kind"], "an overhang")
         if r.get("holes") and r["kind"] == "flat" and (r.get("reach_um") or 0) > 0:
             what = "a flat ceiling over a hole"
-        # v1.6 work-package (user/process Q4, item 3): a wall where one holds; a cone or a filled volume says so
+        # v1.6: a wall where one holds; a cone or a filled volume says so
         wall = r.get("walls", 0) > 0 and r.get("walls", 0) >= r["layers"] / 2.0
         how = (f" — held by a wall as wide as the ledge, rising at {angle_deg:g}° from the part down to layer {r['to']}"
                if wall else
@@ -1156,9 +1172,19 @@ def _lines(did: dict, angle_deg: float, crit: float) -> list[str]:
 
 def repair_until_printable(stack: SectionStack, profile, result, *, intent: str = "preserve",
                            max_rounds: int = MAX_ROUNDS, cancel=None, allow_removal: bool = False,
-                           slice_fn: Optional[Callable] = None) -> tuple[SectionStack, list[OpReport], Any]:
+                           slice_fn: Optional[Callable] = None, close_inside_body: bool = False,
+                           info: Optional[dict] = None) -> tuple[SectionStack, list[OpReport], Any]:
     """`repair` plus the final slice: (stack, [OpReport], its SliceResult).  ``slice_fn(stack)`` slices a stack
-    (default `pipeline.slice_sections` with the same profile and cancel)."""
+    (default `pipeline.slice_sections` with the same profile and cancel).
+
+    ``close_inside_body`` (1.9, D1e; off by default): when the rounds leave a FAIL layer (at most INSIDE_BODY_MAX_FAIL
+    of them), up to `max_rounds` more go
+    on from the best of them with a keep-out of the other bodies ⊕ the joint gap (and G5's open space) only — a
+    support may then close a gap inside one body (a see-through opening, a kept hole, bore or room), never one between
+    two bodies.  Kept when it leaves fewer failing layers; its report says so (``params["closed_inside_body"]``: the
+    layers whose support reached into such a gap) and the design's judgement names the element it closes.  ``info``
+    (a dict, optional) gets {"inside_body_s": the seconds those rounds took (the run's clock), "inside_body": True when
+    they are kept}."""
     if slice_fn is None:
         from ..pipeline import slice_sections
 
@@ -1166,40 +1192,48 @@ def repair_until_printable(stack: SectionStack, profile, result, *, intent: str 
             return slice_sections(st, profile, name=result.plan.name, cancel=cancel)
     crit = float(profile.critical_angle_deg)
     fails0 = fail_layers(result)
-    ledges0 = ledge_layers(result)                     # v1.6 work-package (item 5): a ledge WARN is repaired like a FAIL
+    ledges0 = ledge_layers(result)                     # v1.6: a ledge WARN is repaired like a FAIL
     if not fails0 and not ledges0:
         return stack, [], result
     from ..slicer import reuse
-    with reuse.scope():                                # one store for the rounds (docs/v1.8/INCREMENTAL_SLICE.md)
-        return _repair_rounds(stack, profile, result, intent, max_rounds, cancel, slice_fn, crit, fails0, ledges0)
+    with reuse.scope():                                # one store for the rounds (docs/explanation/optimizer.md)
+        return _repair_rounds(stack, profile, result, intent, max_rounds, cancel, slice_fn, crit, fails0, ledges0,
+                              close_inside_body=close_inside_body, info=info)
 
 
 def _repair_rounds(stack: SectionStack, profile, result, intent: str, max_rounds: int, cancel, slice_fn: Callable,
-                   crit: float, fails0: list, ledges0: list) -> tuple[SectionStack, list[OpReport], Any]:
+                   crit: float, fails0: list, ledges0: list, close_inside_body: bool = False,
+                   info: Optional[dict] = None) -> tuple[SectionStack, list[OpReport], Any]:
     """The body of `repair_until_printable` once something fails (split out unchanged to run inside one store)."""
     keep0 = KeepOut(stack, profile)
     v0 = volume_mm3(stack)
 
-    def run(capped: bool) -> dict:
+    def run(capped: bool, base: Optional[dict] = None) -> dict:
         """The rounds: (``capped``) a round over REPAIR_ROUND_MAX_SHARE is set aside and the next strategy tried, else
-        the repair stops there; (not ``capped``) every round over everything, its share recorded (v1.6 work-package)."""
-        keep = keep0
-        cur, res = stack, result
-        lines: list[str] = []
-        history = [len(fails0)]
-        ledge_hist = [len(ledges0)]
+        the repair stops there; (not ``capped``) every round over everything, its share recorded (v1.6).
+        ``base`` (1.9, D1e): go on from that run's result with the keep-out of the other bodies only
+        (``KeepOut(inside_body=True)``) — its lines, history and rounds carried on."""
+        inside = base is not None
+        keep = KeepOut(base["cur"], profile, inside_body=True) if inside else keep0
+        cur, res = (base["cur"], base["res"]) if inside else (stack, result)
+        lines: list[str] = list(base["lines"]) if inside else []
+        history = list(base["history"]) if inside else [len(fails0)]
+        ledge_hist = list(base["ledge_hist"]) if inside else [len(ledges0)]
         angle = crit
-        rounds = 0
+        rounds = int(base["rounds"]) if inside else 0
         stuck = 0
         rolled: list[dict] = []                        # rounds set aside for their volume (capped)
         over: list[dict] = []                          # rounds over the cap that stand (not capped)
-        best = ((len(fails0), len(ledges0)), stack, result, 0, 0)   # v1.1 F1: a later round can undo an earlier one's
+        closed_at: list = []                           # 1.9 (D1e): layers whose support reached into a kept gap
+        best = ((history[-1], ledge_hist[-1]), cur, res, len(lines), rounds) if inside else \
+            ((len(fails0), len(ledges0)), stack, result, 0, 0)   # v1.1 F1: a later round can undo an earlier one's
         # progress (Benchy with its windows kept: FAIL layers 9 → 3 → 3 → 1 → 3) — the round with the fewest FAIL
         # layers (then the fewest ledge WARN layers, v1.6) is kept
+        n_closed_best = 0
         for r in range(max(1, int(max_rounds))):
             _check(cancel)
             if r:                                      # the keep-out of the stack as it is now (the other bodies'
-                keep = KeepOut(cur, profile)           # supports of the last round included)
+                keep = KeepOut(cur, profile, inside_body=inside)   # supports of the last round included)
             nxt = None
             v_cur = volume_mm3(cur)
             for strategy in (ROUND_STRATEGIES if capped else ROUND_STRATEGIES[:1]):
@@ -1222,6 +1256,17 @@ def _repair_rounds(stack: SectionStack, profile, result, intent: str, max_rounds
                          history[-1])
                 break
             rounds += 1
+            if inside:                                 # 1.9 (D1e): where the support went into a gap of its body
+                ko_full = KeepOut(cur, profile)        # (the keep-out the rounds before kept to)
+                for j, a in enumerate(adds):
+                    if a is None or a.is_empty:
+                        continue
+                    z_ = _u([g for g in (ko_full.openings[j], ko_full.elements[j]) if g is not None])
+                    if not z_.is_empty and a.intersects(z_) and a.intersection(z_).area > 1e-10:
+                        closed_at.append(j)
+                if r == 0:
+                    lines.append("the rounds that keep every gap open left a failing layer, so the support may close "
+                                 "a gap inside one body (never one between two bodies)")
             lines += _lines(did, angle, crit)
             res2 = slice_fn(nxt)
             nf = len(fail_layers(res2))
@@ -1235,6 +1280,7 @@ def _repair_rounds(stack: SectionStack, profile, result, intent: str, max_rounds
             cur, res = nxt, res2
             if (nf, nl) < best[0]:
                 best = ((nf, nl), cur, res, len(lines), rounds)
+                n_closed_best = len(closed_at)
             if nf == 0 and nl == 0:
                 break
             stuck = stuck + 1 if (nf, nl) >= (history[-2], ledge_hist[-2]) else 0
@@ -1247,11 +1293,13 @@ def _repair_rounds(stack: SectionStack, profile, result, intent: str, max_rounds
             history.append(best[0][0])
             ledge_hist.append(best[0][1])
             over = [o for o in over if o["round"] <= best[4]]
+            closed_at = closed_at[:n_closed_best]
         return {"cur": cur, "res": res, "lines": lines, "history": history, "ledge_hist": ledge_hist,
                 "angle": angle, "rounds": rounds, "rolled": rolled, "over": over,
-                "added": volume_mm3(cur) - v0 if cur is not stack else 0.0}
+                "added": volume_mm3(cur) - v0 if cur is not stack else 0.0,
+                "closed_at": sorted(set(closed_at)), "inside": inside, "capped": capped}
 
-    # v1.6 work-package (item 4; coordinator 2026-11-11, maintainer: "nothing in 1.6 may lose a 1.5 capability"): the cap is
+    # v1.6 (2026-11-11: nothing in 1.6 may lose a 1.5 capability): the cap is
     # tentative.  The rounds run capped; when a round was set aside and the capped repair leaves a FAIL (or a ledge
     # WARN), or adds more than the set-aside round alone, the rounds run again over everything — and that repair stands
     # when it does better (fewer FAIL / ledge layers, or as few with less added); its line names each round over the cap
@@ -1264,10 +1312,39 @@ def _repair_rounds(stack: SectionStack, profile, result, intent: str, max_rounds
             B = run(False)
             if (B["history"][-1], B["ledge_hist"][-1], B["added"]) < (bad_a[0], bad_a[1], A["added"]):
                 pick = B
-    cur, res, lines = pick["cur"], pick["res"], list(pick["lines"])
-    history, ledge_hist, angle, rounds = pick["history"], pick["ledge_hist"], pick["angle"], pick["rounds"]
     rolled = pick["rolled"] if pick is A else []
     over = pick["over"] if pick is not A else []
+    inside_c = None
+    if close_inside_body and 0 < pick["history"][-1] <= INSIDE_BODY_MAX_FAIL:   # 1.9 (D1e): a last FAIL or two
+        #                                              is left — a support may close a gap inside
+        import time                                    # one body; kept when it leaves fewer failing layers
+        from ..workmeter import clock
+        clk = clock(time.process_time)
+        t0 = clk()
+        try:
+            C = run(True, base=pick)                   # (capped first, then over everything — as the rounds above)
+            if C["rolled"]:
+                bad_c = (C["history"][-1], C["ledge_hist"][-1])
+                if bad_c != (0, 0) or C["added"] > min(rb["share"] for rb in C["rolled"]) * v0:
+                    D = run(False, base=pick)
+                    if (D["history"][-1], D["ledge_hist"][-1], D["added"]) < (bad_c[0], bad_c[1], C["added"]):
+                        C = D
+        finally:
+            if info is not None:
+                info["inside_body_s"] = float(info.get("inside_body_s", 0.0)) + (clk() - t0)
+        if (C["history"][-1], C["ledge_hist"][-1]) < (pick["history"][-1], pick["ledge_hist"][-1]):
+            if info is not None:
+                info["inside_body"] = True
+            if C.get("capped", True):
+                rolled = rolled + list(C["rolled"])
+            else:
+                over = over + list(C["over"])
+            pick = C
+            inside_c = C
+            log.info("repair: a support closing a gap inside one body leaves %d FAIL layer(s) (layers %s)",
+                     C["history"][-1], C["closed_at"])
+    cur, res, lines = pick["cur"], pick["res"], list(pick["lines"])
+    history, ledge_hist, angle, rounds = pick["history"], pick["ledge_hist"], pick["angle"], pick["rounds"]
     for rb in rolled:                                  # said once per round set aside (plain words, ours)
         lines.append(f"Round {rb['round']}: the repair {'on every failing layer' if rb['strategy'] == 'all' else 'on the highest failing layer'}"
                      f" would have added {rb['share']:.0%} of the design's volume, more than the "
@@ -1299,7 +1376,8 @@ def _repair_rounds(stack: SectionStack, profile, result, intent: str, max_rounds
                            "ledge_layers_before": ledge_hist[0], "ledge_layers_after": ledge_hist[-1],
                            "rolled_back": list(rolled), "over_cap": list(over),
                            "keep_out": {"bodies": keep0.nb, "openings_layers": keep0.n_openings,
-                                        "joint_open_space": any(g is not None for g in keep0.extra)}},
+                                        "joint_open_space": any(g is not None for g in keep0.extra)},
+                           **({"closed_inside_body": list(inside_c["closed_at"])} if inside_c is not None else {})},
                    summary=summ, details=lines[:40] + ([f"… {len(lines) - 40} more"] if len(lines) > 40 else []),
                    added_mm3=max(0.0, v1 - v0), removed_mm3=0.0,
                    elements_before={}, elements_after={},

@@ -1,10 +1,9 @@
 """
 ajslice.slicer.widen — features thinner than one trace are WIDENED to one trace, not dropped (v0.6).
 
-process rule (answer to "what should ajslice do with features the chosen size makes thinner than one trace?"):
-"Modify the internal geometry to widen to one trace. adjusting the 3D structure if needed, but maintaining its
-internal pattern (like an infill geometry of sorts). So widen to trace, but maintaining the original shape and gaps
-for the appeal of the trace."
+Features that the chosen size makes thinner than one trace are widened to one trace: the internal geometry changes,
+and the 3D structure if needed, but its internal pattern stays (like an infill geometry) — widened to the trace,
+keeping the original shape and gaps.
 
 What this module does (ours):
 
@@ -26,7 +25,10 @@ What this module does (ours):
    with holes (< 2 droplets, one trace along the centreline): the design opening (widest inscribed circle of the gap)
    vs the printed opening (the gap minus the beads of the paths and the discs of the pillars on that layer);
    a gap whose status gets worse — closed (< the min trace: the spread fills it) or narrowed below the clearance —
-   is counted, and each such layer gets a GAP WARN.  The scale that keeps a gap open at the clearance, with
+   is counted, and each such layer gets a GAP WARN — except that a run of consecutive layers that close the same gaps
+   (no new gap starts closing; nothing else warned of) gets one GAP WARN for the run, on its first layer, the other
+   layers of the run an INFO with their own facts (`_gap_flags`); so does a run of layers that narrow the same gaps
+   below the clearance (a run is of one kind).  The scale that keeps a gap open at the clearance, with
    strokes of width w on both sides at the current size s (both widened to the line width L):
        opening(s') = (gap + w) · s'/s − L ≥ clearance   →   s' ≥ s · (clearance + L) / (gap + w)
    (est.: both sides assumed widened strokes of the gap's neighbours' mean width; ours).
@@ -45,7 +47,9 @@ What this module does (ours):
    paths stay as they are, and every check (CLEARANCE, SUPPORT, the gap check of step 2, …) judges the new traces.
    With widening off (`thin="drop"`) the same walls are only reported: a WARN SUBTRACE per layer, with their width.
    `thin_wall_flags` — no silent loss: a thin wall the centreline search cannot trace, and a sub-trace contour the fast
-   engine could not rebuild (`unrecovered` of step 1), get a WARN SUBTRACE on their layer with area and place.
+   engine could not rebuild (`unrecovered` of step 1), get a WARN SUBTRACE on their layer with area and place; a
+   thin wall whose centreline search stopped with an error (the Voronoi diagram raised) gets one naming its section
+   and the error, whatever its size.
 5. v1.1 `thin_wall_clearance_flags(plan)` — CLEARANCE for the traces of step 4 where the existing rule cannot see
    them: that rule represents a feature with outline paths by its outlines, and a trace lies outside them (Benchy at
    500 µm: hull arms traced 13.6 µm from the cabin's walls at 300, unflagged); and a trace against the other paths of
@@ -69,7 +73,7 @@ import shapely
 from shapely.geometry import LineString, Polygon
 from shapely.ops import unary_union
 
-from ..model import Flag, ProcessProfile, Severity, printed_arc_radius_mm
+from ..model import Flag, ProcessProfile, Severity, check_layer_count, deposit_mm, printed_arc_radius_mm
 from ..progress import poll
 from . import reuse
 
@@ -81,9 +85,9 @@ _STATUS_RANK = {"ok": 0, "narrow": 1, "closed": 2}
 
 
 def _union(geoms):
-    """`unary_union(geoms)`, robust to a GEOS TopologyException (FOLLOWUPS_v1.7a row D: the corner link at 300-LFP /
+    """`unary_union(geoms)`, robust to a GEOS TopologyException (1.7a: the corner link at 300-LFP /
     380 µm, a bead cover with a self-touching part: "side location conflict"): only on that exception are the parts
-    put on the 0.1 µm grid work-package uses for the same failure (`optimize.pins.SNAP_MM`), the grid itself not kept, and
+    put on the 0.1 µm grid uses for the same failure (`optimize.pins.SNAP_MM`), the grid itself not kept, and
     unioned again.  Where the union works nothing changes."""
     geoms = list(geoms)
     try:
@@ -97,7 +101,7 @@ class GridRetryFailed(shapely.errors.GEOSException):
 
 
 def _retry_on_grid(first: Exception, retry):
-    """`retry()` (the grid step of `_union` / `_uncovered`); when it fails too (FOLLOWUPS_v1.7a row Y: its own
+    """`retry()` (the grid step of `_union` / `_uncovered`); when it fails too (1.7a: its own
     `make_valid` / `union_all` / `set_precision` / difference raise), ONE GEOS error on one line naming both failures,
     raised from the second — the optimizer's design-level catch then names the design a defect with that reason (A2)."""
     try:
@@ -112,8 +116,8 @@ def _retry_on_grid(first: Exception, retry):
 
 #: the 0.1 µm grid of `_on_grid`, mm.  The same value as `optimize.pins.SNAP_MM` (a test holds the two equal), written
 #: here and not imported: a slice must not depend on the optimizer's files (the cache's slice key reads the slicer's
-#: sources; importing `optimize.pins` made every slice stale on any change to the pins — test_v17_t1, found by the
-#: wave 2 gate's middle tier, 2026-11-23)
+#: sources; importing `optimize.pins` made every slice stale on any change to the pins — test_v17_t1, found by a
+#: gate run's middle tier, 2026-11-23)
 GRID_MM = 1e-4
 
 
@@ -310,13 +314,13 @@ def widened_flags(layers: list, profile: ProcessProfile) -> list[Flag]:
             bits.append(f"{len(tw)} thin wall(s) of a wider section ({_width_range(tw, True)} wide, "
                         f"{sum(p.area for p in tw) * 1e6:,.0f} µm² that no other path reaches) print as one {lw:g} µm "
                         "trace along their middle — wider than designed, same layout")
-        # (process rule; v1.6 work-package follow-up: the decision stays here, not in the flag's own text)
+        # (v1.6 follow-up: the decision stays here, not in the flag's own text)
         out.append(Flag(Severity.INFO, "WIDENED", f"k={L.k}: " + "; ".join(bits), k=L.k, xy_mm=_place(ws or tw)))
     return out
 
 
 # --------------------------------------------------------------------------- #
-# v1.1 (process rule "fix in 1.1", QA2 defect 16): thin walls of a WIDER section (module doc, step 4)
+# v1.1: thin walls of a WIDER section (module doc, step 4)
 # --------------------------------------------------------------------------- #
 #: a part of a section that no bead or drop covers is a THIN WALL when (all [ASSUMED], ours):
 #:  * it is no wider than one printed line (widest inscribed circle ≤ the line width);
@@ -328,8 +332,8 @@ def widened_flags(layers: list, profile: ProcessProfile) -> list[Flag]:
 #:    wider than its pillar drop all round) is ≈ ½ the deposit's edge and ½ the contour: the print's own resolution
 #:    and the strut rule's choice, left as they are;
 #:  * it has a centreline (`classify.wall_centrelines`: at least droplet / 2 long after the tip trim);
-#:  * its section is not a strut: classify prints a strut as ONE drop per layer whatever its section (process rule,
-#:    "assume point wise particle drops"; blind b04: a 10° strut's 230 µm section is still one Arc per layer), and the
+#:  * its section is not a strut: classify prints a strut as ONE drop per layer whatever its section
+#:    (point-wise particle drops; blind b04: a 10° strut's 230 µm section is still one Arc per layer), and the
 #:    drop column is its print — a section with no path of its own and a pillar drop on it is left as it is;
 #:  * it is at least THIN_WALL_MIN_WIDTH_DROPLETS droplets wide at its widest, or its centreline is at least one line
 #:    width long — a smaller nub next to a printed bead (Benchy: 52 µm², 3.7 µm wide) is below the print's resolution:
@@ -340,7 +344,7 @@ THIN_WALL_MIN_WIDTH_DROPLETS = 0.25
 #: a thin wall (first three tests) with no centreline (the medial-axis search failed) is reported as NOT printed when
 #: its long side is at least this many line widths (shorter: a tab smaller than a bead) [ASSUMED] (ours)
 THIN_WALL_LOST_MIN_LINES = 2.0
-#: FOLLOWUPS_v1.7a row Q (P-9, never dropped silently): a layer whose sections are left under no bead or drop — the
+#: 1.7a (P-9, never dropped silently): a layer whose sections are left under no bead or drop — the
 #: uncovered pieces `thin_wall_pieces` does not take (no thin wall, not lost: e.g. gear teeth narrower than one line
 #: outside the inset outline, wedge-shaped) — by at least this share of their area gets a WARN SUBTRACE with the area
 #: and the place.  The pieces cannot be told from the rounded corners a bead leaves at a sharp tip by their shape (both
@@ -350,7 +354,7 @@ THIN_WALL_LOST_MIN_LINES = 2.0
 UNCOVERED_WARN_SHARE = 0.10
 #: a piece counts toward that share only when it is a feature, not the bead's own edge: its mean width (`strip_width`)
 #: is at least this many droplet diameters (15 µm at preset 300).  The gear's teeth are ≈21 µm; the strips a bead leaves
-#: along an edge are ≈3–8 µm (window wall, bracket, arch; ours) [ASSUMED, to confirm with maintainer]
+#: along an edge are ≈3–8 µm (window wall, bracket, arch; ours) [ASSUMED, for the maintainer to confirm]
 UNCOVERED_MIN_WIDTH_DROPLETS = 0.5
 _SECTION_ID = re.compile(r"^[A-Za-z]+(\d+)_(\d+)(?:_|$)")      # = rules.constraints._SLICER_PATH_ID
 
@@ -361,6 +365,7 @@ class ThinWallPiece:
     section: int            # index of the section in SliceLayer.polygons
     poly: Polygon           # the part of the section no bead / drop covers
     lines: list             # its centreline(s) (one trace each; empty = not traced)
+    failed: str = ""        # the centreline search raised: its error ("Name: first line"), else ""
 
 
 def thin_wall_pieces(L, paths: list, cols: list, profile: ProcessProfile,
@@ -438,12 +443,23 @@ def thin_wall_pieces(L, paths: list, cols: list, profile: ProcessProfile,
                 #                                       droplet / 2, so no centreline (`_medial_paths` drops it)
             key = shapely.to_wkb(q, output_dimension=2)
             cl = cache.get(key) if cache is not None else None
+            failed = (cache.get((key, "failed"), "") if cache is not None else "") if cl is not None else ""
             if cl is None:                            # identical pieces repeat on the layers of a prismatic part
                 thin = 2.0 * q.area / q.length < d
-                cl = wall_centrelines(q, d, line_width_mm=lw, max_points=SUBDROPLET_MAX_POINTS if thin else 3000)
+                errs: list = []
+                cl = wall_centrelines(q, d, line_width_mm=lw, max_points=SUBDROPLET_MAX_POINTS if thin else 3000,
+                                      errors=errs)
                 cl = [v for v in cl if len(v) >= 2]
+                if errs:                              # 1.9: the search raised — said, whatever the piece's size
+                    said = (str(errs[0]).splitlines() or [""])[0]
+                    failed = errs[0].__class__.__name__ + (": " + said if said else "")
                 if cache is not None:
                     cache[key] = cl
+                    if failed:
+                        cache[(key, "failed")] = failed
+            if failed:
+                (walls if cl else lost).append(ThinWallPiece(L.k, i, q, cl, failed))
+                continue
             if cl and mic < THIN_WALL_MIN_WIDTH_DROPLETS * d and sum(LineString(v).length for v in cl) < lw:
                 if left is not None:
                     left.append(q)
@@ -472,7 +488,7 @@ def find_thin_walls(layers: list, paths: list, columns: list, profile: ProcessPr
     cols_k: dict = defaultdict(list)
     for c in columns:
         for (k, x, y) in c.centers:
-            cols_k[k].append((float(x), float(y), float(c.radius_at(k))))     # v1.6 (work-package): per layer
+            cols_k[k].append((float(x), float(y), float(c.radius_at(k))))     # v1.6: per layer
     new: list = []
     n_w = n_lay = n_lost = 0
     area = area_lost = 0.0
@@ -495,7 +511,10 @@ def find_thin_walls(layers: list, paths: list, columns: list, profile: ProcessPr
         L.uncovered_left = left                     # row Q: under no bead or drop, not taken (`thin_wall_flags`)
         L.thin_walls = [w.poly for w in walls]
         L.thin_walls_printed = bool(widen)
-        L.thin_walls_lost = [w.poly for w in lost]
+        L.thin_walls_lost = [w.poly for w in lost if not w.failed]
+        failed = [w for w in walls + lost if w.failed]
+        if failed or getattr(L, "thin_walls_failed", None):     # 1.9: the pieces whose centreline search raised
+            L.thin_walls_failed = failed
         if walls:
             n_lay += 1
             n_w += len(walls)
@@ -560,6 +579,20 @@ def thin_wall_flags(layers: list, profile: ProcessProfile) -> list[Flag]:
                             f"k={L.k}: {len(gone)} thin wall(s) of a wider section ({_width_range(gone, True)} wide, "
                             f"{sum(p.area for p in gone) * 1e6:,.0f} µm²) have no centreline to trace and are NOT "
                             "printed", k=L.k, xy_mm=_place(gone)))
+        by_sec: dict = defaultdict(list)            # 1.9: a centreline search that raised is named, section by section
+        for w in getattr(L, "thin_walls_failed", None) or []:
+            by_sec[w.section].append(w)
+        for sec, ws in sorted(by_sec.items()):
+            polys = [w.poly for w in ws]
+            xy = _place(polys)
+            traced = all(w.lines for w in ws)
+            out.append(Flag(Severity.WARN, "SUBTRACE",
+                            f"k={L.k}: the centreline search stopped with an error ({ws[0].failed}) on {len(ws)} thin "
+                            f"wall(s) of section {sec} ({_width_range(polys, True)} wide, "
+                            f"{sum(p.area for p in polys) * 1e6:,.0f} µm², near ({xy[0] * 1000:.0f}, "
+                            f"{xy[1] * 1000:.0f}) µm), a defect of the program: "
+                            + ("traced along a ring rebuilt from its outline only; a branch leaving that ring is NOT "
+                               "printed" if traced else "NOT printed"), k=L.k, xy_mm=xy))
         left = [q for q in (getattr(L, "uncovered_left", None) or [])
                 if strip_width(q) >= UNCOVERED_MIN_WIDTH_DROPLETS * profile.droplet_mm]
         a_left = sum(p.area for p in left)
@@ -663,13 +696,17 @@ def thin_wall_clearance_flags(plan) -> list[Flag]:
     arc radius), clearance (`path_clearance_mm`) and layer-run merging as that check.  A pair it already flags — the
     section's outlines within the clearance of the same feature on that layer — and a designed junction are left to
     it."""
-    from ..rules.constraints import (MAX_PATH_CLEARANCE_FLAGS, _bbox_touch, _path_geom, clearance_text,
-                                     designed_junctions, path_clearance_mm, path_feature_key)
+    from ..rules.constraints import (MAX_PATH_CLEARANCE_FLAGS, _bbox_touch, _path_geom, by_layer_clearance,
+                                     clearance_text, clearance_text_all, designed_junctions, path_clearance_mm,
+                                     path_feature_key)
     kset = {pf.k for pf in plan.paths if _TRACE_ID.match(pf.id or "") and int(_TRACE_ID.match(pf.id).group(1)) == pf.k}
     if not kset:
         return []
     p = plan.profile
     clr, clr_txt = path_clearance_mm(plan), clearance_text(plan)
+    per_k = by_layer_clearance(plan)               # switch on: the clearance at each layer's stack height
+    if per_k:
+        clr_txt = clearance_text_all(plan)
     hw = p.line_width_mm / 2.0
     step, eps = p.droplet_mm / 4.0, 1e-4
     designed = designed_junctions(plan)
@@ -682,7 +719,7 @@ def thin_wall_clearance_flags(plan) -> list[Flag]:
     for c in plan.columns:
         for (k, x, y) in c.centers:
             if k in kset:
-                cols_by_k[k].append((c.id, float(x), float(y), float(c.radius_at(k))))   # v1.6 (work-package)
+                cols_by_k[k].append((c.id, float(x), float(y), float(c.radius_at(k))))   # v1.6
 
     def rep(mem, geo):
         outl = [m for m in mem if m.kind == "outline"]
@@ -692,6 +729,8 @@ def thin_wall_clearance_flags(plan) -> list[Flag]:
     active: list = []
     for k in sorted(kset):
         poll()  # a stop point per layer: the user's stop only
+        if per_k:
+            clr = path_clearance_mm(plan, k)
         geo = {id(pf): _path_geom(pf) for pf in by_k[k]}
         bufs: dict = {}                               # this layer's centrelines grown by the reach (`_design_gap`)
         groups: dict = defaultdict(list)
@@ -798,10 +837,11 @@ def thin_wall_clearance_flags(plan) -> list[Flag]:
         what = "–".join(sorted(R["kinds"]))
         span = (f"on {R['n']} layer(s) k={R['k0']}–{R['k_last']}" if R["n"] > 1 else "on this layer only")
         flags.append(Flag(Severity.WARN, "CLEARANCE",
-                          f"{ids[0]}–{ids[1]}: {what} edge gap {R['gap0'] * 1000:.0f} µm < {clr_txt} "
+                          f"{ids[0]}–{ids[1]}: {what} edge gap {R['gap0'] * 1000:.0f} µm < "
+                          f"{clearance_text(plan, R['k0']) if per_k else clr_txt} "
                           f"at k={R['k0']} (overspray fuse risk); closest {R['gap_min'] * 1000:.0f} µm at "
                           f"k={R['k_min']}, {span} (edge gap (ours): bead = line width {p.line_width_mm * 1000:g} µm, "
-                          f"pillar = its printed drop)",                    # v1.6 work-package, as rules.constraints
+                          f"pillar = its printed drop)",                    # v1.6, as rules.constraints
                           k=R["k0"], xy_mm=R["xy"], feature_id=ids[0], feature_ids=ids))
     if len(runs) > MAX_PATH_CLEARANCE_FLAGS:
         rest = runs[MAX_PATH_CLEARANCE_FLAGS:]
@@ -850,7 +890,7 @@ def _needed(w_gap: float, w_stroke: float, profile: ProcessProfile, intrusion: O
     traces each hole's outline ON the hole contour, so the beads reach `intrusion` (default L: L/2 from each side)
     into the gap, independent of the size → (clearance + intrusion) / gap (est., ours)."""
     c, lw = (profile.clearance_mm if clearance_mm is None else clearance_mm), profile.line_width_mm
-    if w_stroke < 2.0 * profile.droplet_mm:
+    if w_stroke < 2.0 * deposit_mm(profile):            # the wall rule's deposit size (`model.deposit_mm`)
         return (c + lw) / (w_gap + w_stroke) if (w_gap + w_stroke) > 0 else None
     intr = lw if intrusion is None else intrusion
     return (c + intr) / w_gap if w_gap > 0 else None
@@ -870,6 +910,9 @@ class GapLayer:
     needs: list = field(default_factory=list, repr=False)   # [(factor, gap area mm²)] of the flagged gaps
     merged: int = 0                        # widened features merged (their traces overlap) on this layer
     regions: int = 0
+    filled_gaps: list = field(default_factory=list, repr=False)   # the gaps printed over (polygons, mm)
+    stroke_gaps: list = field(default_factory=list, repr=False)   # the gaps the one-trace strokes close (polygons, mm)
+    narrow_gaps: list = field(default_factory=list, repr=False)   # the gaps narrowed below the clearance (polygons, mm)
 
 
 @dataclass
@@ -904,9 +947,10 @@ def _footprint(plan, k: int, paths_by_k: dict, cols_by_k: dict):
     return geoms, lines
 
 
-def _measure_layer(L, plan, paths_by_k: dict, cols_by_k: dict) -> GapLayer:
+def _measure_layer(L, plan, paths_by_k: dict, cols_by_k: dict, c_mm: Optional[float] = None) -> GapLayer:
     p: ProcessProfile = plan.profile
-    c_mm = p.clearance_at_mm(max(1, plan.n_layers))     # v0.7: the clearance for features as tall as the plan
+    if c_mm is None:
+        c_mm = p.clearance_at_mm(max(1, plan.n_layers))     # v0.7: the clearance for features as tall as the plan
     noise = (p.droplet_mm * NOISE_SIDE_DROPLETS) ** 2
     parts = [q for q in shapely.get_parts(_union(list(L.polygons))) if q.geom_type == "Polygon"]
     filled = [h for h in (getattr(L, "filled_holes", None) or []) if h.area >= noise]
@@ -939,6 +983,7 @@ def _measure_layer(L, plan, paths_by_k: dict, cols_by_k: dict) -> GapLayer:
         gl.closed += 1
         gl.filled += 1
         gl.closed_share += h.area
+        gl.filled_gaps.append(h)
         w_d = _opening(h)
         # printed over now; once the size opens it, a fill traces its outline ON the contour (beads L/2 into it from
         # each side) — the conservative case, whatever the strokes around it become (est.)
@@ -970,8 +1015,12 @@ def _measure_layer(L, plan, paths_by_k: dict, cols_by_k: dict) -> GapLayer:
                 continue
             gl.closed += s_p == "closed"
             gl.narrow += s_p == "narrow"
+            if s_p == "closed":
+                gl.stroke_gaps.append(h)
+            else:
+                gl.narrow_gaps.append(h)
             f = None
-            if ltree is not None and w_part[j] < 2.0 * p.droplet_mm:
+            if ltree is not None and w_part[j] < 2.0 * deposit_mm(p):
                 # the traces' centrelines across the gap's widest point: opening(f) = pitch·f − L ≥ clearance
                 tol = max(math.sqrt(h.area) * 1e-3, 1e-9)
                 ctr = shapely.get_point(shapely.maximum_inscribed_circle(h, tol), 0)
@@ -1014,7 +1063,7 @@ def _thin_with_holes(L, profile: ProcessProfile, clearance_mm: Optional[float] =
     traces each hole outline ON the contour: its bead reaches L/2 into the hole from each side) — the printed traces
     narrow the gaps there even without widening."""
     from .slice import polygon_mrr_dims
-    lim = 2.0 * profile.droplet_mm
+    lim = 2.0 * deposit_mm(profile)
     hole_lim = profile.line_width_mm + (profile.clearance_mm if clearance_mm is None else clearance_mm)
     for q in L.polygons:
         if not q.interiors:
@@ -1042,16 +1091,119 @@ def _layer_signature(L, paths) -> str:
     return h.hexdigest()
 
 
+def _warning_gaps(gl: GapLayer) -> list:
+    """The closed gaps that make a layer's warning: those the one-trace strokes close, and the printed-over ones when
+    they are at least `GAP_LAYER_WARN_SHARE` of the layer (below it they are information, not a warning)."""
+    return list(gl.stroke_gaps) + (list(gl.filled_gaps) if gl.closed_share >= GAP_LAYER_WARN_SHARE else [])
+
+
+def _no_new_gap(before: list, after: list) -> bool:
+    """Every gap of `after` (a layer's warning gaps) continues one of `before` (the layer below's): it overlaps it with
+    positive area (intersecting, not only touching — the body rule of `slice._polygon_bodies`).  A gap that ends is no
+    new gap; a gap that starts is."""
+    if not before or not after:
+        return False
+    A, B = np.array(before, dtype=object), np.array(after, dtype=object)
+    ib, ia = shapely.STRtree(A).query(B, predicate="intersects")
+    if not len(ib):
+        return False
+    keep = ~shapely.touches(B[ib], A[ia])
+    return set(ib[keep].tolist()) == set(range(len(B)))
+
+
+def _closed_only(gl: GapLayer, sev: Severity) -> bool:
+    """A layer whose GAP warning is about closed gaps alone (no gap narrowed below the clearance, no merged lines)."""
+    return sev == Severity.WARN and bool(_warning_gaps(gl)) and not gl.narrow and not gl.merged
+
+
+def _narrowed_only(gl: GapLayer, sev: Severity) -> bool:
+    """A layer whose GAP warning is about gaps narrowed below the clearance alone: no gap the strokes close, the
+    printed-over ones under `GAP_LAYER_WARN_SHARE` of the layer (information), no merged lines — and every narrowed gap
+    known by its outline."""
+    return (sev == Severity.WARN and gl.narrow > 0 and len(gl.narrow_gaps) == gl.narrow and not _warning_gaps(gl)
+            and not gl.merged)
+
+
+def _run_kind(gl: GapLayer, sev: Severity) -> Optional[str]:
+    """What a layer's warning is about when it may be part of a run: "closed" or "narrow"; None for any other layer
+    (an INFO, a layer that both closes and narrows gaps, merged lines)."""
+    if _closed_only(gl, sev):
+        return "closed"
+    if _narrowed_only(gl, sev):
+        return "narrow"
+    return None
+
+
+def _run_gaps(gl: GapLayer, kind: str) -> list:
+    """The gaps a run of `kind` follows from layer to layer."""
+    return _warning_gaps(gl) if kind == "closed" else list(gl.narrow_gaps)
+
+
+def _layer_text(gl: GapLayer, sev: Severity, facts: str) -> str:
+    """A layer's own GAP line: its facts, the verdict on a warning, the size that keeps its gaps open."""
+    return (facts + (" — the pattern is not kept" if sev == Severity.WARN else "")
+            + (f"; ×{gl.keep_factor:.3g} this size keeps them open (est., ours)" if gl.keep_factor else ""))
+
+
+def _gap_flags(found: list) -> list[Flag]:
+    """The GAP flags of the layers with a finding (`found`: (GapLayer, severity, facts), in layer order).  A run of
+    consecutive layers on which no new gap closes (`_warning_gaps`, `_no_new_gap`) and that warn of nothing else gets
+    ONE warning, on its first layer, naming the run's layers; each other layer of the run keeps its own line as an
+    INFO (the facts stay in the plan).  The same holds for a run of layers that narrow the same gaps below the
+    clearance and warn of nothing else (`_narrowed_only`).  A run is of one kind: a layer that both closes and narrows
+    gaps warns on its own, and a gap that narrows on one layer and closes on the next (or the reverse) starts a new
+    warning, since its warning says something new.  Every flag of such a run carries, as facts, the run's first and last layer (``ajslice_gap_run``) and
+    the warning its layer would have on its own (``ajslice_layer_warning``) — what reads a layer's gap verdict one
+    layer at a time (`optimize.elements.fold_gaps`, `optimize.find_size.designed_check`) reads them, never the text.
+    Any other layer: its own flag, as before."""
+    out: list[Flag] = []
+    i, n = 0, len(found)
+    while i < n:
+        gl, sev, facts = found[i]
+        j = i
+        kind = _run_kind(gl, sev)
+        if kind is not None:
+            while (j + 1 < n and found[j + 1][0].k == found[j][0].k + 1
+                   and _run_kind(found[j + 1][0], found[j + 1][1]) == kind
+                   and _no_new_gap(_run_gaps(found[j][0], kind), _run_gaps(found[j + 1][0], kind))):
+                j += 1
+        if j == i:
+            out.append(Flag(sev, "GAP", _layer_text(gl, sev, facts), k=gl.k, xy_mm=gl.worst_xy))
+            i += 1
+            continue
+        k0, k1 = gl.k, found[j][0].k
+        factor = max((g.keep_factor for g, _, _ in found[i:j + 1] if g.keep_factor), default=None)
+        same, verb = (("close", "closes") if kind == "closed" else ("narrow below the clearance", "narrows"))
+        for m, (g, s, f) in enumerate(found[i:j + 1]):
+            if m == 0:
+                text = (f + f" — the pattern is not kept on layers {k0}–{k1} (the same gaps {same} on each, no new one: "
+                        "one warning for the run)" + (f"; ×{factor:.3g} this size keeps them open (est., ours)"
+                                                       if factor else ""))
+                flag = Flag(Severity.WARN, "GAP", text, k=g.k, xy_mm=g.worst_xy)
+            else:
+                text = (f + f" — no new gap {verb} here (layers {k0}–{k1}: one warning, on layer {k0})"
+                        + (f"; ×{g.keep_factor:.3g} this size keeps them open (est., ours)" if g.keep_factor else ""))
+                flag = Flag(Severity.INFO, "GAP", text, k=g.k, xy_mm=g.worst_xy)
+            flag.ajslice_gap_run = (k0, k1)
+            flag.ajslice_layer_warning = _layer_text(g, s, f)
+            out.append(flag)
+        i = j + 1
+    return out
+
+
 def check_gaps(plan) -> tuple[GapReport, list[Flag]]:
     """GAP check of the layers with widened features or printed-over holes (module doc).  Identical layers (same
     sections, same paths) are measured once."""
+    from ..rules.constraints import by_layer_clearance, path_clearance_mm
     p: ProcessProfile = plan.profile
     rep = GapReport()
     flags: list[Flag] = []
     c_mm = p.clearance_at_mm(max(1, plan.n_layers))
+    per_k = by_layer_clearance(plan)                 # switch on: the clearance at each layer's stack height
+    c_of = (lambda k: path_clearance_mm(plan, k)) if per_k else (lambda k: c_mm)
     todo = [L for L in plan.layers if getattr(L, "widened_polygons", None) or getattr(L, "filled_holes", None)
             or (getattr(L, "thin_walls", None) and getattr(L, "thin_walls_printed", False))   # v1.1: their traces
-            or _thin_with_holes(L, p, c_mm)]
+            or _thin_with_holes(L, p, c_of(L.k))]
     if not todo:
         return rep, flags
     ks = {L.k for L in todo}
@@ -1063,18 +1215,22 @@ def check_gaps(plan) -> tuple[GapReport, list[Flag]]:
     for c in plan.columns:
         for (k, x, y) in c.centers:
             if k in ks:
-                cols_by_k[k].append((x, y, c.radius_at(k)))            # v1.6 (work-package): per layer
+                cols_by_k[k].append((x, y, c.radius_at(k)))            # v1.6: per layer
     cache: dict = {}
     lw = p.line_width_mm
     needs_all: list = []
+    found: list = []                     # (GapLayer, severity, the layer's facts) of each layer with a finding
     for L in todo:
         poll()  # a stop point per layer: the user's stop only
         sig = _layer_signature(L, paths_by_k.get(L.k, []))
+        c_k = c_of(L.k)
+        if per_k:                                    # the same layer at another stack height is measured again
+            sig = (sig, c_k)
         g = cache.get(sig)
         if g is None:
-            g = cache[sig] = _measure_layer(L, plan, paths_by_k, cols_by_k)
+            g = cache[sig] = _measure_layer(L, plan, paths_by_k, cols_by_k, c_k if per_k else None)
         gl = GapLayer(L.k, g.checked, g.closed, g.narrow, g.keep_factor, g.worst_xy, g.min_open_um, g.filled,
-                      g.closed_share, g.needs, g.merged, g.regions)
+                      g.closed_share, g.needs, g.merged, g.regions, g.filled_gaps, g.stroke_gaps, g.narrow_gaps)
         rep.layers.append(gl)
         rep.checked += gl.checked
         rep.closed += gl.closed
@@ -1095,14 +1251,12 @@ def check_gaps(plan) -> tuple[GapReport, list[Flag]]:
         if widened_closed:
             bits.append(f"one-trace strokes ({lw * 1000:g} µm) close {widened_closed} more")
         if gl.narrow:
-            bits.append(f"{gl.narrow} narrow below the {c_mm * 1000:.0f} µm clearance"
-                        + (f" (at {plan.n_layers} layers)" if abs(c_mm * 1000 - p.clearance_um) > 1e-6 else ""))
-        flags.append(Flag(sev, "GAP",
-                          f"k={L.k}: " + (f"of the {gl.checked} gap(s) of the pattern here, " if gl.checked else "")
-                          + "; ".join(bits)
-                          + (" — the pattern is not kept" if sev == Severity.WARN else "")
-                          + (f"; ×{gl.keep_factor:.3g} this size keeps them open (est., ours)" if gl.keep_factor else ""),
-                          k=L.k, xy_mm=gl.worst_xy))
+            n_c = check_layer_count(p, plan.n_layers, L.k) if per_k else plan.n_layers
+            bits.append(f"{gl.narrow} narrow below the {c_k * 1000:.0f} µm clearance"
+                        + (f" (at {n_c} layers)" if abs(c_k * 1000 - p.clearance_um) > 1e-6 else ""))
+        found.append((gl, sev, f"k={L.k}: " + (f"of the {gl.checked} gap(s) of the pattern here, " if gl.checked else "")
+                      + "; ".join(bits)))
+    flags += _gap_flags(found)
     rep.merged = sum(g.merged for g in rep.layers)
     rep.keep_factor = _area_quantile(needs_all, KEEP_GAP_AREA_SHARE)
     rep.keep_factor_all = max((f for f, _ in needs_all), default=None)

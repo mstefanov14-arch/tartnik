@@ -1,7 +1,7 @@
 """
-ajslice.optimize.stack — a design as layer sections (`contracts.SectionStack`) and back to a mesh (v1.0, module).
+ajslice.optimize.stack — a design as layer sections (`contracts.SectionStack`) and back to a mesh (v1.0).
 
-The optimizer works on sections because every AJ rule is a layer rule (design specification).
+The optimizer works on sections because every AJ rule is a layer rule (docs/PLAN_v1.0.md §4).
 
 * `stack_from_mesh` — the mesh is repaired, scaled and centred exactly as `pipeline.slice_mesh_obj` does it
   (`io.stl.repair_if_needed` → `io.stl.prepare_mesh`, base at z = 0, XY centred), then cut with the slicer's own
@@ -9,12 +9,12 @@ The optimizer works on sections because every AJ rule is a layer rule (design sp
   base, the same float32 z tolerance).  The cut uses min trace 0: EVERY contour and hole of the design is kept.  The
   min-trace filter, widening and classification happen when `pipeline.slice_sections` slices the stack — the same
   steps, in the same order, as `slice_mesh_obj` (so an unmodified stack slices like the mesh).
-  Size (process rule: "a height of about 500 microns and width of no more than 8mm", a rule of thumb the user
+  Size (about 500 µm tall and at most 8 mm wide, a rule of thumb the user
   decides): a target height or a uniform scale, and with ``max_width_mm`` the factor is capped so the larger XY extent
   is at most that width (uniform: a wide model ends up lower than the target height; `meta["capped_by_width"]`).
 * `stack_to_mesh` — each section extruded over its layer (z_mm ± h/2; runs of identical sections as one prism) and
   the pillars as cylinders of their drops, unioned with manifold3d (`CrossSection` → `extrude`, `batch_boolean`).
-  v1.1 fix round (F2, QA defect 5): the mesh holds the real bodies only — section noise the slicer never prints
+  v1.1 fix round (F2): the mesh holds the real bodies only — section noise the slicer never prints
   (islands under its noise area, holes narrower than a tenth of a trace) is left out before the extrusion, coplanar
   slab faces are merged (`Manifold.simplify` at the section tolerance), noise shells are dropped, and the vertices
   are welded on the float32 grid of a binary STL, so the exported file reopens closed, outward and in one piece per
@@ -233,14 +233,14 @@ class PreparedSource:
     source_extents_mm: tuple = ()
     target_height_mm: Optional[float] = None
     max_width_mm: Optional[float] = None
-    #: v1.3 (item 6): the Z factor when the height is scaled separately (a box with `separate_z`), else None
+    #: v1.3: the Z factor when the height is scaled separately (a box with `separate_z`), else None
     z_factor: Optional[float] = None
-    #: v1.3 (item 6): the box (x, y, z mm; None = no limit on that axis) the size was fitted into, else None
+    #: v1.3: the box (x, y, z mm; None = no limit on that axis) the size was fitted into, else None
     box_mm: Optional[tuple] = None
 
 
 def box_fit(extents, box_mm: Sequence, layer_height_um: float, *, separate_z: bool = False):
-    """v1.3 (item 6): `sizing.fit_box` of a mesh of `extents` (mm, as loaded) into ``box_mm`` = (x, y, z) mm (None = no
+    """v1.3: `sizing.fit_box` of a mesh of `extents` (mm, as loaded) into ``box_mm`` = (x, y, z) mm (None = no
     limit on that axis) — the Size step's *Fit in a box*, with ``separate_z`` its *Scale height separately*.  Returns
     the `sizing.FitResult` (`scale` for X / Y, `z_factor` for Z).  ValueError when no limit is given."""
     from ..sizing import FitBox, fit_box
@@ -278,7 +278,7 @@ def envelope_factor(extents, *, target_height_mm: Optional[float] = None, max_wi
 def prepare_source(mesh, profile, *, target_height_mm: Optional[float] = None, max_width_mm: Optional[float] = None,
                    scale: Optional[float] = None, center_xy: bool = True, box_mm: Optional[Sequence] = None,
                    separate_z: bool = False) -> PreparedSource:
-    """Repair, scale (with the width cap) and centre `mesh` exactly as `pipeline.slice_mesh_obj` does.  v1.3 (item 6):
+    """Repair, scale (with the width cap) and centre `mesh` exactly as `pipeline.slice_mesh_obj` does.  v1.3:
     ``box_mm`` = (x, y, z) mm fits the mesh into that box as the Size step's *Fit in a box* does (`box_fit`; the target
     height, max width and scale are then not used), with ``separate_z`` the height scaled on its own."""
     from ..io.stl import prepare_mesh, repair_if_needed
@@ -290,7 +290,7 @@ def prepare_source(mesh, profile, *, target_height_mm: Optional[float] = None, m
     design = read_design_header(mesh)                 # v1.1 fix round (F2): an STL ajslice exported
     if design is not None and center_xy:
         # its XY frame IS the design's (the .lsp's): re-centring it on its bounding box moved every layer by the
-        # design's own off-centre (QA: (3.6, 2.7) µm on the link pair's solid body)
+        # design's own off-centre ((3.6, 2.7) µm on the link pair's solid body)
         center_xy = False
         notes.append(f"an ajslice design ({design['text']}): its own XY placement is kept")
     try:
@@ -300,7 +300,7 @@ def prepare_source(mesh, profile, *, target_height_mm: Optional[float] = None, m
     src_ext = tuple(float(v) for v in mesh.extents)
     if not src_ext[2] > 1e-12:
         raise ValueError("zero-height mesh (Z extent 0): a flat sheet has no layers")
-    if box_mm is not None:                            # v1.3 (item 6): the Size step's box (+ height scaled separately)
+    if box_mm is not None:                            # v1.3: the Size step's box (+ height scaled separately)
         fit = box_fit(src_ext, box_mm, float(profile.layer_height_um), separate_z=separate_z)
         f, fz = float(fit.scale), float(fit.z_factor)
         ztol = z_tol_layers(mesh, fz, profile.layer_height_mm)
@@ -346,7 +346,7 @@ def stack_from_prepared(src: PreparedSource, profile, *, name: str = "", source:
             "extents_mm": [float(v) for v in m.extents], "repairs": list(src.repairs), "notes": list(src.notes),
             "z_tol_layers": float(src.z_tol_layers), "slice_stats": st, "ops": [],
             "preset": getattr(profile, "preset_label", ""), "layer_height_um": float(profile.layer_height_um)}
-    if getattr(src, "box_mm", None) is not None:      # v1.3 (item 6): fitted into a box (+ Z scaled on its own)
+    if getattr(src, "box_mm", None) is not None:      # v1.3: fitted into a box (+ Z scaled on its own)
         meta["box_mm"] = list(src.box_mm)
         meta["z_scale"] = src.z_factor
     meta.update(_noise_meta(profile))                 # v1.1 fix round (F2): what `stack_to_mesh` may leave out
@@ -411,7 +411,7 @@ CANON_TOL_MM = 1e-9
 #: to a crawl on nearly coincident walls subdivided differently (offset arcs whose chords are nanometres apart)
 MESH_TOL_MM = 1e-5
 #: a stack with more section coordinates than this is meshed at a coarser tolerance (MESH_TOL_COARSE_MM, in turn) until
-#: it fits: user/process manta (1.44 M faces, 250 distinct layers) took 1.76 GB in the manifold union at 10 nm.  The mesh is
+#: it fits: the manta (1.44 M faces, 250 distinct layers) took 1.76 GB in the manifold union at 10 nm.  The mesh is
 #: the 3D view, the heat map and the saved STL; the print plan is sliced from the stack itself (ours; at 1 µm the manta
 #: meshes in 15 s and 578 MB, volume within 0.03 %)
 MESH_MAX_COORDS = 120_000
@@ -514,7 +514,7 @@ def _same(a, b) -> bool:
         return False
 
 
-#: v1.6 work-package: a leaning prism's axis goes through each drop's centre at its own slice plane (see `_pillar_solids`).
+#: v1.6: a leaning prism's axis goes through each drop's centre at its own slice plane (see `_pillar_solids`).
 #: False builds the v1.1 axis (first drop's centre on the bottom slab face to the last one's on the top face) — kept
 #: only so `test_v11_p2` can rebuild the pinch defect its repair (PINCH_GROW_MM) answers; that fixture no longer pinches
 PRISM_THROUGH_DROPS = True
@@ -552,7 +552,7 @@ def _pillar_solids(m3, p, b, n: int, segs: int, grow_mm: float = 0.0, info: Opti
         if c0 == c1 or j - i == 1:
             out.append(m3.Manifold.cylinder(zb - za, r, circular_segments=segs).translate((c0[0], c0[1], za)))
         else:
-            # v1.6 work-package (F3: the SYNTH table's STL reopened with 9 FAIL layers its design does not have): the prism's
+            # v1.6 (F3: the SYNTH table's STL reopened with 9 FAIL layers its design does not have): the prism's
             # axis goes through every drop's centre at its own slice plane (mid-slab) — its end discs half a step
             # beyond the first and last drop, on the slab faces.  It used to run from the first drop's centre on the
             # bottom face to the last one's on the top face, so each re-cut drop sat up to half a step off its centre
@@ -573,7 +573,7 @@ def _pillar_solids(m3, p, b, n: int, segs: int, grow_mm: float = 0.0, info: Opti
     return out
 
 
-#: v1.1 fix round (F2, QA defect 5: the jointed manta's STL was 69.5 MB with 782 zero-volume shells, the link pair's
+#: v1.1 fix round (F2: the jointed manta's STL was 69.5 MB with 782 zero-volume shells, the link pair's
 #: solid body 1 body + 210–292).  What the STL leaves out of a section — only what the slicer itself never prints, so
 #: a reopened design slices the same (ours):
 #: * an island smaller than the slicer's own noise area, (droplet × `slicer.widen.NOISE_SIDE_DROPLETS`)² (1 µm² at a
@@ -584,14 +584,14 @@ def _pillar_solids(m3, p, b, n: int, segs: int, grow_mm: float = 0.0, info: Opti
 #:   width.  The link pair's fused links had 2 such holes per layer (≈ 7 nm², and 14 of 0.3–1.4 µm), each an inward
 #:   void shell in the STL [ASSUMED share, ours].
 HOLE_FILL_TRACE_SHARE = 0.1
-#: the droplet / printed line width used for those limits when neither a profile nor the stack's meta gives them: user/process
+#: the droplet / printed line width used for those limits when neither a profile nor the stack's meta gives them: the
 #: presets 300 and 300-LFP both print a 30 µm droplet; 56.3 µm is 300-LFP's line [ASSUMED fallback for old stacks]
 DEFAULT_DROPLET_UM = 30.0
 DEFAULT_LINE_WIDTH_UM = 56.3
 #: `Manifold.simplify` tolerance after the union, mm: no surface moves by more than this — coplanar slab faces merge,
 #: collinear seams and sub-nanometre edges collapse; the section tolerance in use, between this and MESH_TOL_MM (ours)
 MESH_MERGE_TOL_MM = 1e-6
-#: v1.1 fix round 2 (F3, QA2 defect 2: Benchy's 300 solid #1 reopened with a FAIL at layer 203).  The slicer joins the
+#: v1.1 fix round 2 (F3: Benchy's 300 solid #1 reopened with a FAIL at layer 203).  The slicer joins the
 #: cut points of a mesh that round to the same 10 nm cell (trimesh `tol_path.merge_digits` = 5) before it builds its
 #: loops.  Two walls of one section closer than that — a hairline crack or spike the repair's offsets leave, 3.5 nm
 #: wide and 0.6 µm long twice on that design's layer 204 — become one point, the loops cross, and the re-cut layer came
@@ -605,7 +605,7 @@ MESH_HAIRLINE_MM = 2.5e-5
 MESH_MIN_EDGE_MM = 2e-5
 #: a part of a section no larger than this many printed lines across (its bounding box) is meshed at MESH_TOL_MM
 #: whatever the coarse tolerance: the slicer prints a compact part as a drop column and checks the lean of its centre
-#: layer to layer, and a simplified small blob moves its centre by more than the 2 % slack of the step (user/process LFP
+#: layer to layer, and a simplified small blob moves its centre by more than the 2 % slack of the step (the LFP
 #: jointed manta at 1 µm: columns P001 / P005 FAILed ANGLE at 52.0–54.9° < 55° on 9 layers) (ours)
 SMALL_PART_LINES = 4.0
 #: the stronger radii a layer is rebuilt with when its re-cut still comes back wrong (`verified_mesh`'s repair; each
@@ -614,13 +614,13 @@ MESH_REPAIR_HAIRLINE_MM = (2.5e-4, 1e-3)
 #: v1.1 P2 (the truss tower's preserve candidate: its STL refused "not closed", 17 edges used by 4 faces).  A leaning
 #: strut's prism (`_pillar_solids`: the hull of its first and last drop) has exactly the drop's disc as its
 #: cross-section once on every layer (until v1.6 at z = za + m·h·n/(n−1), drop m of n, the truss's 89-drop struts every
-#: 2.023 µm; since v1.6 work-package at the layer's own slice plane).  Where the layer's section, or a void in it, runs along
+#: 2.023 µm; since v1.6 at the layer's own slice plane).  Where the layer's section, or a void in it, runs along
 #: that same disc, the prism's
 #: side faces and the section's walls cross in one line at all 24 corners at once; the manifold union resolves the tie
 #: with coincident vertices (1,659 pairs on the truss), and the weld onto the STL grid joins them into pinch edges.  A
 #: mesh that has such an edge is rebuilt with every leaning prism this much wider (more material, never less; 1/1100 of
 #: a 56 µm trace), once per step listed here, until none is left; a mesh without one is never rebuilt.  One step: on
-#: the truss at user/process 300 (11 pinch edges, 3 left at 50 nm and at 100 nm alike) a second rebuild only cost time, and
+#: the truss at the 300 (11 pinch edges, 3 left at 50 nm and at 100 nm alike) a second rebuild only cost time, and
 #: `verified_mesh`'s stronger hairlines close those (ours)
 PINCH_GROW_MM = (5e-5,)
 _MITRE = {"join_style": "mitre", "mitre_limit": 10.0}
@@ -636,8 +636,9 @@ _DESIGN_HEADER_RE = re.compile(r"^ajslice (\S+) optimized design ?(.*)$")
 
 def _noise_meta(profile) -> dict:
     """The droplet and line width of the profile a stack was cut for (µm) — `stack_to_mesh`'s noise limits."""
+    from ..model import record_key
     out = {}
-    for key, attr in (("droplet_um", "droplet_um"), ("line_width_um", "line_width_um")):
+    for key, attr in ((record_key("arc_diameter_um"), "arc_diameter_um"), ("line_width_um", "line_width_um")):
         try:
             v = float(getattr(profile, attr))
             if math.isfinite(v) and v > 0:
@@ -648,20 +649,21 @@ def _noise_meta(profile) -> dict:
 
 
 def noise_limits(stack: Optional[SectionStack] = None, profile=None) -> dict:
-    """{"noise_area_mm2", "hole_width_mm", "droplet_um", "line_width_um", "basis"} — what the exported mesh leaves out
-    (see HOLE_FILL_TRACE_SHARE): from the profile, else the stack's meta, else user/process 30 µm droplet [ASSUMED]."""
+    """{"noise_area_mm2", "hole_width_mm", "arc_diameter_um", "line_width_um", "basis"} — what the exported mesh leaves out
+    (see HOLE_FILL_TRACE_SHARE): from the profile, else the stack's meta, else the usual 30 µm droplet [ASSUMED]."""
+    from ..model import read_record_value
     from ..slicer.widen import NOISE_SIDE_DROPLETS
     src = _noise_meta(profile) if profile is not None else {}
     basis = "profile" if src else ""
     meta = (getattr(stack, "meta", None) or {}) if stack is not None else {}
-    if not src and meta.get("droplet_um"):
-        src = {"droplet_um": float(meta["droplet_um"]), "line_width_um": float(meta.get("line_width_um")
-                                                                               or DEFAULT_LINE_WIDTH_UM)}
+    if not src and read_record_value(meta, "arc_diameter_um"):        # the meta's key: the record's (an earlier name)
+        src = {"arc_diameter_um": float(read_record_value(meta, "arc_diameter_um")),
+               "line_width_um": float(meta.get("line_width_um") or DEFAULT_LINE_WIDTH_UM)}
         basis = "stack meta"
-    d_um = float(src.get("droplet_um") or DEFAULT_DROPLET_UM)
+    d_um = float(read_record_value(src, "arc_diameter_um") or DEFAULT_DROPLET_UM)
     w_um = float(src.get("line_width_um") or DEFAULT_LINE_WIDTH_UM)
     out = {"noise_area_mm2": (d_um / 1000.0 * NOISE_SIDE_DROPLETS) ** 2,
-           "hole_width_mm": HOLE_FILL_TRACE_SHARE * w_um / 1000.0, "droplet_um": d_um, "line_width_um": w_um,
+           "hole_width_mm": HOLE_FILL_TRACE_SHARE * w_um / 1000.0, "arc_diameter_um": d_um, "line_width_um": w_um,
            "basis": basis or "default [ASSUMED]"}
     try:                                               # 1.7a row E: cavities the slicer prints over (profile only)
         mt = float(getattr(profile, "min_trace_um")) if profile is not None else 0.0
@@ -786,7 +788,7 @@ def step_safe(g, design, below, below_design, step_mm: float):
     """`g` (a simplified section) without what sticks out farther than `step_mm` from `below` (the simplified layer
     under it, already step-safe) where the design (`design` over `below_design`) does not stick out — v1.1 fix round 2
     (F3).  An optimized design keeps its steps within 2 % of the limit (28 nm at 55°); outlines simplified by a
-    fraction of a µm tip some of them over (user/process LFP jointed manta: 155 layers FAILed on reopen at 1 µm, 11 at
+    fraction of a µm tip some of them over (the LFP jointed manta: 155 layers FAILed on reopen at 1 µm, 11 at
     0.5 µm), and a layer meshed exactly over a simplified one tipped every time.  What is cut is a sliver at most as
     thick as the simplification moved the outlines; the reopen check stays the final word.  Returns `g` itself when
     nothing sticks out."""
@@ -809,9 +811,9 @@ def step_safe(g, design, below, below_design, step_mm: float):
 
 
 def _cuts_off(g, design) -> bool:
-    """True when `g` (a simplified, step-safe section) has a part the design does not have (v1.1 G, QA3 check 4): two
+    """True when `g` (a simplified, step-safe section) has a part the design does not have (v1.1 G, check 4): two
     of its parts on one part of the design.  The simplification can thin a sliver's neck below what the hairline closing
-    keeps (`regularize_section` opens by 25 nm) and the tip comes off as an island: user/process FlyinProp Jointed at 300-LFP
+    keeps (`regularize_section` opens by 25 nm) and the tip comes off as an island: the FlyinProp Jointed at 300-LFP
     had a 1 µm² one beside its first body on layers 74–83 at 1 µm, which the reopen's slicer printed (FAIL on layers
     83 and 86); Export then refined those layers one by one and refused the STL after 23 minutes.  When such a mesh
     fails its check, `verified_mesh` takes the whole mesh one step finer (a mesh that passes is written as before)."""
@@ -835,7 +837,7 @@ def _weld_f32(V: np.ndarray, F: np.ndarray, rounds: int = 4) -> tuple[np.ndarray
     """(vertices, faces, faces dropped) on the grid a binary STL stores — float32, then merged exactly as a reader
     merges them (trimesh's `merge_vertices`, the app's own `load_mesh`): a face whose corners land on one point is gone
     (an edge shorter than the float32 step collapses), repeated until nothing changes.  Writing and reading it back is
-    then the identity (QA: the link pair's STL reopened "not watertight (471 broken faces)" and the loader's repair
+    then the identity (in a blind test the link pair's STL reopened "not watertight (471 broken faces)" and the loader's repair
     turned a hole of layer 147 inside out)."""
     import trimesh
     dropped = 0
@@ -901,7 +903,7 @@ def _manifold_mesh(m3, man, stack: SectionStack, lim: dict, stats: dict):
             stats["noise_shells"] = stats.get("noise_shells", 0) + len(drop)
             if lim.get("min_trace_mm"):                # (1.7a row E reads the shells of what is left)
                 sh = mesh_shells(trimesh.Trimesh(V, F, process=False))
-    # Tartnik 1.7a row E (blind QA of wave 4: 18 of 86 design STLs held more shells than bodies — closed cavities, the
+    # Tartnik 1.7a row E (18 of 86 design STLs held more shells than bodies — closed cavities, the
     # worst 17 in one Jointed STL): a sealed cavity the print does not have is filled — its shell dropped, the mesh
     # stays closed.  The print does not have it when the slicer prints over it on every layer: each of its slices
     # narrower than the min trace (`slicer.slice.close_subtrace_holes`, the same test) or none at all (it lies between
@@ -991,8 +993,8 @@ def stack_to_mesh(stack: SectionStack, *, circular_segments: int = PILLAR_SEGMEN
     prism) and each pillar drop a cylinder of its radius over its layer, unioned with manifold3d.  An empty stack →
     an empty Trimesh.
 
-    ``per_body=True`` (v1.1 A7, process rule: "The chevron optimized mantas prints as a solid manta instead of making
-    the brackets"): every body (`metrics.bodies` / `envelope.label_bodies`: parts joined through the layers, slivers
+    ``per_body=True`` (v1.1 A7: the chevron-optimized mantas printed as a solid manta instead of making
+    the brackets): every body (`metrics.bodies` / `envelope.label_bodies`: parts joined through the layers, slivers
     with their nearest body) is meshed on its own and the closed shells are put side by side — never a union across
     bodies, so a joint's gap stays open in the STL even where two bodies' prisms would touch.  One body → the same
     mesh as ``per_body=False``.
@@ -1111,7 +1113,7 @@ def _design_sections(stacks: Sequence[SectionStack], max_tol_mm: Optional[float]
                      layer_reg: Optional[dict] = None, layer_tol: Optional[dict] = None,
                      tol_mm: Optional[float] = None, small_mm: Optional[float] = None) -> tuple[list, float]:
     """([(runs, sections, radii)] per stack, the tolerance): MESH_TOL_MM, else the first of MESH_TOL_COARSE_MM (up to
-    `max_tol_mm`) at which ALL the stacks together hold at most MESH_MAX_COORDS section coordinates (module's
+    `max_tol_mm`) at which ALL the stacks together hold at most MESH_MAX_COORDS section coordinates (
     budget, over the design); ``tol_mm`` given: that tolerance (`verified_mesh` keeps it while it refines layers)."""
     if tol_mm is not None:
         return [_run_sections(s, float(tol_mm), layer_reg, layer_tol, small_mm) for s in stacks], float(tol_mm)
@@ -1235,7 +1237,7 @@ def _mesh_key(mesh, profile) -> tuple:
 
 def reopen_stack(mesh, profile) -> SectionStack:
     """`mesh` read back as a binary STL reader gets it (the welded float32 vertices are already that) and cut at its
-    own height with the profile (`stack_from_mesh`, its design header kept: no re-centring) — what user/process reopen
+    own height with the profile (`stack_from_mesh`, its design header kept: no re-centring) — what the reopen
     slices.  The last one is cached (`clear_reopen_cache`)."""
     import trimesh
     key = _mesh_key(mesh, profile)
@@ -1254,17 +1256,91 @@ def clear_reopen_cache() -> None:
     _REOPEN_CACHE.clear()
 
 
-def reopen_fail_layers(mesh, profile) -> set:
+def slice_input_key(stack: SectionStack, profile) -> str:
+    """sha256 of everything `pipeline.slice_sections` of `stack` with `profile` reads (1.9, W22): each section's WKB,
+    the drop columns, the z grid and the layer height, the stack's name and its whole meta (arrays and geometries hashed
+    in full; anything else by its repr), every field of the profile, every registered assumption's value and the
+    program's version.  Two equal keys are the same input to the same computation — nothing in ajslice reads a clock —
+    so one slice's FAIL layers stand for the other's.  Over-inclusion only costs a re-check, never a wrong reuse."""
+    import dataclasses
+    import hashlib
+    import json
+
+    from .. import __version__
+    from ..assumptions import all_assumptions
+    from ..model import profile_asdict
+    h = hashlib.sha256()
+
+    def part(tag: str, b: bytes) -> None:
+        h.update(tag.encode("utf-8") + b"\x00" + hashlib.sha256(b).digest())
+
+    def whole(x):                                      # arrays and geometries in full (their repr elides)
+        if isinstance(x, np.ndarray):
+            x = np.ascontiguousarray(x)
+            return f"ndarray {x.dtype.str}{x.shape} " + hashlib.sha256(x.tobytes()).hexdigest()
+        if hasattr(x, "geom_type") and hasattr(x, "wkb"):
+            return "wkb " + hashlib.sha256(bytes(x.wkb)).hexdigest()
+        if dataclasses.is_dataclass(x) and not isinstance(x, type):
+            return dataclasses.asdict(x)
+        if isinstance(x, (set, frozenset, tuple)):
+            return sorted(map(repr, x)) if isinstance(x, (set, frozenset)) else list(x)
+        return repr(x)
+    part("version", str(__version__).encode("utf-8"))
+    for g in stack.sections:
+        part("section", b"none" if g is None else bytes(shapely.to_wkb(g)))
+    part("pillars", json.dumps([[str(q.id), int(q.k0), float(q.radius_mm),
+                                 [None if c is None else [float(c[0]), float(c[1])] for c in q.centers]]
+                                for q in stack.pillars or []], default=whole).encode("utf-8"))
+    part("grid", json.dumps([[float(z) for z in stack.z_mm], float(stack.layer_height_mm), str(stack.name)])
+         .encode("utf-8"))
+    part("meta", json.dumps(dict(stack.meta or {}), default=whole, sort_keys=True).encode("utf-8"))
+    part("profile", json.dumps(profile_asdict(profile), default=whole, sort_keys=True).encode("utf-8"))
+    vals = []
+    for a in all_assumptions():
+        try:
+            v = repr(a.value())
+        except Exception as exc:                       # (a constant renamed: its absence is part of the key)
+            v = f"<{exc.__class__.__name__}>"
+        vals.append((a.module, a.name, v))
+    part("assumptions", json.dumps(vals).encode("utf-8"))
+    return h.hexdigest()
+
+
+def known_fail_layers(stack: SectionStack, profile, known) -> Optional[set]:
+    """The FAIL layers of `stack`'s slice when ``known`` = (`slice_input_key`, FAIL layers) of a slice of exactly this
+    input (the offer gate's, `candidates.stl_gate`), else None (it must be sliced)."""
+    if not known:
+        return None
+    try:
+        key, fails = known
+        if slice_input_key(stack, profile) == key:
+            return set(int(k) for k in fails)
+    except Exception:                                  # no key: sliced as always
+        import logging
+        logging.getLogger(__name__).warning("known_fail_layers: no key", exc_info=True)
+    return None
+
+
+def reopen_fail_layers(mesh, profile, known=None) -> set:
     """The FAIL layers of `mesh` reopened (`reopen_stack`) and sliced with the profile — `stack_from_mesh` →
-    `pipeline.slice_sections`, the route of *Slice the optimized shape as is* and of the blind QA's reopen test."""
+    `pipeline.slice_sections`, the route of *Slice the optimized shape as is* and of the blind tests' reopen test.
+    1.9 (W22): ``known`` = (`slice_input_key`, FAIL layers) of a slice already made (the offer gate's) — used instead
+    of a new slice only when the re-cut is exactly that input (`known_fail_layers`)."""
     from ..pipeline import slice_sections
     from ..services import helpers as H
     st2 = reopen_stack(mesh, profile)
+    got = known_fail_layers(st2, profile, known)
+    if got is not None:
+        md = getattr(mesh, "metadata", None)
+        if isinstance(md, dict):
+            md.setdefault("mesh_report", {})["reopen_reused"] = ("the offer gate's slice of the very same layers "
+                                                                 "(their content key is equal)")
+        return got
     res = slice_sections(st2, profile)
     return fail_layers_of_statuses(H.layer_status_for(res)["statuses"])
 
 
-#: v1.6 work-package (F3: the SYNTH bracket, table and mug were offered, then every mesh of them was refused).  A hole on the
+#: v1.6 (F3: the SYNTH bracket, table and mug were offered, then every mesh of them was refused).  A hole on the
 #: edge of the noise rule (`clean_section`: narrower than HOLE_FILL_TRACE_SHARE of a line) can come out open in the
 #: design and filled in its mesh, or the other way round: the rule's erosion test (`_narrower_than`, 2 segments a quarter
 #: circle) judges two copies of one hole a few nm apart differently.  The bracket at 300 µm, preset 300, on 1.5.0 (ours):
@@ -1275,13 +1351,13 @@ def reopen_fail_layers(mesh, profile) -> set:
 #: (`_width_mm`) — is not a difference (the slicer prints over every hole narrower than the min trace anyway)
 #: [ASSUMED band, ours]
 NOISE_HOLE_BAND_MM = 1e-3
-try:                                                   # v1.6 work-package's registry (one entry per assumed value)
+try:                                                   # v1.6 the registry (one entry per assumed value)
     from ..assumptions import Assumption, register
     register(Assumption(
         name="NOISE_HOLE_BAND_MM", module=__name__, value=lambda: NOISE_HOLE_BAND_MM * 1000.0, unit="µm",
         decides="how much wider than a tenth of a line a hole may be and still count as noise when the design shows it "
                 "open and its STL filled (or the other way round) — the STL is then still written",
-        source="[ASSUMED] ours, v1.6 work-package: the SYNTH bracket's 5.45 µm hole, judged 0.1 µm apart, flipped",
+        source="[ASSUMED] ours, v1.6: the SYNTH bracket's 5.45 µm hole, judged 0.1 µm apart, flipped",
         measured_by=""))
 except ImportError:                                    # pragma: no cover - a build without the registry
     pass
@@ -1342,7 +1418,7 @@ def recut_off_layers(stack: SectionStack, recut: SectionStack, profile=None, *, 
     """The layers whose re-cut (`reopen_stack`) differs from the design by more than ``share`` of a trace (v1.1 fix
     round 2, F3): some piece of the difference holds a disc that wide (an erosion by half of it leaves something), or
     the layer is missing / extra.  The design side is what the mesh holds by rule (`clean_section`: noise the slicer
-    never prints left out).  v1.6 work-package: a piece that is a hole on the edge of that rule, open on one side and filled on
+    never prints left out).  v1.6: a piece that is a hole on the edge of that rule, open on one side and filled on
     the other, is not a difference (NOISE_HOLE_BAND_MM)."""
     lim = noise_limits(stack, profile)
     L = float(getattr(profile, "line_width_mm", 0.0) or lim["line_width_um"] / 1000.0)
@@ -1381,7 +1457,7 @@ def _solid_angles(tri: np.ndarray, p: np.ndarray) -> float:
     return float(np.sum(2.0 * np.arctan2(num, den)) / (4.0 * math.pi))
 
 
-#: a shell whose |volume| is below this is noise, never a body or a void (mm³; QA's "zero-volume shells") (ours)
+#: a shell whose |volume| is below this is noise, never a body or a void (mm³; "zero-volume shells") (ours)
 SHELL_NOISE_MM3 = 1e-9
 
 
@@ -1468,7 +1544,7 @@ def bodies_note(mesh, design_bodies: Optional[int] = None) -> str:
     """What a design STL holds, in one line (`mesh_shells`: by volume and containment) — "2 bodies, each its own
     shell", "1 body, with 16 closed voids inside" — the Export note and the legend's count.
 
-    v1.1 G (QA3: FlyinProp's Jointed at 300 said "7 bodies" where the design counts 6): ``design_bodies`` = the
+    v1.1 G (FlyinProp's Jointed at 300 said "7 bodies" where the design counts 6): ``design_bodies`` = the
     design's own count (`metrics.bodies`: a separate piece under BODY_MIN_SHARE of the largest body's volume is a
     sliver there, not a body).  When the mesh has more bodies than that, the smallest of them are named as what they
     are — "6 bodies and 1 small piece apart from them (0.94 % of the largest body's volume), each its own shell" — so
@@ -1563,7 +1639,8 @@ def _drop_shells(mesh, shells: dict, which: Sequence[int]):
     return out
 
 
-def check_written_mesh(mesh, stack: SectionStack, profile, *, design_fails: Optional[set] = None) -> dict:
+def check_written_mesh(mesh, stack: SectionStack, profile, *, design_fails: Optional[set] = None,
+                       known=None) -> dict:
     """Export's gate on the mesh it is about to write (v1.1 fix round 2, F3 — every mesh, the 10 nm one included):
     {"mesh": the mesh (its noise shells dropped), "shells": what is not clean (open / inside-out shells), "off": layers
     whose re-cut differs from the design by more than a tenth of a trace (`recut_off_layers`), "fails": FAIL layers
@@ -1583,7 +1660,7 @@ def check_written_mesh(mesh, stack: SectionStack, profile, *, design_fails: Opti
         return out
     if bad_sh:
         out["shells"] = {"open": sum(1 for s in sh["shells"] if not s["closed"]), "inside_out": len(sh["inside_out"])}
-        # v1.6 work-package: an open shell is repaired where it is open (its edges not used by exactly two faces), not on every
+        # v1.6: an open shell is repaired where it is open (its edges not used by exactly two faces), not on every
         # layer it spans (the SYNTH table: one pinch edge where three layers' outlines meet in a point made all 104
         # layers of its body "bad", and the stronger hairline radius on all of them reopened with 9 FAIL layers; ours)
         open_ = [i for i, s in enumerate(sh["shells"]) if not s["closed"]]
@@ -1602,7 +1679,7 @@ def check_written_mesh(mesh, stack: SectionStack, profile, *, design_fails: Opti
     if out["off"]:
         out["bad_layers"] = list(out["off"])
         return out
-    out["fails"] = sorted(reopen_fail_layers(mesh, profile) - allowed)
+    out["fails"] = sorted(reopen_fail_layers(mesh, profile, known) - allowed)
     out["bad_layers"] = list(out["fails"])
     out["ok"] = not out["fails"]
     return out
@@ -1610,7 +1687,7 @@ def check_written_mesh(mesh, stack: SectionStack, profile, *, design_fails: Opti
 
 #: v1.1 G: a bad layer this close to a layer whose simplification cut a piece off the design (`_cuts_off`) is rebuilt
 #: exact with that layer's whole run of cut layers (FlyinProp 300-LFP: FAIL 83 and 86 beside the island on 74–83 — made
-#: exact one by one, the island stayed on the others and Export refused the STL after 1,397 s, QA3) (ours)
+#: exact one by one, the island stayed on the others and Export refused the STL after 1,397 s) (ours)
 SPLIT_NEAR_LAYERS = 3
 
 
@@ -1632,7 +1709,7 @@ def _split_runs_near(split: Sequence[int], bad: Sequence[int]) -> list:
 #: `verified_mesh` gives up (ExportRefused) after this many checked meshes (each is a full reopen + slice) (ours)
 VERIFY_MAX_ROUNDS = 8
 #: the section tolerances `verified_mesh` steps through, whole mesh, while too many layers fail (coarse → fine; then
-#: MESH_TOL_MM).  user/process LFP jointed manta (ours): 1 µm FAILs ≈ 70 layers on reopen, 0.5 µm 11 (43.8 MB),
+#: MESH_TOL_MM).  The LFP jointed manta (ours): 1 µm FAILs ≈ 70 layers on reopen, 0.5 µm 11 (43.8 MB),
 #: 0.25 µm 2 (59.6 MB), 10 nm none (146 MB)
 VERIFY_LADDER_MM = (1e-3, 5e-4, 2.5e-4, 1e-4)
 #: … "too many": more than this many failing layers (or this share of them) — fewer are rebuilt exact one by one
@@ -1642,7 +1719,7 @@ REFINE_MAX_LAYERS = 12
 REFINE_MAX_SHARE = 0.05
 
 
-#: v1.6 work-package (the SYNTH table at 300 µm, preset 300: its 10 nm mesh had one pinch where the outlines of layers 92 and
+#: v1.6 (the SYNTH table at 300 µm, preset 300: its 10 nm mesh had one pinch where the outlines of layers 92 and
 #: 93 meet in a point; the stronger hairline radius closed it by opening away a sub-µm sliver of layer 92 that the slicer
 #: prints widened, and layer 93 then FAILed SUPPORT on reopen, a 22.6 µm jut — no STL; ours).  An exact mesh that is
 #: not closed first gets a disc this wide added at each open or pinched point, on the layer below it: more material,
@@ -1682,25 +1759,27 @@ def _patched_stack(stack: SectionStack, patches: dict) -> SectionStack:
 
 
 def verified_mesh(stack: SectionStack, profile, mesh=None, *, design_fails: Optional[set] = None,
-                  per_body: bool = True, log_cb=None):
-    """The design's mesh for its STL, checked to reopen like the design (v1.1 fix round, F2; maintainer: an optimized design
-    never FAILs).  v1.1 fix round 2 (F3, QA2 defects 2 and 3): EVERY mesh is checked before it is returned — the
+                  per_body: bool = True, log_cb=None, known=None):
+    """The design's mesh for its STL, checked to reopen like the design (v1.1 fix round, F2: an optimized design
+    never FAILs).  v1.1 fix round 2 (F3, defects 2 and 3): EVERY mesh is checked before it is returned — the
     10 nm one too (`check_written_mesh`: closed shells, outward, no noise shell; the re-cut within a tenth of a trace
     of the design on every layer; no FAIL layer on reopen the design does not have, `design_fails`).
 
-    The first mesh is cut at module's memory budget (MESH_TOL_COARSE_MM), step-safe (`step_safe`: no step the
-    design does not have) and with its small parts exact (SMALL_PART_LINES) — user/process LFP jointed manta then reopens
+    The first mesh is cut at the memory budget (MESH_TOL_COARSE_MM), step-safe (`step_safe`: no step the
+    design does not have) and with its small parts exact (SMALL_PART_LINES) — the LFP jointed manta then reopens
     with 0 FAIL at 1 µm (41 MB; 155 FAIL layers without both, ours).  A step within the optimizer's 2 % slack of the
     limit can still tip over when an outline moves by a fraction of a µm: while more than REFINE_MAX_LAYERS (or
     REFINE_MAX_SHARE) layers FAIL, the whole mesh goes one step finer (VERIFY_LADDER_MM); once few do, only those
     layers and their neighbours (a step is two layers) are rebuilt exact (MESH_TOL_MM, 10 nm) — the rest stays
-    coarse — and the whole file is checked again, so the file stays small (the whole ladder down to 10 nm made user/process
+    coarse — and the whole file is checked again, so the file stays small (the whole ladder down to 10 nm made the
     LFP jointed manta 146 MB).  Layers already exact that still fail are rebuilt
     with a stronger hairline radius (MESH_REPAIR_HAIRLINE_MM: the section's sub-µm necks and gaps closed) and checked
     again.  When nothing passes within VERIFY_MAX_ROUNDS, `ExportRefused` (one plain sentence): no failing STL is
     ever written.  `mesh` = the candidate's own mesh (reused when it passes).  ``mesh_report["verified"]`` says what
-    was checked.  v1.6 work-package: an exact mesh that is not closed is first patched at its open or pinched points
-    (PINCH_PATCH_MM), before any stronger hairline radius; an open shell is repaired on the layers where it is open."""
+    was checked.  v1.6: an exact mesh that is not closed is first patched at its open or pinched points
+    (PINCH_PATCH_MM), before any stronger hairline radius; an open shell is repaired on the layers where it is open.
+    1.9 (W22): ``known`` = the offer gate's slice (`slice_input_key`, FAIL layers) — a re-cut that is exactly that input
+    is not sliced again (`reopen_fail_layers`); any other re-cut is."""
     if profile is None:
         raise ExportRefused("the design STL is not written: there is no process profile to check its reopen with")
     tried: list = []
@@ -1708,7 +1787,7 @@ def verified_mesh(stack: SectionStack, profile, mesh=None, *, design_fails: Opti
     tol0: Optional[float] = None
     layer_tol: dict = {}
     layer_reg: dict = {}
-    patches: dict = {}                                   # v1.6 work-package: {k: [(x, y), …]} pinch patches (PINCH_PATCH_MM)
+    patches: dict = {}                                   # v1.6: {k: [(x, y), …]} pinch patches (PINCH_PATCH_MM)
     n = stack.n_layers
     try:
         for _ in range(VERIFY_MAX_ROUNDS):
@@ -1722,10 +1801,10 @@ def verified_mesh(stack: SectionStack, profile, mesh=None, *, design_fails: Opti
             tol = float(rep.get("section_tol_mm", MESH_TOL_MM))
             tol0 = tol if tol0 is None else tol0
             split = sorted(int(x) for x in (rep.get("split_at") or ()))
-            chk = check_written_mesh(m, stack, profile, design_fails=design_fails)
+            chk = check_written_mesh(m, stack, profile, design_fails=design_fails, known=known)
             m = chk["mesh"]
             rep = m.metadata.setdefault("mesh_report", {})
-            # v1.6 work-package: plain words, the layers as numbers (the Export row and the CLI's note show this)
+            # v1.6: plain words, the layers as numbers (the Export row and the CLI's note show this)
             what = ("its surface is not closed" if chk["shells"] else
                     f"cut again, {_layers_words(chk['off'])} would differ from the design by more than a tenth of a "
                     "line" if chk["off"] else
@@ -1760,7 +1839,7 @@ def verified_mesh(stack: SectionStack, profile, mesh=None, *, design_fails: Opti
             if coarse:                                       # those layers exact, the rest as it was
                 layer_tol.update({k: MESH_TOL_MM for k in coarse})
                 continue
-            new_pts = []                                     # v1.6 work-package: exact and not closed — patch its pinch points
+            new_pts = []                                     # v1.6: exact and not closed — patch its pinch points
             for p in (chk.get("open_points") or ()) if chk["shells"] else ():
                 k = _pinch_layer(stack, p)
                 if k is not None and (p[0], p[1]) not in patches.get(k, []):
@@ -1798,7 +1877,7 @@ def _layers_words(ks: Sequence[int], most: int = 8) -> str:
 def _mesh_meta(stack: SectionStack, lim: dict, stats: dict, *, bodies: int) -> dict:
     rep = {k: (round(float(v), 12) if isinstance(v, float) else v) for k, v in stats.items()}
     rep["basis"] = (f"left out: islands < {lim['noise_area_mm2'] * 1e6:.3g} µm² and holes a "
-                    f"{lim['hole_width_mm'] * 1000:.3g} µm disc does not fit in (droplet {lim['droplet_um']:g} µm, "
+                    f"{lim['hole_width_mm'] * 1000:.3g} µm disc does not fit in (droplet {lim['arc_diameter_um']:g} µm, "
                     f"line {lim['line_width_um']:g} µm: {lim['basis']}), necks and gaps under "
                     f"{2 * MESH_HAIRLINE_MM * 1e6:g} nm (hairlines the slicer's 10 nm merge would pinch); faces "
                     f"merged within {_merge_tol(stats) * 1e6:g} nm, sections simplified within "
@@ -1868,7 +1947,7 @@ def stl_bytes(mesh, header: Optional[str] = None) -> bytes:
 
 def mesh_report(mesh) -> dict:
     """What an STL / mesh holds (ours): faces, shells, closed, winding, the bodies with volume and the shells that are
-    noise (|volume| < 1e-9 mm³ — QA's "zero-volume shells") or open.  v1.1 fix round 2 (F3): also "bodies" and
+    noise (|volume| < 1e-9 mm³ — "zero-volume shells") or open.  v1.1 fix round 2 (F3): also "bodies" and
     "voids" by volume and containment (`mesh_shells`: a void inside a body is part of it) and "inside_out" (an inward
     shell inside no body)."""
     import trimesh
@@ -2056,7 +2135,7 @@ def voxelize(stack: SectionStack, frame: Optional[dict] = None, *, pitch_mm: Opt
 
 __all__ = ["EMPTY", "PreparedSource", "VoxelGrid", "as_section", "body_stacks", "bounds_xy", "default_pitch_mm", "derive",
            "clean_section", "design_header", "mesh_report", "noise_limits", "read_design_header", "stl_bytes",
-           "verified_mesh", "reopen_fail_layers", "fail_layers_of_statuses",
+           "verified_mesh", "reopen_fail_layers", "fail_layers_of_statuses", "slice_input_key", "known_fail_layers",
            "MESH_FORMAT", "ExportRefused", "check_written_mesh", "clear_reopen_cache", "mesh_shells",
            "recut_off_layers", "regularize_section", "reopen_stack", "step_limit_mm", "step_safe",
            "envelope_factor", "layer_area_mm2", "layer_bounds_mm", "layer_geometry", "pillar_centers_at",

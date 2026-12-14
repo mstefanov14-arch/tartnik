@@ -34,7 +34,7 @@ vertex order of the source mesh give the same list.
 
 A plane that touches the mesh (1.7a, row A): trimesh counts a vertex within 1e-8 mm of a plane as ON it, and a ring of
 vertices lying on a tangent plane then comes back as every edge twice — a filled disc, which swallowed another part
-as its hole (QA's `rings_round`: two linked rings read as one body).  A plane a few nm off the vertices is no better
+as its hole (a blind test's `rings_round`: two linked rings read as one body).  A plane a few nm off the vertices is no better
 (the two circles of the cut are closer than the path merge, 1e-5 mm, and fuse).  So a plane that touches the mesh — an edge
 within `TOUCH_BAND_MM` of it whose two faces both rise to one side, or such a vertex whose neighbours all do
 (`touching_planes`) — is cut a hair below or above instead: at the nearer of the nearest heights clear of every vertex by
@@ -65,7 +65,7 @@ ENGINES = ("fast", "trimesh")
 
 #: vertices closer than this to a slice plane are on it; where they make a tangent edge or an apex the plane touches the
 #: mesh and is cut a hair below or above instead, this far clear of every vertex (1.7a A1)
-#: [ASSUMED] (ours): 2 × trimesh's path merge (1e-5 mm); on QA's rings_round a cut 1e-6 mm off the tangent vertices
+#: [ASSUMED] (ours): 2 × trimesh's path merge (1e-5 mm); on a blind test's rings_round a cut 1e-6 mm off the tangent vertices
 #: already gives the parts of each shell, 1e-7 mm does not
 TOUCH_BAND_MM = 2e-5
 #: how far from a touching plane its clear cuts are looked for, each side [ASSUMED] (ours): 5 % of a 2 µm layer
@@ -950,7 +950,7 @@ def apply_subtrace_rings(layers: list, min_trace: float, stats: Optional[dict] =
 
 
 def close_subtrace_rings(layers: list, min_trace: float) -> Optional[tuple[list, list, int, float]]:
-    """The ring rule over a stack (1.8 F1, design rule; triage item 2; `docs/v1.8/CLOSINGS.md`): `layers` = each layer's
+    """The ring rule over a stack (1.8 F1; `docs/explanation/slicing-and-rules.md`): `layers` = each layer's
     polygons (after the hole rule and the min-trace filter).  A hole with islands in it whose gap — the hole less the
     islands — is narrower than one trace is printed over and the islands join the part round them, ONLY when every
     island directly in it is the same body as that part (`_polygon_bodies`: connected through the model's layers, as
@@ -984,7 +984,7 @@ def close_subtrace_rings(layers: list, min_trace: float) -> Optional[tuple[list,
 
 def _close_subtrace_rings(polys: list[Polygon], min_trace: float, closed_out: Optional[list], n: int,
                           area: float, allow=None) -> tuple[list[Polygon], int, float]:
-    """The ring rule (1.8, design rule, `docs/v1.8/CLOSINGS.md`; calculus §4, triage item 2): a hole with islands in it (other
+    """The ring rule (1.8, `docs/explanation/slicing-and-rules.md`; calculus §4): a hole with islands in it (other
     polygons of the layer lying inside it) is measured by its gap — the hole less the islands — not by its whole
     outline.  When an erosion by t / 2 leaves nothing of that gap (`is_thinner_than`, the test the hole rule uses), no
     trace keeps the ring open either: it is printed over like any other gap narrower than a trace — the hole is

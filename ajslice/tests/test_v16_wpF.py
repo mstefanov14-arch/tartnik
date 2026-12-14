@@ -1,12 +1,12 @@
 """
-v1.6 WP-F — suggest turning the model (D8, Mike 2026-11-10: "Yes" — Tartnik suggests turning the model; it never turns
+v1.6 — suggest turning the model (D8: Tartnik suggests turning the model; it never turns
 it silently; the outside review's A1 / T09).
 
 * `ajslice.orient`: the ways up (six axis flips + the hull's resting faces, merged), the cheap score, the confirming
   slice; deterministic and fast.
 * Done when (ours, presets 300, 300-LFP, 300-NMC): the suggested pose of SYNTH_v160_bracket and SYNTH_v160_table has
   0 FAIL layers; SYNTH_v160_mug and SYNTH_v160_mushroom say "No better way up found" (or a pose with fewer FAIL
-  layers). Two shapes made here (not Mike's samples): a cap on a post (prints upside down) and a cube (already prints).
+  layers). Two shapes made here (not the samples): a cap on a post (prints upside down) and a cube (already prints).
 * CLI: `estimate` prints the one line, `slice --orient best` slices the turned model and says so in the summary and
   the .lsp header; `--orient as-loaded` (the default) is the as-loaded slice, byte for byte.
 * App: the Size step's line and *Turn it*; nothing changes until it is clicked; the turn is one undo step; Slice slices
@@ -14,6 +14,7 @@ it silently; the outside review's A1 / T09).
 
 SYNTHETIC fixtures only (fixtures/synthetic_v160, or built here). Every number is ours.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import json
@@ -38,7 +39,7 @@ P300 = ["--nozzle", "300", "--crit", "40", "--layer", "2", "--droplet", "30"]
 
 def _prof(name: str) -> ProcessProfile:
     if name == "300":
-        return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+        return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
     return ProcessProfile.from_nozzle(name)
 
 

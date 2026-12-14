@@ -1,5 +1,5 @@
 """
-v0.8 builder Q2 — the workspace views (ajslice/gui/workspace.py, view2d.py, view3d.py, navigator.py, viewdata.py).
+v0.8 — the workspace views (ajslice/gui/workspace.py, view2d.py, view3d.py, navigator.py, viewdata.py).
 
 Plans: generators (pillar_grid with an ANGLE FAIL column, pad_2d), the calibration coupon (300-NMC) and one sliced
 SYNTH fixture (SYNTH_cyl_tilt30_d60_h400.stl: a FAIL range).  Tests that draw OpenGL skip when no context can be made
@@ -307,8 +307,8 @@ def test_buildup_thins_and_says_so(qapp, plans):
     s = bb.pick_stride(k, budget)
     assert s > 1 and bb.below_vertices(k, s) <= budget
     info = bb.info(k, s)
-    # v1.6 work-package (review G14 / "k" becomes "layer", 2026-11-10), pinned wording changed. Was: "every {s}th layer below k"
-    # v1.6 work-package (coordinator 2026-11-11, item 9: "every 3th layer" — fix the ordinal), the ordinal is the stride's own
+    # v1.6 ("k" becomes "layer", 2026-11-10), pinned wording changed. Was: "every {s}th layer below k"
+    # v1.6 (2026-11-11: "every 3th layer" — fix the ordinal), the ordinal is the stride's own
     # ("2nd", "3rd", "4th"). Was: f"every {s}th layer below this one"
     assert info["thinned"] and f"every {VD.ordinal(s)} layer below this one" in info["note"] and "unchanged" in info["note"]
 
@@ -498,8 +498,8 @@ def test_gl_views_draw_the_plan(qapp, gl_ok, synth):
     _, _, offs = bv.bb.buffer(s)
     assert bv.below.drawn() == int(offs[k])                      # a prefix of one buffer, no rebuild
     assert bv.info["features"] == ws.pd.expected_features(k)
-    # v1.3 (item 3) wrote the layer height "(est.)" in the app ('(ours)' in files, '(est.)' in the app); this GL-only
-    # check still looked for "[ASSUMED]" (coordinator, 2026-11-11)
+    # v1.3 wrote the layer height "(est.)" in the app ('(ours)' in files, '(est.)' in the app); this GL-only
+    # check still looked for "[ASSUMED]" (2026-11-11)
     assert "layers 0–" in bv.caption.text() and "(est.)" in bv.caption.text()
     # the camera keeps its angle while k moves
     for c in ("iso", "top", "front", "right"):
@@ -625,7 +625,8 @@ def test_toolbar_controls_do_what_they_say(qapp, gl_ok, plans, tmp_path, monkeyp
 
 
 def test_settings_persist_view_options(qapp, tmp_path, monkeypatch):
-    """Per-user view options go to QSettings (PanatLab / ajslice, group workspace) — here an ini in tmp_path."""
+    """Per-user view options go to QSettings (Tartnik / ajslice, group workspace) — here an ini in tmp_path."""
+    # 2026-12-13 (1.9): the settings organisation is "Tartnik" (gui/settings_org.py); `_settings` is replaced here
     from ajslice.gui import workspace as W
     path = str(tmp_path / "ajslice.ini")
     monkeypatch.setattr(W, "_settings", lambda: QtCore.QSettings(path, QtCore.QSettings.Format.IniFormat))
@@ -650,7 +651,7 @@ def _plot_px(lv) -> str:
 
 
 def test_theme_switch_retints_the_2d_view_without_a_resize(qapp, plans):
-    """QA #1: pyqtgraph caches the view background — set_theme must drop it (no resize, no layer move)."""
+    """Pyqtgraph caches the view background — set_theme must drop it (no resize, no layer move)."""
     light = make_ws(gl=False, size=(900, 700))
     light.set_theme("light")
     load(light, plans["coupon"])
@@ -670,7 +671,7 @@ def test_theme_switch_retints_the_2d_view_without_a_resize(qapp, plans):
 
 @pytest.mark.parametrize("gl", [False, None])
 def test_zero_layer_plan_is_an_empty_state_in_every_view(qapp, gl_ok, gl):
-    """QA #2: a plan with no layers (a zero-height mesh, statuses empty) — every mode, no exception."""
+    """A plan with no layers (a zero-height mesh, statuses empty) — every mode, no exception."""
     if gl is None:
         need_gl(gl_ok)
     from ajslice.gui.view_demo import REPO, model_for, profile_300
@@ -702,7 +703,7 @@ def test_zero_layer_plan_is_an_empty_state_in_every_view(qapp, gl_ok, gl):
 
 
 def test_persist_false_neither_reads_nor_writes_qsettings(qapp, tmp_path, monkeypatch):
-    """QA #11: persist=False = the defaults, whatever QSettings holds, and nothing written."""
+    """Persist=False = the defaults, whatever QSettings holds, and nothing written."""
     from ajslice.gui import workspace as W
     path = tmp_path / "user.ini"
     monkeypatch.setattr(W, "_settings", lambda: QtCore.QSettings(str(path), QtCore.QSettings.Format.IniFormat))
@@ -723,7 +724,7 @@ def test_persist_false_neither_reads_nor_writes_qsettings(qapp, tmp_path, monkey
 
 
 def test_save_view_emits_view_saved(qapp, plans, tmp_path, monkeypatch):
-    """QA #14: viewSaved(path) after the PNG is written; nothing on cancel; a failed write → a notice, no signal."""
+    """ViewSaved(path) after the PNG is written; nothing on cancel; a failed write → a notice, no signal."""
     ws = make_ws(gl=False)
     load(ws, plans["coupon"])
     got = []
@@ -746,7 +747,7 @@ def test_save_view_emits_view_saved(qapp, plans, tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("size", [(1600, 900), (900, 700), (560, 640), (480, 600)])
 def test_toolbars_stay_one_row_and_overflow(qapp, gl_ok, synth, size):
-    """QA #17: one row at every size; what does not fit goes to the ⋯ menu, which mirrors the tools."""
+    """One row at every size; what does not fit goes to the ⋯ menu, which mirrors the tools."""
     ws = make_ws(gl=None if gl_ok.ok else False, size=size)
     load(ws, synth)
     for mode in ("split", "layer", "build", "model"):
@@ -776,7 +777,7 @@ def test_toolbars_stay_one_row_and_overflow(qapp, gl_ok, synth, size):
 
 
 def test_narrow_panes_collapse_legends_and_captions(qapp, synth):
-    """QA #17: in a narrow pane the legend starts as a pill and the caption shows one elided line (full text in the
+    """In a narrow pane the legend starts as a pill and the caption shows one elided line (full text in the
     tooltip); a click expands either; in a wide pane an expanded legend stays under ~20 % of the plot."""
     from ajslice.gui.view3d import NARROW_PANE_PX
     ws = make_ws(gl=False, size=(900, 700))
@@ -803,7 +804,7 @@ def test_narrow_panes_collapse_legends_and_captions(qapp, synth):
     r = lv.plot_rect()
     if not lv.legend.collapsed:
         assert lv.legend.width() * lv.legend.height() <= 0.2 * r.width() * r.height() + 1
-    # v1.0 (B1): captions show one line by default (maintainer: critical information only) — the full caption of a wide
+    # v1.0 (B1): captions show one line by default (critical information only) — the full caption of a wide
     # pane is the Engineering detail setting now; with it on, a wide pane is not compact (the v0.8 behaviour)
     ws.set_detail(True)
     try:
@@ -815,7 +816,7 @@ def test_narrow_panes_collapse_legends_and_captions(qapp, synth):
 
 
 def test_3d_labels_never_overlap_or_clip(qapp, gl_ok, synth):
-    """QA #26: at Z ×20 in a small pane the k marker and the dimension values keep apart and inside the pane."""
+    """At Z ×20 in a small pane the k marker and the dimension values keep apart and inside the pane."""
     need_gl(gl_ok)
     ws = make_ws(size=(700, 620))
     load(ws, synth)
@@ -838,7 +839,7 @@ def test_3d_labels_never_overlap_or_clip(qapp, gl_ok, synth):
 
 
 def test_busy_card_and_legends_keep_apart(qapp, synth):
-    """QA #26: the busy card never covers a legend."""
+    """The busy card never covers a legend."""
     ws = make_ws(gl=False, size=(1500, 900))
     load(ws, synth)
     for mode in ("split", "layer"):
@@ -856,7 +857,7 @@ def test_busy_card_and_legends_keep_apart(qapp, synth):
 
 
 def test_empty_state_text_wraps(qapp):
-    """QA #22: the description wraps inside a narrow viewport (no clipped ends)."""
+    """The description wraps inside a narrow viewport (no clipped ends)."""
     ws = make_ws(gl=False, size=(520, 600))
     ws.show_empty()
     QtWidgets.QApplication.processEvents()

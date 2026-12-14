@@ -1,10 +1,10 @@
 """
-ajslice.pipeline — the ONE slice pipeline shared by the CLI, the Streamlit app and the CLI console.
+ajslice.pipeline — the ONE slice pipeline shared by the CLI, the desktop app and batch workflows.
 
     load → repair → scale/centre → slice → classify → run_all_checks → SUPPORT (R2)
          → overhang (mesh, OVERHANG flag) + per-column lean report → BuildPlan
 
-Interface frozen 2026-10-23 (v0.2 build). Owner: slicer developer. CLI and app call `slice_stl` /
+Interface frozen 2026-10-23 (v0.2 build). The CLI and app call  `slice_stl` /
 `slice_mesh_obj` and read `SliceResult.summary()`; they never re-assemble the stages themselves.
 Signatures and the v0.2-frozen summary keys are stable; keys are only ever ADDED.
 
@@ -27,14 +27,14 @@ same lines go to the `ajslice.progress` logger at INFO, per-layer lines at most 
 serial; the slice, classify and SUPPORT stages run on a spawn process pool when workers > 1 and there are at
 least `slicer.parallel.PARALLEL_MIN_LAYERS` layers — the result is identical to the serial run.
 
-v0.4 (2026-10-24, module; contract `ajslice/explain.py`): SUPPORT is judged on the cross-sections (routing-
+v0.4 (2026-10-24; contract `ajslice/explain.py`): SUPPORT is judged on the cross-sections (routing-
 independent, with a per-layer size rule — docs/classify_rules.md §11); identical sections reuse their paths;
 `SliceResult.section(k)` / `explain_layer(k)`; the mesh OVERHANG flag makes a layer red only where its own failing
 surface is ≥ OVERHANG_LAYER_SHARE of the slab; `summary()["print_time"]` (path length / scan speed, ours);
 `estimate_print_time`; `suggest_scale` keeps ×1 only up to MAX_SUGGEST_PRINT_H = 12 h of deposition and never
-suggests fewer than MIN_SUGGEST_LAYERS layers (process rule; 50 until v1.3, one since — process rule).
+suggests fewer than MIN_SUGGEST_LAYERS layers (50 until v1.3, one since).
 
-v0.4.1 / v0.4.2 (parent, user/process answers recorded date): any real overhang FAILs (no size rule); the mesh OVERHANG
+v0.4.1 / v0.4.2 (2026-10-25): any real overhang FAILs (no size rule); the mesh OVERHANG
 check marks a layer amber at most (OVERHANG_LAYER_MAX_RANK); 3D edge fillets / chamfers at the bottom and top edges
 are squared off before classification (`slicer/fillets.py`, `square_fillets=True`, `summary()["fillets"]`); the
 explanation leads with the reason for the layer's colour; a one-hole wall up to 1.5 line widths THICK is one ring.
@@ -53,7 +53,7 @@ from typing import Any, Optional
 
 import numpy as np
 
-from .model import BuildPlan, Flag, ProcessProfile, Severity, printed_arc_radius_for, um
+from .model import BuildPlan, Flag, ProcessProfile, Severity, printed_arc_radius_for, record_dict, um
 from .progress import (LAYER_CONFIRM, SECONDS_CONFIRM, STAGES, CancelToken, Cancelled, FailureRange, LayerStatus,
                        SCOPE_STOP, ProgressCallback, ProgressEvent, ScaleSuggestion, SliceEstimate, WorkCounts, poll,
                        stop_point, stop_requested, stop_scope)
@@ -406,14 +406,14 @@ _FLAG_RANK = {Severity.INFO: 1, Severity.WARN: 2, Severity.FAIL: 3}
 STATUS_IGNORED_CODES = ("LAYER", "CLASSIFY")
 #: v0.4 (S2) [ASSUMED]: share of a layer slab's mesh surface that must be below critical for the mesh OVERHANG
 #: flag to make THAT layer red (when the model fails the 1 % mesh check); None = v0.3 (every layer a failing face
-#: enters is red).  maintainer to confirm.
+#: enters is red).  For the maintainer to confirm.
 OVERHANG_LAYER_SHARE: Optional[float] = 0.01
-#: v0.4.1 (parent, 2026-10-25) [ASSUMED] — maintainer to confirm: the mesh OVERHANG check marks a layer at most WARN
+#: v0.4.1 (2026-10-25) [ASSUMED] — for the maintainer to confirm: the mesh OVERHANG check marks a layer at most WARN
 #: (rank 2, amber), and only where its slab share ≥ OVERHANG_LAYER_SHARE; whether a layer FAILs on overhangs is
 #: decided by its cross-section (SUPPORT).  Why: the two checks measure the same physics with different
-#: tolerances and disagreed on user/process vase at the v0.4 suggested size (225 of 941 layers red from the mesh check
+#: tolerances and disagreed on the vase at the v0.4 suggested size (225 of 941 layers red from the mesh check
 #: alone while the explanation said "a small real overhang (WARN)"), and the mesh check counts internal faces of
-#: overlapping components (test plate k = 7).  The model-level mesh verdict (Rule R-01, 1 % of the surface) is unchanged.
+#: overlapping components (test plate k = 7).  The model-level mesh verdict (1 % of the surface) is unchanged.
 #: None restores v0.4 (red at ≥ the slab share, amber elsewhere).
 OVERHANG_LAYER_MAX_RANK: Optional[int] = 2
 
@@ -498,6 +498,9 @@ class SliceResult:
     def travel(self) -> dict:
         """lisp.order.plan_travel of the plan in its print order (cached)."""
         key = ("travel", getattr(self.plan, "order", "rows"), self.plan.predicted_features())
+        starts = (bool(getattr(self.plan, "alternate_starts", False)), bool(getattr(self.plan, "lead_in", False)))
+        if any(starts):                            # alternate starts / lead-in (lisp.order): a travel of their own
+            key += starts
         if key not in self._cache:
             from .lisp.order import plan_travel
             try:
@@ -567,10 +570,10 @@ class SliceResult:
             "name": plan.name,
             "source_stl": plan.source_stl,
             "scale_note": self.scale_note,
-            "profile": {k: getattr(p, k) for k in (
-                "nozzle_um", "droplet_um", "layer_height_um", "min_trace_um", "critical_angle_deg",
+            "profile": record_dict({k: getattr(p, k) for k in (
+                "nozzle_um", "arc_diameter_um", "layer_height_um", "min_trace_um", "critical_angle_deg",
                 "clearance_um", "leaning_clearance_um", "scan_speed_mm_s", "focus_ratio",
-                "surface_fail_fraction")} | {"pillar_max_diam_um": round(um(p.pillar_max_diam_mm), 4)},
+                "surface_fail_fraction")}) | {"pillar_max_diam_um": round(um(p.pillar_max_diam_mm), 4)},
             "provenance": p.provenance_lines(),
             "layers": plan.n_layers,
             "columns": len(plan.columns),
@@ -592,25 +595,26 @@ class SliceResult:
             "compact_over_pillar_max_diam_um": ([round(um(min(nm)), 1), round(um(max(nm)), 1)] if nm else None),
             "classify_counts": dict(self.classify_counts),
             "strut_width": {
-                "point_drop_um": float(p.droplet_um), "min_arc_radius_um": round(um(p.arc_r_mm), 4),
+                "point_drop_um": float(p.arc_diameter_um), "min_arc_radius_um": round(um(p.arc_r_mm), 4),
                 "max_arc_radius_um": round(um(1.5 * p.droplet_mm), 4),
                 "rule": ("one Arc per layer at the section centroid, ArcR = D/2 clamped to [droplet/2, 3 x droplet/2]; "
-                         "a strut <= 1 droplet wide is a point drop (process rule)"),
+                         "a strut <= 1 droplet wide is a point drop"),
                 "n_columns": len(sw), "n_wider_than_droplet": len(wider),
                 "n_capped": sum(1 for c in plan.columns if sw.get(c.id, 0) > 1.02 * 2 * c.radius_mm),
                 "columns": [{"id": c.id, "modelled_um": round(um(sw.get(c.id, 0.0)), 2),
                              "arc_radius_um": round(um(c.radius_mm), 2),
-                             # v1.6 (work-package step 6, review F6): the printed width by the one drop model
+                             # v1.6: the printed width by the one drop model
                              "printed_um": round(um(2 * printed_arc_radius_for(plan.profile, c.radius_mm)), 2),
-                             # v1.6 (work-package): a column with a drop size per layer — its ArcR range and layers
+                             # v1.6: a column with a drop size per layer — its ArcR range and layers
                              **({"arc_radius_um_range": [round(um(min(c.radius_at(k) for k, _, _ in c.centers)), 2),
                                                          round(um(max(c.radius_at(k) for k, _, _ in c.centers)), 2)],
                                  "per_layer_radii": len(c.radii)} if getattr(c, "radii", None) else {})}
                             for c in plan.columns]},
             "overhang": oh_block,
             "lean": {
-                "basis": f"per-layer lean from the user's layer-height estimate "
-                         f"{p.layer_height_um:g} µm [ASSUMED]",
+                # with a fitted growth range (or a growth margin): the growth the leans were judged at, in words
+                "basis": (f"per-layer lean {p.lean_growth_text('pillar')}" if p.lean_growth_text("pillar") else
+                          f"per-layer lean from the user's layer-height estimate {p.layer_height_um:g} µm [ASSUMED]"),
                 "n_columns": len(self.lean_report),
                 "n_below_critical": len(below),
                 "worst": sorted(below, key=lambda r: r.get("min_lean_deg", 90.0))[:10],
@@ -639,13 +643,13 @@ class SliceResult:
             # v0.7: growth matching (slicer.growth) and the print order (lisp.order)
             "growth": plan.growth or {"applied": False},
             "order": getattr(plan, "order", "rows"),
-            # v0.4.2: squared-off 3D edge fillets (process rule)
+            # v0.4.2: squared-off 3D edge fillets
             "fillets": [f.as_dict() for f in self.fillets],
         }
 
     def _status_layers(self) -> list:
         """The layers the status covers: the slice layers, or — a generated plan (pad / wall / pillars / coupon), which
-        has no slice cross-sections — k = 0 … n_layers − 1 at z = k × layer height (v0.8 fix round, blind QA #10:
+        has no slice cross-sections — k = 0 … n_layers − 1 at z = k × layer height (v0.8 fix round:
         the summary of a generated plan counted no layers while the app showed its FAIL layers)."""
         if self.plan.layers:
             return self.plan.layers
@@ -720,7 +724,7 @@ class SliceResult:
                 elif r == 3 and OVERHANG_LAYER_SHARE is not None and len(hit):
                     # v0.4 (S2) [ASSUMED]: on a model that FAILs the mesh check (> 1 % of its surface), a layer is
                     # red only where its own failing faces are ≥ OVERHANG_LAYER_SHARE of that slab's surface
-                    # (Rule R-01's 1 % applied per layer); the other layers the failing faces enter stay amber (WARN)
+                    # (the model's 1 % applied per layer); the other layers the failing faces enter stay amber (WARN)
                     share = self._overhang_slab_share(tz, mask, z_start, dz, n, tol)
                     r_k = np.where(share[hit] >= OVERHANG_LAYER_SHARE, 3, 2).astype(np.int8)
                 rank[hit] = np.maximum(rank[hit], r_k)
@@ -871,7 +875,7 @@ class SliceResult:
         dz = (L[i].z_mm - L[i - 1].z_mm) if i > 0 else (
             (L[1].z_mm - L[0].z_mm) if len(L) > 1 else p.layer_height_mm)
         tanc = math.tan(math.radians(p.critical_angle_deg)) if 0 < p.critical_angle_deg < 90 else math.inf
-        allowed = dz / tanc if dz > 0 else 0.0
+        allowed = p.lean_dz_mm(dz, None) / tanc if dz > 0 else 0.0     # SUPPORT's step (at its growth)
         rec = None if self.support is None else self.support.layers.get(k)
         spots = list(rec.spots) if rec is not None else []
         ex = LayerExplain(k=k, z_mm=float(L[i].z_mm), severity=st.severity, codes=tuple(st.codes),
@@ -886,10 +890,12 @@ class SliceResult:
         p = self.plan.profile
         crit = p.critical_angle_deg
         lim = f"the limit is {crit:g}° = {allowed * 1000:.2f} µm per {dz * 1000:g} µm layer [ASSUMED layer height]"
+        if p.lean_growth_text(None):                     # a fitted growth range: the step is taken at its low end
+            lim += f" ({p.lean_growth_text(None)})"
         noise = ""
         n_noise = rec.n_noise if rec is not None else 0
         if n_noise:
-            noise = (f" {n_noise} facet-sized sliver(s) (< {0.5 * p.droplet_um:g} µm of edge, tessellation noise) "
+            noise = (f" {n_noise} facet-sized sliver(s) (< {0.5 * p.arc_diameter_um:g} µm of edge, tessellation noise) "
                      "were ignored.")
         if rec is not None and rec.spots:
             s0, kind, sev = rec.spots[0], rec.spot_kind[0], rec.spot_severity[0]
@@ -899,7 +905,7 @@ class SliceResult:
             x, y = float(wx) * 1000, float(wy) * 1000
             more = len(rec.spots) - 1
             bits = ([f"{more} more spot(s) on this layer"] if more else []) + (
-                [f"{n_noise} facet-sized sliver(s) (< {0.5 * p.droplet_um:g} µm of edge, tessellation noise) "
+                [f"{n_noise} facet-sized sliver(s) (< {0.5 * p.arc_diameter_um:g} µm of edge, tessellation noise) "
                  "ignored"] if n_noise else [])
             tail = (" " + "; ".join(bits) + ".") if bits else ""
             tail = tail[:2].upper() + tail[2:] if tail else tail
@@ -919,11 +925,11 @@ class SliceResult:
                         f"{s0.protrusion_um:.1f} µm from layer {k - 1}'s section; {lim}.{tail}")
             if kind == "overlap":
                 return lead + (f"Layer {k}'s outline steps up to {s0.protrusion_um:.2f} µm beyond layer {k - 1} near ({x:.0f}, "
-                        f"{y:.0f}) µm — more than half the {p.droplet_um:g} µm droplet, so the beads overlap < 50 % "
+                        f"{y:.0f}) µm — more than half the {p.arc_diameter_um:g} µm droplet, so the beads overlap < 50 % "
                         f"(a {s0.slope_deg:.0f}° slope is within the {crit:g}° limit).{tail}")
             win = rec.spot_window[0] if getattr(rec, "spot_window", None) else None
             if kind == "jut":
-                # v1.6.0 (blind QA Q2-08; user/process D5, 2026-11-10): past one step in one layer, within the angle over its
+                # v1.6.0 (D5, 2026-11-10): past one step in one layer, within the angle over its
                 # triangle — a warning, not a failure
                 from .slicer.support import _ledge_text
                 jw = (getattr(rec, "spot_jut_window", None) or [None])[0]
@@ -937,13 +943,13 @@ class SliceResult:
                                f"{_ledge_text(p, allowed * 1000)}{tri}. A warning, not a failure: watch this edge in "
                                f"the print.{tail}")
             if kind == "flat":
-                # v0.4.2 (process rule): a straight 90° jut / bridge / ceiling — an immediate failure
+                # v0.4.2: a straight 90° jut / bridge / ceiling — an immediate failure
                 ceiling = getattr(s0, "ajslice_ceiling", None)        # 1.8 (F3): a fact of the check, not words
                 if ceiling == "open":                 # RULES B-6: no support tree under a ceiling over open space
                     from .slicer.support import OPEN_CEILING_WAYS
                     how = (" It is a ceiling over open space (the space under it reaches the outside of the part), "
                            f"and it gets no support built under it: {OPEN_CEILING_WAYS}.")
-                elif ceiling == "sealed":             # design rule: a pointed top keeps a sealed hollow
+                elif ceiling == "sealed":             # a pointed top keeps a sealed hollow
                     how = (" It is the ceiling of a sealed hollow: it needs a support built into the part (straight or "
                            "angled, not removable) or a geometry change — a top that closes in within the "
                            f"{crit:g}° angle, like /\\, keeps the hollow.")
@@ -992,7 +998,7 @@ class SliceResult:
         flags.sort(key=lambda f: (_SEV_ORDER.get(f.severity, 3), f.code))
         for f in flags:
             tag = f.severity.value.upper()
-            # 1.8 (triage item 4): an ANGLE warning (the band of RULES P-4) is told by its own message below
+            # 1.8: an ANGLE warning (the band of RULES P-4) is told by its own message below
             if f.code == "ANGLE" and f.severity == Severity.FAIL and f.feature_id in cols:
                 c = cols[f.feature_id]
                 cur, prev = c.center_at(k), None
@@ -1018,7 +1024,7 @@ class SliceResult:
             out.append(f"{'FAIL' if red else 'WARN'} OVERHANG: "
                        + (f"{share} faces down" if share else "mesh faces in this layer face down")
                        + f" at less than {crit:g}° from the substrate (whole model {float(oh.fraction_below):.2%}; the "
-                       f"mesh check FAILs above {float(oh.fail_fraction):.0%}, Rule R-01"
+                       f"mesh check FAILs above {float(oh.fail_fraction):.0%}"
                        + ((f"; per layer it marks amber at ≥ {OVERHANG_LAYER_SHARE:.0%} of the layer's own surface — "
                            "whether the layer fails is judged on its cross-section [ASSUMED]")
                           if (OVERHANG_LAYER_SHARE is not None and OVERHANG_LAYER_MAX_RANK is not None) else
@@ -1049,7 +1055,7 @@ def _code_rank(res: SliceResult, i: int, code: str) -> int:
 # --------------------------------------------------------------------------- #
 PRINT_TIME_BASIS = ("deposited path length (pillar arcs + polylines, bulges as arcs) x passes / scan speed; shutter "
                     "open/close cycles, travel moves and Z moves ignored [ASSUMED] (ours)")
-#: v0.7: the total (`total_seconds` / `total_text`) adds the travel between features at the rapid speed (process rule:
+#: v0.7: the total (`total_seconds` / `total_text`) adds the travel between features at the rapid speed (
 #: 12 mm/s; straight moves, no acceleration) and the shutter cycles when their time is known (`shutter_cycle_s`)
 PRINT_TIME_TOTAL_BASIS = ("deposition (above) + travel between features in print order at the rapid speed (straight "
                           "moves, no acceleration) + shutter cycles x shutter_cycle_s when known; Z moves ignored "
@@ -1082,7 +1088,7 @@ def deposit_length_mm(plan: BuildPlan, band=None) -> dict:
     The path lengths come from `_path_lengths` and are summed in plan order as before."""
     sweep = math.radians(plan.profile.arc_sweep_deg)
     if band is None:
-        # v1.6 (work-package): a column with per-layer radii sums its drops layer by layer
+        # v1.6: a column with per-layer radii sums its drops layer by layer
         arcs = float(sum((c.radius_mm * sweep * c.n_drops) if not getattr(c, "radii", None) else
                          sum(c.radius_at(k) * sweep * c.drops_at(k) for (k, _, _) in c.centers)
                          for c in plan.columns))
@@ -1093,6 +1099,11 @@ def deposit_length_mm(plan: BuildPlan, band=None) -> dict:
         arcs = float(sum(arc_radius_mm(plan, c, band, k) * sweep * max(0, 1 + int(c.extra_drops.get(k, 0)))
                          for c in plan.columns for (k, _, _) in c.centers if k0 <= k < k1))
         lines = float(sum(n for f, n in zip(plan.paths, _path_lengths(plan)) if k0 <= f.k < k1))
+    ref = getattr(plan, "reference_set", None)
+    if ref is not None:                          # the reference set prints with the file (ajslice.refset)
+        ra, rl = ref.deposit_mm(plan, band)
+        arcs += ra
+        lines += rl
     passes = max(1, int(plan.passes))
     return {"arc_mm": arcs, "polyline_mm": lines, "passes": passes, "total_mm": (arcs + lines) * passes}
 
@@ -1103,13 +1114,24 @@ def print_time_block(plan: BuildPlan, travel: Optional[dict] = None) -> dict:
     profile knows it) — ``total_seconds``."""
     L = deposit_length_mm(plan)
     v = float(plan.profile.scan_speed_mm_s)
-    sec = L["total_mm"] / v if v > 0 else None
+    lead = float((travel or {}).get("lead_in_mm") or 0.0)     # lead-ins print their stretch twice (lisp.order)
+    sec = (L["total_mm"] + lead) / v if v > 0 else None
     out = {"path_length_mm": round(L["total_mm"], 6), "arc_length_mm": round(L["arc_mm"], 6),
            "polyline_length_mm": round(L["polyline_mm"], 6), "passes": L["passes"], "scan_speed_mm_s": v,
            "seconds": None if sec is None else round(sec, 3), "hours": None if sec is None else round(sec / 3600.0, 6),
            "text": None if sec is None else f"~{_fmt_h(sec)} of deposition ({L['total_mm']:,.1f} mm of path at "
                                            f"{v:g} mm/s) [ASSUMED]",
            "basis": PRINT_TIME_BASIS}
+    if lead > 0.0:
+        out["lead_in_mm"] = round(lead, 6)
+        if sec is not None:
+            out["text"] = (f"~{_fmt_h(sec)} of deposition ({L['total_mm']:,.1f} mm of path + {lead:,.3f} mm of "
+                           f"lead-in at {v:g} mm/s) [ASSUMED]")
+    if travel and travel.get("travel_mm") is not None and getattr(plan, "reference_set", None) is not None:
+        from .refset import file_travel                # the travel with the reference set printed on every layer
+        tr = round(file_travel(plan) * max(1, int(plan.passes)), 3)
+        vr = float(travel.get("rapid_speed_mm_s") or 0)
+        travel = dict(travel, travel_mm=tr, travel_s=round(tr / vr, 2) if vr > 0 else None)
     if travel and travel.get("travel_mm") is not None:
         n = plan.predicted_features()
         sc = getattr(plan.profile, "shutter_cycle_s", None)
@@ -1130,9 +1152,11 @@ def print_time_block(plan: BuildPlan, travel: Optional[dict] = None) -> dict:
 
 def _clr_um(plan) -> str:
     """The path clearance the gap check used, for the ASCII .lsp header ('75 um' / '133 um at 120 layers')."""
-    from .rules.constraints import path_clearance_mm
+    from .rules.constraints import by_layer_clearance, path_clearance_mm
     p = plan.profile
     c = path_clearance_mm(plan) * 1000.0
+    if by_layer_clearance(plan):                 # switch on: read at each layer's stack height
+        return f"layer's own (by its stack height, up to {c:.0f} um at {plan.n_layers} layers)"
     return f"{p.clearance_um:g} um" if abs(c - p.clearance_um) < 1e-6 else f"{c:.0f} um (at {plan.n_layers} layers)"
 
 
@@ -1173,7 +1197,7 @@ PRINT_TIME_SAMPLES = 20      # layers sampled by estimate_print_time (stratum mi
 _PT_CACHE: dict = {}
 
 
-#: v0.6 (process rule): "widen" — contours thinner than the min trace print as one trace (slicer.widen, the default);
+#: v0.6: "widen" — contours thinner than the min trace print as one trace (slicer.widen, the default);
 #: "drop" — v0.1–v0.5: they are left out and counted (SUBTRACE / DROPPED)
 THIN_MODES = ("widen", "drop")
 KEEP_GAP_AREA_SHARE_TXT = "95 %"     # slicer.widen.KEEP_GAP_AREA_SHARE
@@ -1206,7 +1230,7 @@ def _length_model_mm(poly, profile: ProcessProfile) -> float:
     short, long_ = polygon_mrr_dims(poly)
     D = 2.0 * math.sqrt(max(A, 0.0) / math.pi)
     from .slicer.classify import strut_arc_radius_mm, strut_max_width_mm
-    if short > 0 and long_ / short <= 2.5 and D <= strut_max_width_mm(profile):     # v1.6 D1 (work-package): the slicer's rule
+    if short > 0 and long_ / short <= 2.5 and D <= strut_max_width_mm(profile):     # v1.6 D1: the slicer's rule
         return 2.0 * math.pi * strut_arc_radius_mm(profile, D) * profile.arc_sweep_deg / 360.0
     if is_thinner_than(poly, 2.0 * d):
         return P / 2.0
@@ -1232,7 +1256,7 @@ def estimate_print_time(mesh, profile: ProcessProfile, *, scale: Optional[float]
     fz = _scale_factor(mesh, target_height_mm, scale, z_scale)
     key = None
     try:
-        key = (getattr(mesh, "identifier_hash", None) or id(mesh), float(f), float(fz), profile.droplet_um,
+        key = (getattr(mesh, "identifier_hash", None) or id(mesh), float(f), float(fz), profile.arc_diameter_um,
                profile.layer_height_um, profile.min_trace_um, profile.scan_speed_mm_s, profile.pillar_max_diam_mm,
                profile.arc_sweep_deg, int(sample_layers), int(passes), thin)
         if key in _PT_CACHE:
@@ -1325,19 +1349,18 @@ def _notes(res: SliceResult) -> list[str]:
                   f" (≈{wd['min_width_um']:.0f}–{wd['max_width_um']:.0f} µm wide)")
         out.append(f"{wd['features']:,} contour(s) on {wd['layers']:,} layer(s) are narrower than the {p.min_trace_um:g} µm "
                    f"min trace{wr} and print as ONE {lw:g} µm trace along their centreline — widened, same layout "
-                   "(process rule; `--thin drop` leaves them out instead)")
+                   "(`--thin drop` leaves them out instead)")
         if wd.get("unrecovered"):
             out.append(f"{wd['unrecovered']} narrow contour(s) could not be rebuilt for widening and are not printed "
                        "(SUBTRACE WARN on their layers)")
-    if wd.get("thin_walls"):                     # v1.1 (QA2 defect 16): thin walls of wider sections
+    if wd.get("thin_walls"):                     # v1.1: thin walls of wider sections
         lw = p.line_width_mm * 1000.0
         lo, hi = wd.get("thin_wall_min_width_um"), wd.get("thin_wall_max_width_um")
         wr = "" if lo is None else (f" (≈{lo:.0f} µm wide)" if hi - lo < 1.0 else f" (≈{lo:.0f}–{hi:.0f} µm wide)")
         if (res.widen or {}).get("mode", "widen") == "widen":
             out.append(f"{wd['thin_walls']:,} thin wall(s) of wider sections on {wd['thin_wall_layers']:,} layer(s) are "
                        f"narrower than the {lw:g} µm line{wr}: no fill or drop reaches them, so each prints as ONE "
-                       f"{lw:g} µm trace along its middle ({wd['thin_wall_paths']:,} path(s)) — widened, same layout "
-                       "(process rule)")
+                       f"{lw:g} µm trace along its middle ({wd['thin_wall_paths']:,} path(s)) — widened, same layout")
         else:
             out.append(f"{wd['thin_walls']:,} thin wall(s) of wider sections on {wd['thin_wall_layers']:,} layer(s) are "
                        f"narrower than the {lw:g} µm line{wr} and are SKIPPED — not printed (widening is off; "
@@ -1393,7 +1416,7 @@ def _notes(res: SliceResult) -> list[str]:
     ncap = s["strut_width"]["n_capped"]
     if ncap:
         out.append(f"{ncap} strut column(s) are modelled wider than the 3 x droplet/2 arc-radius cap "
-                   f"({1.5 * p.droplet_um:g} µm); they print narrower than modelled — modelled vs printed width "
+                   f"({1.5 * p.arc_diameter_um:g} µm); they print narrower than modelled — modelled vs printed width "
                    "in summary['strut_width'] and the STRUT_WIDTH INFO flags")
     if res.support is not None and (res.support.n_fail or res.support.n_warn or res.support.n_noise):
         d = res.support.as_dict()
@@ -1406,7 +1429,7 @@ def _notes(res: SliceResult) -> list[str]:
         ks = f.layers
         out.append(f"{'bottom' if f.kind == 'bottom' else 'top'}-edge fillet / chamfer of the STL (≈{(f.z1_mm - f.z0_mm) * 1000:.1f} µm "
                    f"tall, ≈{f.width_mm * 1000:.0f} µm wide) squared off to a sharp edge on layers {min(ks)}–{max(ks)} "
-                   "(process rule: 3D edge fillets at this scale print as overhangs; `--keep-fillets` keeps them)")
+                   "(3D edge fillets at this scale print as overhangs; `--keep-fillets` keeps them)")
     n_dfail = sum(1 for f in res.plan.flags if f.code == "DROPPED" and f.severity == Severity.FAIL)
     n_dwarn = sum(1 for f in res.plan.flags if f.code == "DROPPED" and f.severity == Severity.WARN)
     if n_dfail or n_dwarn:
@@ -1516,7 +1539,7 @@ from shapely.errors import GEOSException as _GEOSException  # noqa: E402  (1.7a 
 
 
 class ThinWallGeometryError(_GEOSException, ValueError):
-    """FOLLOWUPS_v1.7a row AB (1.7a A12): the geometry library failed in `slicer.widen.find_thin_walls`, after its own
+    """1.7a: the geometry library failed in `slicer.widen.find_thin_walls`, after its own
     retry on the 0.1 µm grid (A2, A9).  A GEOS error, so the optimizer's design-level catch names that design a defect
     as before (A2); a ValueError, so a plain slice ends on one plain line (the CLI: exit 2) before anything is written."""
 
@@ -1662,7 +1685,7 @@ def _sample_costs(m, profile: ProcessProfile, heights: np.ndarray, sample_layers
         if n_done and max_share is not None and \
                 el > max_share * n * float(np.sum(np.mean(samples["wall"], axis=0))):
             break
-        if progress is not None:                       # v1.3 (item 5): the share of the sampling done
+        if progress is not None:                       # v1.3: the share of the sampling done
             try:
                 # the loop ends after ≈ budget_s (≥ min_samples) and by 2 × budget_s: time share of 2 × budget, capped
                 progress(max(n_done / max(1, len(order)), min(0.95, el / max(2.0 * budget_s, 1e-9))),
@@ -1707,7 +1730,7 @@ def _stage_seconds(per: np.ndarray, n: int, w: int) -> dict[str, float]:
 
 CALIBRATE_MIN_LAYERS = 1      # every job with a progress consumer may time sample layers for its ETA ...
 CALIBRATE_BUDGET_S = 1.5
-#: [ASSUMED] (ours; the coordinator's limit of 2026-11-13, "at most about 5 %"): ... but timing sample layers for the
+#: [ASSUMED] (ours; a limit set 2026-11-13: at most about 5 %): ... but timing sample layers for the
 #: time-left estimate may cost about this share of the job at most.  A sample does the work of about window + 1
 #: layers, so a job shorter than (window + 1) / share layers (120 at the 5-layer window) times none and uses the run's
 #: own rates only; a longer one times up to 3, and no further sample once the sampling has taken the share of the
@@ -1715,8 +1738,8 @@ CALIBRATE_BUDGET_S = 1.5
 ETA_SAMPLE_SHARE = 0.05
 
 
-#: [ASSUMED] (ours; the coordinator 2026-11-13: "A time-left figure is of no use on a job that ends in a few
-#: seconds"): a job predicted shorter than this — its layers at the per-layer seconds of one probe (one layer pair
+#: [ASSUMED] (ours, 2026-11-13: a time-left figure is of no use on a job that ends in a few
+#: seconds): a job predicted shorter than this — its layers at the per-layer seconds of one probe (one layer pair
 #: at mid-height, the cheapest sample) — times no window samples and uses the run's own rates only.
 ETA_MIN_JOB_S = 5.0
 
@@ -1766,7 +1789,7 @@ def estimate_slice(mesh, profile: ProcessProfile, *, target_height_mm: Optional[
                    scale: Optional[float] = None, sample_layers: int = 20,
                    workers: Optional[int] = None, z_scale: Optional[float] = None,
                    thin: str = "widen", progress=None) -> SliceEstimate:
-    """How many layers and how long, BEFORE slicing (v0.3, P2).  v1.3 (item 5): `progress(fraction, stage)`
+    """How many layers and how long, BEFORE slicing (v0.3, P2).  v1.3: `progress(fraction, stage)`
     when given (any thread; never raises into the estimate): preparing the mesh, the overhang check, the samples.  `mesh` as loaded; pure function of
     (mesh, profile, target height / scale, sample_layers, workers) — safe to cache.
 
@@ -1874,15 +1897,15 @@ def estimate_slice(mesh, profile: ProcessProfile, *, target_height_mm: Optional[
             why.append(f"{n:,} layers > {LAYER_CONFIRM:,}")
         if total > SECONDS_CONFIRM:
             why.append(f"~{_fmt_s(total)} > {_fmt_s(SECONDS_CONFIRM)}")
-        est.notes.append("needs confirmation: " + " and ".join(why) + " (process rule)")
+        est.notes.append("needs confirmation: " + " and ".join(why))
     plog.info("estimate: %d layers, %.1f µm, scale x%.6g, ~%s%s", n, H * 1000, factor, _fmt_s(total),
               " — needs confirmation" if est.needs_confirmation else "")
     return est
 
 
-#: process rule — the suggestion gives at least this many layers at the profile's layer height, and keeps ×1
+#: The suggestion gives at least this many layers at the profile's layer height, and keeps ×1
 #: only when the deposition time as loaded is at most MAX_SUGGEST_PRINT_H hours (S5 metric, estimated from sampled
-#: layers).  v1.3 (process rule, "Theres no such requirement in our printing" → "go ahead"): ONE layer — the
+#: layers).  v1.3 (the printing sets no minimum layer count): ONE layer — the
 #: minimum printable scale stands however few layers it gives.  Was 50 (ours [ASSUMED], 2026-10-24).
 MIN_SUGGEST_LAYERS = 1
 MAX_SUGGEST_PRINT_H = 12.0
@@ -1981,15 +2004,15 @@ def suggest_scale(mesh, profile: ProcessProfile, *, survive_fraction: float = 0.
                      + (f"~{_fmt_h(pts.seconds)} at x{scale:.6g}" if pts is not None and pts.seconds is not None
                         else f"x{scale:.6g}")
                      + f": above {MAX_SUGGEST_PRINT_H:g} h as loaded, so the minimum printable scale is suggested "
-                       "(process rule; deposition time = path length / scan speed, shutter cycles ignored [ASSUMED])")
+                       "(deposition time = path length / scan speed, shutter cycles ignored [ASSUMED])")
     if floor_note:
         notes.append(floor_note)
     if pts is not None and pts.hours is not None and scale is not None and pts.hours > MAX_SUGGEST_PRINT_H:
-        # parent's decision (2026-10-24, after user/process 23:44 answers): the layer floor wins over the 12 h rule; the
+        # decided 2026-10-24: the layer floor wins over the 12 h rule; the
         # print time is shown
         notes.append((f"{least} floor → x{scale:.6g}; " if floor_note else f"x{scale:.6g}: ")
                      + f"est. ~{_fmt_h(pts.seconds)} > {MAX_SUGGEST_PRINT_H:g} h of deposition at the suggestion — "
-                     + ("the floor wins over the 12 h rule (parent's decision 2026-10-24); the print time is shown"
+                     + ("the floor wins over the 12 h rule (decided 2026-10-24); the print time is shown"
                         if floor_note else "the 12 h rule only decides whether x1 is kept")
                      + " [ASSUMED estimate]")
     if pts is not None and pts.seconds is not None and scale is not None:
@@ -2017,7 +2040,7 @@ def _empty_result(mesh, profile: ProcessProfile, name: str, passes: int, cal_box
     return res
 
 
-#: v0.4.2 [ASSUMED] (parent) — maintainer to confirm: a layer is WARN when at least this share of its design area is
+#: v0.4.2 [ASSUMED] — for the maintainer to confirm: a layer is WARN when at least this share of its design area is
 #: narrower than the min trace (dropped, not printed); FAIL when everything on it is dropped
 DROPPED_LAYER_WARN_SHARE = 0.05
 
@@ -2061,7 +2084,7 @@ def _fillet_flags(fillets: list, profile: ProcessProfile) -> list[Flag]:
             out.append(Flag(Severity.INFO, "FILLET",
                             f"k={k}: the {where} fillet / chamfer of the STL (≈{h_um:.1f} µm tall, ≈{w_um:.0f} µm wide) "
                             "is squared off to a sharp edge here — this layer prints the wall's full section "
-                            "(process rule; `--keep-fillets` prints it as designed)", k=k))
+                            "(`--keep-fillets` prints it as designed)", k=k))
     return out
 
 
@@ -2095,7 +2118,7 @@ def _classify_stage(layers: list, stats: dict, profile: ProcessProfile, rp: _Rep
         widen.update(apply_widen(layers, profile))
         stats["dropped_area_mm2"] = max(0.0, float(stats.get("dropped_area_mm2", 0.0)) - widen["area_mm2"])
         stats["kept_area_mm2"] = float(stats.get("kept_area_mm2", 0.0)) + widen["area_mm2"]
-    # v0.4.2 (process rule): 3D edge fillets → the sharp edge they round (2D, vertical-edge fillets untouched)
+    # v0.4.2: 3D edge fillets → the sharp edge they round (2D, vertical-edge fillets untouched)
     fillets: list = []
     if square_fillets and mesh is not None:      # v1.0: slice_sections without a source mesh has no 3D fillets
         try:
@@ -2118,7 +2141,7 @@ def _classify_stage(layers: list, stats: dict, profile: ProcessProfile, rp: _Rep
     cls = classify(layers, profile, fill_style=fill, edge=edge, pool=pool,
                    on_layer=rp.counted_hook("classifying", "layers_classified", PREP_SPAN[2]),
                    on_prep=rp.prep_hook(), keep_open=keep_open, traced=traced, no_strut=no_strut)   # v1.5 E1 / P3, v1.6
-    # v1.1 (process rule, QA2 defect 16): thin walls of a wider section — the parts of a printed section that no
+    # v1.1: thin walls of a wider section — the parts of a printed section that no
     # bead or drop reaches (Benchy's hull side walls) — print as one trace along their middle with widening on, and
     # are flagged as skipped with it off (`slicer.widen.find_thin_walls`; the classify rules are unchanged)
     from .slicer.widen import insert_by_layer
@@ -2151,7 +2174,7 @@ def _classify_stage(layers: list, stats: dict, profile: ProcessProfile, rp: _Rep
             + (f"; {ec['edge_keep_open']:,} with the bead inside the material next to a kept-open space"
                if ec.get("edge_keep_open") else "")
             + (f"; {ec['edge_keep_short']:,} where a kept-open edge could not take the bead inside"
-               if ec.get("edge_keep_short") else "") + " (process rule)")
+               if ec.get("edge_keep_short") else ""))
     plan.growth_mode = growth                    # v0.7: STEP checks the drops growth matching will print
     t0 = time.perf_counter()
     rp.begin("checks", "checking angles, overlap, clearance, convergence, sub-trace")
@@ -2181,20 +2204,22 @@ def _classify_stage(layers: list, stats: dict, profile: ProcessProfile, rp: _Rep
     return _Staged(layers=layers, stats=stats, widen=widen, fillets=fillets, cls=cls, plan=plan, support=support)
 
 
-def _deposit_support_stage(plan: BuildPlan, rp: _Reporter, T: dict, notes: list) -> None:
+def _deposit_support_stage(plan: BuildPlan, rp: _Reporter, T: dict, notes: list, fast: bool = False) -> None:
     """The deposit check (`slicer.deposit_support`, asked for with ``deposit_support=True``): its WARN flags join
     `plan.flags` and one note says what it found (seconds in ``timings["deposit_support"]``).  Report, never fatal;
-    it changes no geometry."""
+    it changes no geometry.  ``fast`` (off by default): the check's own finer, faster beads (1.9)."""
     from .slicer.deposit_support import check_deposit_support, deposit_support_flags
     t0 = time.perf_counter()
     rp.check()                                   # (no stage of its own: the progress stages are a fixed list)
     rep = None
     try:
-        rep = check_deposit_support(plan)
+        rep = check_deposit_support(plan, fast=fast)
         plan.flags.extend(deposit_support_flags(rep))
         notes.append(f"deposit check (as printed): {rep.n_nothing} piece(s) start over nothing, {rep.n_mostly} "
                      f"mostly over nothing (more than {rep.threshold * 100:g} % [ASSUMED]) on "
-                     f"{len(rep.layers())} layer(s) — warnings only")
+                     f"{len(rep.layers())} layer(s) — warnings only"
+                     + ("; fast: beads drawn finer than the deposit model's, areas can differ slightly" if fast
+                        else ""))
     except Exception as exc:                     # report, never fatal.  (`Cancelled` IS an Exception and would be
         #                                          caught here; this check polls no cancel, and the user's stop
         #                                          inside a stop scope is `StopNow`, a BaseException, which passes)
@@ -2206,7 +2231,8 @@ def _deposit_support_stage(plan: BuildPlan, rp: _Reporter, T: dict, notes: list)
 
 def _finish_result(st: _Staged, profile: ProcessProfile, rp: _Reporter, T: dict, notes: list, repairs: list, mesh,
                    result_mesh, *, scale_note: str, thin: str, growth: str, order: str, w: int, pool, ztol: float,
-                   z_scale: Optional[float], t_all: float, deposit_support: bool = False) -> SliceResult:
+                   z_scale: Optional[float], t_all: float, deposit_support: bool = False,
+                   deposit_support_fast: bool = False) -> SliceResult:
     """`slice_mesh_obj` after SUPPORT (v1.0 extraction, code unchanged): the gap check, the flag list, growth matching,
     the mesh overhang check (only with a `mesh`), the lean / mesh reports and the SliceResult (its `.mesh` =
     `result_mesh`).  ``deposit_support`` (off by default): after growth matching, the deposit check
@@ -2240,10 +2266,19 @@ def _finish_result(st: _Staged, profile: ProcessProfile, rp: _Reporter, T: dict,
         notes.append(f"clearance check of the thin-wall traces failed ({exc.__class__.__name__}: {exc})")
         if not isinstance(exc, Cancelled):       # v1.8 (E5)
             errs.extend(check_error_flags("clearance check of the thin-wall traces", exc))
+    short: list = []
+    if getattr(profile, "short_stroke_check", True):     # 1.9: a short one-trace stroke on many layers (a cone)
+        from .slicer.short_stroke import check_short_strokes
+        try:
+            short = check_short_strokes(plan)
+        except Exception as exc:                 # report, never fatal; its warnings are not lost silently
+            notes.append(f"short-stroke check failed ({exc.__class__.__name__}: {exc})")
+            if not isinstance(exc, Cancelled):
+                errs.extend(check_error_flags("short-stroke check", exc))
     T["rules"] = T.get("rules", 0.0) + (time.perf_counter() - t0)
     plan.flags = (list(cls.flags) + list(plan.flags) + (list(support.flags) if support else [])
                   + _dropped_flags(layers, profile) + _fillet_flags(fillets, profile) + gap_flags
-                  + thin_wall_flags(layers, profile) + tw_clear + errs)
+                  + thin_wall_flags(layers, profile) + tw_clear + short + errs)
     if tw_clear:                                 # v1.5 (B1): two traces that touch or join by design are INFO, as in
         try:                                     # an optimizer design (`rules.constraints.settle_clearance`)
             from .rules.constraints import settle_clearance
@@ -2257,6 +2292,11 @@ def _finish_result(st: _Staged, profile: ProcessProfile, rp: _Reporter, T: dict,
     except Exception as exc:                     # report, never fatal
         grow = None
         notes.append(f"growth matching failed ({exc.__class__.__name__}: {exc}) — one pass per layer")
+        # 1.9: the plan then prints one pass per layer, but STEP judged the drops growth matching would print (a
+        # left-out drop joins two layer steps, so a column can pass on those and fail drop by drop) and the feature
+        # types no longer keep up with the layer height: the result is not what was checked — a FAIL, never a pass
+        if not isinstance(exc, Cancelled):
+            plan.flags.extend(check_error_flags("growth matching", exc))
     if grow is not None and grow.get("applied"):
         plan.growth = grow
         gf = growth_flag(grow)
@@ -2269,17 +2309,17 @@ def _finish_result(st: _Staged, profile: ProcessProfile, rp: _Reporter, T: dict,
         plan.extra_header.append(
             f"thin features: {widen['features']:,} contour(s) on {widen['layers']:,} layer(s) narrower than the "
             f"{profile.min_trace_um:g} um min trace print as one {profile.line_width_mm * 1000:g} um trace along their "
-            f"centreline (widened, process rule)"
+            f"centreline (widened)"
             + (f"; {widen.get('gaps_closed', 0)} gap(s) closed, {widen.get('gaps_narrowed', 0)} below the "
                f"{_clr_um(plan)} clearance" if widen.get("gaps_closed") or widen.get("gaps_narrowed") else ""))
     if widen.get("thin_walls"):                  # v1.1: thin walls of wider sections
         plan.extra_header.append(
             f"thin walls: {widen['thin_walls']:,} wall(s) of wider sections on {widen['thin_wall_layers']:,} layer(s), "
             f"narrower than the {profile.line_width_mm * 1000:g} um line, "
-            + (f"print as one trace along their middle ({widen['thin_wall_paths']:,} path(s); widened, process rule)"
+            + (f"print as one trace along their middle ({widen['thin_wall_paths']:,} path(s); widened)"
                if thin == "widen" else "are SKIPPED (widening off)"))
     if deposit_support:                          # off by default: nothing below runs without it
-        _deposit_support_stage(plan, rp, T, notes)
+        _deposit_support_stage(plan, rp, T, notes, fast=deposit_support_fast)
     t0 = time.perf_counter()
     overhang = None
     rp.begin("overhang", f"mesh overhang below {profile.critical_angle_deg:g}°")
@@ -2291,7 +2331,7 @@ def _finish_result(st: _Staged, profile: ProcessProfile, rp: _Reporter, T: dict,
                 ign = np.zeros(len(mesh.faces), dtype=bool)
                 for f_ in fillets:
                     ign[f_.faces] = True
-            # v1.6.0 (blind QA Q2-02; maintainer: an optimized design's STL reopens without a FAIL): an STL this app wrote
+            # v1.6.0 (an optimized design's STL reopens without a FAIL): an STL this app wrote
             # as an optimized design (its header) is a stack of layers — its flat down-facing faces are the steps
             # between them, each judged on its layer as printed (SUPPORT), as the optimizer judged the design; they
             # are not mesh overhangs.  Any sloped face still counts.
@@ -2363,24 +2403,27 @@ def slice_mesh_obj(mesh, profile: ProcessProfile, *, name: str = "Sliced_part",
                    cancel: Optional[CancelToken] = None, workers: Optional[int] = None,
                    square_fillets: bool = True, z_scale: Optional[float] = None, thin: str = "widen",
                    growth: str = "auto", order: str = "nearest", edge: str = "auto",
-                   _reporter: Optional[_Reporter] = None, deposit_support: bool = False) -> SliceResult:
+                   _reporter: Optional[_Reporter] = None, deposit_support: bool = False,
+                   deposit_support_fast: bool = False) -> SliceResult:
     """Run the whole pipeline on an in-memory trimesh (app uploads, tests, synthetic meshes).
 
     ``deposit_support`` (off by default; the command line's ``--deposit-support``): one WARN flag per printed piece
     that starts over nothing or mostly over nothing, judged on the deposit (`slicer.deposit_support`).
+    ``deposit_support_fast`` (off by default; ``--deposit-support-fast``, only with ``deposit_support``): that check
+    with its own finer, faster beads (`check_deposit_support(fast=True)`; 1.9).
 
-    v0.7 (user/process NMC coupon, 2026-10-28): ``growth`` — "auto" (default) repeats / skips walls, fills and pillar drops so
+    v0.7 (the NMC coupon, 2026-10-28): ``growth`` — "auto" (default) repeats / skips walls, fills and pillar drops so
     each feature type keeps up with the layer height when the profile carries measured per-type rates (the 300-NMC
     preset; `slicer.growth`), "match" always, "off" never; ``order`` — the print order within a layer: "nearest"
     (default, `lisp.order`), "chain" (least travel) or "rows" (v0.1–v0.6).
 
-    v0.6 (process rule): ``thin="widen"`` (default) prints every contour thinner than the min trace as ONE trace
+    v0.6: ``thin="widen"`` (default) prints every contour thinner than the min trace as ONE trace
     along its centreline instead of dropping it, keeping the pattern's layout, and checks the gaps it narrows
     (`slicer.widen`: WIDENED INFO / GAP WARN flags, ``summary()["widened"]``); ``thin="drop"`` is v0.1–v0.5.
     ``z_scale`` (with ``scale``) gives Z its own factor — 'scale height separately' of the size-to-fit box
     (`sizing.fit_box`).
 
-    v0.4.2: ``square_fillets`` (default True, process rule) squares off 3D edge fillets / chamfers at the bottom
+    v0.4.2: ``square_fillets`` (default True) squares off 3D edge fillets / chamfers at the bottom
     and top edges before classification (`slicer.fillets`); per-layer DROPPED flags mark what the min-trace filter
     removed (FAIL when nothing on a layer is printed).
 
@@ -2408,7 +2451,8 @@ def slice_mesh_obj(mesh, profile: ProcessProfile, *, name: str = "Sliced_part",
                                       cal_box_mm=cal_box_mm, source_stl=source_stl, progress=progress, cancel=cancel,
                                       workers=workers,
                                       square_fillets=square_fillets, z_scale=z_scale, thin=thin, growth=growth,
-                                      order=order, edge=edge, _reporter=rp, deposit_support=deposit_support)
+                                      order=order, edge=edge, _reporter=rp, deposit_support=deposit_support,
+                                      deposit_support_fast=deposit_support_fast)
         finally:
             rp.stop_heartbeat()
     rp = _reporter
@@ -2491,11 +2535,11 @@ def slice_mesh_obj(mesh, profile: ProcessProfile, *, name: str = "Sliced_part",
             T["pool_start"] = float(pool.t_start or 0.0)
     return _finish_result(st, profile, rp, T, notes, repairs, mesh, mesh, scale_note=scale_note, thin=thin,
                           growth=growth, order=order, w=w, pool=pool, ztol=ztol, z_scale=z_scale, t_all=t_all,
-                          deposit_support=deposit_support)
+                          deposit_support=deposit_support, deposit_support_fast=deposit_support_fast)
 
 
 # --------------------------------------------------------------------------- #
-# v1.0 (module, contract ajslice/optimize/contracts.py): slice a SectionStack directly
+# v1.0 (contract ajslice/optimize/contracts.py): slice a SectionStack directly
 # --------------------------------------------------------------------------- #
 #: the note every section slice without a source mesh carries
 SECTIONS_NOTE = ("sliced from design sections (optimizer stack), not from a mesh: the mesh overhang check is skipped — "
@@ -2547,7 +2591,7 @@ def _pillar_columns(stack, profile: ProcessProfile) -> list:
         cid = "XP_" + _ID_SAFE.sub("_", str(spec.id))[:40]
         col = Column(id=cid, centers=centers, radius_mm=float(spec.radius_mm), base_xy=(centers[0][1], centers[0][2]),
                      layer_name=f"PILLAR_{cid}")
-        col.lean_deg = [lean_angle_deg(x1 - x0, y1 - y0, z[k1] - z[k0])
+        col.lean_deg = [lean_angle_deg(x1 - x0, y1 - y0, profile.lean_dz_mm(z[k1] - z[k0], "pillar"))
                         for (k0, x0, y0), (k1, x1, y1) in zip(centers, centers[1:])]
         col.min_lean_deg = min(col.lean_deg) if col.lean_deg else 90.0
         cols.append(col)
@@ -2560,7 +2604,7 @@ def slice_sections(stack, profile: ProcessProfile, *, name: Optional[str] = None
                    cancel: Optional[CancelToken] = None, workers: Optional[int] = 1, square_fillets: bool = True,
                    thin: str = "widen", growth: str = "auto", order: str = "nearest", edge: str = "auto",
                    _reporter: Optional[_Reporter] = None, pair: Optional[dict] = None,
-                   deposit_support: bool = False) -> SliceResult:
+                   deposit_support: bool = False, deposit_support_fast: bool = False) -> SliceResult:
     """Classify a `contracts.SectionStack` exactly as `slice_mesh_obj` classifies the sections it cuts from a mesh
     (v1.0 contract; the optimizer's candidates): the min-trace filter (sub-trace holes filled, sub-trace contours
     widened to one trace with ``thin="widen"``), classify, the rule checks, SUPPORT, the gap check, growth matching and
@@ -2573,7 +2617,8 @@ def slice_sections(stack, profile: ProcessProfile, *, name: Optional[str] = None
     stack) only the section checks run (the staircase of a stack is no mesh to judge face angles on); ``with_mesh``
     sets ``result.mesh`` = `optimize.stack.stack_to_mesh(stack)` (else None).  Other keywords as `slice_mesh_obj`
     (``workers`` defaults to 1 here).  ``pair`` (None = as always): `ajslice.slicepair.slice_paired`.
-    ``deposit_support`` (off by default): the deposit check's WARN flags (`slicer.deposit_support`); not with ``pair``."""
+    ``deposit_support`` (off by default): the deposit check's WARN flags (`slicer.deposit_support`); not with ``pair``.
+    ``deposit_support_fast`` (off by default, only with ``deposit_support``): as `slice_mesh_obj`."""
     if pair is not None and deposit_support:
         raise ValueError("deposit_support is not available with pair")
     if _reporter is None:                        # the optimizer's work meter (a no-op outside an optimizer run)
@@ -2594,7 +2639,8 @@ def slice_sections(stack, profile: ProcessProfile, *, name: Optional[str] = None
                                       passes=passes, cal_box_mm=cal_box_mm, source_stl=source_stl, progress=progress,
                                       cancel=cancel,
                                       workers=workers, square_fillets=square_fillets, thin=thin, growth=growth,
-                                      order=order, edge=edge, _reporter=rp, deposit_support=deposit_support)
+                                      order=order, edge=edge, _reporter=rp, deposit_support=deposit_support,
+                                      deposit_support_fast=deposit_support_fast)
         finally:
             rp.stop_heartbeat()
     rp = _reporter
@@ -2673,7 +2719,7 @@ def slice_sections(stack, profile: ProcessProfile, *, name: Optional[str] = None
             notes.append(f"stack mesh failed ({exc.__class__.__name__}: {exc})")
     return _finish_result(st, profile, rp, T, notes, repairs, mesh, result_mesh, scale_note=scale_note, thin=thin,
                           growth=growth, order=order, w=w, pool=pool, ztol=ztol, z_scale=None, t_all=t_all,
-                          deposit_support=deposit_support)
+                          deposit_support=deposit_support, deposit_support_fast=deposit_support_fast)
 
 
 def _flag_line(flags) -> str:
@@ -2688,7 +2734,7 @@ def slice_stl(path, profile: ProcessProfile, *, name: Optional[str] = None,
               workers: Optional[int] = None, pose=None, **kw) -> SliceResult:
     """Run the whole pipeline on an STL (or any mesh file trimesh reads). kwargs as `slice_mesh_obj`.
 
-    v1.6 (work-package, D8): ``pose`` (an `orient.Pose`, given only when the user asked: ``--orient best`` or the app's *Turn
+    v1.6 (D8): ``pose`` (an `orient.Pose`, given only when the user asked: ``--orient best`` or the app's *Turn
     it*) turns the mesh as loaded before anything else; the summary's notes and the .lsp header say which turn.  None
     (the default) is the as-loaded path, unchanged."""
     from .io.stl import load_mesh

@@ -1,8 +1,8 @@
 """
-ajslice.optimize.contracts — FROZEN CONTRACT for the v1.0 shape optimizer (parent, 2026-10-31). Change only through the
-parent. Plan: design specification (process rule / 01:59).
+ajslice.optimize.contracts — FROZEN CONTRACT for the v1.0 shape optimizer (2026-10-31). Change it only on
+purpose. Plan: docs/PLAN_v1.0.md.
 
-user/process rules the optimizer must keep (verbatim where quoted):
+The rules the optimizer must keep (verbatim where quoted):
 * "removing details should NOT be done, it should instead be redesigned to maintain the general appearance" — no
   operator may delete a design element (a body, a hole / opening of the pattern, a leg, a scallop family): it thickens,
   coarsens (fewer, larger repeats), re-angles or merges it into a solid that keeps its outline;
@@ -12,18 +12,18 @@ user/process rules the optimizer must keep (verbatim where quoted):
 * two intents chosen by the user: "maximizing infill and solid geometry (3D battery style)" = INTENT "solid", or
   "preserving design elements (boat shape, Eiffel shape, articulated bodies, etc.)" = INTENT "preserve";
 * target envelope (a rule of thumb, the user decides): ~500 µm tall, ≤ 8 mm wide; preset 300-LFP (critical 55°
-  [ASSUMED]); supports stay part of the print (design rule).
+  [ASSUMED]); supports stay part of the print.
 
 Geometry convention: mm in every object; µm only in text shown to the user. A layer's section is a shapely Polygon /
 MultiPolygon in the XY plane; layer k sits at z_mm[k] (the slice plane, k = 0 is the substrate layer).
 
 Owners of the implementations (each module registers its operators in `registry.OPERATORS`):
   stack.py, envelope.py (G1 widen_below, G2 trim_unsupported), metrics.py, candidates.py, pipeline.slice_sections
-                                                                                  — module (core-3D)
-  contour.py (F1 contour_harmonics), pattern.py (F2 lattice_coarsen, F3 thicken_strokes)   — module (core-2D)
+                                                                                  — (core-3D)
+  contour.py (F1 contour_harmonics), pattern.py (F2 lattice_coarsen, F3 thicken_strokes)   — (core-2D)
   skeleton.py (G3 abstract_members), lowpoly.py (G4 lowpoly_rigid), joints.py (G5 articulate_chevron;
-  G6 ajslice.joint_coupon)                                                          — module (abstraction)
-  GUI (optimizer sheet, candidate compare, heatmap)                               — module (GUI)
+  G6 ajslice.joint_coupon)                                                          — (abstraction)
+  GUI (optimizer sheet, candidate compare, heatmap)                               — (GUI)
 """
 from __future__ import annotations
 
@@ -32,23 +32,23 @@ from typing import Any, Callable, Optional, Protocol, Sequence
 
 INTENTS = ("solid", "preserve")
 INTENT_LABELS = {"solid": "Solid / max infill", "preserve": "Preserve design"}
-#: process rule: "try to maintain a height of about 500 microns and width of no more than 8mm" (user-editable)
+#: about 500 µm tall and at most 8 mm wide (user-editable)
 DEFAULT_TARGET_HEIGHT_MM = 0.5
 DEFAULT_MAX_WIDTH_MM = 8.0
 DEFAULT_PRESET = "300-LFP"
 
-#: operator names (the registry keys) and the workstream letter of design specification
+#: operator names (the registry keys) and the workstream letter of docs/PLAN_v1.0.md
 OPERATOR_NAMES = {
     "contour_harmonics": "F1",     # fewer, larger scallops / lobes on a contour so they stay visible (trashbin)
     "lattice_coarsen": "F2",       # opts variant="utilization" (fewer, larger cells, thick struts) | "fine" (more,
-                                   # smaller cells at 1 trace) — maintainer: offer both (coasters)
+                                   # smaller cells at 1 trace) — both are offered (coasters)
     "thicken_strokes": "F3",       # too-thin strokes drawn at the full printed width on their skeleton; never deleted
     "widen_below": "G1",           # top-down S'(k-1) = S(k-1) ∪ erode(S'(k), δ), δ = h / tan θc (Benchy hull, legs)
     "trim_unsupported": "G2",      # bottom-up S'(k) = S(k) ∩ dilate(S'(k-1), δ) — only when the user allows removal
     "abstract_members": "G3",      # skeleton → solid legs / re-angled struts / tapered spire pillar (Eiffel)
     "lowpoly_rigid": "G4",         # angle-constrained decimation, links fused into one body (manta, option a)
     "articulate_chevron": "G5",    # bodies cut at links, chevron joints with an open space below (manta, option b)
-    "fill_with_lattice": "A2",     # v1.2: a solid skin + a self-supporting strut lattice inside (user/process item 4)
+    "fill_with_lattice": "A2",     # v1.2: a solid skin + a self-supporting strut lattice inside
 }
 
 

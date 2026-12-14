@@ -1,10 +1,11 @@
 """
-v1.2 B2 — the Solid body of an articulated design by BRIDGING its links, and both options every time (Mike 2026-11-05
+v1.2 B2 — the Solid body of an articulated design by BRIDGING its links, and both options every time (
 02:40: "join the outer edges, and maybe add a fillet of appropriate size so it looks clean"; 02:54: "filling links is
 fine"; the desktop app showed only Jointed for the manta).
 
 Function tests on tiny SYNTHETIC inputs (built here, or fixtures/optimizer/synthetic).
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import math
@@ -24,7 +25,7 @@ H = 0.002
 
 @pytest.fixture(scope="module")
 def p40():
-    return ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    return ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
 
 
 @pytest.fixture(scope="module")
@@ -153,9 +154,9 @@ def test_the_names():
 # both options every time
 # --------------------------------------------------------------------------- #
 def _link_pair_run(profile, cached: bool = False, **kw):
-    # 2026-11-13, design rule (process rule: 'Separate, not articulated'): the pair of outputs is tested on SYNTH_pin_hinge (the original
+    # 2026-11-13 (separate, not articulated): the pair of outputs is tested on SYNTH_pin_hinge (the original
     # holds 2 of 2); SYNTH_link_pair's original holds neither part, so it is one design of separate parts
-    # 2026-11-14, T-d (process rule, design rule: a shared cached run): with `cached` the run is read from the test
+    # 2026-11-14, (a shared cached run): with `cached` the run is read from the test
     # cache when the same mesh, profile and options were stored before (an earlier run of the suite on the same code);
     # a test that patches an operator first always runs it here (cached=False).  `test_v11_core3d.py` makes the same
     # run but computes it itself: it asserts the result's profile IS the object it passed in
@@ -165,9 +166,9 @@ def _link_pair_run(profile, cached: bool = False, **kw):
 
 
 def test_candidates_articulated_gives_exactly_jointed_and_solid_body(p40):
-    cands = _link_pair_run(p40, cached=True)                     # (T-d, 2026-11-14: was `_link_pair_run(p40)`)
+    cands = _link_pair_run(p40, cached=True)                     # (2026-11-14: was `_link_pair_run(p40)`)
     names = [c.name for c in cands]
-    # v1.3 (item 1, 2026-11-06): the Jointed title is "Jointed · …" (≤ 6 words), so the kind is the part before
+    # v1.3 (2026-11-06): the Jointed title is "Jointed · …" (≤ 6 words), so the kind is the part before
     # " (" or " · "
     assert len(cands) == 2 and {n.split(" (")[0].split(" · ")[0] for n in names} == {"Jointed", "Solid body"}, \
         (names, cands.notes)
@@ -188,7 +189,7 @@ def test_candidates_articulated_with_the_solid_chain_failing_still_says_why(p40,
     registry.load_all()
     monkeypatch.setitem(registry.OPERATORS, "lowpoly_rigid", boom)
     cands = _link_pair_run(p40)
-    # v1.3 (item 1, 2026-11-06): the Jointed title is "Jointed · …" — the kind is the part before " (" or " · "
+    # v1.3 (2026-11-06): the Jointed title is "Jointed · …" — the kind is the part before " (" or " · "
     assert [c.name.split(" (")[0].split(" · ")[0] for c in cands] == ["Jointed"], [c.name for c in cands]
     assert len(cands) + len(cands.not_offered) == 2
     e = cands.not_offered[0]

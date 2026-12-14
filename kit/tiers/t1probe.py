@@ -1,4 +1,4 @@
-"""work-package probe (scratch only, measurement): per test, seconds, outcome, processes started, and whether it tried to
+"""Probe (scratch only, measurement): per test, seconds, outcome, processes started, and whether it tried to
 build a QApplication (which this probe forbids: a test that needs one fails here and so cannot be tier0).
 Usage: PYTHONPATH=<tree>:<this dir> T1PROBE=<out.jsonl> python -m pytest -p t1probe ..."""
 import json, os, time

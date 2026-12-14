@@ -3,6 +3,152 @@
 *What's new* in the app shows the section of the running version (Help menu; it also opens once after an update).
 Each version is one `## <version>` section, newest first.
 
+## 1.9.0 — arc diameter and bead width; every setting in one place; patterns kept thicker, coarser or solid; the Echem cell
+
+This version changes what some checks, designs and numbers say, on purpose: gap warnings come one per run of layers,
+a short stroke printed on many layers warns that it builds a cone, a check that could not finish is a failure, the
+optimizer offers designs where 1.8.3 offered none, and the Echem map is worked out on the cell. The release notes
+(see `docs/releases/v1.9.0.md`) list every case. A slice or a generated shape at unchanged values draws the same
+`.lsp` body as in 1.8.3; a few header lines are worded anew (the two names of the drop size, the presets' notes).
+
+### The drop size has two names
+- **Arc diameter and bead width.** What 1.8.3 called the droplet is two values wherever you meet it: the **arc
+  diameter**, the circle the tool path draws for one drop (the box beside *Slice* reads "Arc Ø 30 µm · layer 2 µm ·
+  angle 40°"), and the **bead width**, the width a bead prints, a table by layer count in the presets that measured
+  it (300-LFP). Presets, projects and command lines from 1.8.3 open unchanged.
+- **Beads at their own layer count.** The pictures, the build-up and the electrode and Echem numbers draw each bead at
+  the width it prints after its own number of layers. At preset 300 (no width table) nothing changes; the checks
+  keep the arc diameter unless you switch them over (see the switches below).
+- **Files 1.8.3 can open.** A project saved by 1.9 carries the arc diameter under both names, with one value; a saved
+  preset keeps the earlier name, the one 1.8.3 checks for. Should a file give two different values (only a tool made
+  for an earlier version changes one without the other), the earlier name's value is used and you are told once.
+
+### Calibration from measurements
+- **Growth per layer as a range.** Fitting a coupon keeps a low, typical and high growth per feature type, shown on the
+  fit card and kept in the preset. Leaning columns and walls are judged against the low end of that range, and each
+  lean line says which growth it assumed; *Growth margin* (Settings, *More process values*) adds caution. Presets with
+  no fitted range judge as before.
+- **The source of every value.** Height data beats a tilt view, a tilt view a side view, and a side view a screenshot;
+  the sheet and the fitted preset name the source of each value. A pointed top read from a screenshot is flagged
+  "tip under-read" and left out of the fit. When three or more features register, the design's own pitch sets the
+  scale and a scale bar is the cross-check, with the difference shown.
+- **Tilt views and height data.** A tilt view gives each column's rise and lean with its spread, the tilt worked out
+  from the design's grid. A height export is measured on its own, at its own sample pitch or one you type, never a
+  guessed one.
+- **Compare print** (*Tools*): a top view of any print laid over its design, each feature found, joined, missing or
+  extra, with its offset and its width against the drawn bead.
+- **A run record per print.** *Print records › Runs*: add a run from its filled sheet, list the runs, fit one preset
+  across several (runs of different inks or speeds only when you pool them) and save it as a new preset version.
+- **A reference pillar and wall** any print file can carry (Settings, under the calibration square; off): one set per
+  file, on its own layer, counted in the features, with its own measurement sheet.
+- **Coupon revision 2** (the coupon page's *Coupon revision*; revision 1 stays the default): a short-stroke ladder, more
+  layers on the faint rows, and the angle sweep as lean steps per layer with an upright column in every row.
+
+### Warnings that say more
+- **One gap warning per run of layers.** Layers in a row that close the same gaps, or narrow them below the clearance,
+  give one GAP warning naming the run instead of one per layer. No failure moves.
+- **A short line warns that it builds a cone.** A one-trace stroke shorter than three bead widths (or the number a
+  fitted coupon gives), printed on ten layers or more in a row, warns that it builds up as a cone rather than a wall
+  (*Warn where short lines build cones*, on). It is a warning only.
+- **Nothing fails quietly.** A growth matching that fails is a failure (`CHECK_ERROR`), not a note; a section left
+  without a path warns and is named; a count that could not be made reads "not counted", never 0; cancelling the
+  optimizer says why no design could be checked; the plain panel shows the clearance the checks use.
+- **Alternate start ends and a lead-in** (Settings, under the print order; both off until a print confirms them):
+  every second layer starts each wall from its other end and each closed loop half way round, and a closed loop can
+  start a little before its seam.
+
+### Every setting in one place
+- **The Settings navigator.** The logo, the wordmark, *Settings…* or Ctrl+, open every setting of the app in one sheet
+  (Process and inks, Slice, Optimizer, Views, Files, Records, About) with a search. Each row is the control where the
+  setting lives: a change shows in both places, is saved in the project and is undone the same way.
+- **A model keeps its size as loaded.** *Model & size* shows a read-only "Tartnik estimate: … µm"; a slice right after
+  loading asks for no height. *Optimize for AJ…* is where the height changes.
+- **Find a size says how long first:** a typical and a worst-case time before it starts. *Same designs on any
+  computer* (in the optimizer, off) counts the optimizer's limits in work instead of this computer's seconds.
+- **Two options say what they leave out.** "Keep thin features as one trace" (slice) and "Also offer a trimmed
+  design" (optimizer), each with a line and a picture in place.
+- **The app shows no command line** outside *Copy CLI*.
+- **Stopping and closing.** A cancelled job stops between its long steps; the way-up check and the sensitivity
+  re-slices stop within a layer; closing the app stops its background work and waits for it, for a bounded time.
+- **Your settings come along.** The app keeps its settings under the name Tartnik now; its first start copies the
+  settings of an earlier version once and leaves those as they were.
+
+### Parametric pages
+- **A base pad** is offered on the wavy wall, pillar grid and lattice pages (off until you tick it).
+- **Export… and Regenerate.** A fresh result shows *Export…*; after an input changes, the result says "Inputs changed
+  since this result" and *Regenerate* makes it again. A stale result is never exported.
+- **Lattice sliders** end at the largest value that builds, and moving the angle redraws the preview at once.
+
+### Multi-material
+- **A material map kept with the project.** Click a body in the model view, label it, put it in a group and give the
+  group an ink and a colour; set a default ink and bands by height. The map is saved and undone with the project, and
+  the multi-material sheet reads it and writes its edits back. Bodies are the parts separated by gaps; a solid body
+  splits by height.
+- **The tool takes the window's model** (turned, embedded or unsaved), its size and your confirmed values, and follows
+  Settings' calibration square, fillets, outlines-only, start switches and reference set.
+- **Each ink's tool paths in the main views.** After a multi-material slice, Layer 2D, the build-up and *Watch it
+  print* show each ink's run in its colour, in print order (one ink finished before the next), with the inks named in
+  a banner above the views (hover it for the order in words); *Single-ink plan* goes back.
+- **Split here** on the layer slider gives the layers above or below to another ink, coloured at once.
+- **The build-up view draws solids:** the layers below as slabs of the bead width, in the inks' colours, with a
+  *Solid / Lines* switch.
+
+### Designs that keep the pattern
+- **What Tartnik found.** On load, after a slice and at the top of the optimizer: bodies, links, openings, holes,
+  bores, edge patterns and bar networks with their counts and sizes against the limits, and one line per redesign on
+  why it applies or not ("No pins: one body, no links").
+- **Thin-bar patterns** (a cage, a Voronoi skin, a lattice skin) are recognised. First the bars are thickened to one
+  trace where the pattern survives (*Thickened bars*); where more than half of its loops would merge as printed, a
+  solid design is offered (*Solid shape (bar pattern filled)*); *Coarser pattern* gives fewer, thicker bars at the
+  height asked.
+- **An element is lost only when it cannot print at this size.** When no design that keeps every hole and opening
+  prints, the designs that print and lose the fewest are offered below any that keeps them all, each naming what it
+  loses ("Lost: bore, layers 0–5, 59 µm across — no design that prints keeps it"). *Allow elements that cannot print
+  to be lost* (on) is the option. A hole under one trace across, or on one or two layers, is reported, never a reason
+  to refuse a design. Inside one body, never between two, a support may close a gap.
+- **Prints outside** is the share of what prints, at most 100 %.
+- **The optimizer's choices are kept:** the intent, the two options that can leave material out and *Same designs on
+  any computer* are saved in projects and undone like other settings.
+
+### The Echem tab
+- **The cell.** The diffusion map ends at the part's top. Inside the cell every unprinted space is electrolyte, reached
+  down and sideways, gaps between bodies included; beyond the outermost printed material of the cut is outside the
+  cell, hatched and left out of the porosity and the solve. The cell changes nothing for a generated design.
+- **The cut in 3-D.** Beside the map, the whole part with the cut as a translucent plane that follows the axis and the
+  slider.
+- **Penetration mode.** The material takes up ions at the rate a C-rate asks for, so contacts at different heights
+  matter: the penetration depth, the utilisation and the share of material used at each height.
+- **Through the thickness** has its own full-width card: the thickness across, the concentration above the state of
+  charge.
+- **Your inputs.** Typed C-rates; a line on the electrolyte law in use and when to switch it; the ink's loading beside
+  the model's; a wall-porosity edit refreshes the tab once typing pauses; the edits and the map's view are kept in the
+  project.
+- **Parameter sets per chemistry.** NMC811 and LCO sets, each value with its published source, wait for your check:
+  until then the tab says "parameters awaiting your check — not used" and the battery check does not run with them.
+  LFP runs exactly as before.
+
+### Inks
+- **Ink records by class** (polymer, metal, ceramic, composite) in *Presets & inks*: a form in three groups (needed
+  to slice / has a default — changes the output / used by the models only). A record missing a needed field is
+  refused with the field named; built-in records are read only and hold no invented value.
+
+### On the command line
+- `--arc-diameter` and `--arc-diameters` (`--droplet` and `--droplets` still work); `ajslice multi` takes `--crit`,
+  `--arc-diameter` and `--layer` and the slice's start and order options.
+- `ajslice inks list | show`; `ajslice runs store | list | fit`.
+- `ajslice calibrate-images --tilt --picks …`, `--height-data` alone (with `--pitch-um` when the file gives no pitch),
+  and `--overlay IMAGE --plan DESIGN` for any print against its design.
+- `ajslice gen coupon --revision 2`; `--reference-set` on `slice`, `multi` and the generators; `--alternate-starts`,
+  `--lead-in`; `--growth-margin`; `--no-short-stroke-check`; `ajslice optimize --keep-every-element`.
+- **`--deposit-support` is faster** with the same report, every finding and number equal.
+- **Switches that stay off unless given.** `--deposit-from-bead-width` (off) sizes the thin wall, the pillar cut-off
+  and the fallback width from the bead width. Off because those multiples were set for the arc diameter and are not
+  worked out again for the bead width yet. `--width-by-layers-in-checks` (off) grows the clearance by each layer's own
+  stack. Off because no print or measured coupon backs it yet. `--deposit-support-fast` (off) draws the deposit
+  check's beads with rounder ends. Off because a few warnings then differ in their area, place or last per cent.
+- **Documents.** The public documentation covers the new pages, the Echem parameter reference (`docs/reference/echem-parameters.md`),
+  and the 1.9.0 release notes.
+
 ## 1.8.3 — a hollow that closes within the critical angle prints; leaning columns get a warning band
 
 This version changes what some checks say, on purpose: a layer that failed in 1.8.2 can be a warning or a pass now,
@@ -331,7 +477,7 @@ the program's own estimates.
   time on a tall thin wall: the support check takes longer in 1.6 (a 650 µm bowl wall: 7.6 → 16.9 s of 41 s) and the
   bar's stage shares were set for 1.5. On the gate models it reads 0.4–3.3 × the real time left (ours).
 
-## 1.6.0b1 — what prints, checked (test build, wave 1)
+## 1.6.0b1 — what prints, checked (test build, phase 1)
 
 A test build of 1.6's first half: the program now judges what actually prints. Expect more honest warnings, and some
 models that passed in 1.5 to show a layer or two that fails. Numbers marked (est.) are the program's own estimates.
@@ -665,7 +811,7 @@ models that passed in 1.5 to show a layer or two that fails. Numbers marked (est
   pillar that failed would be wide enough. At 300-LFP, solid, that is *Try 800 µm tall*, and at 800 µm three of its
   redesigns run past the 240 s budget (400 layers), so none is offered. Type 580 µm instead: it gives one ("Thicker
   strokes + solid support", its STL reopens with 0 FAIL; 1.1.0 re-test, ours). 800 µm without the time limit is
-  untried. (Mike, 2026-11-04: ship it documented; a size suggestion the app checks first is for 1.1.1.)
+  untried. (Documented as a known limit; a size suggestion verified upfront arrived in 1.1.1.)
 
 ### Parametric lattices
 - *Parametric → Lattice* and `gen lattice`: pillar-strut micro-lattices, trusses and cellular walls; you set the
@@ -684,7 +830,7 @@ models that passed in 1.5 to show a layer or two that fails. Numbers marked (est
   in *Apps & features* that keeps your library, presets and records. The portable ZIP stays. The installer is not
   code-signed: the first start shows "Windows protected your PC" → *More info* → *Run anyway*.
 - **About** shows the version, build date, git ref, the preset table and every library's licence (from the installed
-  packages); *What's new* (this page). **No update check in 1.1** (Mike: "no update check for now"): the app never
+  packages); *What's new* (this page). **No update check in 1.1:** the app never
   reads a release feed.
 - **The optimizer runs in its own process:** Cancel ends it at once and a memory spike cannot take the app down.
 - **Diagnostics:** *Help → Save diagnostics…* writes a zip (log, versions, settings, last summary; no geometry unless
@@ -712,5 +858,5 @@ models that passed in 1.5 to show a layer or two that fails. Numbers marked (est
   *Prints* tab lists and filters the rows.
 
 ## 1.0.0
-- The v1.0 optimizer (*Optimize for AJ…*, `ajslice optimize`), the joint coupon and the desktop app as tested by Mike
+- The v1.0 optimizer (*Optimize for AJ…*, `ajslice optimize`), the joint coupon and the desktop app as tested by the maintainer
   on 2026-11-01. See docs/PLAN_v1.0.md.

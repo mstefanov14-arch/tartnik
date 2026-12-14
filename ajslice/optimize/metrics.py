@@ -1,8 +1,8 @@
 """
 ajslice.optimize.metrics — how close a candidate stays to the ORIGINAL design, and how printable it is (v1.0, B3).
 
-process rule: "The overall volume is key"; what must survive is "whatever preserves the silhouette of the shape".
-So (design specification): volume IoU first, silhouette IoU (top / front / side) second, mean surface distance third.
+The overall volume is key; what must survive is whatever keeps the silhouette of the shape.
+So (docs/PLAN_v1.0.md §2): volume IoU first, silhouette IoU (top / front / side) second, mean surface distance third.
 
 `compare(original, candidate, *, profile=None, result=None) -> contracts.Metrics` (contract):
 
@@ -23,8 +23,8 @@ So (design specification): volume IoU first, silhouette IoU (top / front / side)
   (deposition + travel + shutter cycles when known, ours), the mean coverage of the designed sections
   (`preview.coverage`, when that module is implemented in this build; else None).
 
-v1.6 work-package (process rule, Q2: "i think deviation. Take the skin of the original STL scaled, and map what printed
-material just out from that ghost"): `deviation(original, plan)` — what the candidate's slice PRINTS (`review.deposit`,
+v1.6 (the deviation: the original STL's skin, scaled, and what printed outside that ghost mapped):
+`deviation(original, plan)` — what the candidate's slice PRINTS (`review.deposit`,
 the one deposit model) against the original's sections on about `DEVIATION_LAYERS` layers: the largest and
 95th-percentile jut (µm), the share of the original's area printed outside it, the share left unprinted, and the
 as-printed match (ours).  `compare` sets it as ``m.deviation`` (read with `deviation_of`; not a field of the frozen
@@ -59,29 +59,29 @@ DIST_MAX_POINTS = 400_000
 #: coverage: at most this many layers are sampled (evenly) for the mean coverage — few, because the bead-overlap
 #: model costs seconds per layer on a dense lattice (ours)
 COVERAGE_MAX_LAYERS = 4
-#: v1.6 work-package (Q2): the deviation of what prints from the model's skin is measured on about this many layers (every
+#: v1.6: the deviation of what prints from the model's skin is measured on about this many layers (every
 #: n-th, `review.sample_ks`) — twice the review's 12, since it ranks the designs (ours)
 DEVIATION_LAYERS = 24
-#: v1.6 work-package: the jut distribution is sampled on a grid of this share of a line width (≈ 3.4 µm at 55 µm; ours) …
+#: v1.6: the jut distribution is sampled on a grid of this share of a line width (≈ 3.4 µm at 55 µm; ours) …
 JUT_PITCH_LINES = 1.0 / 16.0
 #: … with at most this many grid points per layer (the pitch grows above it; ours)
 JUT_MAX_POINTS = 40_000
-#: v1.6 work-package: two designs whose as-printed match differs by less than this rank by the volume match instead (the
+#: v1.6: two designs whose as-printed match differs by less than this rank by the volume match instead (the
 #: deviation is sampled, the volume match exact) [ASSUMED] (ours)
 DEVIATION_TIE = 0.01
-try:                                                   # v1.6 work-package's registry (one entry per assumed value)
+try:                                                   # v1.6 the registry (one entry per assumed value)
     from ..assumptions import Assumption, register
     register(Assumption(
         name="DEVIATION_TIE", module=__name__, value=lambda: DEVIATION_TIE * 100.0, unit="%",
         decides="the ranking of designs: an as-printed match closer than this counts as equal, and the volume match "
                 "decides",
-        source="[ASSUMED] ours, v1.6 work-package: the deviation is sampled on about 24 layers", measured_by=""))
+        source="[ASSUMED] ours, v1.6: the deviation is sampled on about 24 layers", measured_by=""))
 except ImportError:                                    # pragma: no cover - a build without the registry
     pass
 
 
 # --------------------------------------------------------------------------- #
-# the original's side of the scoring, computed once per run (v1.7 work-package)
+# the original's side of the scoring, computed once per run (v1.7)
 # --------------------------------------------------------------------------- #
 # `compare(original, …)` is called once per candidate with the SAME original: its layer geometries and their front /
 # side intervals, its voxels, voxel surface, surface samples and their k-d tree, and its top-silhouette raster were
@@ -89,7 +89,7 @@ except ImportError:                                    # pragma: no cover - a bu
 # helpers reuse that original's side.  The cache holds the same objects the old code computed, so every number is the
 # same bit for bit.  It lives as long as its original: a weak reference drops it when the original is collected (the
 # run's end), a new original replaces it, and its voxel part keeps at most SIDE_MAX_FRAMES grids (ours).
-SIDE_MAX_FRAMES = 2                      # process rule: "these assumptions seem fine"
+SIDE_MAX_FRAMES = 2                      # confirmed by the maintainer, 2026-11-16
 
 
 class _Side:
@@ -269,7 +269,7 @@ def exact_overlap(original: SectionStack, candidate: SectionStack) -> Optional[d
     acc = dict(original=0.0, candidate=0.0, inter=0.0, added=0.0, removed=0.0, front_i=0.0, front_u=0.0,
                side_i=0.0, side_u=0.0)
     segs = _segments(original, candidate)
-    side = _side_of(original)                          # (work-package: the original's layers once per run)
+    side = _side_of(original)                          # (the original's layers once per run)
     A = np.array([side.geom(original, a) if side is not None else layer_geometry(original, a) for a, _ in segs],
                  dtype=object)
     B = np.array([layer_geometry(candidate, a) for a, _ in segs], dtype=object)
@@ -396,7 +396,7 @@ def top_raster(stacks, px: int = SYM_RASTER_PX, frame: Optional[tuple] = None):
     x0, y0, p, ny, nx = frame
     out = []
     for s in stacks:
-        side = _side_of(s)                             # (work-package: the original's raster once per grid)
+        side = _side_of(s)                             # (the original's raster once per grid)
         f = side.frame(("top", float(x0), float(y0), float(p), int(ny), int(nx))) if side is not None else None
         if f is not None and "top" in f:
             out.append(f["top"].copy())
@@ -482,7 +482,7 @@ def openings_top(stack: SectionStack, min_area_mm2: float = 0.0) -> int:
 
 
 def elements(stack: SectionStack, *, profile=None, top_mask: Optional[np.ndarray] = None) -> dict:
-    """The design elements user/process "no element is deleted" rule counts: holes (the most any one layer has), openings
+    """The design elements the "no element is deleted" rule counts: holes (the most any one layer has), openings
     through the top silhouette, bodies, rotational symmetry order of the top silhouette (0 round, 1 none); with a
     profile (v1.1 F1) also the front / side see-through openings ("openings_front", "openings_side") and the bores.
     Cached on the stack while its section / pillar lists hold the same objects (the original is compared with every
@@ -547,7 +547,7 @@ def _sampled(shape, idx: np.ndarray) -> np.ndarray:
 def _nearest(tree_of, p: np.ndarray, idx: np.ndarray, sel_other: np.ndarray) -> np.ndarray:
     """Distance from each point `p` (voxel `idx`) to the nearest point of the other surface's samples (the k-d tree
     `tree_of()`).  A point that IS one of the other's samples (the same voxel, so the same coordinates) is 0 exactly —
-    the k-d tree's answer for it — and is not queried (work-package: most of a candidate's surface is the original's)."""
+    the k-d tree's answer for it — and is not queried (most of a candidate's surface is the original's)."""
     d = np.zeros(len(p))
     need = ~sel_other[idx[:, 0], idx[:, 1], idx[:, 2]]
     if need.any():
@@ -556,7 +556,7 @@ def _nearest(tree_of, p: np.ndarray, idx: np.ndarray, sel_other: np.ndarray) -> 
 
 
 def _surface_distance(A: np.ndarray, B: np.ndarray, frame: dict, fa: Optional[dict]) -> tuple[float, float]:
-    """`surface_distance_um`; ``fa`` (work-package) is the original's cached entry for this grid (A's surface, samples, the
+    """`surface_distance_um`; ``fa`` is the original's cached entry for this grid (A's surface, samples, the
     sampled grid and the k-d tree, filled on first use)."""
     from scipy.spatial import cKDTree
     if not A.any() and not B.any():
@@ -644,7 +644,7 @@ def mean_coverage(plan) -> Optional[float]:
 def compare(original: SectionStack, candidate: SectionStack, *, profile=None, result=None,
             pitch_mm: Optional[float] = None, with_elements: bool = True) -> Metrics:
     """Fidelity of `candidate` to `original` (same envelope) + its printability from `result` — see the module doc."""
-    side = _register_side(original)                    # (work-package: the original's side, once per run)
+    side = _register_side(original)                    # (the original's side, once per run)
     frame = voxel_frame([original, candidate], pitch_mm=pitch_mm, profile=profile)
     ex = exact_overlap(original, candidate)
     vol = exact_volumes(original, candidate) if ex is None else ex
@@ -653,7 +653,7 @@ def compare(original: SectionStack, candidate: SectionStack, *, profile=None, re
         m = Metrics(volume_iou=1.0, silhouette_iou={"top": 1.0, "front": 1.0, "side": 1.0}, mean_dist_um=0.0,
                     max_dist_um=0.0, volume_ratio=1.0, added_mm3=0.0, removed_mm3=0.0)
     else:
-        fa = side.frame(_frame_key(frame)) if side is not None else {}      # (work-package: the original's grid once)
+        fa = side.frame(_frame_key(frame)) if side is not None else {}      # (the original's grid once)
         if "occ" not in fa:
             fa["occ"] = _readonly(voxelize(original, frame).occ)
         A = fa["occ"]
@@ -677,7 +677,7 @@ def compare(original: SectionStack, candidate: SectionStack, *, profile=None, re
         m.elements = {k: (eo[k], ec[k]) for k in eo}
     if result is not None:
         _from_result(m, result)
-        # v1.6 work-package (Q2): what the candidate PRINTS against the original's skin — `m.deviation` (a dict, `deviation`;
+        # v1.6: what the candidate PRINTS against the original's skin — `m.deviation` (a dict, `deviation`;
         # not a contract field: read it with `deviation_of`).  Only when the slice is the scored stack's own: a Jointed
         # design scored as assembled has a laid-apart slice, and moving its print back is not done here (None).
         m.deviation = None
@@ -734,16 +734,15 @@ def metrics_dict(m: Metrics) -> dict:
             "elements": {k: list(v) for k, v in (m.elements or {}).items()}, "fail_layers": int(m.fail_layers),
             "warn_layers": int(m.warn_layers), "features": int(m.features),
             "print_time_s": num(m.print_time_s), "coverage": num(m.coverage),
-            # v1.6 work-package: the deviation of what prints from the model's skin (ours), None when not measured
+            # v1.6: the deviation of what prints from the model's skin (ours), None when not measured
             "deviation": None if dv is None else {k: (num(v) if isinstance(v, (int, float)) else v)
                                                   for k, v in dv.items()}}
 
 
 # --------------------------------------------------------------------------- #
-# v1.6 work-package (Q2): the deviation of what PRINTS from the model's skin
+# v1.6: the deviation of what PRINTS from the model's skin
 # --------------------------------------------------------------------------- #
-# process rule (Q2): "i think deviation. Take the skin of the original STL scaled, and map what printed material
-# just out from that ghost."  Per sampled layer: the deposit D (`review.deposit`: beads at the printed width, drops at
+# The deviation: the original STL's skin, scaled, and what printed outside that ghost mapped.  Per sampled layer: the deposit D (`review.deposit`: beads at the printed width, drops at
 # their printed disc — M1, the one deposit model) against the model's section M at that height:
 #   printed outside = Σ area(D − M) / Σ area(M)     left unprinted = Σ area(M − D) / Σ area(M)
 #   as-printed match = Σ area(D ∩ M) / Σ area(D ∪ M) = (1 − unprinted) / (1 + outside)
@@ -912,7 +911,7 @@ def deviation(original: SectionStack, plan, *, sample_layers: int = DEVIATION_LA
     for i in range(original.n_layers):
         if i not in matched_o:
             rows.append((None, i, float(zo[i])))
-    side = _side_of(original)                          # (work-package: the original's layers once per run)
+    side = _side_of(original)                          # (the original's layers once per run)
     geo_o: dict = {}
 
     def go(i):
@@ -947,8 +946,25 @@ def deviation_of(m: Any) -> Optional[dict]:
     return dv if isinstance(dv, dict) else None
 
 
+def outside_share(dv: Optional[dict]) -> Optional[float]:
+    """The share (0 – 1) of what a design PRINTS that lies outside the model's skin, from a deviation's two ratios:
+    "printed_outside" is the area printed outside ÷ the model's area (above 1 when a thin model is thickened) and
+    "left_unprinted" the model's area left unprinted ÷ its area.  What prints inside the model is its area less the
+    unprinted part, so the share is out / (out + 1 − unp).  None without a deviation; 0 when nothing prints outside.
+    A reading of the two ratios only: the ranking and the limits keep using the ratios themselves."""
+    if not dv:
+        return None
+    try:
+        out, unp = float(dv["printed_outside"]), float(dv["left_unprinted"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not out > 0.0:
+        return 0.0
+    return out / (out + max(0.0, 1.0 - unp))
+
+
 def deviation_rank(m: Any) -> tuple:
-    """v1.6 work-package (Q2: the deviation leads the ranking): the sort key part that goes before the volume match in
+    """v1.6 (the deviation leads the ranking): the sort key part that goes before the volume match in
     `candidates._rank_key` — (−as-printed match, to `DEVIATION_TIE`; −1 tie step for a design without one, so a
     measured design ranks first)."""
     dv = deviation_of(m)
@@ -975,7 +991,7 @@ def heatmap(original: SectionStack, candidate: SectionStack, mesh=None) -> np.nd
     jm = np.clip(j - 1, 0, len(b) - 1)
     j = np.where(np.abs(b[jm] - V[:, 2]) < np.abs(b[j] - V[:, 2]), jm, j)
     mp = _layer_map(original, candidate)
-    side = _side_of(original)                          # (work-package: the original's layers once per run)
+    side = _side_of(original)                          # (the original's layers once per run)
 
     def go(i: int):
         return side.geom(original, i) if side is not None else layer_geometry(original, i)
@@ -1022,5 +1038,5 @@ def heatmap(original: SectionStack, candidate: SectionStack, mesh=None) -> np.nd
 
 __all__ = ["compare", "elements", "exact_volumes", "heatmap", "mean_coverage", "metrics_dict", "rotational_order",
            "silhouette_mean", "surface_distance_um", "top_silhouette", "bodies", "holes_per_layer",
-           "deviation", "deviation_from_pairs", "deviation_of", "deviation_rank", "dist_outside_mm", "jut_samples",
-           "plan_is_of", "clear_side_cache", "DEVIATION_LAYERS", "DEVIATION_TIE", "SIDE_MAX_FRAMES"]
+           "deviation", "deviation_from_pairs", "deviation_of", "outside_share", "deviation_rank", "dist_outside_mm",
+           "jut_samples", "plan_is_of", "clear_side_cache", "DEVIATION_LAYERS", "DEVIATION_TIE", "SIDE_MAX_FRAMES"]

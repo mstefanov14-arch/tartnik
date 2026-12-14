@@ -1,5 +1,5 @@
 """
-ajslice.gui.view3d — the 3D views of the workspace (v0.8, module): the model as loaded on a build plate and the
+ajslice.gui.view3d — the 3D views of the workspace (v0.8): the model as loaded on a build plate and the
 build-up of the planned deposits.  pyqtgraph.opengl (`GLViewWidget`) for the widget and the camera; the scene items
 are small shader items of our own so a buffer is uploaded once and drawn as a PREFIX (the build-up draws the layers
 below k as `glDrawArrays(GL_LINES, 0, offsets[k])` — nothing is rebuilt while k moves).
@@ -12,11 +12,16 @@ below k as `glDrawArrays(GL_LINES, 0, offsets[k])` — nothing is rebuilt while 
   the scaled STL, the status bar at the back corner (every WARN / FAIL run up to k, the k marker) and the numbered
   overhang spots of `explain(k)`.  The camera keeps its angle while k changes; the frame is the whole part's.  A
   display-only Z exaggeration (×1 default) is labelled as such.
-  v1.6 work-package (user/process Q2: "Take the skin of the original STL scaled, and map what printed material just out from that
+  v1.6 ("Take the skin of the original STL scaled, and map what printed material just out from that
   ghost"): with the ghost on, the outline of what each layer prints OUTSIDE the ghost (`viewdata.OutsideMap`: the one
   deposit model against the ghost's mesh cut at the layer) is drawn coloured by its distance from the model — dim on
   the skin, warm far out — with one legend entry and a caption line (the shares, est.).  It is measured between
   frames (`OutsideBuilder.step`), up to 160 layers (every s-th above), and drawn as a prefix like the layers below.
+  1.9: *Solid* (the default of the Solid / Lines switch) draws the layers below k as solid slabs of the bead width —
+  one mesh per plan (`buildup_solid.build_solid`), built on a thread of its own with a cancel token and drawn as a
+  prefix whose shader lowers what stands above k to k (`SolidItem`); layer k stays the line sketch on its top.  Until
+  the mesh is there, and with *Lines*, the layers below are the lines as before.  `set_ink_colors` is the colour hook
+  of the solid (a colour per feature and layer; None = today's colours).
 * `gl_status()` checks once that an OpenGL ≥ 2.1 context can be made (and that PyOpenGL can talk to it); without one
   the workspace shows `GLFallback` ("3D views need OpenGL 2.1 — the 2D layer view still works") and never builds a GL
   widget.  At run time a GL view that cannot get a context, or whose GL calls raise (`OpenGL.error.GLError`,
@@ -53,6 +58,8 @@ CAMERA_PRESETS = {           # (elevation, azimuth) in pyqtgraph's euler camera,
 }
 Z_SCALES = (1, 2, 5, 10, 20)     # display-only Z exaggeration of the build-up (the parts are very flat)
 FOV_DEG = 30.0
+#: 1.9 (C4): a press and release this close (logical px) are a click, not a drag (display only) [ASSUMED]
+CLICK_SLOP_PX = 4
 
 
 # --------------------------------------------------------------------------- #
@@ -178,6 +185,39 @@ _MESH_SRC = {
 }
 
 
+#: 1.9: the build-up's solid (`buildup_solid`): the mesh program, plus every vertex above `u_zcut` lowered to it (a
+#: prism the slider cuts through ends at the cut, with its cap) and a vertex whose alpha is negative graded
+#: `u_lo` → `u_hi` by the height it is drawn at over `u_ztop` (today's colour of the printable layers)
+_SOLID_SRC = {
+    "vs": """
+        uniform mat4 u_mvp;
+        uniform mat3 u_nrm;
+        uniform float u_zcut;
+        uniform float u_ztop;
+        uniform vec4 u_lo;
+        uniform vec4 u_hi;
+        IN vec4 a_position;
+        IN vec4 a_color;
+        IN vec3 a_normal;
+        OUT vec4 v_color;
+        OUT vec3 v_n;
+        void main() {
+            vec4 p = a_position;
+            p.z = min(p.z, u_zcut);
+            if (a_color.a < 0.0) {
+                float t = clamp(p.z / max(u_ztop, 0.001), 0.0, 1.0);
+                v_color = vec4(mix(u_lo.rgb, u_hi.rgb, t), 1.0);
+            } else {
+                v_color = a_color;
+            }
+            v_n = u_nrm * a_normal;
+            gl_Position = u_mvp * p;
+        }
+    """,
+    "fs": _MESH_SRC["fs"],
+}
+
+
 def _glsl(src: str, kind: str, core: bool, es: bool) -> str:
     if core:
         head = "#version 300 es\nprecision mediump float;\n" if es else "#version 140\n"
@@ -201,13 +241,13 @@ def _program(view, name: str):
     fmt = ctx.format()
     es = ctx.isOpenGLES()
     core = tuple(fmt.version()) >= ((3, 0) if es else (3, 1))
-    src = _LINE_SRC if name == "line" else _MESH_SRC
+    src = {"line": _LINE_SRC, "solid": _SOLID_SRC}.get(name, _MESH_SRC)
     vs = shaders.compileShader(_glsl(src["vs"], "vs", core, es), GL.GL_VERTEX_SHADER)
     fs = shaders.compileShader(_glsl(src["fs"], "fs", core, es), GL.GL_FRAGMENT_SHADER)
     prog = shaders.compileProgram(vs, fs, validate=False)
     GL.glBindAttribLocation(prog, 0, "a_position")
     GL.glBindAttribLocation(prog, 1, "a_color")
-    if name == "mesh":
+    if name in ("mesh", "solid"):
         GL.glBindAttribLocation(prog, 2, "a_normal")
     GL.glLinkProgram(prog)
     progs[name] = prog
@@ -443,6 +483,84 @@ def items():
     return _ITEMS
 
 
+_SOLID_ITEM = None
+
+
+def solid_item_class():
+    """1.9: the build-up's solid (`buildup_solid.SolidMesh`) as a GL item — a `MeshItem` that draws the first `count`
+    vertices with the "solid" program (`_SOLID_SRC`: lowered to `zcut`, graded `lo` → `hi` over `ztop`), opaque and
+    lit, its faces turned away from the camera not drawn (the prisms are closed and wound counter-clockwise seen from
+    outside), pushed back in depth by a polygon offset so the lines on its top faces (the current layer's sketch at
+    k × layer height) stay in front."""
+    global _SOLID_ITEM
+    if _SOLID_ITEM is not None:
+        return _SOLID_ITEM
+    from OpenGL import GL
+    _, MeshItem, _ = items()
+
+    class SolidItem(MeshItem):
+        def __init__(self, *, depth_value: float = 0.0, cull: bool = True):
+            super().__init__(alpha=1.0, lit=1.0, depth_write=True, depth_value=depth_value)
+            # closed prisms wound counter-clockwise seen from outside: the faces turned away are not drawn
+            self.setGLOptions({GL.GL_DEPTH_TEST: True, GL.GL_BLEND: False, GL.GL_CULL_FACE: bool(cull)})
+            self.count: Optional[int] = None
+            self.zcut = 1e30
+            self.ztop = 1.0
+            self.lo = (0.35, 0.35, 0.37, 1.0)
+            self.hi = (0.71, 0.71, 0.72, 1.0)
+
+        def drawn(self) -> int:
+            n = self._n if self.count is None else int(min(max(self.count, 0), self._n))
+            return n - n % 3
+
+        def paint(self):
+            v = self.view()
+            if v is not None and getattr(v, "_gl_dead", False):
+                return
+            try:
+                self._paint_solid()
+            except Exception as exc:
+                if v is not None and hasattr(v, "gl_failed"):
+                    v.gl_failed(exc, "SolidItem.paint")
+                else:
+                    log.exception("GL item paint failed")
+
+        def _paint_solid(self):
+            n = self.drawn()
+            if n <= 0:
+                return
+            self.setupGLState()
+            view = self.view()
+            prog = _program(view, "solid")
+            mvp = np.array(self.mvpMatrix().data(), dtype=np.float32)
+            nrm = np.array(self.modelViewMatrix().normalMatrix().data(), dtype=np.float32)
+            ok = self._pos.bind_attrib(0, 3) and self._col.bind_attrib(1, 4) and self._nrm.bind_attrib(2, 3)
+            if not ok:
+                return
+            GL.glEnable(GL.GL_POLYGON_OFFSET_FILL)
+            GL.glPolygonOffset(1.0, 1.0)
+            GL.glCullFace(GL.GL_BACK)
+            GL.glFrontFace(GL.GL_CCW)
+            GL.glUseProgram(prog)
+            loc = lambda name: GL.glGetUniformLocation(prog, name)  # noqa: E731
+            GL.glUniformMatrix4fv(loc("u_mvp"), 1, False, mvp)
+            GL.glUniformMatrix3fv(loc("u_nrm"), 1, False, nrm)
+            GL.glUniform1f(loc("u_alpha"), 1.0)
+            GL.glUniform1f(loc("u_lit"), self.lit)
+            GL.glUniform1f(loc("u_zcut"), float(self.zcut))
+            GL.glUniform1f(loc("u_ztop"), float(self.ztop))
+            GL.glUniform4f(loc("u_lo"), *[float(x) for x in self.lo])
+            GL.glUniform4f(loc("u_hi"), *[float(x) for x in self.hi])
+            GL.glDrawArrays(GL.GL_TRIANGLES, 0, n)
+            GL.glUseProgram(0)
+            for i in (0, 1, 2):
+                GL.glDisableVertexAttribArray(i)
+            GL.glDisable(GL.GL_POLYGON_OFFSET_FILL)
+
+    _SOLID_ITEM = SolidItem
+    return SolidItem
+
+
 def mesh_arrays(v: np.ndarray, f: np.ndarray, colors_rgba: np.ndarray, crease_deg: float = 40.0
                 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Unindexed (pos, normal, colour) arrays of a triangle mesh; `colors_rgba` per face (F, 4)."""
@@ -456,7 +574,7 @@ def mesh_arrays(v: np.ndarray, f: np.ndarray, colors_rgba: np.ndarray, crease_de
 # --------------------------------------------------------------------------- #
 # HUD widgets shared by the views
 # --------------------------------------------------------------------------- #
-NARROW_PANE_PX = 560        # below this pane width legends start collapsed and captions show one line (QA #17)
+NARROW_PANE_PX = 560        # below this pane width legends start collapsed and captions show one line
 LEGEND_MAX_FRAC = 0.20      # an expanded legend covering more of the pane than this starts collapsed
 
 
@@ -487,7 +605,7 @@ class Legend(QtWidgets.QWidget):
         self.update()
 
     def set_entries(self, entries: Sequence[tuple[str, str, str]]):
-        from .adapters import ui_marks                 # v1.3 (item 3, H3): a core line says "(est.)", never "(ours)"
+        from .adapters import ui_marks                 # v1.3 (H3): a core line says "(est.)", never "(ours)"
         self.entries = [tuple(e[:2]) + (ui_marks(e[2]),) + tuple(e[3:]) if len(e) >= 3 else tuple(e) for e in entries]
         self._apply()
 
@@ -552,7 +670,7 @@ class Legend(QtWidgets.QWidget):
             c = QtGui.QColor(color[:7])
             cy = y + R / 2.0
             sw = QRectF(9, cy - 5, 22, 10)
-            # v1.6 work-package: a "ramp" swatch's colour is "#low>#high"
+            # v1.6: a "ramp" swatch's colour is "#low>#high"
             draw_swatch(p, kind, c, sw, QtGui.QColor(color[8:15]) if kind == "ramp" and len(color) >= 15 else None)
             p.setPen(QtGui.QColor(self.pal["text_2"][:7]))
             p.drawText(QRectF(36, y, self.width() - 40, R), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
@@ -564,7 +682,7 @@ class Legend(QtWidgets.QWidget):
 def draw_swatch(p: QtGui.QPainter, kind: str, c: QtGui.QColor, r: QRectF, c2: Optional[QtGui.QColor] = None) -> None:
     cy = r.center().y()
     p.save()
-    if kind == "ramp":                                   # v1.6 work-package: a colour scale, c → c2 left to right
+    if kind == "ramp":                                   # v1.6: a colour scale, c → c2 left to right
         g = QtGui.QLinearGradient(QPointF(r.left() + 2, cy), QPointF(r.right() - 2, cy))
         g.setColorAt(0.0, c)
         g.setColorAt(1.0, c2 if c2 is not None else c)
@@ -641,7 +759,7 @@ class Caption(QtWidgets.QWidget):
         self.update()
 
     def set_lines(self, lines: Sequence[Sequence[Seg]]):
-        from .adapters import ui_marks                 # v1.3 (item 3, H3): a core line says "(est.)", never "(ours)"
+        from .adapters import ui_marks                 # v1.3 (H3): a core line says "(est.)", never "(ours)"
         self.lines = [[(ui_marks(sg[0]),) + tuple(sg[1:]) for sg in l] for l in lines if l]
         self.setToolTip("\n".join(self.plain_lines()))
         self._resize()
@@ -808,6 +926,7 @@ def make_gl_view_class():
         """GLViewWidget + gradient background, z display scale, fit / presets, painted overlays, HUD widgets."""
         fitRequested = QtCore.Signal()
         glFailed = QtCore.Signal(str)
+        clicked = QtCore.Signal(float, float)    # 1.9 (C4): a left click without a drag (x, y in logical px)
 
         def __init__(self, title: str, parent=None, samples: int = 4):
             super().__init__(parent)
@@ -949,6 +1068,17 @@ def make_gl_view_class():
             elif b & Qt.MouseButton.LeftButton:
                 self.orbit(-d.x() * 0.5, d.y() * 0.5)
                 self._auto_fit = False
+            ev.accept()
+
+        def mouseReleaseEvent(self, ev):
+            """1.9 (C4): a left click that did not move the camera (at most `CLICK_SLOP_PX` between press and
+            release) is a click: `clicked(x, y)`."""
+            p0, p1 = self._press, ev.position()
+            self._press = None
+            if p0 is not None and ev.button() == Qt.MouseButton.LeftButton and \
+                    not (ev.modifiers() & Qt.KeyboardModifier.ShiftModifier) and \
+                    abs(p1.x() - p0.x()) <= CLICK_SLOP_PX and abs(p1.y() - p0.y()) <= CLICK_SLOP_PX:
+                self.clicked.emit(float(p1.x()), float(p1.y()))
             ev.accept()
 
         def mouseDoubleClickEvent(self, ev):
@@ -1361,11 +1491,11 @@ def make_model_view(parent=None):
             self.addItem(self.mesh_item)
             self.plate = _Plate(self)
             self.model: Optional[VD.ModelData] = None
-            self.small = False                  # v1.6 work-package (review G13): a small view (the compare's columns)
+            self.small = False                  # v1.6: a small view (the compare's columns)
             self.set_theme(self.theme)
 
         def set_small(self, on: bool) -> None:
-            """v1.6 work-package (G13): a small view labels the height only (the X and Y values sat on the model and on each
+            """v1.6 (G13): a small view labels the height only (the X and Y values sat on the model and on each
             other) and its caption is the name alone — the size goes in the pane's own text line."""
             self.small = bool(on)
             self._update_text()
@@ -1416,7 +1546,7 @@ def make_model_view(parent=None):
         def _update_text(self):
             md = self.model
             self.labels = list(self.plate.dim_labels)
-            if self.small:                          # v1.6 work-package (G13): the height label only
+            if self.small:                          # v1.6 (G13): the height label only
                 self.labels = self.labels[2:3]
             if md is None:
                 self.set_caption([])
@@ -1434,7 +1564,7 @@ def make_model_view(parent=None):
                        + (f" · grid {VD.fmt_num(g['major'], 0 if g['major'] >= 1 else 2)} µm" if g else ""), "body")]]
             if len(ex) == 3 and max(ex) > 0 and ex[2] == 0.0:
                 lines.append([("zero height: nothing to slice", "warn")])
-            if self.small:                          # v1.6 work-package (G13): the name; the size is the pane's text line
+            if self.small:                          # v1.6 (G13): the name; the size is the pane's text line
                 lines = [[(md.name or "model", "title")]]
             self.set_caption(lines)
             leg = []
@@ -1457,19 +1587,45 @@ def make_buildup_view(parent=None):
     GLView = gl_view_class()
     LineItem, MeshItem, _ = items()
 
+    SolidItem = solid_item_class()
+
     class BuildupView(GLView):
         """The planned deposits of layers 0 … k (µm), layer k thick, the ghost, the status bar, the spots."""
 
+        #: 1.9: a solid mesh of the plan has arrived (and is drawn when the switch says Solid)
+        solidReady = QtCore.Signal()
+
         def __init__(self, parent=None):
             super().__init__("Build-up 3D", parent)
+            # 1.9: the layers below k as solid slabs (one mesh per plan, drawn first: it is opaque)
+            self.solid = SolidItem(depth_value=0)
+            self.solid.setVisible(False)
+            self.addItem(self.solid)
+            self.solid_on = True                  # the workspace's Solid / Lines switch
+            self.sm = None                        # buildup_solid.SolidMesh of this plan (None until built)
+            self._solid_key = None                # (plan, budget, ink generation) of `sm`
+            self._solid_job = None                # the tasks.ThreadJob building it
+            self._solid_job_key = None
+            self._solid_prog = [0, 1]             # layers done, layers (written by the job's thread)
+            self._solid_err: Optional[str] = None
+            self._solid_t0 = 0.0
+            self.solid_build_s: Optional[float] = None    # wall seconds of the last build (the workspace's perf)
+            self._ink = None                      # the colour hook: ink(k, feature) -> '#RRGGBB' | None
+            self._ink_gen = 0
+            self._stimer = QtCore.QTimer(self)
+            self._stimer.setInterval(50)
+            self._stimer.timeout.connect(self._solid_poll)
             self.below = LineItem(width=1.0, depth_value=1)
             self.current = LineItem(width=2.6, depth_value=2)
             self.track = LineItem(width=5.0, depth_value=3)
             self.runs = LineItem(width=7.0, depth_value=4)
             self.ghost = MeshItem(alpha=0.13, lit=0.55, depth_write=False, depth_value=100)
-            # v1.6 work-package (Q2): what prints outside the ghost, its outline coloured by the distance from the model
+            # v1.6: what prints outside the ghost, its outline coloured by the distance from the model
             self.outside = LineItem(width=2.0, depth_value=5)
-            for it in (self.below, self.current, self.track, self.runs, self.ghost, self.outside):
+            # the reference pillar and wall beside the part, layers 0 … k, in their own colour
+            self.refset = LineItem(width=1.6, depth_value=2)
+            self._ref_offs = None
+            for it in (self.below, self.current, self.track, self.runs, self.ghost, self.outside, self.refset):
                 self.addItem(it)
             self.omap: Optional[VD.OutsideMap] = None
             self._obuild: Optional[VD.OutsideBuilder] = None
@@ -1491,15 +1647,20 @@ def make_buildup_view(parent=None):
             rend = (gl_status().renderer or "").lower()
             self.budget = (VD.SOFT_GL_MAX_VERTICES if any(r in rend for r in VD.SOFT_RENDERERS)
                            else VD.GL_MAX_VERTICES)
+            from . import buildup_solid as BS
+            self.solid_budget = (BS.SOFT_SOLID_MAX_VERTICES if any(r in rend for r in VD.SOFT_RENDERERS)
+                                 else BS.SOLID_MAX_VERTICES)
             self.set_theme(self.theme)
 
         # ------------------------------------------------------------- data
         def clear(self):
+            self._solid_drop()
             self.pd = self.bb = None
             self._partial, self._nozzle = None, None
             self.spots, self.info, self.labels = [], {}, []
-            for it in (self.below, self.current, self.track, self.runs, self.outside):
+            for it in (self.below, self.current, self.track, self.runs, self.outside, self.refset):
                 it.set_data(None)
+            self._ref_offs = None
             self.ghost.setVisible(False)
             self._outside_reset()
             self._stride_loaded = None
@@ -1509,10 +1670,21 @@ def make_buildup_view(parent=None):
 
         def set_plan(self, pd: VD.PlanData, keep_camera: bool = False):
             """A plan to build up (keep_camera: the same plan re-shown — the user's camera stays)."""
+            if self.pd is None or pd.plan is not self.pd.plan:
+                self._solid_drop()                       # 1.9: a new plan, a new solid (the same plan keeps its own)
             self.pd = pd
             self.bb = pd.buildup()
             d = self.bb.data
             x0, x1, y0, y1 = d.bounds_um
+            rg = pd.ref_gl()
+            if rg is not None:                           # the reference set: drawn, and inside the plate
+                self.refset.set_data(rg[0], T.rgbaf(self.colors["ref_set"], 1.0))
+                self._ref_offs = rg[1]
+                bx = pd.ref["box_um"]
+                x0, x1, y0, y1 = min(x0, bx[0]), max(x1, bx[1]), min(y0, bx[2]), max(y1, bx[3])
+            else:
+                self.refset.set_data(None)
+                self._ref_offs = None
             span = max(x1 - x0, y1 - y0, 1e-3)
             self._pad = 0.06 * span
             self._bar_xy = (x1 + self._pad, y1 + self._pad)
@@ -1533,6 +1705,8 @@ def make_buildup_view(parent=None):
             self.retint()
             self.set_layer(0, force=True)
             self._outside_start()
+            if self.solid_on:
+                self._solid_start()
             if keep_camera and not self._auto_fit:
                 self.update()
             else:
@@ -1555,12 +1729,18 @@ def make_buildup_view(parent=None):
             self.below.count = int(offs[k])
             sev = self.bb.data.status[k] if self.bb.n else "ok"
             col = self.colors[sev] if sev in ("warn", "fail") else self.colors["layer_current"]
+            ink = getattr(self.pd, "ink", None)
+            if ink is not None:                          # 1.9 (C2 / C3): layer k in the colour of its ink
+                col = ink.color_at(k, self.colors) or col
             self._cur_col = T.rgbaf(col, 1.0)
             segs = self._partial if self._partial is not None else self.bb.layer_segments(k)
             self.current.set_data(segs, self._cur_col)
             self._partial_k = k if self._partial is not None else None
-            if self.omap is not None:                    # v1.6 work-package: the measured layers up to k (a prefix)
+            if self.omap is not None:                    # v1.6: the measured layers up to k (a prefix)
                 self.outside.count = self.omap.count(k)
+            if self._ref_offs is not None:               # the reference set of layers 0 … k
+                self.refset.count = int(self._ref_offs[min(k + 1, len(self._ref_offs) - 1)])
+            self._solid_apply()                          # 1.9: the solid's prefix and cut follow k
             self._status_bar()
             self.info = self.bb.info(k, s)
             self._update_text()
@@ -1601,7 +1781,153 @@ def make_buildup_view(parent=None):
             self._update_text()
             self.update()
 
-        # ------------------------------------------------- v1.6 work-package: outside the model
+        # ------------------------------------------------- 1.9: the layers below k as one solid
+        def solid_shown(self) -> bool:
+            """True when the layers below k are drawn as the solid (the switch says Solid and the mesh is there)."""
+            return bool(self.solid_on and self.sm is not None and self.bb is not None)
+
+        def solid_building(self) -> bool:
+            return self._solid_job is not None and self._solid_job.running
+
+        def set_solid(self, on: bool):
+            """The Solid / Lines switch: Solid draws the layers below k as solid slabs (built once per plan, in the
+            background — the lines stand in until it is there); Lines draws them as tool-path lines."""
+            self.solid_on = bool(on)
+            if self.solid_on:
+                self._solid_start()
+            self._solid_apply()
+            self._update_text()
+            self.update()
+
+        def set_ink_colors(self, ink=None):
+            """The solid's colour hook: `ink(k, feature)` → '#RRGGBB' (that feature's ink on layer k) or None (today's
+            colour); feature = the plan's `Column` or `PathFeature`.  None = today's colours everywhere.  Parts of
+            different colours never merge, so a new hook builds the solid again (in the background)."""
+            self._ink = ink
+            self._ink_gen += 1
+            self._solid_drop()
+            if self.solid_on and self.pd is not None:
+                self._solid_start()
+            self._solid_apply()
+            self._update_text()
+            self.update()
+
+        def _solid_want(self):
+            pd = self.pd
+            return None if pd is None else (id(pd.plan), int(self.solid_budget), self._ink_gen)
+
+        def _solid_start(self):
+            """Build the solid of this plan on a thread of its own (once: a mesh for this plan is kept)."""
+            key = self._solid_want()
+            if key is None or self.bb is None or self.bb.n == 0:
+                return
+            if self.sm is not None and self._solid_key == key:
+                return
+            if self._solid_job is not None and self._solid_job_key == key and self._solid_job.running:
+                return
+            self._solid_cancel()
+            import time
+            from .buildup_solid import build_solid
+            from .tasks import ThreadJob
+            prog = [0, max(1, int(self.bb.n))]
+
+            def progress(done, total, prog=prog):
+                prog[0], prog[1] = int(done), int(total)
+            self._solid_prog = prog
+            self._solid_err = None
+            self._solid_t0 = time.perf_counter()
+            self._solid_job = ThreadJob(build_solid, self.pd.plan, list(self.bb.data.status), ink=self._ink,
+                                        budget=int(self.solid_budget), progress=progress, name="ajslice-gui-solid")
+            self._solid_job_key = key
+            self._stimer.start()
+
+        def _solid_cancel(self):
+            job, self._solid_job = self._solid_job, None
+            self._stimer.stop()
+            if job is not None and job.running:
+                job.cancel()
+            return job
+
+        def _solid_drop(self):
+            """Forget the solid (a new plan or a new colour hook): the build stops, the mesh is let go."""
+            self._solid_cancel()
+            self.sm, self._solid_key, self._solid_err = None, None, None
+            z3 = np.zeros((0, 3), dtype=np.float32)
+            self.solid.set_data(z3, z3, np.zeros((0, 4), dtype=np.float32))
+            self.solid.setVisible(False)
+
+        def shutdown_solid(self, wait_s: Optional[float] = None):
+            """The window closes: the build is cancelled and waited for (at most `tasks.SHUTDOWN_WAIT_S`)."""
+            from .tasks import SHUTDOWN_WAIT_S
+            job = self._solid_cancel()
+            if job is not None:
+                job.join(SHUTDOWN_WAIT_S if wait_s is None else float(wait_s))
+
+        def _solid_poll(self):
+            job = self._solid_job
+            if job is None:
+                self._stimer.stop()
+                return
+            if job.running:
+                self._update_text()                      # the caption's "building the solid … %"
+                return
+            import time
+            self._stimer.stop()
+            self._solid_job = None
+            sm = None
+            try:
+                sm = job.future.result()
+            except BaseException as exc:                 # noqa: BLE001 — a cancelled build shows nothing
+                from .buildup_solid import SolidCancelled
+                from .tasks import JobCancelled
+                if not isinstance(exc, (SolidCancelled, JobCancelled)):
+                    log.warning("the build-up solid could not be built: %s", exc, exc_info=exc)
+                    self._solid_err = f"{exc.__class__.__name__}: {exc}"
+                    self._update_text()
+            if sm is None or self._solid_job_key != self._solid_want():
+                return
+            from .buildup_solid import solid_colors
+            self.solid_build_s = time.perf_counter() - self._solid_t0
+            self.sm, self._solid_key = sm, self._solid_job_key
+            self.solid.set_data(sm.pos, sm.nrm, solid_colors(sm, self.colors))
+            self._solid_apply()
+            self._update_text()
+            self.update()
+            self.solidReady.emit()
+
+        def _solid_apply(self):
+            """Solid or lines for the layers below k: the solid's prefix (prisms with a layer below k), cut at k."""
+            on = self.solid_shown()
+            self.solid.setVisible(on)
+            self.below.setVisible(not on)
+            if not on:
+                return
+            sm, c = self.sm, self.colors
+            self.solid.count = sm.below_vertices(self.k)
+            self.solid.zcut = float(self.k) * sm.dz_um
+            self.solid.ztop = float(self.bb.data.z_top_um)            # the lines' grade, over the same top
+            self.solid.lo = T.rgbaf(c["deposit_low"], 1.0)
+            self.solid.hi = T.rgbaf(c["deposit"], 1.0)
+
+        def solid_line(self) -> tuple[str, str]:
+            """The caption's line for the solid: (text, role); ("", "") with Lines or before a plan."""
+            if not self.solid_on or self.bb is None or self.bb.n == 0:
+                return "", ""
+            if self.sm is not None:
+                sm = self.sm
+                txt = (f"solid: {sm.n_prisms:,} prisms from {sm.n_parts:,} layer footprints at the bead width"
+                       f" ({sm.n_merged:,} merged into the layer below), {sm.n_vertices:,} vertices")
+                if sm.stride > 1:
+                    return txt + " · display simplified: " + "; ".join(sm.notes), "warn"
+                return txt, "body"
+            if self.solid_building():
+                done, total = self._solid_prog
+                return (f"building the solid … {100.0 * done / max(total, 1):.0f} % (lines meanwhile)", "body")
+            if self._solid_err:
+                return f"the solid could not be built, lines shown ({self._solid_err})", "warn"
+            return "", ""
+
+        # ------------------------------------------------- v1.6: outside the model
         def _outside_reset(self):
             self._otimer.stop()
             self.omap, self._obuild = None, None
@@ -1643,12 +1969,13 @@ def make_buildup_view(parent=None):
             d = self.bb.data
             from ..preview.buildup import status_runs
             rx, ry = self._bar_xy
-            ztop = max(d.n_layers * d.dz_um, 1e-3)
+            ztop = max(d.n_layers * d.dz_um, float(d.z_top_um) if getattr(d, "z_layer_um", None) is not None
+                       else 0.0, 1e-3)
             self.track.set_data(np.array([[rx, ry, 0.0], [rx, ry, ztop]], dtype=np.float32),
                                 T.rgbaf(self.colors["status_track"], 1.0))
             segs, cols = [], []
             for (a, b, s) in status_runs(d.status, self.k):
-                segs += [(rx, ry, a * d.dz_um), (rx, ry, (b + 1) * d.dz_um)]
+                segs += [(rx, ry, VD.layer_z_um(d, a)), (rx, ry, VD.layer_z_um(d, b) + d.dz_um)]
                 c = T.rgbaf(self.colors[s], 1.0)
                 cols += [c, c]
             if segs:
@@ -1668,6 +1995,11 @@ def make_buildup_view(parent=None):
                 self.ghost.set_data(pos, nrm, col)
             if getattr(self, "omap", None) is not None:
                 self.outside.set_color(self.omap.colors(c))
+            if getattr(self, "_ref_offs", None) is not None:
+                self.refset.set_color(T.rgbaf(c["ref_set"], 1.0))
+            if getattr(self, "sm", None) is not None:
+                from .buildup_solid import solid_colors
+                self.solid.set_colors(solid_colors(self.sm, c))
             if self.bb is not None:
                 self.set_layer(self.k, force=True)
 
@@ -1698,20 +2030,23 @@ def make_buildup_view(parent=None):
                                 if self.show_ghost and d.ghost is not None else [])
                 return
             rx, ry = self._bar_xy
-            labels.append(((rx, ry, k * d.dz_um), f"layer {k:,}", "marker"))   # v1.6 work-package (G14)
+            zk = VD.layer_z_um(d, k)
+            labels.append(((rx, ry, zk), f"layer {k:,}", "marker"))   # v1.6 (G14)
             if self._nozzle is not None:
                 labels.append((tuple(self._nozzle), "nozzle", "marker"))
             for i, sp in enumerate(self.spots, 1):
                 x, y = sp.xy_mm
-                labels.append(((x * 1000.0, y * 1000.0, k * d.dz_um), str(i), "spot"))
+                labels.append(((x * 1000.0, y * 1000.0, zk), str(i), "spot"))
             self.labels = labels
             c = info.get("counts", {"ok": 0, "warn": 0, "fail": 0})
-            line1 = [(f"Layers 0–{k:,}", "title"), (f" · {zt:g} µm layers (est.)", "body")]   # v1.3 (item 3)
+            line1 = [(f"Layers 0–{k:,}", "title"), (f" · {zt:g} µm layers (est.)", "body")]   # v1.3
             if self.zscale != 1:
                 line1.append((f" · Z × {self.zscale:g} (display only)", "accent"))
+            shade = ("each in its ink's colour" if getattr(self.pd, "ink", None) is not None else "grey")
             lines = [line1,
                      [(f"layers 0–{k:,}: ", "body"), seg_status("fail", f"FAIL {c['fail']:,}"), (" · ", "body"),
-                      seg_status("warn", f"WARN {c['warn']:,}"), (f" · ok {c['ok']:,} (grey, darker = lower)", "body")]]
+                      seg_status("warn", f"WARN {c['warn']:,}"), (f" · ok {c['ok']:,} ({shade}, darker = lower)",
+                                                                   "body")]]
             note = info.get("note") or ""
             extra = []
             if info.get("thinned"):
@@ -1725,18 +2060,35 @@ def make_buildup_view(parent=None):
                 extra.append(((" · " if extra else "") + gtxt, "body"))
             if extra:
                 lines.append(extra)
-            ol = self.outside_line()                     # v1.6 work-package: what prints outside the model (est.)
+            ol = self.outside_line()                     # v1.6: what prints outside the model (est.)
             if ol:
                 lines.append([(ol, "body")])
+            ink = getattr(self.pd, "ink", None)
+            if ink is not None:                          # 1.9 (C2 / C3): the run of layer k, the order in words
+                lines.insert(1, [(ink.run_line(k), "accent")])
+                lines.append([(ink.order_line(), "body")])
+            sl, srole = self.solid_line()                # 1.9 (B5): the solid (or its build)
+            if sl:
+                lines.append([(sl, srole)])
             self.set_caption(lines)
             sk = d.status[k] if 0 <= k < len(d.status) else "ok"
-            leg = [("thick", cc["layer_current"] if sk not in ("warn", "fail") else cc[sk], f"layer {k:,} (on the slider)"),
-                   ("line", cc["deposit"], "printable layers below this one")]
-            if any(d.status[j] == "warn" for j in range(min(k, len(d.status)))):
-                leg.append(("line", cc["warn_below"], "WARN layers below this one"))
-            if any(d.status[j] == "fail" for j in range(min(k, len(d.status)))):
-                leg.append(("line", cc["fail_below"], "FAIL layers below this one"))
+            solid = self.solid_shown()
+            below = ("fill", "printed layers below this one (solid, bead width)") if solid else \
+                ("line", "printable layers below this one")
+            if ink is not None:
+                leg = [("thick", ink.color_at(k, cc) or cc["layer_current"], f"layer {k:,} (on the slider)")]
+                leg += ink.legend(cc, k)
+            else:
+                leg = [("thick", cc["layer_current"] if sk not in ("warn", "fail") else cc[sk],
+                        f"layer {k:,} (on the slider)"),
+                       (below[0], cc["deposit"], below[1])]
+            if ink is None and any(d.status[j] == "warn" for j in range(min(k, len(d.status)))):
+                leg.append((below[0], cc["warn_below"], "WARN layers below this one"))
+            if ink is None and any(d.status[j] == "fail" for j in range(min(k, len(d.status)))):
+                leg.append((below[0], cc["fail_below"], "FAIL layers below this one"))
             leg.append(("thick", cc["status_track"], "status bar: WARN / FAIL runs up to this layer"))
+            if self._ref_offs is not None and self.refset.drawn():
+                leg.append(("line", cc["ref_set"], "reference set"))
             if self.show_ghost and d.ghost is not None:
                 leg.append(("fill", cc["ghost"], "ghost: the scaled STL"))
             om = self.omap
@@ -1748,7 +2100,7 @@ def make_buildup_view(parent=None):
             self.set_legend(leg)
 
         def outside_line(self) -> str:
-            """v1.6 work-package: the caption's line for what prints outside the model's skin ("" with the ghost off)."""
+            """v1.6: the caption's line for what prints outside the model's skin ("" with the ghost off)."""
             if not self.show_ghost or self.pd is None:
                 return ""
             om = self.omap
@@ -1765,7 +2117,9 @@ def make_buildup_view(parent=None):
             if not len(om.pts):
                 return (f"nothing prints outside the model · {VD.fmt_num(100.0 * lu, 0)} % of it unprinted "
                         f"(est.{every})")
-            return (f"{VD.fmt_num(100.0 * po, 0)} % of the model prints outside it, up to "
+            # 1.9: the share of what prints (at most 100 %); was the area outside ÷ the model's ("1698 %" on a
+            # thickened lattice)
+            return (f"{VD.fmt_num(100.0 * om.outside_share, 0)} % of the print lies outside the model, up to "
                     f"{om.largest_um:,.0f} µm · {VD.fmt_num(100.0 * lu, 0)} % unprinted (est.{every})")
 
     return BuildupView(parent)

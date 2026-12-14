@@ -1,12 +1,11 @@
 """
 ajslice.optimize.contour — F1 `contour_harmonics`: fewer, larger scallops / lobes on a contour so they stay visible
-(the trashbin's scalloped rim; design specification). module.
+(the trashbin's scalloped rim; docs/PLAN_v1.0.md §3 F1).
 
-process rule: "Removing details should NOT be done, it should instead be redesigned to maintain the general
-appearance." A scalloped rim whose scallops are narrower than the ink can print merges into a smooth wall — the
+A detail is never removed: it is redesigned to keep the general appearance.  A scalloped rim whose scallops are narrower than the ink can print merges into a smooth wall — the
 operator rebuilds it with FEWER, LARGER scallops of the same shape, never a smooth circle.
 
-Method (ours; fix rounds 1–2 with the parent 2026-10-31):
+Method (ours; fix rounds 1–2, 2026-10-31):
 1. the operator works once per run of identical layers (stack.layer_runs) and writes the same section back to every
    layer of the run, so the output keeps the input's runs (the plan merges them);
 2. every closed contour (outer boundaries and holes) is resampled by ARC LENGTH as z(s) = x + iy; its base outline is
@@ -23,20 +22,20 @@ Method (ours; fix rounds 1–2 with the parent 2026-10-31):
    hexagon 6), ≥ 2 per side and ≥ 6 in all, preferably a divisor of N (24 → 12 / 8 / 6);
 5. when even that minimum does not print the operator changes nothing and says so in plain words, with the part
    heights at which the minimum and all N scallops would print; `detail_reasons` gives the same sentence to the
-   diagnosis as a "DETAIL" warning.  v1.1 A6 (maintainer note 6: "the trash bin (500 micron tall, and 640) both resulted
-   in no redesign"): ONE function, `printable_scallops`, decides the count in F1, in `detail_reasons` and in the
+   diagnosis as a "DETAIL" warning.  v1.1 A6 (the trash bin at 500 µm tall and at 640 µm both gave
+   no redesign): ONE function, `printable_scallops`, decides the count in F1, in `detail_reasons` and in the
    heights it suggests (`suggested_height_mm`: the exact threshold + RESLICE_MARGIN, rounded UP to 2 significant
-   digits — the "≈ 0.64 mm" maintainer typed was a 640.4 µm threshold on 300-LFP); the heights are in
+   digits — a "≈ 0.64 mm" typed back was a 640.4 µm threshold on 300-LFP); the heights are in
    `Reason.detail["suggested_heights_um"]` / `["suggestions"]` and `height_for_min_mm` (the "Try N µm tall"
    button);
 6. every new lobe is the same lobe (one waveform per family: harmonics N…4N of d along the base, crest-aligned and
    averaged), evenly spaced along the base outline, the same shape only bigger but within the part's size:
    depth = min(the original's depth-to-period ratio × the new period, the original crest + `crest_margin_l` × L)
    above the mean outline, floored at `amp_min_l` × L (both 1 line by default; the floor wins a conflict); valleys
-   on the mean outline, crests outward (maintainer: "more material and thicker walls is fine", but "the overall volume is
-   key" — parent 2026-10-31, replacing round 1's "inside the original envelope", which smoothed the look away);
+   on the mean outline, crests outward (more material and thicker walls are fine, but the overall volume is
+   key — 2026-10-31, replacing round 1's "inside the original envelope", which smoothed the look away);
 7. a hole keeps its cavity (its own lobes), cut back only where the wall to the outer boundary would be thinner than
-   one printed line (more material is fine — maintainer);
+   one printed line (more material is fine);
 8. `vase=True` (or stack.meta["vase"]) returns each rebuilt outer boundary as a one-bead outline (vase mode).
 """
 from __future__ import annotations
@@ -57,18 +56,18 @@ SAMPLES = 720
 PEAK_SNR = 6.0
 PEAK_MIN_UM = 0.25
 PEAK_MIN_FRAC = 0.02
-#: … and ≥ this many times every other harmonic at or above N/2 (fix round, parent 2026-10-31) [ASSUMED] (ours)
+#: … and ≥ this many times every other harmonic at or above N/2 (fix round, 2026-10-31) [ASSUMED] (ours)
 DOMINANCE = 3.0
-#: the lowest scallop order: 3, 4, 5 lobes are a base shape (a triangle, a square), not a ring of scallops (parent)
+#: the lowest scallop order: 3, 4, 5 lobes are a base shape (a triangle, a square), not a ring of scallops
 MIN_ORDER = 6
 #: a contour that simplifies to ≤ this many vertices per lobe is a polygon / star, not scallops (ours)
 POLY_VERTS_PER_LOBE = 3.5
 #: a family is scalloped when the scallops show on ≥ this share of its layers (and ≥ 3 layers) (ours)
 FAMILY_MIN_SHARE = 0.25
-#: the shallowest rebuilt scallop, in line widths (`amp_min_l`; parent 2026-10-31 fix round 3: 1.0 — still prints and
+#: the shallowest rebuilt scallop, in line widths (`amp_min_l`; 2026-10-31 fix round 3: 1.0 — still prints and
 #: stays visible; the plan's 1.5 L is the caller's choice)
 AMP_MIN_L = 1.0
-#: crests may go at most this many line widths past the original's crest outline (parent 2026-10-31: the cup's
+#: crests may go at most this many line widths past the original's crest outline (2026-10-31: the cup's
 #: uncapped 6-point star grew 56 % wider and 3.6× the material)
 CREST_MARGIN_L = 1.0
 #: lobe waveform: harmonics of N kept (N, 2N, …) (ours)
@@ -167,9 +166,9 @@ def is_polygonal(ring, rbar: float, N: int, tol_frac: float = 0.002) -> bool:
 #: arc-length samples per contour (a power of two; more for very long outlines) (ours)
 ARC_SAMPLES = 4096
 #: a scallop family is ≥ this deep (peak to valley) relative to the base outline's equivalent radius (perimeter / 2π)
-#: — gated on the ORIGINAL geometry, never on the bead (parent fix round 2: "depth ≥ ~1 %") [ASSUMED] (ours)
+#: — gated on the ORIGINAL geometry, never on the bead (fix round 2: depth ≥ ~1 %) [ASSUMED] (ours)
 DEPTH_FRAC = 0.008
-#: the fewest scallops a rebuilt edge keeps: 2 per side of the base's symmetry, at least 6 in all (parent: "your call")
+#: the fewest scallops a rebuilt edge keeps: 2 per side of the base's symmetry, at least 6 in all
 MIN_TOTAL_LOBES = 6
 MIN_PER_SIDE = 2
 
@@ -302,7 +301,7 @@ def _count_min(sym: int, min_total: int = MIN_TOTAL_LOBES) -> int:
 
 def choose_count(N: int, perimeter_mm: float, p_min_mm: float, sym: int = 1,
                  min_total: int = MIN_TOTAL_LOBES) -> tuple[int, bool]:
-    """The new scallop count (parent fix rounds 1 and 2): a multiple of the base's symmetry (the same count on every
+    """The new scallop count (fix rounds 1 and 2): a multiple of the base's symmetry (the same count on every
     side group), at least `min_total` and 2 per side, at most what prints (perimeter / p_min), fewer than N;
     preferably a divisor of N (the original's spacing). Returns (N′, fits) — (the minimum, False) when nothing prints."""
     sym = max(1, int(sym))
@@ -329,8 +328,8 @@ def printable_period_mm(n_layers: int, profile: Any) -> float:
 
 def printable_scallops(N: int, perimeter_mm: float, n_layers: int, profile: Any, *, sym: int = 1,
                        min_total: int = MIN_TOTAL_LOBES) -> dict:
-    """THE printable-scallop test (v1.1 A6, maintainer note 6: "the trash bin (500 micron tall, and 640) both resulted in no
-    redesign"): how many of an outline's N scallops print at this size with this profile.  F1, `detail_reasons` and
+    """THE printable-scallop test (v1.1 A6: the trash bin at 500 µm tall and at 640 µm both gave no redesign): how
+    many of an outline's N scallops print at this size with this profile.  F1, `detail_reasons` and
     the heights the diagnosis suggests ("Try N µm tall") all call this one function, so a height it promises is a
     height at which F1 rebuilds that count.
 
@@ -381,7 +380,7 @@ def height_for_count(n_target: int, perimeter_mm: float, height_mm: float, n_lay
 #: new size moves the measured outline by a few tenths of a percent (layer planes at new heights, chords) [ASSUMED] (ours)
 RESLICE_MARGIN = 0.01
 #: suggested heights are rounded UP to this many significant digits — the number the user reads is the number that
-#: holds (maintainer typed the "≈ 0.64 mm" of a 640.4 µm threshold, note 6) (ours)
+#: holds (a "≈ 0.64 mm" typed back was a 640.4 µm threshold) (ours)
 SUGGEST_SIG_DIGITS = 2
 
 

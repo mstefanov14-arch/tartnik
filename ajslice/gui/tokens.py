@@ -1,8 +1,8 @@
 """
-ajslice.gui.tokens — the design tokens of the desktop application (v0.8; FROZEN CONTRACT — builders read, the parent
-edits).  Every colour, size, radius and font the GUI draws comes from here; no widget hard-codes a hex value.
+ajslice.gui.tokens — the design tokens of the desktop application (v0.8; FROZEN CONTRACT — read
+everywhere, changed only here).  Every colour, size, radius and font the GUI draws comes from here; no widget hard-codes a hex value.
 
-Direction (process rule, docs/GUI_BRIEF_2026-10-30.md §3, merged with docs/UI_DESIGN_BRIEF.md v2): a dark
+Direction (docs/GUI_BRIEF_2026-10-30.md §3, merged with docs/UI_DESIGN_BRIEF.md v2): a dark
 graphite engineering interface — neutral grey surfaces and hairline separators, off-white text, ONE accent
 (Carnegie Red, CMU) for the primary action and active states only, and the CMU Tartan status colours reserved for
 technical meaning (ok / warn / fail).  A coherent light theme with the same roles.  Fonts: Open Sans (CMU's

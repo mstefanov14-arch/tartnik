@@ -1,4 +1,4 @@
-"""WP-E (wave 4): bodies are told apart by where their parts are, not by their order in a list.
+"""Bodies are told apart by where their parts are, not by their order in a list.
 
 `envelope.label_bodies` joins a part to the part of the next layer it overlaps.  Its shortcut for two layers of one
 run (the same shape) used to pair the parts by their index in the list; a slice may list the same parts in another
@@ -7,6 +7,7 @@ body there — two bodies' prisms met face to face and the design's STL was with
 part i lies on part i (`_same_order`); otherwise the parts are paired by overlap.
 SYNTHETIC geometry only; every number is ours.
 """
+# 2026-12-13 (1.9): the arc diameter's profile field is arc_diameter_um (the earlier name is still read): renamed here
 from __future__ import annotations
 
 import shapely
@@ -113,7 +114,7 @@ def test_a_part_laid_apart_in_another_order_meshes_closed():
     and there are two (the old index pairing put the parts in each other's bodies on layer 1)."""
     from ajslice.model import ProcessProfile
     from ajslice.optimize import stack as S
-    prof = ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    prof = ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
     big, small = box(0, 0, 0.2, 0.2), box(0.3, 0, 0.36, 0.06)
     st = _stack([MultiPolygon([big, small]), MultiPolygon([small, big]), MultiPolygon([big, small])])
     parts, ids, nb = E.label_bodies(st)
@@ -158,7 +159,7 @@ def test_worker_result_without_grids_is_the_same_bytes():
 
 @pytest.mark.nightly
 def test_held_and_hooked_design_slices_the_same_after_the_worker():
-    """QA's held_and_hooked *Jointed* design at 300-NMC / 225 µm (WP-X's SYNTHETIC plan fixture; 41 of 62 layers carry
+    """QA's held_and_hooked *Jointed* design at 300-NMC / 225 µm (SYNTHETIC plan fixture; 41 of 62 layers carry
     gridded parts): sliced after the worker's pickle, it is the build the optimizer's process slices (paths 1352);
     through shapely's own pickle it would be another (1384, ours)."""
     import gzip
@@ -174,5 +175,11 @@ def test_held_and_hooked_design_slices_the_same_after_the_worker():
     back = pickle.loads(dumps_result(st))
     c0 = plan_counts(slice_sections(st, prof, name="a"))
     c1 = plan_counts(slice_sections(back, prof, name="a"))
-    assert c0 == c1 == doc["design"]["build"]
+    # 2026-12-13 (1.9): the plan was written before 1.9, whose SHORT warning (a short one-trace stroke on many layers
+    # builds up as a cone; on by default) adds 3 SHORT flags and one WARN layer, 9 not 8: the pin is the recorded
+    # build plus those (test_v17_x checks that with that check off the plan reopens as its recorded build)
+    rec = doc["design"]["build"]
+    assert rec["warn_layers"] == 8 and "warn:SHORT" not in rec["flags"]
+    pin = {**rec, "warn_layers": 9, "flags": {**rec["flags"], "warn:SHORT": 3}}
+    assert c0 == c1 == pin
     assert c1["paths"] == 1352
