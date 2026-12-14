@@ -171,7 +171,13 @@ Third-party dependency, font, icon, and runtime notices are documented in [`THIR
 
 ## AI usage
 
-Tartnik's source code, automated test suite, and documentation were developed largely using large language models under the direction of the project maintainer, who defined the physical fabrication rules, authored the architectural decisions, and validated outputs through automated tests and physical prints. Full model provenance and verification details are recorded in [`docs/AI_USAGE.md`](docs/AI_USAGE.md).
+Under the direct supervision of the maintainer (**Michael Stefanov**), large language models assisted extensively with writing Tartnik's source code, automated test suite (`261` test files, `4,853` collected tests, `1,433` fast-tier CI tests), packaging scripts, and documentation:
+
+- **2026-10-23 to 2026-12-04 (through v1.8.3):** `Claude Opus 5.5` (used prior to 2026-11-12 and across `1,183` commit trailers) and `Claude Fable 5.2` (`375` commit trailers) across `1,410` development commits.
+- **2026-12-11 to 2026-12-14 (v1.9.0):** `264` commits in the `1.9.0` development line (counted from `git log`), all `264` co-written with `Claude Opus 5.5` and verified by the automated release suite.
+- **2026-12-11 to 2026-12-14 (public repository & JOSS preparation):** Google Antigravity (`Gemini`) assisted with clean public export, licensing notices, the Sphinx documentation site, CI workflows, figures, and JOSS manuscript editing.
+
+All engineering problem framing, Optomec AJ300 physical fabrication rules, architectural design decisions (`docs/design/decisions.md`), `.prg` feature-count verifications, and physical laboratory prints and metrology were directed and verified by the human maintainer. Generative AI tools are never used to correspond with journal editors or peer reviewers. See [`docs/AI_USAGE.md`](docs/AI_USAGE.md) for the full table.
 
 ## Acknowledgements
 
