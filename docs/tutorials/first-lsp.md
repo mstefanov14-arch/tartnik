@@ -21,14 +21,14 @@ ajslice --help
 ## 2. Generate a Parametric Wavy-Wall Electrode
 
 Always supply your three core process parameters explicitly:
-- **Droplet / arc diameter** (`--droplet`, µm)
+- **Arc diameter** (`--arc-diameter`, µm)
 - **Layer height** (`--layer` or `--dz`, µm — always flagged as a user estimate until measured)
 - **Critical angle** (`--crit`, degrees measured **from the horizontal substrate**, where `90°` is vertical)
 
 Run `ajslice gen wavy`:
 
 ```bash
-ajslice gen wavy --dia 4 --passes 20 --droplet 30 --layer 2 --crit 40 --summary-json --sheet --out out/wavy
+ajslice gen wavy --dia 4 --passes 20 --arc-diameter 30 --layer 2 --crit 40 --summary-json --sheet --out out/wavy
 ```
 
 You can also generate the exact same plan from Python using `examples/01_generate_wavy_electrode.py` (which uses `wavy_wall()` and `emit_lisp()`):

@@ -7,7 +7,7 @@ Aerosol-jet bead width, layer height, edge-to-edge clearance, and critical build
 Generate the coupon `.lsp`, blank CSV measurement sheet, and labeled feature map:
 
 ```bash
-ajslice gen coupon --nozzle 300 --droplet 30 --layer 2 --crit 40 --out out/coupon
+ajslice gen coupon --nozzle 300 --arc-diameter 30 --layer 2 --crit 40 --out out/coupon
 ```
 
 You can also run the standalone example script `python examples/03_calibration_coupon.py`.
@@ -31,7 +31,7 @@ Tartnik writes into `out/coupon/`:
 | `A` | Angle sweep | Leaning `100`-layer pillars (`80°`–`30°`) → `critical_angle_deg` and `max_lean_step_um` |
 | `S` | Stepped wall ladder | Stepped `10` / `25` / `50`-layer wall → `line_width_by_layers` |
 | `T` | Tall gap comb | `50`-layer line pairs (`1×`–`2.5×` base clearance) → tall `clearance_um` / `clearance_layers` |
-| `R` | Arc stroke row | `25`-drop pillars sweeping `ArcR` (`0.5×`–`1.5×` droplet) → `arc_stroke_um` |
+| `R` | Arc stroke row | `25`-drop pillars sweeping `ArcR` (`0.5×`–`1.5×` arc diameter) → `arc_stroke_um` |
 | `E` | Ledges | Wall (`E…w`) and pillar (`E…p`) one-layer juts → `flat_ledge_um` |
 | `M` | Orientation mark | Lower-left L-mark for locating feature `1` under a microscope |
 
@@ -79,3 +79,5 @@ ajslice slice part.stl --nozzle 300-MYINK --height 500 --out out\part
 Every `.lsp` header and summary JSON written with `300-MYINK` records the coupon provenance on every measured field.
 
 > **Print-in-place joints:** If you also need calibrated clearances, arch spans, and pin-hinge fits for articulated assemblies, run `ajslice gen joint-coupon` and fit the resulting sheet with `ajslice gen joint-coupon --fit <sheet.csv> --out my_nozzles.json`.
+
+> **Coupon revision 2 (opt-in):** Pass `--revision 2` to `ajslice gen coupon` (or choose *Coupon revision 2* on the desktop Calibration page) to include the short-stroke cone ladder (`C`), deeper faint rows, and per-row vertical references for lean-step sweeps (`X`). Revision 1 remains the default.

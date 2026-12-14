@@ -1,13 +1,13 @@
 # Glossary
 
-**Arc diameter (droplet)**
-: Diameter (in µm) of the discrete circular drop (`droplet_um`) or toolpath arc used for pillar and strut deposition. Tartnik clamps commanded `ArcR` between `droplet / 2` and `3 * droplet / 2`.
+**Arc diameter (`arc_diameter_um`)**
+: Diameter (in µm) of the discrete circular toolpath arc drawn for one pillar or strut drop. Tartnik clamps commanded `ArcR` between `arc_diameter / 2` and `3 * arc_diameter / 2`. Distinct from printed **bead width** (`line_width_um` / `line_width_by_layers`).
 
 **Band**
 : A contiguous subset of layers exported as its own `.lsp` file (`<name>_B1.lsp`, `_B2.lsp`, ...) with a shared `(0, 0)` origin and global layer index `k`, allowing the operator to pause, clean the nozzle, raise Z by the band-1 datum offset, and resume.
 
 **Bead width (`line_width_um`)**
-: Printed physical width (in µm) of a single deposited continuous trace on the substrate, used for coverage maps, edge-to-edge clearance checks, and gap analysis. In `300-NMC`, `line_width_by_layers` records width growth from `1` to `50` layers.
+: Printed physical width (in µm) of a single deposited continuous trace on the substrate, used for coverage maps, edge-to-edge clearance checks, and gap analysis. In `300-LFP` and calibrated presets, `line_width_by_layers` records printed bead width growth vs layer count.
 
 **Bridge**
 : A flat unsupported stretch of material spanning open space—either a ceiling over an external opening or the flat roof of a sealed hollow cavity. Bridges fail immediately under `SUPPORT`.

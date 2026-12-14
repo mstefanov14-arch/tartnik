@@ -12,7 +12,7 @@ project = "Tartnik"
 author = "Michael Stefanov"
 TARTNIK_CODE_LICENSE = "Apache-2.0"
 copyright = "2026, Michael Stefanov (Apache-2.0)"
-release = "1.8.3"
+release = "1.9.0"
 
 extensions = [
     "myst_parser",
@@ -51,7 +51,7 @@ exclude_patterns = [
 ]
 
 html_theme = "furo"
-html_title = "Tartnik 1.8.3"
+html_title = "Tartnik 1.9.0"
 html_favicon = "_static/brand/tartnik-favicon.svg"
 html_theme_options = {
     "light_logo": "brand/tartnik-wordmark-light.svg",

@@ -24,6 +24,8 @@ Invoke the command-line interface via `ajslice <subcommand> [options]`, `tartnik
 | `batch` | slice or optimize a folder / list of STLs with one profile and size: each file in its own process, resumable, batch_summary.csv + .html (v1.1) |
 | `records` | print records: append a print to registry/prints.csv (after you confirm) or list them (v1.1) (subcommands: `log`, `list`) |
 | `baseline` | record what this version does on a set of models, or diff two such records (the regression check between versions) (subcommands: `record`, `diff`) |
+| `inks` | the ink records (built-in and yours), read only: list them or show one; add and edit inks in the app (Presets & inks › Inks) (subcommands: `list`, `show`) |
+| `runs` | a run record per print (the reference set's or a coupon's measured sheet): store one, list them, fit a preset over several (subcommands: `store`, `list`, `fit`) |
 
 ## Units and Exit Codes
 
@@ -41,7 +43,7 @@ Invoke the command-line interface via `ajslice <subcommand> [options]`, `tartnik
 print the ProcessProfile as JSON
 
 ```text
-ajslice params [-h] [--nozzle {300,300-NMC,300-LFP,150}] [--droplet DROPLET] [--layer LAYER] [--crit CRIT] [--min-trace MIN_TRACE] [--clearance CLEARANCE] [--leaning-clearance LEANING_CLEARANCE] [--pillar-max PILLAR_MAX] [--speed SPEED] [--focus FOCUS] [--sweep SWEEP] [--pillar-drop PILLAR_DROP] [--wall-layer WALL_LAYER] [--fill-layer FILL_LAYER] [--lean-step LEAN_STEP] [--rapid RAPID] [--shutter-s SHUTTER_S] [-v]
+ajslice params [-h] [--nozzle {300,300-LFP,150}] [--arc-diameter UM] [--deposit-from-bead-width] [--width-by-layers-in-checks] [--no-short-stroke-check] [--layer LAYER] [--crit CRIT] [--min-trace MIN_TRACE] [--clearance CLEARANCE] [--leaning-clearance LEANING_CLEARANCE] [--pillar-max PILLAR_MAX] [--speed SPEED] [--focus FOCUS] [--sweep SWEEP] [--pillar-drop PILLAR_DROP] [--wall-layer WALL_LAYER] [--fill-layer FILL_LAYER] [--lean-step LEAN_STEP] [--growth-margin FRACTION] [--rapid RAPID] [--shutter-s SHUTTER_S] [-v]
 ```
 
 **Options**
@@ -54,22 +56,26 @@ ajslice params [-h] [--nozzle {300,300-NMC,300-LFP,150}] [--droplet DROPLET] [--
 
 | Flag | Argument | Default | Description |
 |---|---|---|---|
-| `--nozzle` | `{300,300-NMC,300-LFP,150}` | — | preset row from config/nozzles.json (default 300): 300 = Optomec AJ300, 300 um nozzle; 300-NMC = Optomec AJ300, 300 um nozzle — NMC, measured 2026-10-28 (0.25 mm/s, FR 2.5); 300-LFP = Optomec AJ300, 300 um nozzle — LFP (typical ink; critical angle 55 deg, gaps / widths borrowed from NMC); 150 = Optomec AJ300, 150 um nozzle |
-| `--droplet` | `DROPLET` | — | deposited droplet/line diameter µm (USER value) |
+| `--nozzle` | `{300,300-LFP,150}` | — | preset row from config/nozzles.json (default 300): 300 = Optomec AJ300, 300 um nozzle; 300-LFP = Optomec AJ300, 300 um nozzle — LFP starter preset; 150 = Optomec AJ300, 150 um nozzle |
+| `--arc-diameter`, `--droplet` | `UM` | — | arc diameter µm: the circle the toolpath draws for one drop, an Arc of half this radius (USER value; --droplet is its old name) |
+| `--deposit-from-bead-width` | flag | `False` | size the deposit uses (thin wall, pillar cutoff, fallback line width, Echem pillar thickness) from the bead width at the layer count instead of the arc diameter (off by default: the arc diameter, as before) |
+| `--width-by-layers-in-checks` | flag | `False` | the clearance checks (CLEARANCE, CONVERGE, the gap check) grow the clearance by the bead width at each layer's stack height instead of the whole part's height (off by default; needs a preset with a bead width table) |
+| `--no-short-stroke-check` | flag | `True` | no SHORT warning for a one-trace stroke shorter than a few bead widths printed on many layers in a row (on by default: such a stroke builds up as a cone, not a wall) |
 | `--layer`, `--dz` | `LAYER` | — | layer height µm — USER ESTIMATE, always labelled; --dz is an alias |
 | `--crit` | `CRIT` | — | critical angle from the substrate, deg (90 = vertical; USER value) |
 | `--min-trace` | `MIN_TRACE` | — | minimum trace width µm |
 | `--clearance` | `CLEARANCE` | — | min edge gap between features µm |
 | `--leaning-clearance` | `LEANING_CLEARANCE` | — | min start spacing (centres) for leaning columns µm |
-| `--pillar-max` | `PILLAR_MAX` | — | largest compact contour diameter µm still made a pillar Arc (default 4 × droplet) |
+| `--pillar-max` | `PILLAR_MAX` | — | largest compact contour diameter µm still made a pillar Arc (default 4 × the arc diameter) |
 | `--speed` | `SPEED` | — | scan speed mm/s |
 | `--focus` | `FOCUS` | — | focus ratio |
 | `--sweep` | `SWEEP` | — | arc sweep deg (group standard 350) |
-| `--pillar-drop` | `PILLAR_DROP` | — | build height of one pillar drop µm (default: the layer height; 300-NMC: 3.59) |
-| `--wall-layer` | `WALL_LAYER` | — | build height per layer of single-trace walls / outlines µm (300-NMC: 2.74) |
-| `--fill-layer` | `FILL_LAYER` | — | build height per layer of filled areas µm (300-NMC: 1.35) |
-| `--lean-step` | `LEAN_STEP` | — | largest lateral step per drop µm that still stands (300-NMC: 1.155); STEP FAIL above it |
-| `--rapid` | `RAPID` | — | rapid (travel) speed mm/s (AJ300: 12, process rule) |
+| `--pillar-drop` | `PILLAR_DROP` | — | build height of one pillar drop µm (default: the layer height; 300-LFP: 3.59) |
+| `--wall-layer` | `WALL_LAYER` | — | build height per layer of single-trace walls / outlines µm (300-LFP: 2.74) |
+| `--fill-layer` | `FILL_LAYER` | — | build height per layer of filled areas µm (300-LFP: 1.35) |
+| `--lean-step` | `LEAN_STEP` | — | largest lateral step per drop µm that still stands (300-LFP: 1.155); STEP FAIL above it |
+| `--growth-margin` | `FRACTION` | — | judge and design leans at a growth lower again by this fraction (e.g. 0.1): below the low end of a fitted preset's measured growth range, else below the layer height (default 0: none) |
+| `--rapid` | `RAPID` | — | rapid (travel) speed mm/s (AJ300: 12) |
 | `--shutter-s` | `SHUTTER_S` | — | time per shutter cycle s (unknown by default — not counted in the print time) |
 
 ### `ajslice gen`
@@ -85,7 +91,7 @@ ajslice gen [-h] {pad,wavy,grid,coupon,joint-coupon,lattice} ...
 2D circular pad: outline + spiral fill
 
 ```text
-ajslice gen pad [-h] --dia DIA [--pitch auto|group|UM] [--step STEP] [--layers LAYERS] [--rotate DEG] [--order {rows,nearest,chain}] [--nozzle {300,300-NMC,300-LFP,150}] [--droplet DROPLET] [--layer LAYER] [--crit CRIT] [--min-trace MIN_TRACE] [--clearance CLEARANCE] [--leaning-clearance LEANING_CLEARANCE] [--pillar-max PILLAR_MAX] [--speed SPEED] [--focus FOCUS] [--sweep SWEEP] [--pillar-drop PILLAR_DROP] [--wall-layer WALL_LAYER] [--fill-layer FILL_LAYER] [--lean-step LEAN_STEP] [--rapid RAPID] [--shutter-s SHUTTER_S] [--out OUT] [--overwrite] [--name NAME] [-v] [--bands BANDS] [--layers-per-band LAYERS_PER_BAND] [--budget BUDGET] [--speeds SPEEDS] [--droplets DROPLETS] [--no-z-raise] [--passes PASSES] [--summary-json] [--plan-json] [--dxf] [--sheet] [--library LIBRARY] [--category CATEGORY] [--notes NOTES]
+ajslice gen pad [-h] --dia DIA [--pitch auto|group|UM] [--step STEP] [--layers LAYERS] [--rotate DEG] [--reference-set] [--order {rows,nearest,chain}] [--alternate-starts] [--lead-in] [--nozzle {300,300-LFP,150}] [--arc-diameter UM] [--deposit-from-bead-width] [--width-by-layers-in-checks] [--no-short-stroke-check] [--layer LAYER] [--crit CRIT] [--min-trace MIN_TRACE] [--clearance CLEARANCE] [--leaning-clearance LEANING_CLEARANCE] [--pillar-max PILLAR_MAX] [--speed SPEED] [--focus FOCUS] [--sweep SWEEP] [--pillar-drop PILLAR_DROP] [--wall-layer WALL_LAYER] [--fill-layer FILL_LAYER] [--lean-step LEAN_STEP] [--growth-margin FRACTION] [--rapid RAPID] [--shutter-s SHUTTER_S] [--out OUT] [--overwrite] [--name NAME] [-v] [--bands BANDS] [--layers-per-band LAYERS_PER_BAND] [--budget BUDGET] [--speeds SPEEDS] [--arc-diameters UM,UM,…] [--no-z-raise] [--passes PASSES] [--summary-json] [--plan-json] [--dxf] [--sheet] [--library LIBRARY] [--category CATEGORY] [--notes NOTES]
 ```
 
 **Options**
@@ -96,29 +102,36 @@ ajslice gen pad [-h] --dia DIA [--pitch auto|group|UM] [--step STEP] [--layers L
 | `--pitch` | `auto\|group\|UM` | `'auto'` | spiral pitch: auto = dense in the coverage model (default, v1.0): rotated layers (v1.1 default) are each a 1-layer bead, so the 1-layer bead x (1 - overlap); with --rotate 0 the bead at --layers stacked copies; group = 100 µm/rev (Panat Lab's pad PRG, v0.1–v0.8); or µm/rev |
 | `--step` | `STEP` | `3.0` | spiral segment deg (3) |
 | `--layers` | `LAYERS` | — | layer count (v1.1; the same as --passes; default 8) — the header and the console say how tall that is at the layer height |
-| `--rotate` | `DEG` | `137.50776405003785` | rotate layer n's spiral and outline start by n x DEG, so the shutter on/off points never stack (process rule; default the golden angle 137.5); 0 = v1.0 (one layer + copy passes in place, Panat Lab's Pad_2D_4mm_x8) |
+| `--rotate` | `DEG` | `137.50776405003785` | rotate layer n's spiral and outline start by n x DEG, so the shutter on/off points never stack (default the golden angle 137.5); 0 = v1.0 (one layer + copy passes in place, Panat Lab's Pad_2D_4mm_x8) |
+| `--reference-set` | flag | — | add a reference set beside the part in every file written: one vertical pillar (P_REF) and one one-trace wall (W_REF) on the file's own layers, on their own layer REF_SET, outside the design at a clearance from it; counted in the features and the time, never judged by the checks; writes <name>_reference.csv to measure them (default off) |
 | `--order` | `{rows,nearest,chain}` | `'rows'` | print order within a layer: rows = as Panat Lab's known-good files (default); nearest / chain = less travel (v0.7) |
+| `--alternate-starts` | flag | — | alternate starts (off by default): on every second layer each open path is printed from its other end and each closed path from the vertex half its length round, so the start and stop of a stroke do not build up at the same ends; the same paths and features; copy passes are then drawn out one after another |
+| `--lead-in` | flag | — | lead-in on closed paths (off by default): each closed path starts 2 deposit sizes before its seam, on its own path, so the shutter opens away from where it closes; that stretch prints twice; open paths have none |
 
 **process profile (µm unless noted; omitted values come from the preset table)**
 
 | Flag | Argument | Default | Description |
 |---|---|---|---|
-| `--nozzle` | `{300,300-NMC,300-LFP,150}` | — | preset row from config/nozzles.json (default 300): 300 = Optomec AJ300, 300 um nozzle; 300-NMC = Optomec AJ300, 300 um nozzle — NMC, measured 2026-10-28 (0.25 mm/s, FR 2.5); 300-LFP = Optomec AJ300, 300 um nozzle — LFP (typical ink; critical angle 55 deg, gaps / widths borrowed from NMC); 150 = Optomec AJ300, 150 um nozzle |
-| `--droplet` | `DROPLET` | — | deposited droplet/line diameter µm (USER value) |
+| `--nozzle` | `{300,300-LFP,150}` | — | preset row from config/nozzles.json (default 300): 300 = Optomec AJ300, 300 um nozzle; 300-LFP = Optomec AJ300, 300 um nozzle — LFP starter preset; 150 = Optomec AJ300, 150 um nozzle |
+| `--arc-diameter`, `--droplet` | `UM` | — | arc diameter µm: the circle the toolpath draws for one drop, an Arc of half this radius (USER value; --droplet is its old name) |
+| `--deposit-from-bead-width` | flag | `False` | size the deposit uses (thin wall, pillar cutoff, fallback line width, Echem pillar thickness) from the bead width at the layer count instead of the arc diameter (off by default: the arc diameter, as before) |
+| `--width-by-layers-in-checks` | flag | `False` | the clearance checks (CLEARANCE, CONVERGE, the gap check) grow the clearance by the bead width at each layer's stack height instead of the whole part's height (off by default; needs a preset with a bead width table) |
+| `--no-short-stroke-check` | flag | `True` | no SHORT warning for a one-trace stroke shorter than a few bead widths printed on many layers in a row (on by default: such a stroke builds up as a cone, not a wall) |
 | `--layer`, `--dz` | `LAYER` | — | layer height µm — USER ESTIMATE, always labelled; --dz is an alias |
 | `--crit` | `CRIT` | — | critical angle from the substrate, deg (90 = vertical; USER value) |
 | `--min-trace` | `MIN_TRACE` | — | minimum trace width µm |
 | `--clearance` | `CLEARANCE` | — | min edge gap between features µm |
 | `--leaning-clearance` | `LEANING_CLEARANCE` | — | min start spacing (centres) for leaning columns µm |
-| `--pillar-max` | `PILLAR_MAX` | — | largest compact contour diameter µm still made a pillar Arc (default 4 × droplet) |
+| `--pillar-max` | `PILLAR_MAX` | — | largest compact contour diameter µm still made a pillar Arc (default 4 × the arc diameter) |
 | `--speed` | `SPEED` | — | scan speed mm/s |
 | `--focus` | `FOCUS` | — | focus ratio |
 | `--sweep` | `SWEEP` | — | arc sweep deg (group standard 350) |
-| `--pillar-drop` | `PILLAR_DROP` | — | build height of one pillar drop µm (default: the layer height; 300-NMC: 3.59) |
-| `--wall-layer` | `WALL_LAYER` | — | build height per layer of single-trace walls / outlines µm (300-NMC: 2.74) |
-| `--fill-layer` | `FILL_LAYER` | — | build height per layer of filled areas µm (300-NMC: 1.35) |
-| `--lean-step` | `LEAN_STEP` | — | largest lateral step per drop µm that still stands (300-NMC: 1.155); STEP FAIL above it |
-| `--rapid` | `RAPID` | — | rapid (travel) speed mm/s (AJ300: 12, process rule) |
+| `--pillar-drop` | `PILLAR_DROP` | — | build height of one pillar drop µm (default: the layer height; 300-LFP: 3.59) |
+| `--wall-layer` | `WALL_LAYER` | — | build height per layer of single-trace walls / outlines µm (300-LFP: 2.74) |
+| `--fill-layer` | `FILL_LAYER` | — | build height per layer of filled areas µm (300-LFP: 1.35) |
+| `--lean-step` | `LEAN_STEP` | — | largest lateral step per drop µm that still stands (300-LFP: 1.155); STEP FAIL above it |
+| `--growth-margin` | `FRACTION` | — | judge and design leans at a growth lower again by this fraction (e.g. 0.1): below the low end of a fitted preset's measured growth range, else below the layer height (default 0: none) |
+| `--rapid` | `RAPID` | — | rapid (travel) speed mm/s (AJ300: 12) |
 | `--shutter-s` | `SHUTTER_S` | — | time per shutter cycle s (unknown by default — not counted in the print time) |
 
 **output**
@@ -138,7 +151,7 @@ ajslice gen pad [-h] --dia DIA [--pitch auto|group|UM] [--step STEP] [--layers L
 | `--layers-per-band` | `LAYERS_PER_BAND` | — | — |
 | `--budget` | `BUDGET` | — | split so each band ≤ N features (declog breaks) |
 | `--speeds` | `SPEEDS` | — | per-band scan speeds mm/s, e.g. 0.15,0.2,0.25,0.3 |
-| `--droplets` | `DROPLETS` | — | per-band droplet µm, e.g. 30,27,24,21 (dx stays constant) |
+| `--arc-diameters`, `--droplets` | `UM,UM,…` | — | per-band arc diameter µm, e.g. 30,27,24,21: the Arc radius scales with it, dx stays constant (--droplets is its old name) |
 | `--no-z-raise` | flag | `False` | do not raise Z between bands |
 | `--passes` | `PASSES` | — | override repeat passes |
 | `--summary-json` | flag | `False` | write <name>_summary.json (SliceResult.summary + files + bands) |
@@ -154,7 +167,7 @@ ajslice gen pad [-h] --dia DIA [--pitch auto|group|UM] [--step STEP] [--layers L
 wavy wall: semicircle-chain rows in a circle
 
 ```text
-ajslice gen wavy [-h] --dia DIA [--spacing SPACING] [--xstep XSTEP] [--trim | --no-trim] [--layers LAYERS] [--rotate DEG] [--phase DEG] [--base-pad [N]] [--order {rows,nearest,chain}] [--nozzle {300,300-NMC,300-LFP,150}] [--droplet DROPLET] [--layer LAYER] [--crit CRIT] [--min-trace MIN_TRACE] [--clearance CLEARANCE] [--leaning-clearance LEANING_CLEARANCE] [--pillar-max PILLAR_MAX] [--speed SPEED] [--focus FOCUS] [--sweep SWEEP] [--pillar-drop PILLAR_DROP] [--wall-layer WALL_LAYER] [--fill-layer FILL_LAYER] [--lean-step LEAN_STEP] [--rapid RAPID] [--shutter-s SHUTTER_S] [--out OUT] [--overwrite] [--name NAME] [-v] [--bands BANDS] [--layers-per-band LAYERS_PER_BAND] [--budget BUDGET] [--speeds SPEEDS] [--droplets DROPLETS] [--no-z-raise] [--passes PASSES] [--summary-json] [--plan-json] [--dxf] [--sheet] [--library LIBRARY] [--category CATEGORY] [--notes NOTES]
+ajslice gen wavy [-h] --dia DIA [--spacing SPACING] [--xstep XSTEP] [--trim | --no-trim] [--layers LAYERS] [--rotate DEG] [--phase DEG] [--base-pad [N]] [--reference-set] [--order {rows,nearest,chain}] [--alternate-starts] [--lead-in] [--nozzle {300,300-LFP,150}] [--arc-diameter UM] [--deposit-from-bead-width] [--width-by-layers-in-checks] [--no-short-stroke-check] [--layer LAYER] [--crit CRIT] [--min-trace MIN_TRACE] [--clearance CLEARANCE] [--leaning-clearance LEANING_CLEARANCE] [--pillar-max PILLAR_MAX] [--speed SPEED] [--focus FOCUS] [--sweep SWEEP] [--pillar-drop PILLAR_DROP] [--wall-layer WALL_LAYER] [--fill-layer FILL_LAYER] [--lean-step LEAN_STEP] [--growth-margin FRACTION] [--rapid RAPID] [--shutter-s SHUTTER_S] [--out OUT] [--overwrite] [--name NAME] [-v] [--bands BANDS] [--layers-per-band LAYERS_PER_BAND] [--budget BUDGET] [--speeds SPEEDS] [--arc-diameters UM,UM,…] [--no-z-raise] [--passes PASSES] [--summary-json] [--plan-json] [--dxf] [--sheet] [--library LIBRARY] [--category CATEGORY] [--notes NOTES]
 ```
 
 **Options**
@@ -169,28 +182,35 @@ ajslice gen wavy [-h] --dia DIA [--spacing SPACING] [--xstep XSTEP] [--trim | --
 | `--rotate` | `DEG` | `0.0` | turn layer n's rows by n x DEG about the centre (default 0: the wall stacks on its own path; any other value moves the wall layer by layer — a trial, v1.1) |
 | `--phase` | `DEG` | `0.0` | slide layer n's waves along their rows by n x DEG of the wave period (default 0; needs --trim; moves the wall layer by layer — a trial, v1.1) |
 | `--base-pad` | `N` | — | a circular 2D pad of N layers (4) under the design; the design starts on layer N |
+| `--reference-set` | flag | — | add a reference set beside the part in every file written: one vertical pillar (P_REF) and one one-trace wall (W_REF) on the file's own layers, on their own layer REF_SET, outside the design at a clearance from it; counted in the features and the time, never judged by the checks; writes <name>_reference.csv to measure them (default off) |
 | `--order` | `{rows,nearest,chain}` | `'rows'` | print order within a layer: rows = as Panat Lab's known-good files (default); nearest / chain = less travel (v0.7) |
+| `--alternate-starts` | flag | — | alternate starts (off by default): on every second layer each open path is printed from its other end and each closed path from the vertex half its length round, so the start and stop of a stroke do not build up at the same ends; the same paths and features; copy passes are then drawn out one after another |
+| `--lead-in` | flag | — | lead-in on closed paths (off by default): each closed path starts 2 deposit sizes before its seam, on its own path, so the shutter opens away from where it closes; that stretch prints twice; open paths have none |
 
 **process profile (µm unless noted; omitted values come from the preset table)**
 
 | Flag | Argument | Default | Description |
 |---|---|---|---|
-| `--nozzle` | `{300,300-NMC,300-LFP,150}` | — | preset row from config/nozzles.json (default 300): 300 = Optomec AJ300, 300 um nozzle; 300-NMC = Optomec AJ300, 300 um nozzle — NMC, measured 2026-10-28 (0.25 mm/s, FR 2.5); 300-LFP = Optomec AJ300, 300 um nozzle — LFP (typical ink; critical angle 55 deg, gaps / widths borrowed from NMC); 150 = Optomec AJ300, 150 um nozzle |
-| `--droplet` | `DROPLET` | — | deposited droplet/line diameter µm (USER value) |
+| `--nozzle` | `{300,300-LFP,150}` | — | preset row from config/nozzles.json (default 300): 300 = Optomec AJ300, 300 um nozzle; 300-LFP = Optomec AJ300, 300 um nozzle — LFP starter preset; 150 = Optomec AJ300, 150 um nozzle |
+| `--arc-diameter`, `--droplet` | `UM` | — | arc diameter µm: the circle the toolpath draws for one drop, an Arc of half this radius (USER value; --droplet is its old name) |
+| `--deposit-from-bead-width` | flag | `False` | size the deposit uses (thin wall, pillar cutoff, fallback line width, Echem pillar thickness) from the bead width at the layer count instead of the arc diameter (off by default: the arc diameter, as before) |
+| `--width-by-layers-in-checks` | flag | `False` | the clearance checks (CLEARANCE, CONVERGE, the gap check) grow the clearance by the bead width at each layer's stack height instead of the whole part's height (off by default; needs a preset with a bead width table) |
+| `--no-short-stroke-check` | flag | `True` | no SHORT warning for a one-trace stroke shorter than a few bead widths printed on many layers in a row (on by default: such a stroke builds up as a cone, not a wall) |
 | `--layer`, `--dz` | `LAYER` | — | layer height µm — USER ESTIMATE, always labelled; --dz is an alias |
 | `--crit` | `CRIT` | — | critical angle from the substrate, deg (90 = vertical; USER value) |
 | `--min-trace` | `MIN_TRACE` | — | minimum trace width µm |
 | `--clearance` | `CLEARANCE` | — | min edge gap between features µm |
 | `--leaning-clearance` | `LEANING_CLEARANCE` | — | min start spacing (centres) for leaning columns µm |
-| `--pillar-max` | `PILLAR_MAX` | — | largest compact contour diameter µm still made a pillar Arc (default 4 × droplet) |
+| `--pillar-max` | `PILLAR_MAX` | — | largest compact contour diameter µm still made a pillar Arc (default 4 × the arc diameter) |
 | `--speed` | `SPEED` | — | scan speed mm/s |
 | `--focus` | `FOCUS` | — | focus ratio |
 | `--sweep` | `SWEEP` | — | arc sweep deg (group standard 350) |
-| `--pillar-drop` | `PILLAR_DROP` | — | build height of one pillar drop µm (default: the layer height; 300-NMC: 3.59) |
-| `--wall-layer` | `WALL_LAYER` | — | build height per layer of single-trace walls / outlines µm (300-NMC: 2.74) |
-| `--fill-layer` | `FILL_LAYER` | — | build height per layer of filled areas µm (300-NMC: 1.35) |
-| `--lean-step` | `LEAN_STEP` | — | largest lateral step per drop µm that still stands (300-NMC: 1.155); STEP FAIL above it |
-| `--rapid` | `RAPID` | — | rapid (travel) speed mm/s (AJ300: 12, process rule) |
+| `--pillar-drop` | `PILLAR_DROP` | — | build height of one pillar drop µm (default: the layer height; 300-LFP: 3.59) |
+| `--wall-layer` | `WALL_LAYER` | — | build height per layer of single-trace walls / outlines µm (300-LFP: 2.74) |
+| `--fill-layer` | `FILL_LAYER` | — | build height per layer of filled areas µm (300-LFP: 1.35) |
+| `--lean-step` | `LEAN_STEP` | — | largest lateral step per drop µm that still stands (300-LFP: 1.155); STEP FAIL above it |
+| `--growth-margin` | `FRACTION` | — | judge and design leans at a growth lower again by this fraction (e.g. 0.1): below the low end of a fitted preset's measured growth range, else below the layer height (default 0: none) |
+| `--rapid` | `RAPID` | — | rapid (travel) speed mm/s (AJ300: 12) |
 | `--shutter-s` | `SHUTTER_S` | — | time per shutter cycle s (unknown by default — not counted in the print time) |
 
 **output**
@@ -210,7 +230,7 @@ ajslice gen wavy [-h] --dia DIA [--spacing SPACING] [--xstep XSTEP] [--trim | --
 | `--layers-per-band` | `LAYERS_PER_BAND` | — | — |
 | `--budget` | `BUDGET` | — | split so each band ≤ N features (declog breaks) |
 | `--speeds` | `SPEEDS` | — | per-band scan speeds mm/s, e.g. 0.15,0.2,0.25,0.3 |
-| `--droplets` | `DROPLETS` | — | per-band droplet µm, e.g. 30,27,24,21 (dx stays constant) |
+| `--arc-diameters`, `--droplets` | `UM,UM,…` | — | per-band arc diameter µm, e.g. 30,27,24,21: the Arc radius scales with it, dx stays constant (--droplets is its old name) |
 | `--no-z-raise` | flag | `False` | do not raise Z between bands |
 | `--passes` | `PASSES` | — | override repeat passes |
 | `--summary-json` | flag | `False` | write <name>_summary.json (SliceResult.summary + files + bands) |
@@ -226,7 +246,7 @@ ajslice gen wavy [-h] --dia DIA [--spacing SPACING] [--xstep XSTEP] [--trim | --
 pillar grid: one Arc per layer, k global
 
 ```text
-ajslice gen grid [-h] [--angles ANGLES] [--dx DX] [--radii RADII] [--rows ROWS] [--cell CELL] [--layers LAYERS] [--cal-box] [--base-pad [N]] [--order {rows,nearest,chain}] [--nozzle {300,300-NMC,300-LFP,150}] [--droplet DROPLET] [--layer LAYER] [--crit CRIT] [--min-trace MIN_TRACE] [--clearance CLEARANCE] [--leaning-clearance LEANING_CLEARANCE] [--pillar-max PILLAR_MAX] [--speed SPEED] [--focus FOCUS] [--sweep SWEEP] [--pillar-drop PILLAR_DROP] [--wall-layer WALL_LAYER] [--fill-layer FILL_LAYER] [--lean-step LEAN_STEP] [--rapid RAPID] [--shutter-s SHUTTER_S] [--out OUT] [--overwrite] [--name NAME] [-v] [--bands BANDS] [--layers-per-band LAYERS_PER_BAND] [--budget BUDGET] [--speeds SPEEDS] [--droplets DROPLETS] [--no-z-raise] [--passes PASSES] [--summary-json] [--plan-json] [--dxf] [--sheet] [--library LIBRARY] [--category CATEGORY] [--notes NOTES]
+ajslice gen grid [-h] [--angles ANGLES] [--dx DX] [--radii RADII] [--rows ROWS] [--cell CELL] [--layers LAYERS] [--cal-box] [--base-pad [N]] [--reference-set] [--order {rows,nearest,chain}] [--alternate-starts] [--lead-in] [--nozzle {300,300-LFP,150}] [--arc-diameter UM] [--deposit-from-bead-width] [--width-by-layers-in-checks] [--no-short-stroke-check] [--layer LAYER] [--crit CRIT] [--min-trace MIN_TRACE] [--clearance CLEARANCE] [--leaning-clearance LEANING_CLEARANCE] [--pillar-max PILLAR_MAX] [--speed SPEED] [--focus FOCUS] [--sweep SWEEP] [--pillar-drop PILLAR_DROP] [--wall-layer WALL_LAYER] [--fill-layer FILL_LAYER] [--lean-step LEAN_STEP] [--growth-margin FRACTION] [--rapid RAPID] [--shutter-s SHUTTER_S] [--out OUT] [--overwrite] [--name NAME] [-v] [--bands BANDS] [--layers-per-band LAYERS_PER_BAND] [--budget BUDGET] [--speeds SPEEDS] [--arc-diameters UM,UM,…] [--no-z-raise] [--passes PASSES] [--summary-json] [--plan-json] [--dxf] [--sheet] [--library LIBRARY] [--category CATEGORY] [--notes NOTES]
 ```
 
 **Options**
@@ -235,34 +255,41 @@ ajslice gen grid [-h] [--angles ANGLES] [--dx DX] [--radii RADII] [--rows ROWS] 
 |---|---|---|---|
 | `--angles` | `ANGLES` | — | per-column lean angles deg from the substrate, e.g. 90,80,70,60,50 |
 | `--dx` | `DX` | — | per-column drift µm/layer (alternative to --angles) |
-| `--radii` | `RADII` | — | per-column arc radius µm (default droplet/2) |
+| `--radii` | `RADII` | — | per-column arc radius µm (default half the arc diameter) |
 | `--rows` | `ROWS` | `4` | — |
 | `--cell` | `CELL` | `500.0` | cell pitch µm (500) |
 | `--layers` | `LAYERS` | `200` | — |
 | `--cal-box` | flag | `False` | add the 10 mm cal square |
 | `--base-pad` | `N` | — | a circular 2D pad of N layers (4) under the design; the design starts on layer N |
+| `--reference-set` | flag | — | add a reference set beside the part in every file written: one vertical pillar (P_REF) and one one-trace wall (W_REF) on the file's own layers, on their own layer REF_SET, outside the design at a clearance from it; counted in the features and the time, never judged by the checks; writes <name>_reference.csv to measure them (default off) |
 | `--order` | `{rows,nearest,chain}` | `'rows'` | print order within a layer: rows = as Panat Lab's known-good files (default); nearest / chain = less travel (v0.7) |
+| `--alternate-starts` | flag | — | alternate starts (off by default): on every second layer each open path is printed from its other end and each closed path from the vertex half its length round, so the start and stop of a stroke do not build up at the same ends; the same paths and features; copy passes are then drawn out one after another |
+| `--lead-in` | flag | — | lead-in on closed paths (off by default): each closed path starts 2 deposit sizes before its seam, on its own path, so the shutter opens away from where it closes; that stretch prints twice; open paths have none |
 
 **process profile (µm unless noted; omitted values come from the preset table)**
 
 | Flag | Argument | Default | Description |
 |---|---|---|---|
-| `--nozzle` | `{300,300-NMC,300-LFP,150}` | — | preset row from config/nozzles.json (default 300): 300 = Optomec AJ300, 300 um nozzle; 300-NMC = Optomec AJ300, 300 um nozzle — NMC, measured 2026-10-28 (0.25 mm/s, FR 2.5); 300-LFP = Optomec AJ300, 300 um nozzle — LFP (typical ink; critical angle 55 deg, gaps / widths borrowed from NMC); 150 = Optomec AJ300, 150 um nozzle |
-| `--droplet` | `DROPLET` | — | deposited droplet/line diameter µm (USER value) |
+| `--nozzle` | `{300,300-LFP,150}` | — | preset row from config/nozzles.json (default 300): 300 = Optomec AJ300, 300 um nozzle; 300-LFP = Optomec AJ300, 300 um nozzle — LFP starter preset; 150 = Optomec AJ300, 150 um nozzle |
+| `--arc-diameter`, `--droplet` | `UM` | — | arc diameter µm: the circle the toolpath draws for one drop, an Arc of half this radius (USER value; --droplet is its old name) |
+| `--deposit-from-bead-width` | flag | `False` | size the deposit uses (thin wall, pillar cutoff, fallback line width, Echem pillar thickness) from the bead width at the layer count instead of the arc diameter (off by default: the arc diameter, as before) |
+| `--width-by-layers-in-checks` | flag | `False` | the clearance checks (CLEARANCE, CONVERGE, the gap check) grow the clearance by the bead width at each layer's stack height instead of the whole part's height (off by default; needs a preset with a bead width table) |
+| `--no-short-stroke-check` | flag | `True` | no SHORT warning for a one-trace stroke shorter than a few bead widths printed on many layers in a row (on by default: such a stroke builds up as a cone, not a wall) |
 | `--layer`, `--dz` | `LAYER` | — | layer height µm — USER ESTIMATE, always labelled; --dz is an alias |
 | `--crit` | `CRIT` | — | critical angle from the substrate, deg (90 = vertical; USER value) |
 | `--min-trace` | `MIN_TRACE` | — | minimum trace width µm |
 | `--clearance` | `CLEARANCE` | — | min edge gap between features µm |
 | `--leaning-clearance` | `LEANING_CLEARANCE` | — | min start spacing (centres) for leaning columns µm |
-| `--pillar-max` | `PILLAR_MAX` | — | largest compact contour diameter µm still made a pillar Arc (default 4 × droplet) |
+| `--pillar-max` | `PILLAR_MAX` | — | largest compact contour diameter µm still made a pillar Arc (default 4 × the arc diameter) |
 | `--speed` | `SPEED` | — | scan speed mm/s |
 | `--focus` | `FOCUS` | — | focus ratio |
 | `--sweep` | `SWEEP` | — | arc sweep deg (group standard 350) |
-| `--pillar-drop` | `PILLAR_DROP` | — | build height of one pillar drop µm (default: the layer height; 300-NMC: 3.59) |
-| `--wall-layer` | `WALL_LAYER` | — | build height per layer of single-trace walls / outlines µm (300-NMC: 2.74) |
-| `--fill-layer` | `FILL_LAYER` | — | build height per layer of filled areas µm (300-NMC: 1.35) |
-| `--lean-step` | `LEAN_STEP` | — | largest lateral step per drop µm that still stands (300-NMC: 1.155); STEP FAIL above it |
-| `--rapid` | `RAPID` | — | rapid (travel) speed mm/s (AJ300: 12, process rule) |
+| `--pillar-drop` | `PILLAR_DROP` | — | build height of one pillar drop µm (default: the layer height; 300-LFP: 3.59) |
+| `--wall-layer` | `WALL_LAYER` | — | build height per layer of single-trace walls / outlines µm (300-LFP: 2.74) |
+| `--fill-layer` | `FILL_LAYER` | — | build height per layer of filled areas µm (300-LFP: 1.35) |
+| `--lean-step` | `LEAN_STEP` | — | largest lateral step per drop µm that still stands (300-LFP: 1.155); STEP FAIL above it |
+| `--growth-margin` | `FRACTION` | — | judge and design leans at a growth lower again by this fraction (e.g. 0.1): below the low end of a fitted preset's measured growth range, else below the layer height (default 0: none) |
+| `--rapid` | `RAPID` | — | rapid (travel) speed mm/s (AJ300: 12) |
 | `--shutter-s` | `SHUTTER_S` | — | time per shutter cycle s (unknown by default — not counted in the print time) |
 
 **output**
@@ -282,7 +309,7 @@ ajslice gen grid [-h] [--angles ANGLES] [--dx DX] [--radii RADII] [--rows ROWS] 
 | `--layers-per-band` | `LAYERS_PER_BAND` | — | — |
 | `--budget` | `BUDGET` | — | split so each band ≤ N features (declog breaks) |
 | `--speeds` | `SPEEDS` | — | per-band scan speeds mm/s, e.g. 0.15,0.2,0.25,0.3 |
-| `--droplets` | `DROPLETS` | — | per-band droplet µm, e.g. 30,27,24,21 (dx stays constant) |
+| `--arc-diameters`, `--droplets` | `UM,UM,…` | — | per-band arc diameter µm, e.g. 30,27,24,21: the Arc radius scales with it, dx stays constant (--droplets is its old name) |
 | `--no-z-raise` | flag | `False` | do not raise Z between bands |
 | `--passes` | `PASSES` | — | override repeat passes |
 | `--summary-json` | flag | `False` | write <name>_summary.json (SliceResult.summary + files + bands) |
@@ -298,7 +325,7 @@ ajslice gen grid [-h] [--angles ANGLES] [--dx DX] [--radii RADII] [--rows ROWS] 
 calibration coupon for your ink: lines, wall / pillar / pad ladders, gap comb, angle sweep; v1.6: ledges, Arc stroke row, wall ladder by layers, tall gap comb (+ measurement sheet CSV + feature map PNG)
 
 ```text
-ajslice gen coupon [-h] [--walls WALLS] [--pillars PILLARS] [--reps REPS] [--pads PADS] [--gaps GAPS] [--gap-layers GAP_LAYERS] [--angles ANGLES] [--angle-layers ANGLE_LAYERS] [--order {nearest,chain,rows}] [--ledges LEDGES] [--tall-gaps TALL_GAPS] [--v15] [--nozzle {300,300-NMC,300-LFP,150}] [--droplet DROPLET] [--layer LAYER] [--crit CRIT] [--min-trace MIN_TRACE] [--clearance CLEARANCE] [--leaning-clearance LEANING_CLEARANCE] [--pillar-max PILLAR_MAX] [--speed SPEED] [--focus FOCUS] [--sweep SWEEP] [--pillar-drop PILLAR_DROP] [--wall-layer WALL_LAYER] [--fill-layer FILL_LAYER] [--lean-step LEAN_STEP] [--rapid RAPID] [--shutter-s SHUTTER_S] [--out OUT] [--overwrite] [--name NAME] [-v] [--bands BANDS] [--layers-per-band LAYERS_PER_BAND] [--budget BUDGET] [--speeds SPEEDS] [--droplets DROPLETS] [--no-z-raise] [--passes PASSES] [--summary-json] [--plan-json] [--dxf] [--sheet] [--library LIBRARY] [--category CATEGORY] [--notes NOTES]
+ajslice gen coupon [-h] [--walls WALLS] [--pillars PILLARS] [--reps REPS] [--pads PADS] [--gaps GAPS] [--gap-layers GAP_LAYERS] [--angles ANGLES] [--angle-layers ANGLE_LAYERS] [--order {nearest,chain,rows}] [--alternate-starts] [--lead-in] [--ledges LEDGES] [--tall-gaps TALL_GAPS] [--v15] [--revision {1,2}] [--strokes STROKES] [--steps STEPS] [--sweep-rows SWEEP_ROWS] [--nozzle {300,300-LFP,150}] [--arc-diameter UM] [--deposit-from-bead-width] [--width-by-layers-in-checks] [--no-short-stroke-check] [--layer LAYER] [--crit CRIT] [--min-trace MIN_TRACE] [--clearance CLEARANCE] [--leaning-clearance LEANING_CLEARANCE] [--pillar-max PILLAR_MAX] [--speed SPEED] [--focus FOCUS] [--sweep SWEEP] [--pillar-drop PILLAR_DROP] [--wall-layer WALL_LAYER] [--fill-layer FILL_LAYER] [--lean-step LEAN_STEP] [--growth-margin FRACTION] [--rapid RAPID] [--shutter-s SHUTTER_S] [--out OUT] [--overwrite] [--name NAME] [-v] [--bands BANDS] [--layers-per-band LAYERS_PER_BAND] [--budget BUDGET] [--speeds SPEEDS] [--arc-diameters UM,UM,…] [--no-z-raise] [--passes PASSES] [--summary-json] [--plan-json] [--dxf] [--sheet] [--library LIBRARY] [--category CATEGORY] [--notes NOTES]
 ```
 
 **Options**
@@ -314,30 +341,40 @@ ajslice gen coupon [-h] [--walls WALLS] [--pillars PILLARS] [--reps REPS] [--pad
 | `--angles` | `ANGLES` | — | angle sweep, degrees from the substrate (80,70,60,55,50,40,30; the pillar with the sweep's height is the 90° reference) |
 | `--angle-layers` | `ANGLE_LAYERS` | — | angle sweep layers (100) |
 | `--order` | `{nearest,chain,rows}` | `'nearest'` | print order within a layer (nearest, default) |
+| `--alternate-starts` | flag | — | alternate starts (off by default): on every second layer each open path is printed from its other end and each closed path from the vertex half its length round, so the start and stop of a stroke do not build up at the same ends; the same paths and features; copy passes are then drawn out one after another |
+| `--lead-in` | flag | — | lead-in on closed paths (off by default): each closed path starts 2 deposit sizes before its seam, on its own path, so the shutter opens away from where it closes; that stretch prints twice; open paths have none |
 | `--ledges` | `LEDGES` | — | ledge row, juts µm (default: 0.84/1.68/2.94/4.2/6.3/8.4 × the allowed step — 2,4,7,10,15,20 at 40° and 2 µm layers) |
 | `--tall-gaps` | `TALL_GAPS` | — | tall gap comb (50 layers), edge gaps µm (default: 1/1.5/2/2.5 × the clearance — 60,90,120,150 at preset 300) |
 | `--v15` | flag | `False` | the 1.5 coupon: without the v1.6 rows (ledges, Arc stroke, wall ladder by layers, tall gap comb) |
+| `--revision` | `{1,2}` | — | coupon revision: 1 = as before (default); 2 = a short-stroke ladder (one-trace walls 100-600 µm long), more layers on the lines (3), the shortest wall (20) and pillar (50 drops), and the angle sweep as lean steps per layer with a vertical column in every row |
+| `--strokes` | `STROKES` | — | revision 2: short-stroke ladder, wall lengths µm (100,150,200,300,400,600) |
+| `--steps` | `STEPS` | — | revision 2: lean steps, µm per layer (default: 0.5/1/1.5/2/3 × the preset's lean limit — 1.19,2.38,3.58,4.77,7.15 at 40° and 2 µm layers) |
+| `--sweep-rows` | `SWEEP_ROWS` | — | revision 2: rows the lean steps are dealt to, each with its own vertical column (2) |
 
 **process profile (µm unless noted; omitted values come from the preset table)**
 
 | Flag | Argument | Default | Description |
 |---|---|---|---|
-| `--nozzle` | `{300,300-NMC,300-LFP,150}` | — | preset row from config/nozzles.json (default 300): 300 = Optomec AJ300, 300 um nozzle; 300-NMC = Optomec AJ300, 300 um nozzle — NMC, measured 2026-10-28 (0.25 mm/s, FR 2.5); 300-LFP = Optomec AJ300, 300 um nozzle — LFP (typical ink; critical angle 55 deg, gaps / widths borrowed from NMC); 150 = Optomec AJ300, 150 um nozzle |
-| `--droplet` | `DROPLET` | — | deposited droplet/line diameter µm (USER value) |
+| `--nozzle` | `{300,300-LFP,150}` | — | preset row from config/nozzles.json (default 300): 300 = Optomec AJ300, 300 um nozzle; 300-LFP = Optomec AJ300, 300 um nozzle — LFP starter preset; 150 = Optomec AJ300, 150 um nozzle |
+| `--arc-diameter`, `--droplet` | `UM` | — | arc diameter µm: the circle the toolpath draws for one drop, an Arc of half this radius (USER value; --droplet is its old name) |
+| `--deposit-from-bead-width` | flag | `False` | size the deposit uses (thin wall, pillar cutoff, fallback line width, Echem pillar thickness) from the bead width at the layer count instead of the arc diameter (off by default: the arc diameter, as before) |
+| `--width-by-layers-in-checks` | flag | `False` | the clearance checks (CLEARANCE, CONVERGE, the gap check) grow the clearance by the bead width at each layer's stack height instead of the whole part's height (off by default; needs a preset with a bead width table) |
+| `--no-short-stroke-check` | flag | `True` | no SHORT warning for a one-trace stroke shorter than a few bead widths printed on many layers in a row (on by default: such a stroke builds up as a cone, not a wall) |
 | `--layer`, `--dz` | `LAYER` | — | layer height µm — USER ESTIMATE, always labelled; --dz is an alias |
 | `--crit` | `CRIT` | — | critical angle from the substrate, deg (90 = vertical; USER value) |
 | `--min-trace` | `MIN_TRACE` | — | minimum trace width µm |
 | `--clearance` | `CLEARANCE` | — | min edge gap between features µm |
 | `--leaning-clearance` | `LEANING_CLEARANCE` | — | min start spacing (centres) for leaning columns µm |
-| `--pillar-max` | `PILLAR_MAX` | — | largest compact contour diameter µm still made a pillar Arc (default 4 × droplet) |
+| `--pillar-max` | `PILLAR_MAX` | — | largest compact contour diameter µm still made a pillar Arc (default 4 × the arc diameter) |
 | `--speed` | `SPEED` | — | scan speed mm/s |
 | `--focus` | `FOCUS` | — | focus ratio |
 | `--sweep` | `SWEEP` | — | arc sweep deg (group standard 350) |
-| `--pillar-drop` | `PILLAR_DROP` | — | build height of one pillar drop µm (default: the layer height; 300-NMC: 3.59) |
-| `--wall-layer` | `WALL_LAYER` | — | build height per layer of single-trace walls / outlines µm (300-NMC: 2.74) |
-| `--fill-layer` | `FILL_LAYER` | — | build height per layer of filled areas µm (300-NMC: 1.35) |
-| `--lean-step` | `LEAN_STEP` | — | largest lateral step per drop µm that still stands (300-NMC: 1.155); STEP FAIL above it |
-| `--rapid` | `RAPID` | — | rapid (travel) speed mm/s (AJ300: 12, process rule) |
+| `--pillar-drop` | `PILLAR_DROP` | — | build height of one pillar drop µm (default: the layer height; 300-LFP: 3.59) |
+| `--wall-layer` | `WALL_LAYER` | — | build height per layer of single-trace walls / outlines µm (300-LFP: 2.74) |
+| `--fill-layer` | `FILL_LAYER` | — | build height per layer of filled areas µm (300-LFP: 1.35) |
+| `--lean-step` | `LEAN_STEP` | — | largest lateral step per drop µm that still stands (300-LFP: 1.155); STEP FAIL above it |
+| `--growth-margin` | `FRACTION` | — | judge and design leans at a growth lower again by this fraction (e.g. 0.1): below the low end of a fitted preset's measured growth range, else below the layer height (default 0: none) |
+| `--rapid` | `RAPID` | — | rapid (travel) speed mm/s (AJ300: 12) |
 | `--shutter-s` | `SHUTTER_S` | — | time per shutter cycle s (unknown by default — not counted in the print time) |
 
 **output**
@@ -357,7 +394,7 @@ ajslice gen coupon [-h] [--walls WALLS] [--pillars PILLARS] [--reps REPS] [--pad
 | `--layers-per-band` | `LAYERS_PER_BAND` | — | — |
 | `--budget` | `BUDGET` | — | split so each band ≤ N features (declog breaks) |
 | `--speeds` | `SPEEDS` | — | per-band scan speeds mm/s, e.g. 0.15,0.2,0.25,0.3 |
-| `--droplets` | `DROPLETS` | — | per-band droplet µm, e.g. 30,27,24,21 (dx stays constant) |
+| `--arc-diameters`, `--droplets` | `UM,UM,…` | — | per-band arc diameter µm, e.g. 30,27,24,21: the Arc radius scales with it, dx stays constant (--droplets is its old name) |
 | `--no-z-raise` | flag | `False` | do not raise Z between bands |
 | `--passes` | `PASSES` | — | override repeat passes |
 | `--summary-json` | flag | `False` | write <name>_summary.json (SliceResult.summary + files + bands) |
@@ -373,7 +410,7 @@ ajslice gen coupon [-h] [--walls WALLS] [--pillars PILLARS] [--reps REPS] [--pad
 joint coupon: chevron joints over arch angle × gap × strut thickness + plain gaps (+ measurement sheet CSV + feature map PNG) (v1.0)
 
 ```text
-ajslice gen joint-coupon [-h] [--angles ANGLES] [--gaps GAPS] [--struts STRUTS] [--layout {sweep,grid}] [--tongue-layers TONGUE_LAYERS] [--pin-gaps PIN_GAPS] [--pin-layers PIN_LAYERS] [--order {nearest,chain,rows}] [--fit SHEET] [--base BASE] [--id ID] [--ink INK] [--nozzle {300,300-NMC,300-LFP,150}] [--droplet DROPLET] [--layer LAYER] [--crit CRIT] [--min-trace MIN_TRACE] [--clearance CLEARANCE] [--leaning-clearance LEANING_CLEARANCE] [--pillar-max PILLAR_MAX] [--speed SPEED] [--focus FOCUS] [--sweep SWEEP] [--pillar-drop PILLAR_DROP] [--wall-layer WALL_LAYER] [--fill-layer FILL_LAYER] [--lean-step LEAN_STEP] [--rapid RAPID] [--shutter-s SHUTTER_S] [--out OUT] [--overwrite] [--name NAME] [-v] [--bands BANDS] [--layers-per-band LAYERS_PER_BAND] [--budget BUDGET] [--speeds SPEEDS] [--droplets DROPLETS] [--no-z-raise] [--passes PASSES] [--summary-json] [--plan-json] [--dxf] [--sheet] [--library LIBRARY] [--category CATEGORY] [--notes NOTES]
+ajslice gen joint-coupon [-h] [--angles ANGLES] [--gaps GAPS] [--struts STRUTS] [--layout {sweep,grid}] [--tongue-layers TONGUE_LAYERS] [--pin-gaps PIN_GAPS] [--pin-layers PIN_LAYERS] [--order {nearest,chain,rows}] [--alternate-starts] [--lead-in] [--fit SHEET] [--base BASE] [--id ID] [--ink INK] [--nozzle {300,300-LFP,150}] [--arc-diameter UM] [--deposit-from-bead-width] [--width-by-layers-in-checks] [--no-short-stroke-check] [--layer LAYER] [--crit CRIT] [--min-trace MIN_TRACE] [--clearance CLEARANCE] [--leaning-clearance LEANING_CLEARANCE] [--pillar-max PILLAR_MAX] [--speed SPEED] [--focus FOCUS] [--sweep SWEEP] [--pillar-drop PILLAR_DROP] [--wall-layer WALL_LAYER] [--fill-layer FILL_LAYER] [--lean-step LEAN_STEP] [--growth-margin FRACTION] [--rapid RAPID] [--shutter-s SHUTTER_S] [--out OUT] [--overwrite] [--name NAME] [-v] [--bands BANDS] [--layers-per-band LAYERS_PER_BAND] [--budget BUDGET] [--speeds SPEEDS] [--arc-diameters UM,UM,…] [--no-z-raise] [--passes PASSES] [--summary-json] [--plan-json] [--dxf] [--sheet] [--library LIBRARY] [--category CATEGORY] [--notes NOTES]
 ```
 
 **Options**
@@ -388,6 +425,8 @@ ajslice gen joint-coupon [-h] [--angles ANGLES] [--gaps GAPS] [--struts STRUTS] 
 | `--pin-gaps` | `PIN_GAPS` | — | pin row: fits in µm (40,50,60,70,80,90,100), or none |
 | `--pin-layers` | `PIN_LAYERS` | — | pin row: layers of each pin and ring (10) |
 | `--order` | `{nearest,chain,rows}` | `'nearest'` | print order within a layer (nearest, default) |
+| `--alternate-starts` | flag | — | alternate starts (off by default): on every second layer each open path is printed from its other end and each closed path from the vertex half its length round, so the start and stop of a stroke do not build up at the same ends; the same paths and features; copy passes are then drawn out one after another |
+| `--lead-in` | flag | — | lead-in on closed paths (off by default): each closed path starts 2 deposit sizes before its seam, on its own path, so the shutter opens away from where it closes; that stretch prints twice; open paths have none |
 
 **fit (instead of making the coupon)**
 
@@ -402,22 +441,26 @@ ajslice gen joint-coupon [-h] [--angles ANGLES] [--gaps GAPS] [--struts STRUTS] 
 
 | Flag | Argument | Default | Description |
 |---|---|---|---|
-| `--nozzle` | `{300,300-NMC,300-LFP,150}` | — | preset row from config/nozzles.json (default 300): 300 = Optomec AJ300, 300 um nozzle; 300-NMC = Optomec AJ300, 300 um nozzle — NMC, measured 2026-10-28 (0.25 mm/s, FR 2.5); 300-LFP = Optomec AJ300, 300 um nozzle — LFP (typical ink; critical angle 55 deg, gaps / widths borrowed from NMC); 150 = Optomec AJ300, 150 um nozzle |
-| `--droplet` | `DROPLET` | — | deposited droplet/line diameter µm (USER value) |
+| `--nozzle` | `{300,300-LFP,150}` | — | preset row from config/nozzles.json (default 300): 300 = Optomec AJ300, 300 um nozzle; 300-LFP = Optomec AJ300, 300 um nozzle — LFP starter preset; 150 = Optomec AJ300, 150 um nozzle |
+| `--arc-diameter`, `--droplet` | `UM` | — | arc diameter µm: the circle the toolpath draws for one drop, an Arc of half this radius (USER value; --droplet is its old name) |
+| `--deposit-from-bead-width` | flag | `False` | size the deposit uses (thin wall, pillar cutoff, fallback line width, Echem pillar thickness) from the bead width at the layer count instead of the arc diameter (off by default: the arc diameter, as before) |
+| `--width-by-layers-in-checks` | flag | `False` | the clearance checks (CLEARANCE, CONVERGE, the gap check) grow the clearance by the bead width at each layer's stack height instead of the whole part's height (off by default; needs a preset with a bead width table) |
+| `--no-short-stroke-check` | flag | `True` | no SHORT warning for a one-trace stroke shorter than a few bead widths printed on many layers in a row (on by default: such a stroke builds up as a cone, not a wall) |
 | `--layer`, `--dz` | `LAYER` | — | layer height µm — USER ESTIMATE, always labelled; --dz is an alias |
 | `--crit` | `CRIT` | — | critical angle from the substrate, deg (90 = vertical; USER value) |
 | `--min-trace` | `MIN_TRACE` | — | minimum trace width µm |
 | `--clearance` | `CLEARANCE` | — | min edge gap between features µm |
 | `--leaning-clearance` | `LEANING_CLEARANCE` | — | min start spacing (centres) for leaning columns µm |
-| `--pillar-max` | `PILLAR_MAX` | — | largest compact contour diameter µm still made a pillar Arc (default 4 × droplet) |
+| `--pillar-max` | `PILLAR_MAX` | — | largest compact contour diameter µm still made a pillar Arc (default 4 × the arc diameter) |
 | `--speed` | `SPEED` | — | scan speed mm/s |
 | `--focus` | `FOCUS` | — | focus ratio |
 | `--sweep` | `SWEEP` | — | arc sweep deg (group standard 350) |
-| `--pillar-drop` | `PILLAR_DROP` | — | build height of one pillar drop µm (default: the layer height; 300-NMC: 3.59) |
-| `--wall-layer` | `WALL_LAYER` | — | build height per layer of single-trace walls / outlines µm (300-NMC: 2.74) |
-| `--fill-layer` | `FILL_LAYER` | — | build height per layer of filled areas µm (300-NMC: 1.35) |
-| `--lean-step` | `LEAN_STEP` | — | largest lateral step per drop µm that still stands (300-NMC: 1.155); STEP FAIL above it |
-| `--rapid` | `RAPID` | — | rapid (travel) speed mm/s (AJ300: 12, process rule) |
+| `--pillar-drop` | `PILLAR_DROP` | — | build height of one pillar drop µm (default: the layer height; 300-LFP: 3.59) |
+| `--wall-layer` | `WALL_LAYER` | — | build height per layer of single-trace walls / outlines µm (300-LFP: 2.74) |
+| `--fill-layer` | `FILL_LAYER` | — | build height per layer of filled areas µm (300-LFP: 1.35) |
+| `--lean-step` | `LEAN_STEP` | — | largest lateral step per drop µm that still stands (300-LFP: 1.155); STEP FAIL above it |
+| `--growth-margin` | `FRACTION` | — | judge and design leans at a growth lower again by this fraction (e.g. 0.1): below the low end of a fitted preset's measured growth range, else below the layer height (default 0: none) |
+| `--rapid` | `RAPID` | — | rapid (travel) speed mm/s (AJ300: 12) |
 | `--shutter-s` | `SHUTTER_S` | — | time per shutter cycle s (unknown by default — not counted in the print time) |
 
 **output**
@@ -437,7 +480,7 @@ ajslice gen joint-coupon [-h] [--angles ANGLES] [--gaps GAPS] [--struts STRUTS] 
 | `--layers-per-band` | `LAYERS_PER_BAND` | — | — |
 | `--budget` | `BUDGET` | — | split so each band ≤ N features (declog breaks) |
 | `--speeds` | `SPEEDS` | — | per-band scan speeds mm/s, e.g. 0.15,0.2,0.25,0.3 |
-| `--droplets` | `DROPLETS` | — | per-band droplet µm, e.g. 30,27,24,21 (dx stays constant) |
+| `--arc-diameters`, `--droplets` | `UM,UM,…` | — | per-band arc diameter µm, e.g. 30,27,24,21: the Arc radius scales with it, dx stays constant (--droplets is its old name) |
 | `--no-z-raise` | flag | `False` | do not raise Z between bands |
 | `--passes` | `PASSES` | — | override repeat passes |
 | `--summary-json` | flag | `False` | write <name>_summary.json (SliceResult.summary + files + bands) |
@@ -453,7 +496,7 @@ ajslice gen joint-coupon [-h] [--angles ANGLES] [--gaps GAPS] [--struts STRUTS] 
 parametric lattice: pillar-strut micro-lattice, truss or cellular walls; every strut ≥ the critical angle, checked to 0 FAIL (v1.1)
 
 ```text
-ajslice gen lattice [-h] --kind {pillar_strut,truss,cellular} --cell UM [--nx NX] [--ny NY] [--nz NZ] [--height UM] [--angle DEG] [--strut-drops STRUT_DROPS] [--pillar-drops PILLAR_DROPS] [--node {plain,overlap}] [--cell-type {bcc,diamond,node,octet,pyramid,x}] [--grid {hex,square,triangle}] [--wall UM] [--layers LAYERS] [--pad] [--base-pad [N]] [--pad-layers PAD_LAYERS] [--pad-pitch auto|group|UM] [--cap] [--cap-layers CAP_LAYERS] [--trim UM] [--ink-density G_CM3] [--ink-solids FRACTION] [--ink-active FRACTION] [--ink-name INK_NAME] [--order {rows,nearest,chain}] [--nozzle {300,300-NMC,300-LFP,150}] [--droplet DROPLET] [--layer LAYER] [--crit CRIT] [--min-trace MIN_TRACE] [--clearance CLEARANCE] [--leaning-clearance LEANING_CLEARANCE] [--pillar-max PILLAR_MAX] [--speed SPEED] [--focus FOCUS] [--sweep SWEEP] [--pillar-drop PILLAR_DROP] [--wall-layer WALL_LAYER] [--fill-layer FILL_LAYER] [--lean-step LEAN_STEP] [--rapid RAPID] [--shutter-s SHUTTER_S] [--out OUT] [--overwrite] [--name NAME] [-v] [--bands BANDS] [--layers-per-band LAYERS_PER_BAND] [--budget BUDGET] [--speeds SPEEDS] [--droplets DROPLETS] [--no-z-raise] [--passes PASSES] [--summary-json] [--plan-json] [--dxf] [--sheet] [--library LIBRARY] [--category CATEGORY] [--notes NOTES]
+ajslice gen lattice [-h] --kind {pillar_strut,truss,cellular} --cell UM [--nx NX] [--ny NY] [--nz NZ] [--height UM] [--angle DEG] [--strut-drops STRUT_DROPS] [--pillar-drops PILLAR_DROPS] [--node {plain,overlap}] [--cell-type {bcc,diamond,node,octet,pyramid,x}] [--grid {hex,square,triangle}] [--wall UM] [--layers LAYERS] [--pad] [--base-pad [N]] [--pad-layers PAD_LAYERS] [--pad-pitch auto|group|UM] [--cap] [--cap-layers CAP_LAYERS] [--trim UM] [--ink-density G_CM3] [--ink-solids FRACTION] [--ink-active FRACTION] [--ink-name INK_NAME] [--order {rows,nearest,chain}] [--alternate-starts] [--lead-in] [--nozzle {300,300-LFP,150}] [--arc-diameter UM] [--deposit-from-bead-width] [--width-by-layers-in-checks] [--no-short-stroke-check] [--layer LAYER] [--crit CRIT] [--min-trace MIN_TRACE] [--clearance CLEARANCE] [--leaning-clearance LEANING_CLEARANCE] [--pillar-max PILLAR_MAX] [--speed SPEED] [--focus FOCUS] [--sweep SWEEP] [--pillar-drop PILLAR_DROP] [--wall-layer WALL_LAYER] [--fill-layer FILL_LAYER] [--lean-step LEAN_STEP] [--growth-margin FRACTION] [--rapid RAPID] [--shutter-s SHUTTER_S] [--out OUT] [--overwrite] [--name NAME] [-v] [--bands BANDS] [--layers-per-band LAYERS_PER_BAND] [--budget BUDGET] [--speeds SPEEDS] [--arc-diameters UM,UM,…] [--no-z-raise] [--passes PASSES] [--summary-json] [--plan-json] [--dxf] [--sheet] [--library LIBRARY] [--category CATEGORY] [--notes NOTES]
 ```
 
 **Options**
@@ -482,6 +525,8 @@ ajslice gen lattice [-h] --kind {pillar_strut,truss,cellular} --cell UM [--nx NX
 | `--cap-layers` | `CAP_LAYERS` | — | dense cap layers (4) |
 | `--trim` | `UM` | — | cut to an electrode circle of this diameter µm |
 | `--order` | `{rows,nearest,chain}` | `'rows'` | print order within a layer (rows, default) |
+| `--alternate-starts` | flag | — | alternate starts (off by default): on every second layer each open path is printed from its other end and each closed path from the vertex half its length round, so the start and stop of a stroke do not build up at the same ends; the same paths and features; copy passes are then drawn out one after another |
+| `--lead-in` | flag | — | lead-in on closed paths (off by default): each closed path starts 2 deposit sizes before its seam, on its own path, so the shutter opens away from where it closes; that stretch prints twice; open paths have none |
 
 **ink (electrode metrics: the areal loading needs both; nothing is assumed)**
 
@@ -496,22 +541,26 @@ ajslice gen lattice [-h] --kind {pillar_strut,truss,cellular} --cell UM [--nx NX
 
 | Flag | Argument | Default | Description |
 |---|---|---|---|
-| `--nozzle` | `{300,300-NMC,300-LFP,150}` | — | preset row from config/nozzles.json (default 300): 300 = Optomec AJ300, 300 um nozzle; 300-NMC = Optomec AJ300, 300 um nozzle — NMC, measured 2026-10-28 (0.25 mm/s, FR 2.5); 300-LFP = Optomec AJ300, 300 um nozzle — LFP (typical ink; critical angle 55 deg, gaps / widths borrowed from NMC); 150 = Optomec AJ300, 150 um nozzle |
-| `--droplet` | `DROPLET` | — | deposited droplet/line diameter µm (USER value) |
+| `--nozzle` | `{300,300-LFP,150}` | — | preset row from config/nozzles.json (default 300): 300 = Optomec AJ300, 300 um nozzle; 300-LFP = Optomec AJ300, 300 um nozzle — LFP starter preset; 150 = Optomec AJ300, 150 um nozzle |
+| `--arc-diameter`, `--droplet` | `UM` | — | arc diameter µm: the circle the toolpath draws for one drop, an Arc of half this radius (USER value; --droplet is its old name) |
+| `--deposit-from-bead-width` | flag | `False` | size the deposit uses (thin wall, pillar cutoff, fallback line width, Echem pillar thickness) from the bead width at the layer count instead of the arc diameter (off by default: the arc diameter, as before) |
+| `--width-by-layers-in-checks` | flag | `False` | the clearance checks (CLEARANCE, CONVERGE, the gap check) grow the clearance by the bead width at each layer's stack height instead of the whole part's height (off by default; needs a preset with a bead width table) |
+| `--no-short-stroke-check` | flag | `True` | no SHORT warning for a one-trace stroke shorter than a few bead widths printed on many layers in a row (on by default: such a stroke builds up as a cone, not a wall) |
 | `--layer`, `--dz` | `LAYER` | — | layer height µm — USER ESTIMATE, always labelled; --dz is an alias |
 | `--crit` | `CRIT` | — | critical angle from the substrate, deg (90 = vertical; USER value) |
 | `--min-trace` | `MIN_TRACE` | — | minimum trace width µm |
 | `--clearance` | `CLEARANCE` | — | min edge gap between features µm |
 | `--leaning-clearance` | `LEANING_CLEARANCE` | — | min start spacing (centres) for leaning columns µm |
-| `--pillar-max` | `PILLAR_MAX` | — | largest compact contour diameter µm still made a pillar Arc (default 4 × droplet) |
+| `--pillar-max` | `PILLAR_MAX` | — | largest compact contour diameter µm still made a pillar Arc (default 4 × the arc diameter) |
 | `--speed` | `SPEED` | — | scan speed mm/s |
 | `--focus` | `FOCUS` | — | focus ratio |
 | `--sweep` | `SWEEP` | — | arc sweep deg (group standard 350) |
-| `--pillar-drop` | `PILLAR_DROP` | — | build height of one pillar drop µm (default: the layer height; 300-NMC: 3.59) |
-| `--wall-layer` | `WALL_LAYER` | — | build height per layer of single-trace walls / outlines µm (300-NMC: 2.74) |
-| `--fill-layer` | `FILL_LAYER` | — | build height per layer of filled areas µm (300-NMC: 1.35) |
-| `--lean-step` | `LEAN_STEP` | — | largest lateral step per drop µm that still stands (300-NMC: 1.155); STEP FAIL above it |
-| `--rapid` | `RAPID` | — | rapid (travel) speed mm/s (AJ300: 12, process rule) |
+| `--pillar-drop` | `PILLAR_DROP` | — | build height of one pillar drop µm (default: the layer height; 300-LFP: 3.59) |
+| `--wall-layer` | `WALL_LAYER` | — | build height per layer of single-trace walls / outlines µm (300-LFP: 2.74) |
+| `--fill-layer` | `FILL_LAYER` | — | build height per layer of filled areas µm (300-LFP: 1.35) |
+| `--lean-step` | `LEAN_STEP` | — | largest lateral step per drop µm that still stands (300-LFP: 1.155); STEP FAIL above it |
+| `--growth-margin` | `FRACTION` | — | judge and design leans at a growth lower again by this fraction (e.g. 0.1): below the low end of a fitted preset's measured growth range, else below the layer height (default 0: none) |
+| `--rapid` | `RAPID` | — | rapid (travel) speed mm/s (AJ300: 12) |
 | `--shutter-s` | `SHUTTER_S` | — | time per shutter cycle s (unknown by default — not counted in the print time) |
 
 **output**
@@ -531,7 +580,7 @@ ajslice gen lattice [-h] --kind {pillar_strut,truss,cellular} --cell UM [--nx NX
 | `--layers-per-band` | `LAYERS_PER_BAND` | — | — |
 | `--budget` | `BUDGET` | — | split so each band ≤ N features (declog breaks) |
 | `--speeds` | `SPEEDS` | — | per-band scan speeds mm/s, e.g. 0.15,0.2,0.25,0.3 |
-| `--droplets` | `DROPLETS` | — | per-band droplet µm, e.g. 30,27,24,21 (dx stays constant) |
+| `--arc-diameters`, `--droplets` | `UM,UM,…` | — | per-band arc diameter µm, e.g. 30,27,24,21: the Arc radius scales with it, dx stays constant (--droplets is its old name) |
 | `--no-z-raise` | flag | `False` | do not raise Z between bands |
 | `--passes` | `PASSES` | — | override repeat passes |
 | `--summary-json` | flag | `False` | write <name>_summary.json (SliceResult.summary + files + bands) |
@@ -572,7 +621,7 @@ ajslice calibrate-fit [-h] [--base BASE] [--id ID] [--ink INK] [--layer-from LAY
 photos (optical / Keyence / SEM) of a printed coupon → its filled measurement sheet + overlays + provenance (v1.1)
 
 ```text
-ajslice calibrate-images [-h] [--one IMAGE] [--z-range LO,HI] [--height-data FILE] [--um-per-px UM_PER_PX] [--coupon COUPON] [--design {auto,joint}] [--scale {auto,bar,pitch,meta}] [--anchors ANCHORS] [--bar-um BAR_UM] [--classify] --out OUT [--overwrite] [-v] [images ...]
+ajslice calibrate-images [-h] [--one IMAGE] [--z-range LO,HI] [--height-data FILE] [--pitch-um PITCH_UM] [--um-per-px UM_PER_PX] [--overlay IMAGE] [--plan DESIGN] [--nozzle {300,300-LFP,150}] [--max-rotation DEG] [--copies N] [--coupon COUPON] [--design {auto,joint}] [--scale {auto,bar,pitch,meta}] [--anchors ANCHORS] [--bar-um BAR_UM] [--classify] [--tilt] [--picks CSV] [--detect] --out OUT [--overwrite] [-v] [images ...]
 ```
 
 **Positional arguments**
@@ -587,14 +636,23 @@ ajslice calibrate-images [-h] [--one IMAGE] [--z-range LO,HI] [--height-data FIL
 |---|---|---|---|
 | `--one` | `IMAGE` | — | v1.2: calibrate from ONE whole-coupon Keyence colour-map image (needs --z-range, or --height-data); widths, gaps and pads from the image, heights from the colour bar or the export |
 | `--z-range` | `LO,HI` | — | with --one: the colour bar's bottom and top labels in µm, e.g. 0,340 (typed: no OCR) |
-| `--height-data` | `FILE` | — | with --one: the Keyence height export (.csv / .tsv / .xlsx, a grid of z in µm); replaces the colour reading |
+| `--height-data` | `FILE` | — | with --one: the Keyence height export (.csv / .tsv / .xlsx, a grid of z in µm); replaces the colour reading. Alone (no image): the export read with its own scale (the pitch from its header, or --pitch-um) and measured on the design |
+| `--pitch-um` | `PITCH_UM` | — | with --height-data alone: the export's sample pitch (µm per sample) when its header does not give it (a scale is never guessed) |
 | `--um-per-px` | `UM_PER_PX` | — | with --one: µm per pixel if you know it (else the image's metadata, else the coupon's own layout gives it) |
+| `--overlay` | `IMAGE` | — | a top view of ANY print against the design that was printed (--plan): registered by the design's own spacing; the differences per feature (found / missing, offset, width against the drawn bead, trail along a lean), extras, an overlay picture |
+| `--plan` | `DESIGN` | — | with --overlay: the design that was printed — a .lsp the program wrote (or a feature-map .json) |
+| `--nozzle` | `{300,300-LFP,150}` | — | with --overlay: the preset whose bead width by layers the listing compares with (default: the preset the .lsp names) |
+| `--max-rotation` | `DEG` | — | with --overlay: search the image's rotation within ± this many degrees (default 180) |
+| `--copies` | `N` | — | with --overlay: look for at most this many copies of the design in the image (default 4) |
 | `--coupon` | `COUPON` | — | the coupon .lsp that was printed (its feature map) |
 | `--design` | `{auto,joint}` | — | no .lsp: today's coupon layout (auto) or the joint coupon (joint) |
 | `--scale` | `{auto,bar,pitch,meta}` | `'auto'` | µm per pixel from the scale bar (two clicks + its length, in --anchors or --bar-um), the coupon's own known spacing (pitch), or SEM metadata (meta); auto = meta, else the spec's |
-| `--anchors` | `ANCHORS` | — | JSON: per image file name the view, scale bar, anchors, features, height-map range (docs/CALIBRATION_IMAGES.md §3) |
+| `--anchors` | `ANCHORS` | — | JSON: per image file name the view, scale bar, anchors, features, height-map range |
 | `--bar-um` | `BAR_UM` | — | the scale bar's length (µm) for every image without its own scale (the bar is found) |
 | `--classify` | flag | `False` | also write a proposed image → feature mapping (proposed_image_mapping.json) to --out |
+| `--tilt` | flag | `False` | the images are tilt views (seen from above at a tilt): each column's rise and lean with a spread, the tilt solved from the design's grid (--coupon: a coupon or any .lsp with drop columns); points from --picks, or detected from three base anchors in --anchors |
+| `--picks` | `CSV` | — | with --tilt: picked points, one row per column: feature id (or column + row), base x y, tip x y in pixels; an image column says which image |
+| `--detect` | flag | `False` | with --tilt: also find bases and tips on the images (beside the picks: how far apart they are) |
 | `--out` | `OUT` | `required` | output folder (a processed folder; never the image folder) |
 | `--overwrite` | flag | `False` | replace an existing measurements.csv in --out |
 | `-v`, `--verbose` | flag | `False` | — |
@@ -604,7 +662,7 @@ ajslice calibrate-images [-h] [--one IMAGE] [--z-range LO,HI] [--height-data FIL
 STL (any mesh trimesh reads) → pipeline → .lsp (+bands/run sheet/json)
 
 ```text
-ajslice slice [-h] [--height HEIGHT] [--scale SCALE] [--z0 Z0] [--fill {auto,raster,spiral,none}] [--no-center] [--cal-box] [--workers WORKERS] [--keep-fillets] [--yes] [--auto-scale] [--orient {as-loaded,best}] [--deposit-support] [--max-height UM] [--max-width UM] [--max-depth UM] [--separate-height] [--thin {widen,drop}] [--order {nearest,chain,rows}] [--growth {auto,match,off}] [--edge {auto,inset,contour}] [--nozzle {300,300-NMC,300-LFP,150}] [--droplet DROPLET] [--layer LAYER] [--crit CRIT] [--min-trace MIN_TRACE] [--clearance CLEARANCE] [--leaning-clearance LEANING_CLEARANCE] [--pillar-max PILLAR_MAX] [--speed SPEED] [--focus FOCUS] [--sweep SWEEP] [--pillar-drop PILLAR_DROP] [--wall-layer WALL_LAYER] [--fill-layer FILL_LAYER] [--lean-step LEAN_STEP] [--rapid RAPID] [--shutter-s SHUTTER_S] [--out OUT] [--overwrite] [--name NAME] [-v] [--bands BANDS] [--layers-per-band LAYERS_PER_BAND] [--budget BUDGET] [--speeds SPEEDS] [--droplets DROPLETS] [--no-z-raise] [--passes PASSES] [--summary-json] [--plan-json] [--dxf] [--sheet] [--library LIBRARY] [--category CATEGORY] [--notes NOTES] stl
+ajslice slice [-h] [--height HEIGHT] [--scale SCALE] [--z0 Z0] [--fill {auto,raster,spiral,none}] [--no-center] [--cal-box] [--reference-set] [--workers WORKERS] [--keep-fillets] [--yes] [--auto-scale] [--orient {as-loaded,best}] [--deposit-support] [--deposit-support-fast] [--max-height UM] [--max-width UM] [--max-depth UM] [--separate-height] [--thin {widen,drop}] [--order {nearest,chain,rows}] [--alternate-starts] [--lead-in] [--growth {auto,match,off}] [--edge {auto,inset,contour}] [--nozzle {300,300-LFP,150}] [--arc-diameter UM] [--deposit-from-bead-width] [--width-by-layers-in-checks] [--no-short-stroke-check] [--layer LAYER] [--crit CRIT] [--min-trace MIN_TRACE] [--clearance CLEARANCE] [--leaning-clearance LEANING_CLEARANCE] [--pillar-max PILLAR_MAX] [--speed SPEED] [--focus FOCUS] [--sweep SWEEP] [--pillar-drop PILLAR_DROP] [--wall-layer WALL_LAYER] [--fill-layer FILL_LAYER] [--lean-step LEAN_STEP] [--growth-margin FRACTION] [--rapid RAPID] [--shutter-s SHUTTER_S] [--out OUT] [--overwrite] [--name NAME] [-v] [--bands BANDS] [--layers-per-band LAYERS_PER_BAND] [--budget BUDGET] [--speeds SPEEDS] [--arc-diameters UM,UM,…] [--no-z-raise] [--passes PASSES] [--summary-json] [--plan-json] [--dxf] [--sheet] [--library LIBRARY] [--category CATEGORY] [--notes NOTES] stl
 ```
 
 **Positional arguments**
@@ -623,15 +681,19 @@ ajslice slice [-h] [--height HEIGHT] [--scale SCALE] [--z0 Z0] [--fill {auto,ras
 | `--fill` | `{auto,raster,spiral,none}` | `'auto'` | — |
 | `--no-center` | flag | `False` | — |
 | `--cal-box` | flag | `False` | add the 10 mm cal square |
+| `--reference-set` | flag | — | add a reference set beside the part in every file written: one vertical pillar (P_REF) and one one-trace wall (W_REF) on the file's own layers, on their own layer REF_SET, outside the design at a clearance from it; counted in the features and the time, never judged by the checks; writes <name>_reference.csv to measure them (default off) |
 | `--workers` | `WORKERS` | — | worker processes for the long per-layer stages (default min(4, CPUs − 1); 1 = serial; same result either way) |
-| `--keep-fillets` | flag | `False` | print 3D edge fillets / chamfers as designed (default since v0.4.2: square them off to a sharp edge, process rule; 2D fillets of vertical edges are never changed) |
+| `--keep-fillets` | flag | `False` | print 3D edge fillets / chamfers as designed (default since v0.4.2: square them off to a sharp edge; 2D fillets of vertical edges are never changed) |
 | `--yes` | flag | `False` | slice even above the confirmation limits (3,000 layers or an estimated 120 s; without --yes the run stops with exit 2 and the estimate) |
 | `--auto-scale` | flag | `False` | no --height/--scale: use the suggested scale (minimum printable scale, ≥ 95 % of the contour area survives the min trace) |
 | `--orient` | `{as-loaded,best}` | `'as-loaded'` | as-loaded (default): the model the way up it is in the file; best: turned first when another way up prints better — fewer FAIL layers, then fewer WARN layers, checked by a real slice at the same size (the scale factor is kept, so a part lying down is less tall). The model file is never changed. |
 | `--deposit-support` | flag | — | also warn where a printed piece starts over nothing or mostly over nothing, judged on what prints (beads and drops), not on the sliced sections — a warning only (default off) |
+| `--deposit-support-fast` | flag | — | with --deposit-support: draw that check's beads and drops with finer round ends (8 segments per quarter circle instead of the deposit model's 4) — several times faster on long beads; a piece's area can differ slightly from the deposit model's, so a share near the 50 % line can fall on the other side (default off) |
 | `--thin` | `{widen,drop}` | `'widen'` | features thinner than the min trace: widen = print each as ONE trace along its centreline, keeping the pattern, and check the gaps it narrows (default, v0.6); drop = leave them out (v0.1–v0.5) |
 | `--order` | `{nearest,chain,rows}` | `'nearest'` | print order within a layer: nearest = nearest feature next from the same corner every layer (default); chain = each layer starts where the last ended (least travel; the last feature of a layer is printed again first); rows = v0.1–v0.6 (pillars boustrophedon, then paths) |
-| `--growth` | `{auto,match,off}` | `'auto'` | walls / fills / pillars that build less (or more) per pass than the layer height get extra (or fewer) passes: auto = when the preset has measured rates (300-NMC; default), match = always, off = one pass per layer (v0.6) |
+| `--alternate-starts` | flag | — | alternate starts (off by default): on every second layer each open path is printed from its other end and each closed path from the vertex half its length round, so the start and stop of a stroke do not build up at the same ends; the same paths and features; copy passes are then drawn out one after another |
+| `--lead-in` | flag | — | lead-in on closed paths (off by default): each closed path starts 2 deposit sizes before its seam, on its own path, so the shutter opens away from where it closes; that stretch prints twice; open paths have none |
+| `--growth` | `{auto,match,off}` | `'auto'` | walls / fills / pillars that build less (or more) per pass than the layer height get extra (or fewer) passes: auto = when the preset has measured rates (300-LFP; default), match = always, off = one pass per layer (v0.6) |
 | `--edge` | `{auto,inset,contour}` | `'auto'` | where a fill section's outline bead sits: auto = inset, the bead's outer edge on the design contour (default; since 1.6, D2, every body); inset = the same; contour = the bead centred on the contour (full coverage: the print one line wider) |
 
 **size-to-fit (v0.6) — the largest scale at which the model fits every limit given; replaces --height / --scale**
@@ -647,22 +709,26 @@ ajslice slice [-h] [--height HEIGHT] [--scale SCALE] [--z0 Z0] [--fill {auto,ras
 
 | Flag | Argument | Default | Description |
 |---|---|---|---|
-| `--nozzle` | `{300,300-NMC,300-LFP,150}` | — | preset row from config/nozzles.json (default 300): 300 = Optomec AJ300, 300 um nozzle; 300-NMC = Optomec AJ300, 300 um nozzle — NMC, measured 2026-10-28 (0.25 mm/s, FR 2.5); 300-LFP = Optomec AJ300, 300 um nozzle — LFP (typical ink; critical angle 55 deg, gaps / widths borrowed from NMC); 150 = Optomec AJ300, 150 um nozzle |
-| `--droplet` | `DROPLET` | — | deposited droplet/line diameter µm (USER value) |
+| `--nozzle` | `{300,300-LFP,150}` | — | preset row from config/nozzles.json (default 300): 300 = Optomec AJ300, 300 um nozzle; 300-LFP = Optomec AJ300, 300 um nozzle — LFP starter preset; 150 = Optomec AJ300, 150 um nozzle |
+| `--arc-diameter`, `--droplet` | `UM` | — | arc diameter µm: the circle the toolpath draws for one drop, an Arc of half this radius (USER value; --droplet is its old name) |
+| `--deposit-from-bead-width` | flag | `False` | size the deposit uses (thin wall, pillar cutoff, fallback line width, Echem pillar thickness) from the bead width at the layer count instead of the arc diameter (off by default: the arc diameter, as before) |
+| `--width-by-layers-in-checks` | flag | `False` | the clearance checks (CLEARANCE, CONVERGE, the gap check) grow the clearance by the bead width at each layer's stack height instead of the whole part's height (off by default; needs a preset with a bead width table) |
+| `--no-short-stroke-check` | flag | `True` | no SHORT warning for a one-trace stroke shorter than a few bead widths printed on many layers in a row (on by default: such a stroke builds up as a cone, not a wall) |
 | `--layer`, `--dz` | `LAYER` | — | layer height µm — USER ESTIMATE, always labelled; --dz is an alias |
 | `--crit` | `CRIT` | — | critical angle from the substrate, deg (90 = vertical; USER value) |
 | `--min-trace` | `MIN_TRACE` | — | minimum trace width µm |
 | `--clearance` | `CLEARANCE` | — | min edge gap between features µm |
 | `--leaning-clearance` | `LEANING_CLEARANCE` | — | min start spacing (centres) for leaning columns µm |
-| `--pillar-max` | `PILLAR_MAX` | — | largest compact contour diameter µm still made a pillar Arc (default 4 × droplet) |
+| `--pillar-max` | `PILLAR_MAX` | — | largest compact contour diameter µm still made a pillar Arc (default 4 × the arc diameter) |
 | `--speed` | `SPEED` | — | scan speed mm/s |
 | `--focus` | `FOCUS` | — | focus ratio |
 | `--sweep` | `SWEEP` | — | arc sweep deg (group standard 350) |
-| `--pillar-drop` | `PILLAR_DROP` | — | build height of one pillar drop µm (default: the layer height; 300-NMC: 3.59) |
-| `--wall-layer` | `WALL_LAYER` | — | build height per layer of single-trace walls / outlines µm (300-NMC: 2.74) |
-| `--fill-layer` | `FILL_LAYER` | — | build height per layer of filled areas µm (300-NMC: 1.35) |
-| `--lean-step` | `LEAN_STEP` | — | largest lateral step per drop µm that still stands (300-NMC: 1.155); STEP FAIL above it |
-| `--rapid` | `RAPID` | — | rapid (travel) speed mm/s (AJ300: 12, process rule) |
+| `--pillar-drop` | `PILLAR_DROP` | — | build height of one pillar drop µm (default: the layer height; 300-LFP: 3.59) |
+| `--wall-layer` | `WALL_LAYER` | — | build height per layer of single-trace walls / outlines µm (300-LFP: 2.74) |
+| `--fill-layer` | `FILL_LAYER` | — | build height per layer of filled areas µm (300-LFP: 1.35) |
+| `--lean-step` | `LEAN_STEP` | — | largest lateral step per drop µm that still stands (300-LFP: 1.155); STEP FAIL above it |
+| `--growth-margin` | `FRACTION` | — | judge and design leans at a growth lower again by this fraction (e.g. 0.1): below the low end of a fitted preset's measured growth range, else below the layer height (default 0: none) |
+| `--rapid` | `RAPID` | — | rapid (travel) speed mm/s (AJ300: 12) |
 | `--shutter-s` | `SHUTTER_S` | — | time per shutter cycle s (unknown by default — not counted in the print time) |
 
 **output**
@@ -682,7 +748,7 @@ ajslice slice [-h] [--height HEIGHT] [--scale SCALE] [--z0 Z0] [--fill {auto,ras
 | `--layers-per-band` | `LAYERS_PER_BAND` | — | — |
 | `--budget` | `BUDGET` | — | split so each band ≤ N features (declog breaks) |
 | `--speeds` | `SPEEDS` | — | per-band scan speeds mm/s, e.g. 0.15,0.2,0.25,0.3 |
-| `--droplets` | `DROPLETS` | — | per-band droplet µm, e.g. 30,27,24,21 (dx stays constant) |
+| `--arc-diameters`, `--droplets` | `UM,UM,…` | — | per-band arc diameter µm, e.g. 30,27,24,21: the Arc radius scales with it, dx stays constant (--droplets is its old name) |
 | `--no-z-raise` | flag | `False` | do not raise Z between bands |
 | `--passes` | `PASSES` | — | override repeat passes |
 | `--summary-json` | flag | `False` | write <name>_summary.json (SliceResult.summary + files + bands) |
@@ -698,7 +764,7 @@ ajslice slice [-h] [--height HEIGHT] [--scale SCALE] [--z0 Z0] [--fill {auto,ras
 multi-material: by height (--segments; one .lsp per segment, AJ-MM1) or by body (--bodies; one .lsp per ink run in order, AJ-MM2) + run sheet + multimat_summary.json
 
 ```text
-ajslice multi [-h] [--segments SEGMENTS] [--list-bodies] [--bodies BODIES] [--default DEFAULT] [--move N:DX,DY[,DZ]] [--height HEIGHT] [--scale SCALE] [--fill {auto,raster,spiral,none}] [--no-center] [--cal-box] [--thin {widen,drop}] [--demo-note DEMO_NOTE] [--yes] [--workers WORKERS] [--keep-fillets] [--out OUT] [--overwrite] [--name NAME] [-v] stl
+ajslice multi [-h] [--segments SEGMENTS] [--list-bodies] [--bodies BODIES] [--default DEFAULT] [--move N:DX,DY[,DZ]] [--height HEIGHT] [--scale SCALE] [--fill {auto,raster,spiral,none}] [--no-center] [--cal-box] [--reference-set] [--thin {widen,drop}] [--demo-note DEMO_NOTE] [--yes] [--arc-diameter UM] [--layer LAYER] [--crit CRIT] [--passes PASSES] [--order {nearest,chain,rows}] [--alternate-starts] [--lead-in] [--growth {auto,match,off}] [--edge {auto,inset,contour}] [--workers WORKERS] [--keep-fillets] [--out OUT] [--overwrite] [--name NAME] [-v] stl
 ```
 
 **Positional arguments**
@@ -711,9 +777,9 @@ ajslice multi [-h] [--segments SEGMENTS] [--list-bodies] [--bodies BODIES] [--de
 
 | Flag | Argument | Default | Description |
 |---|---|---|---|
-| `--segments` | `SEGMENTS` | — | BY HEIGHT: from the plate up: <profile>:<layers \| <x>um \| top>,… — profile = a preset id (e.g. 300-NMC) or <fitted table.json>#<id>; e.g. 300-NMC:20,300-LFP:top |
+| `--segments` | `SEGMENTS` | — | BY HEIGHT: from the plate up: <profile>:<layers \| <x>um \| top>,… — profile = a preset id (e.g. 300-LFP) or <fitted table.json>#<id>; e.g. 300:20,300-LFP:top |
 | `--list-bodies` | flag | `False` | BY BODY: write the bodies' table and a numbered picture (top and side view) and stop |
-| `--bodies` | `BODIES` | — | BY BODY: <body>:<profile>,… e.g. 1:300-LFP,2:300-NMC (numbers from --list-bodies) |
+| `--bodies` | `BODIES` | — | BY BODY: <body>:<profile>,… e.g. 1:300-LFP,2:300 (numbers from --list-bodies) |
 | `--default` | `DEFAULT` | — | BY BODY: the profile of every body --bodies does not name |
 | `--move` | `N:DX,DY[,DZ]` | — | BY BODY: move body N by dx, dy µm on the plate before slicing (repeatable); dz only to set it down on the plate |
 | `--height` | `HEIGHT` | — | scale model to this height µm |
@@ -721,11 +787,26 @@ ajslice multi [-h] [--segments SEGMENTS] [--list-bodies] [--bodies BODIES] [--de
 | `--fill` | `{auto,raster,spiral,none}` | `'auto'` | — |
 | `--no-center` | flag | `False` | — |
 | `--cal-box` | flag | `False` | add the 10 mm cal square |
+| `--reference-set` | flag | — | add a reference set beside the part in every file written: one vertical pillar (P_REF) and one one-trace wall (W_REF) on the file's own layers, on their own layer REF_SET, outside the design at a clearance from it; counted in the features and the time, never judged by the checks; writes <name>_reference.csv to measure them (default off) |
 | `--thin` | `{widen,drop}` | `'widen'` | as `slice --thin` |
 | `--demo-note` | `DEMO_NOTE` | `''` | a line printed at the top of the run sheet |
 | `--yes` | flag | `False` | slice even above 3,000 layers in all |
+| `--passes` | `PASSES` | — | override repeat passes (as `slice`) |
+| `--order` | `{nearest,chain,rows}` | — | print order within a layer, as `slice --order` (default nearest) |
+| `--alternate-starts` | flag | — | alternate starts (off by default): on every second layer each open path is printed from its other end and each closed path from the vertex half its length round, so the start and stop of a stroke do not build up at the same ends; the same paths and features; copy passes are then drawn out one after another |
+| `--lead-in` | flag | — | lead-in on closed paths (off by default): each closed path starts 2 deposit sizes before its seam, on its own path, so the shutter opens away from where it closes; that stretch prints twice; open paths have none |
+| `--growth` | `{auto,match,off}` | — | extra or fewer passes for features that build less or more per pass, as `slice --growth` (default auto) |
+| `--edge` | `{auto,inset,contour}` | — | where a fill section's outline bead sits, as `slice --edge` (default auto) |
 | `--workers` | `WORKERS` | — | worker processes for the long per-layer stages (default min(4, CPUs − 1); 1 = serial; same result either way) |
-| `--keep-fillets` | flag | `False` | print 3D edge fillets / chamfers as designed (default since v0.4.2: square them off to a sharp edge, process rule; 2D fillets of vertical edges are never changed) |
+| `--keep-fillets` | flag | `False` | print 3D edge fillets / chamfers as designed (default since v0.4.2: square them off to a sharp edge; 2D fillets of vertical edges are never changed) |
+
+**process values (every ink; omitted values come from each ink's preset)**
+
+| Flag | Argument | Default | Description |
+|---|---|---|---|
+| `--arc-diameter`, `--droplet` | `UM` | — | arc diameter µm of every ink: the circle the toolpath draws for one drop, an Arc of half this radius (USER value; --droplet is its old name) |
+| `--layer`, `--dz` | `LAYER` | — | layer height µm of every ink — USER ESTIMATE, always labelled; --dz is an alias |
+| `--crit` | `CRIT` | — | critical angle of every ink from the substrate, deg (90 = vertical; USER value) |
 
 **output**
 
@@ -741,7 +822,7 @@ ajslice multi [-h] [--segments SEGMENTS] [--list-bodies] [--bodies BODIES] [--de
 slice (nothing written) and explain why layers are flagged: what sticks out, where, by how much (SliceResult.explain_layer)
 
 ```text
-ajslice explain [-h] [--k K] [--max MAX] [--json] [--geometry] [--height HEIGHT] [--scale SCALE] [--z0 Z0] [--fill {auto,raster,spiral,none}] [--no-center] [--passes PASSES] [--yes] [--auto-scale] [--name NAME] [--workers WORKERS] [--keep-fillets] [--max-height UM] [--max-width UM] [--max-depth UM] [--separate-height] [--thin {widen,drop}] [--order {nearest,chain,rows}] [--growth {auto,match,off}] [--edge {auto,inset,contour}] [--nozzle {300,300-NMC,300-LFP,150}] [--droplet DROPLET] [--layer LAYER] [--crit CRIT] [--min-trace MIN_TRACE] [--clearance CLEARANCE] [--leaning-clearance LEANING_CLEARANCE] [--pillar-max PILLAR_MAX] [--speed SPEED] [--focus FOCUS] [--sweep SWEEP] [--pillar-drop PILLAR_DROP] [--wall-layer WALL_LAYER] [--fill-layer FILL_LAYER] [--lean-step LEAN_STEP] [--rapid RAPID] [--shutter-s SHUTTER_S] [-v] stl
+ajslice explain [-h] [--k K] [--max MAX] [--json] [--geometry] [--height HEIGHT] [--scale SCALE] [--z0 Z0] [--fill {auto,raster,spiral,none}] [--no-center] [--passes PASSES] [--yes] [--auto-scale] [--name NAME] [--workers WORKERS] [--keep-fillets] [--max-height UM] [--max-width UM] [--max-depth UM] [--separate-height] [--thin {widen,drop}] [--order {nearest,chain,rows}] [--alternate-starts] [--lead-in] [--growth {auto,match,off}] [--edge {auto,inset,contour}] [--nozzle {300,300-LFP,150}] [--arc-diameter UM] [--deposit-from-bead-width] [--width-by-layers-in-checks] [--no-short-stroke-check] [--layer LAYER] [--crit CRIT] [--min-trace MIN_TRACE] [--clearance CLEARANCE] [--leaning-clearance LEANING_CLEARANCE] [--pillar-max PILLAR_MAX] [--speed SPEED] [--focus FOCUS] [--sweep SWEEP] [--pillar-drop PILLAR_DROP] [--wall-layer WALL_LAYER] [--fill-layer FILL_LAYER] [--lean-step LEAN_STEP] [--growth-margin FRACTION] [--rapid RAPID] [--shutter-s SHUTTER_S] [-v] stl
 ```
 
 **Positional arguments**
@@ -768,10 +849,12 @@ ajslice explain [-h] [--k K] [--max MAX] [--json] [--geometry] [--height HEIGHT]
 | `--auto-scale` | flag | `False` | no --height/--scale: use the suggested scale |
 | `--name` | `NAME` | — | command name (only labels the slice) |
 | `--workers` | `WORKERS` | — | worker processes for the long per-layer stages (default min(4, CPUs − 1); 1 = serial; same result either way) |
-| `--keep-fillets` | flag | `False` | print 3D edge fillets / chamfers as designed (default since v0.4.2: square them off to a sharp edge, process rule; 2D fillets of vertical edges are never changed) |
+| `--keep-fillets` | flag | `False` | print 3D edge fillets / chamfers as designed (default since v0.4.2: square them off to a sharp edge; 2D fillets of vertical edges are never changed) |
 | `--thin` | `{widen,drop}` | `'widen'` | features thinner than the min trace: widen = print each as ONE trace along its centreline, keeping the pattern, and check the gaps it narrows (default, v0.6); drop = leave them out (v0.1–v0.5) |
 | `--order` | `{nearest,chain,rows}` | `'nearest'` | print order within a layer: nearest = nearest feature next from the same corner every layer (default); chain = each layer starts where the last ended (least travel; the last feature of a layer is printed again first); rows = v0.1–v0.6 (pillars boustrophedon, then paths) |
-| `--growth` | `{auto,match,off}` | `'auto'` | walls / fills / pillars that build less (or more) per pass than the layer height get extra (or fewer) passes: auto = when the preset has measured rates (300-NMC; default), match = always, off = one pass per layer (v0.6) |
+| `--alternate-starts` | flag | — | alternate starts (off by default): on every second layer each open path is printed from its other end and each closed path from the vertex half its length round, so the start and stop of a stroke do not build up at the same ends; the same paths and features; copy passes are then drawn out one after another |
+| `--lead-in` | flag | — | lead-in on closed paths (off by default): each closed path starts 2 deposit sizes before its seam, on its own path, so the shutter opens away from where it closes; that stretch prints twice; open paths have none |
+| `--growth` | `{auto,match,off}` | `'auto'` | walls / fills / pillars that build less (or more) per pass than the layer height get extra (or fewer) passes: auto = when the preset has measured rates (300-LFP; default), match = always, off = one pass per layer (v0.6) |
 | `--edge` | `{auto,inset,contour}` | `'auto'` | where a fill section's outline bead sits: auto = inset, the bead's outer edge on the design contour (default; since 1.6, D2, every body); inset = the same; contour = the bead centred on the contour (full coverage: the print one line wider) |
 | `-v`, `--verbose` | flag | `False` | — |
 
@@ -788,22 +871,26 @@ ajslice explain [-h] [--k K] [--max MAX] [--json] [--geometry] [--height HEIGHT]
 
 | Flag | Argument | Default | Description |
 |---|---|---|---|
-| `--nozzle` | `{300,300-NMC,300-LFP,150}` | — | preset row from config/nozzles.json (default 300): 300 = Optomec AJ300, 300 um nozzle; 300-NMC = Optomec AJ300, 300 um nozzle — NMC, measured 2026-10-28 (0.25 mm/s, FR 2.5); 300-LFP = Optomec AJ300, 300 um nozzle — LFP (typical ink; critical angle 55 deg, gaps / widths borrowed from NMC); 150 = Optomec AJ300, 150 um nozzle |
-| `--droplet` | `DROPLET` | — | deposited droplet/line diameter µm (USER value) |
+| `--nozzle` | `{300,300-LFP,150}` | — | preset row from config/nozzles.json (default 300): 300 = Optomec AJ300, 300 um nozzle; 300-LFP = Optomec AJ300, 300 um nozzle — LFP starter preset; 150 = Optomec AJ300, 150 um nozzle |
+| `--arc-diameter`, `--droplet` | `UM` | — | arc diameter µm: the circle the toolpath draws for one drop, an Arc of half this radius (USER value; --droplet is its old name) |
+| `--deposit-from-bead-width` | flag | `False` | size the deposit uses (thin wall, pillar cutoff, fallback line width, Echem pillar thickness) from the bead width at the layer count instead of the arc diameter (off by default: the arc diameter, as before) |
+| `--width-by-layers-in-checks` | flag | `False` | the clearance checks (CLEARANCE, CONVERGE, the gap check) grow the clearance by the bead width at each layer's stack height instead of the whole part's height (off by default; needs a preset with a bead width table) |
+| `--no-short-stroke-check` | flag | `True` | no SHORT warning for a one-trace stroke shorter than a few bead widths printed on many layers in a row (on by default: such a stroke builds up as a cone, not a wall) |
 | `--layer`, `--dz` | `LAYER` | — | layer height µm — USER ESTIMATE, always labelled; --dz is an alias |
 | `--crit` | `CRIT` | — | critical angle from the substrate, deg (90 = vertical; USER value) |
 | `--min-trace` | `MIN_TRACE` | — | minimum trace width µm |
 | `--clearance` | `CLEARANCE` | — | min edge gap between features µm |
 | `--leaning-clearance` | `LEANING_CLEARANCE` | — | min start spacing (centres) for leaning columns µm |
-| `--pillar-max` | `PILLAR_MAX` | — | largest compact contour diameter µm still made a pillar Arc (default 4 × droplet) |
+| `--pillar-max` | `PILLAR_MAX` | — | largest compact contour diameter µm still made a pillar Arc (default 4 × the arc diameter) |
 | `--speed` | `SPEED` | — | scan speed mm/s |
 | `--focus` | `FOCUS` | — | focus ratio |
 | `--sweep` | `SWEEP` | — | arc sweep deg (group standard 350) |
-| `--pillar-drop` | `PILLAR_DROP` | — | build height of one pillar drop µm (default: the layer height; 300-NMC: 3.59) |
-| `--wall-layer` | `WALL_LAYER` | — | build height per layer of single-trace walls / outlines µm (300-NMC: 2.74) |
-| `--fill-layer` | `FILL_LAYER` | — | build height per layer of filled areas µm (300-NMC: 1.35) |
-| `--lean-step` | `LEAN_STEP` | — | largest lateral step per drop µm that still stands (300-NMC: 1.155); STEP FAIL above it |
-| `--rapid` | `RAPID` | — | rapid (travel) speed mm/s (AJ300: 12, process rule) |
+| `--pillar-drop` | `PILLAR_DROP` | — | build height of one pillar drop µm (default: the layer height; 300-LFP: 3.59) |
+| `--wall-layer` | `WALL_LAYER` | — | build height per layer of single-trace walls / outlines µm (300-LFP: 2.74) |
+| `--fill-layer` | `FILL_LAYER` | — | build height per layer of filled areas µm (300-LFP: 1.35) |
+| `--lean-step` | `LEAN_STEP` | — | largest lateral step per drop µm that still stands (300-LFP: 1.155); STEP FAIL above it |
+| `--growth-margin` | `FRACTION` | — | judge and design leans at a growth lower again by this fraction (e.g. 0.1): below the low end of a fitted preset's measured growth range, else below the layer height (default 0: none) |
+| `--rapid` | `RAPID` | — | rapid (travel) speed mm/s (AJ300: 12) |
 | `--shutter-s` | `SHUTTER_S` | — | time per shutter cycle s (unknown by default — not counted in the print time) |
 
 ### `ajslice review`
@@ -811,7 +898,7 @@ ajslice explain [-h] [--k K] [--max MAX] [--json] [--geometry] [--height HEIGHT]
 slice (nothing written) and print the review counters in one line: layers F / W / ok, drops off the material, wider column starts, deposit ÷ design area
 
 ```text
-ajslice review [-h] [--juts] [--json] [--height HEIGHT] [--scale SCALE] [--z0 Z0] [--fill {auto,raster,spiral,none}] [--no-center] [--passes PASSES] [--yes] [--auto-scale] [--name NAME] [--workers WORKERS] [--keep-fillets] [--max-height UM] [--max-width UM] [--max-depth UM] [--separate-height] [--thin {widen,drop}] [--order {nearest,chain,rows}] [--growth {auto,match,off}] [--edge {auto,inset,contour}] [--nozzle {300,300-NMC,300-LFP,150}] [--droplet DROPLET] [--layer LAYER] [--crit CRIT] [--min-trace MIN_TRACE] [--clearance CLEARANCE] [--leaning-clearance LEANING_CLEARANCE] [--pillar-max PILLAR_MAX] [--speed SPEED] [--focus FOCUS] [--sweep SWEEP] [--pillar-drop PILLAR_DROP] [--wall-layer WALL_LAYER] [--fill-layer FILL_LAYER] [--lean-step LEAN_STEP] [--rapid RAPID] [--shutter-s SHUTTER_S] [-v] stl
+ajslice review [-h] [--juts] [--json] [--height HEIGHT] [--scale SCALE] [--z0 Z0] [--fill {auto,raster,spiral,none}] [--no-center] [--passes PASSES] [--yes] [--auto-scale] [--name NAME] [--workers WORKERS] [--keep-fillets] [--max-height UM] [--max-width UM] [--max-depth UM] [--separate-height] [--thin {widen,drop}] [--order {nearest,chain,rows}] [--alternate-starts] [--lead-in] [--growth {auto,match,off}] [--edge {auto,inset,contour}] [--nozzle {300,300-LFP,150}] [--arc-diameter UM] [--deposit-from-bead-width] [--width-by-layers-in-checks] [--no-short-stroke-check] [--layer LAYER] [--crit CRIT] [--min-trace MIN_TRACE] [--clearance CLEARANCE] [--leaning-clearance LEANING_CLEARANCE] [--pillar-max PILLAR_MAX] [--speed SPEED] [--focus FOCUS] [--sweep SWEEP] [--pillar-drop PILLAR_DROP] [--wall-layer WALL_LAYER] [--fill-layer FILL_LAYER] [--lean-step LEAN_STEP] [--growth-margin FRACTION] [--rapid RAPID] [--shutter-s SHUTTER_S] [-v] stl
 ```
 
 **Positional arguments**
@@ -836,10 +923,12 @@ ajslice review [-h] [--juts] [--json] [--height HEIGHT] [--scale SCALE] [--z0 Z0
 | `--auto-scale` | flag | `False` | no --height/--scale: use the suggested scale |
 | `--name` | `NAME` | — | command name (only labels the slice) |
 | `--workers` | `WORKERS` | — | worker processes for the long per-layer stages (default min(4, CPUs − 1); 1 = serial; same result either way) |
-| `--keep-fillets` | flag | `False` | print 3D edge fillets / chamfers as designed (default since v0.4.2: square them off to a sharp edge, process rule; 2D fillets of vertical edges are never changed) |
+| `--keep-fillets` | flag | `False` | print 3D edge fillets / chamfers as designed (default since v0.4.2: square them off to a sharp edge; 2D fillets of vertical edges are never changed) |
 | `--thin` | `{widen,drop}` | `'widen'` | features thinner than the min trace: widen = print each as ONE trace along its centreline, keeping the pattern, and check the gaps it narrows (default, v0.6); drop = leave them out (v0.1–v0.5) |
 | `--order` | `{nearest,chain,rows}` | `'nearest'` | print order within a layer: nearest = nearest feature next from the same corner every layer (default); chain = each layer starts where the last ended (least travel; the last feature of a layer is printed again first); rows = v0.1–v0.6 (pillars boustrophedon, then paths) |
-| `--growth` | `{auto,match,off}` | `'auto'` | walls / fills / pillars that build less (or more) per pass than the layer height get extra (or fewer) passes: auto = when the preset has measured rates (300-NMC; default), match = always, off = one pass per layer (v0.6) |
+| `--alternate-starts` | flag | — | alternate starts (off by default): on every second layer each open path is printed from its other end and each closed path from the vertex half its length round, so the start and stop of a stroke do not build up at the same ends; the same paths and features; copy passes are then drawn out one after another |
+| `--lead-in` | flag | — | lead-in on closed paths (off by default): each closed path starts 2 deposit sizes before its seam, on its own path, so the shutter opens away from where it closes; that stretch prints twice; open paths have none |
+| `--growth` | `{auto,match,off}` | `'auto'` | walls / fills / pillars that build less (or more) per pass than the layer height get extra (or fewer) passes: auto = when the preset has measured rates (300-LFP; default), match = always, off = one pass per layer (v0.6) |
 | `--edge` | `{auto,inset,contour}` | `'auto'` | where a fill section's outline bead sits: auto = inset, the bead's outer edge on the design contour (default; since 1.6, D2, every body); inset = the same; contour = the bead centred on the contour (full coverage: the print one line wider) |
 | `-v`, `--verbose` | flag | `False` | — |
 
@@ -856,22 +945,26 @@ ajslice review [-h] [--juts] [--json] [--height HEIGHT] [--scale SCALE] [--z0 Z0
 
 | Flag | Argument | Default | Description |
 |---|---|---|---|
-| `--nozzle` | `{300,300-NMC,300-LFP,150}` | — | preset row from config/nozzles.json (default 300): 300 = Optomec AJ300, 300 um nozzle; 300-NMC = Optomec AJ300, 300 um nozzle — NMC, measured 2026-10-28 (0.25 mm/s, FR 2.5); 300-LFP = Optomec AJ300, 300 um nozzle — LFP (typical ink; critical angle 55 deg, gaps / widths borrowed from NMC); 150 = Optomec AJ300, 150 um nozzle |
-| `--droplet` | `DROPLET` | — | deposited droplet/line diameter µm (USER value) |
+| `--nozzle` | `{300,300-LFP,150}` | — | preset row from config/nozzles.json (default 300): 300 = Optomec AJ300, 300 um nozzle; 300-LFP = Optomec AJ300, 300 um nozzle — LFP starter preset; 150 = Optomec AJ300, 150 um nozzle |
+| `--arc-diameter`, `--droplet` | `UM` | — | arc diameter µm: the circle the toolpath draws for one drop, an Arc of half this radius (USER value; --droplet is its old name) |
+| `--deposit-from-bead-width` | flag | `False` | size the deposit uses (thin wall, pillar cutoff, fallback line width, Echem pillar thickness) from the bead width at the layer count instead of the arc diameter (off by default: the arc diameter, as before) |
+| `--width-by-layers-in-checks` | flag | `False` | the clearance checks (CLEARANCE, CONVERGE, the gap check) grow the clearance by the bead width at each layer's stack height instead of the whole part's height (off by default; needs a preset with a bead width table) |
+| `--no-short-stroke-check` | flag | `True` | no SHORT warning for a one-trace stroke shorter than a few bead widths printed on many layers in a row (on by default: such a stroke builds up as a cone, not a wall) |
 | `--layer`, `--dz` | `LAYER` | — | layer height µm — USER ESTIMATE, always labelled; --dz is an alias |
 | `--crit` | `CRIT` | — | critical angle from the substrate, deg (90 = vertical; USER value) |
 | `--min-trace` | `MIN_TRACE` | — | minimum trace width µm |
 | `--clearance` | `CLEARANCE` | — | min edge gap between features µm |
 | `--leaning-clearance` | `LEANING_CLEARANCE` | — | min start spacing (centres) for leaning columns µm |
-| `--pillar-max` | `PILLAR_MAX` | — | largest compact contour diameter µm still made a pillar Arc (default 4 × droplet) |
+| `--pillar-max` | `PILLAR_MAX` | — | largest compact contour diameter µm still made a pillar Arc (default 4 × the arc diameter) |
 | `--speed` | `SPEED` | — | scan speed mm/s |
 | `--focus` | `FOCUS` | — | focus ratio |
 | `--sweep` | `SWEEP` | — | arc sweep deg (group standard 350) |
-| `--pillar-drop` | `PILLAR_DROP` | — | build height of one pillar drop µm (default: the layer height; 300-NMC: 3.59) |
-| `--wall-layer` | `WALL_LAYER` | — | build height per layer of single-trace walls / outlines µm (300-NMC: 2.74) |
-| `--fill-layer` | `FILL_LAYER` | — | build height per layer of filled areas µm (300-NMC: 1.35) |
-| `--lean-step` | `LEAN_STEP` | — | largest lateral step per drop µm that still stands (300-NMC: 1.155); STEP FAIL above it |
-| `--rapid` | `RAPID` | — | rapid (travel) speed mm/s (AJ300: 12, process rule) |
+| `--pillar-drop` | `PILLAR_DROP` | — | build height of one pillar drop µm (default: the layer height; 300-LFP: 3.59) |
+| `--wall-layer` | `WALL_LAYER` | — | build height per layer of single-trace walls / outlines µm (300-LFP: 2.74) |
+| `--fill-layer` | `FILL_LAYER` | — | build height per layer of filled areas µm (300-LFP: 1.35) |
+| `--lean-step` | `LEAN_STEP` | — | largest lateral step per drop µm that still stands (300-LFP: 1.155); STEP FAIL above it |
+| `--growth-margin` | `FRACTION` | — | judge and design leans at a growth lower again by this fraction (e.g. 0.1): below the low end of a fitted preset's measured growth range, else below the layer height (default 0: none) |
+| `--rapid` | `RAPID` | — | rapid (travel) speed mm/s (AJ300: 12) |
 | `--shutter-s` | `SHUTTER_S` | — | time per shutter cycle s (unknown by default — not counted in the print time) |
 
 ### `ajslice coverage`
@@ -879,7 +972,7 @@ ajslice review [-h] [--juts] [--json] [--height HEIGHT] [--scale SCALE] [--z0 Z0
 slice (nothing written) and show what each filled layer deposits vs its section: coverage %, largest gap, FILL_GAP (v1.0)
 
 ```text
-ajslice coverage [-h] [--k K] [--json] [--png FILE] [--overwrite] [--height HEIGHT] [--scale SCALE] [--z0 Z0] [--fill {auto,raster,spiral,none}] [--no-center] [--passes PASSES] [--yes] [--auto-scale] [--name NAME] [--workers WORKERS] [--keep-fillets] [--max-height UM] [--max-width UM] [--max-depth UM] [--separate-height] [--thin {widen,drop}] [--order {nearest,chain,rows}] [--growth {auto,match,off}] [--edge {auto,inset,contour}] [--nozzle {300,300-NMC,300-LFP,150}] [--droplet DROPLET] [--layer LAYER] [--crit CRIT] [--min-trace MIN_TRACE] [--clearance CLEARANCE] [--leaning-clearance LEANING_CLEARANCE] [--pillar-max PILLAR_MAX] [--speed SPEED] [--focus FOCUS] [--sweep SWEEP] [--pillar-drop PILLAR_DROP] [--wall-layer WALL_LAYER] [--fill-layer FILL_LAYER] [--lean-step LEAN_STEP] [--rapid RAPID] [--shutter-s SHUTTER_S] [-v] stl
+ajslice coverage [-h] [--k K] [--json] [--png FILE] [--overwrite] [--height HEIGHT] [--scale SCALE] [--z0 Z0] [--fill {auto,raster,spiral,none}] [--no-center] [--passes PASSES] [--yes] [--auto-scale] [--name NAME] [--workers WORKERS] [--keep-fillets] [--max-height UM] [--max-width UM] [--max-depth UM] [--separate-height] [--thin {widen,drop}] [--order {nearest,chain,rows}] [--alternate-starts] [--lead-in] [--growth {auto,match,off}] [--edge {auto,inset,contour}] [--nozzle {300,300-LFP,150}] [--arc-diameter UM] [--deposit-from-bead-width] [--width-by-layers-in-checks] [--no-short-stroke-check] [--layer LAYER] [--crit CRIT] [--min-trace MIN_TRACE] [--clearance CLEARANCE] [--leaning-clearance LEANING_CLEARANCE] [--pillar-max PILLAR_MAX] [--speed SPEED] [--focus FOCUS] [--sweep SWEEP] [--pillar-drop PILLAR_DROP] [--wall-layer WALL_LAYER] [--fill-layer FILL_LAYER] [--lean-step LEAN_STEP] [--growth-margin FRACTION] [--rapid RAPID] [--shutter-s SHUTTER_S] [-v] stl
 ```
 
 **Positional arguments**
@@ -906,10 +999,12 @@ ajslice coverage [-h] [--k K] [--json] [--png FILE] [--overwrite] [--height HEIG
 | `--auto-scale` | flag | `False` | no --height/--scale: use the suggested scale |
 | `--name` | `NAME` | — | command name (only labels the slice) |
 | `--workers` | `WORKERS` | — | worker processes for the long per-layer stages (default min(4, CPUs − 1); 1 = serial; same result either way) |
-| `--keep-fillets` | flag | `False` | print 3D edge fillets / chamfers as designed (default since v0.4.2: square them off to a sharp edge, process rule; 2D fillets of vertical edges are never changed) |
+| `--keep-fillets` | flag | `False` | print 3D edge fillets / chamfers as designed (default since v0.4.2: square them off to a sharp edge; 2D fillets of vertical edges are never changed) |
 | `--thin` | `{widen,drop}` | `'widen'` | features thinner than the min trace: widen = print each as ONE trace along its centreline, keeping the pattern, and check the gaps it narrows (default, v0.6); drop = leave them out (v0.1–v0.5) |
 | `--order` | `{nearest,chain,rows}` | `'nearest'` | print order within a layer: nearest = nearest feature next from the same corner every layer (default); chain = each layer starts where the last ended (least travel; the last feature of a layer is printed again first); rows = v0.1–v0.6 (pillars boustrophedon, then paths) |
-| `--growth` | `{auto,match,off}` | `'auto'` | walls / fills / pillars that build less (or more) per pass than the layer height get extra (or fewer) passes: auto = when the preset has measured rates (300-NMC; default), match = always, off = one pass per layer (v0.6) |
+| `--alternate-starts` | flag | — | alternate starts (off by default): on every second layer each open path is printed from its other end and each closed path from the vertex half its length round, so the start and stop of a stroke do not build up at the same ends; the same paths and features; copy passes are then drawn out one after another |
+| `--lead-in` | flag | — | lead-in on closed paths (off by default): each closed path starts 2 deposit sizes before its seam, on its own path, so the shutter opens away from where it closes; that stretch prints twice; open paths have none |
+| `--growth` | `{auto,match,off}` | `'auto'` | walls / fills / pillars that build less (or more) per pass than the layer height get extra (or fewer) passes: auto = when the preset has measured rates (300-LFP; default), match = always, off = one pass per layer (v0.6) |
 | `--edge` | `{auto,inset,contour}` | `'auto'` | where a fill section's outline bead sits: auto = inset, the bead's outer edge on the design contour (default; since 1.6, D2, every body); inset = the same; contour = the bead centred on the contour (full coverage: the print one line wider) |
 | `-v`, `--verbose` | flag | `False` | — |
 
@@ -926,22 +1021,26 @@ ajslice coverage [-h] [--k K] [--json] [--png FILE] [--overwrite] [--height HEIG
 
 | Flag | Argument | Default | Description |
 |---|---|---|---|
-| `--nozzle` | `{300,300-NMC,300-LFP,150}` | — | preset row from config/nozzles.json (default 300): 300 = Optomec AJ300, 300 um nozzle; 300-NMC = Optomec AJ300, 300 um nozzle — NMC, measured 2026-10-28 (0.25 mm/s, FR 2.5); 300-LFP = Optomec AJ300, 300 um nozzle — LFP (typical ink; critical angle 55 deg, gaps / widths borrowed from NMC); 150 = Optomec AJ300, 150 um nozzle |
-| `--droplet` | `DROPLET` | — | deposited droplet/line diameter µm (USER value) |
+| `--nozzle` | `{300,300-LFP,150}` | — | preset row from config/nozzles.json (default 300): 300 = Optomec AJ300, 300 um nozzle; 300-LFP = Optomec AJ300, 300 um nozzle — LFP starter preset; 150 = Optomec AJ300, 150 um nozzle |
+| `--arc-diameter`, `--droplet` | `UM` | — | arc diameter µm: the circle the toolpath draws for one drop, an Arc of half this radius (USER value; --droplet is its old name) |
+| `--deposit-from-bead-width` | flag | `False` | size the deposit uses (thin wall, pillar cutoff, fallback line width, Echem pillar thickness) from the bead width at the layer count instead of the arc diameter (off by default: the arc diameter, as before) |
+| `--width-by-layers-in-checks` | flag | `False` | the clearance checks (CLEARANCE, CONVERGE, the gap check) grow the clearance by the bead width at each layer's stack height instead of the whole part's height (off by default; needs a preset with a bead width table) |
+| `--no-short-stroke-check` | flag | `True` | no SHORT warning for a one-trace stroke shorter than a few bead widths printed on many layers in a row (on by default: such a stroke builds up as a cone, not a wall) |
 | `--layer`, `--dz` | `LAYER` | — | layer height µm — USER ESTIMATE, always labelled; --dz is an alias |
 | `--crit` | `CRIT` | — | critical angle from the substrate, deg (90 = vertical; USER value) |
 | `--min-trace` | `MIN_TRACE` | — | minimum trace width µm |
 | `--clearance` | `CLEARANCE` | — | min edge gap between features µm |
 | `--leaning-clearance` | `LEANING_CLEARANCE` | — | min start spacing (centres) for leaning columns µm |
-| `--pillar-max` | `PILLAR_MAX` | — | largest compact contour diameter µm still made a pillar Arc (default 4 × droplet) |
+| `--pillar-max` | `PILLAR_MAX` | — | largest compact contour diameter µm still made a pillar Arc (default 4 × the arc diameter) |
 | `--speed` | `SPEED` | — | scan speed mm/s |
 | `--focus` | `FOCUS` | — | focus ratio |
 | `--sweep` | `SWEEP` | — | arc sweep deg (group standard 350) |
-| `--pillar-drop` | `PILLAR_DROP` | — | build height of one pillar drop µm (default: the layer height; 300-NMC: 3.59) |
-| `--wall-layer` | `WALL_LAYER` | — | build height per layer of single-trace walls / outlines µm (300-NMC: 2.74) |
-| `--fill-layer` | `FILL_LAYER` | — | build height per layer of filled areas µm (300-NMC: 1.35) |
-| `--lean-step` | `LEAN_STEP` | — | largest lateral step per drop µm that still stands (300-NMC: 1.155); STEP FAIL above it |
-| `--rapid` | `RAPID` | — | rapid (travel) speed mm/s (AJ300: 12, process rule) |
+| `--pillar-drop` | `PILLAR_DROP` | — | build height of one pillar drop µm (default: the layer height; 300-LFP: 3.59) |
+| `--wall-layer` | `WALL_LAYER` | — | build height per layer of single-trace walls / outlines µm (300-LFP: 2.74) |
+| `--fill-layer` | `FILL_LAYER` | — | build height per layer of filled areas µm (300-LFP: 1.35) |
+| `--lean-step` | `LEAN_STEP` | — | largest lateral step per drop µm that still stands (300-LFP: 1.155); STEP FAIL above it |
+| `--growth-margin` | `FRACTION` | — | judge and design leans at a growth lower again by this fraction (e.g. 0.1): below the low end of a fitted preset's measured growth range, else below the layer height (default 0: none) |
+| `--rapid` | `RAPID` | — | rapid (travel) speed mm/s (AJ300: 12) |
 | `--shutter-s` | `SHUTTER_S` | — | time per shutter cycle s (unknown by default — not counted in the print time) |
 
 ### `ajslice estimate`
@@ -949,7 +1048,7 @@ ajslice coverage [-h] [--k K] [--json] [--png FILE] [--overwrite] [--height HEIG
 layers, height and estimated time + the scale suggestion, without slicing
 
 ```text
-ajslice estimate [-h] [--height HEIGHT] [--scale SCALE] [--survive SURVIVE] [--json] [--orient {as-loaded,best}] [--workers WORKERS] [--keep-fillets] [--max-height UM] [--max-width UM] [--max-depth UM] [--separate-height] [--thin {widen,drop}] [--order {nearest,chain,rows}] [--growth {auto,match,off}] [--edge {auto,inset,contour}] [--nozzle {300,300-NMC,300-LFP,150}] [--droplet DROPLET] [--layer LAYER] [--crit CRIT] [--min-trace MIN_TRACE] [--clearance CLEARANCE] [--leaning-clearance LEANING_CLEARANCE] [--pillar-max PILLAR_MAX] [--speed SPEED] [--focus FOCUS] [--sweep SWEEP] [--pillar-drop PILLAR_DROP] [--wall-layer WALL_LAYER] [--fill-layer FILL_LAYER] [--lean-step LEAN_STEP] [--rapid RAPID] [--shutter-s SHUTTER_S] [-v] stl
+ajslice estimate [-h] [--height HEIGHT] [--scale SCALE] [--survive SURVIVE] [--json] [--orient {as-loaded,best}] [--workers WORKERS] [--keep-fillets] [--max-height UM] [--max-width UM] [--max-depth UM] [--separate-height] [--thin {widen,drop}] [--order {nearest,chain,rows}] [--alternate-starts] [--lead-in] [--growth {auto,match,off}] [--edge {auto,inset,contour}] [--nozzle {300,300-LFP,150}] [--arc-diameter UM] [--deposit-from-bead-width] [--width-by-layers-in-checks] [--no-short-stroke-check] [--layer LAYER] [--crit CRIT] [--min-trace MIN_TRACE] [--clearance CLEARANCE] [--leaning-clearance LEANING_CLEARANCE] [--pillar-max PILLAR_MAX] [--speed SPEED] [--focus FOCUS] [--sweep SWEEP] [--pillar-drop PILLAR_DROP] [--wall-layer WALL_LAYER] [--fill-layer FILL_LAYER] [--lean-step LEAN_STEP] [--growth-margin FRACTION] [--rapid RAPID] [--shutter-s SHUTTER_S] [-v] stl
 ```
 
 **Positional arguments**
@@ -968,10 +1067,12 @@ ajslice estimate [-h] [--height HEIGHT] [--scale SCALE] [--survive SURVIVE] [--j
 | `--json` | flag | `False` | also print the estimate and suggestion as JSON |
 | `--orient` | `{as-loaded,best}` | `'as-loaded'` | the line 'Turned …' or 'No better way up found' is always printed; best also estimates the turned model. as-loaded (default): the model the way up it is in the file; best: turned first when another way up prints better — fewer FAIL layers, then fewer WARN layers, checked by a real slice at the same size (the scale factor is kept, so a part lying down is less tall). The model file is never changed. |
 | `--workers` | `WORKERS` | — | worker processes for the long per-layer stages (default min(4, CPUs − 1); 1 = serial; same result either way) |
-| `--keep-fillets` | flag | `False` | print 3D edge fillets / chamfers as designed (default since v0.4.2: square them off to a sharp edge, process rule; 2D fillets of vertical edges are never changed) |
+| `--keep-fillets` | flag | `False` | print 3D edge fillets / chamfers as designed (default since v0.4.2: square them off to a sharp edge; 2D fillets of vertical edges are never changed) |
 | `--thin` | `{widen,drop}` | `'widen'` | features thinner than the min trace: widen = print each as ONE trace along its centreline, keeping the pattern, and check the gaps it narrows (default, v0.6); drop = leave them out (v0.1–v0.5) |
 | `--order` | `{nearest,chain,rows}` | `'nearest'` | print order within a layer: nearest = nearest feature next from the same corner every layer (default); chain = each layer starts where the last ended (least travel; the last feature of a layer is printed again first); rows = v0.1–v0.6 (pillars boustrophedon, then paths) |
-| `--growth` | `{auto,match,off}` | `'auto'` | walls / fills / pillars that build less (or more) per pass than the layer height get extra (or fewer) passes: auto = when the preset has measured rates (300-NMC; default), match = always, off = one pass per layer (v0.6) |
+| `--alternate-starts` | flag | — | alternate starts (off by default): on every second layer each open path is printed from its other end and each closed path from the vertex half its length round, so the start and stop of a stroke do not build up at the same ends; the same paths and features; copy passes are then drawn out one after another |
+| `--lead-in` | flag | — | lead-in on closed paths (off by default): each closed path starts 2 deposit sizes before its seam, on its own path, so the shutter opens away from where it closes; that stretch prints twice; open paths have none |
+| `--growth` | `{auto,match,off}` | `'auto'` | walls / fills / pillars that build less (or more) per pass than the layer height get extra (or fewer) passes: auto = when the preset has measured rates (300-LFP; default), match = always, off = one pass per layer (v0.6) |
 | `--edge` | `{auto,inset,contour}` | `'auto'` | where a fill section's outline bead sits: auto = inset, the bead's outer edge on the design contour (default; since 1.6, D2, every body); inset = the same; contour = the bead centred on the contour (full coverage: the print one line wider) |
 | `-v`, `--verbose` | flag | `False` | — |
 
@@ -988,22 +1089,26 @@ ajslice estimate [-h] [--height HEIGHT] [--scale SCALE] [--survive SURVIVE] [--j
 
 | Flag | Argument | Default | Description |
 |---|---|---|---|
-| `--nozzle` | `{300,300-NMC,300-LFP,150}` | — | preset row from config/nozzles.json (default 300): 300 = Optomec AJ300, 300 um nozzle; 300-NMC = Optomec AJ300, 300 um nozzle — NMC, measured 2026-10-28 (0.25 mm/s, FR 2.5); 300-LFP = Optomec AJ300, 300 um nozzle — LFP (typical ink; critical angle 55 deg, gaps / widths borrowed from NMC); 150 = Optomec AJ300, 150 um nozzle |
-| `--droplet` | `DROPLET` | — | deposited droplet/line diameter µm (USER value) |
+| `--nozzle` | `{300,300-LFP,150}` | — | preset row from config/nozzles.json (default 300): 300 = Optomec AJ300, 300 um nozzle; 300-LFP = Optomec AJ300, 300 um nozzle — LFP starter preset; 150 = Optomec AJ300, 150 um nozzle |
+| `--arc-diameter`, `--droplet` | `UM` | — | arc diameter µm: the circle the toolpath draws for one drop, an Arc of half this radius (USER value; --droplet is its old name) |
+| `--deposit-from-bead-width` | flag | `False` | size the deposit uses (thin wall, pillar cutoff, fallback line width, Echem pillar thickness) from the bead width at the layer count instead of the arc diameter (off by default: the arc diameter, as before) |
+| `--width-by-layers-in-checks` | flag | `False` | the clearance checks (CLEARANCE, CONVERGE, the gap check) grow the clearance by the bead width at each layer's stack height instead of the whole part's height (off by default; needs a preset with a bead width table) |
+| `--no-short-stroke-check` | flag | `True` | no SHORT warning for a one-trace stroke shorter than a few bead widths printed on many layers in a row (on by default: such a stroke builds up as a cone, not a wall) |
 | `--layer`, `--dz` | `LAYER` | — | layer height µm — USER ESTIMATE, always labelled; --dz is an alias |
 | `--crit` | `CRIT` | — | critical angle from the substrate, deg (90 = vertical; USER value) |
 | `--min-trace` | `MIN_TRACE` | — | minimum trace width µm |
 | `--clearance` | `CLEARANCE` | — | min edge gap between features µm |
 | `--leaning-clearance` | `LEANING_CLEARANCE` | — | min start spacing (centres) for leaning columns µm |
-| `--pillar-max` | `PILLAR_MAX` | — | largest compact contour diameter µm still made a pillar Arc (default 4 × droplet) |
+| `--pillar-max` | `PILLAR_MAX` | — | largest compact contour diameter µm still made a pillar Arc (default 4 × the arc diameter) |
 | `--speed` | `SPEED` | — | scan speed mm/s |
 | `--focus` | `FOCUS` | — | focus ratio |
 | `--sweep` | `SWEEP` | — | arc sweep deg (group standard 350) |
-| `--pillar-drop` | `PILLAR_DROP` | — | build height of one pillar drop µm (default: the layer height; 300-NMC: 3.59) |
-| `--wall-layer` | `WALL_LAYER` | — | build height per layer of single-trace walls / outlines µm (300-NMC: 2.74) |
-| `--fill-layer` | `FILL_LAYER` | — | build height per layer of filled areas µm (300-NMC: 1.35) |
-| `--lean-step` | `LEAN_STEP` | — | largest lateral step per drop µm that still stands (300-NMC: 1.155); STEP FAIL above it |
-| `--rapid` | `RAPID` | — | rapid (travel) speed mm/s (AJ300: 12, process rule) |
+| `--pillar-drop` | `PILLAR_DROP` | — | build height of one pillar drop µm (default: the layer height; 300-LFP: 3.59) |
+| `--wall-layer` | `WALL_LAYER` | — | build height per layer of single-trace walls / outlines µm (300-LFP: 2.74) |
+| `--fill-layer` | `FILL_LAYER` | — | build height per layer of filled areas µm (300-LFP: 1.35) |
+| `--lean-step` | `LEAN_STEP` | — | largest lateral step per drop µm that still stands (300-LFP: 1.155); STEP FAIL above it |
+| `--growth-margin` | `FRACTION` | — | judge and design leans at a growth lower again by this fraction (e.g. 0.1): below the low end of a fitted preset's measured growth range, else below the layer height (default 0: none) |
+| `--rapid` | `RAPID` | — | rapid (travel) speed mm/s (AJ300: 12) |
 | `--shutter-s` | `SHUTTER_S` | — | time per shutter cycle s (unknown by default — not counted in the print time) |
 
 ### `ajslice min-scale`
@@ -1011,7 +1116,7 @@ ajslice estimate [-h] [--height HEIGHT] [--scale SCALE] [--survive SURVIVE] [--j
 smallest scale at which ≥ --survive of contour area survives the min trace
 
 ```text
-ajslice min-scale [-h] [--survive SURVIVE] [--nozzle {300,300-NMC,300-LFP,150}] [--droplet DROPLET] [--layer LAYER] [--crit CRIT] [--min-trace MIN_TRACE] [--clearance CLEARANCE] [--leaning-clearance LEANING_CLEARANCE] [--pillar-max PILLAR_MAX] [--speed SPEED] [--focus FOCUS] [--sweep SWEEP] [--pillar-drop PILLAR_DROP] [--wall-layer WALL_LAYER] [--fill-layer FILL_LAYER] [--lean-step LEAN_STEP] [--rapid RAPID] [--shutter-s SHUTTER_S] [-v] stl
+ajslice min-scale [-h] [--survive SURVIVE] [--nozzle {300,300-LFP,150}] [--arc-diameter UM] [--deposit-from-bead-width] [--width-by-layers-in-checks] [--no-short-stroke-check] [--layer LAYER] [--crit CRIT] [--min-trace MIN_TRACE] [--clearance CLEARANCE] [--leaning-clearance LEANING_CLEARANCE] [--pillar-max PILLAR_MAX] [--speed SPEED] [--focus FOCUS] [--sweep SWEEP] [--pillar-drop PILLAR_DROP] [--wall-layer WALL_LAYER] [--fill-layer FILL_LAYER] [--lean-step LEAN_STEP] [--growth-margin FRACTION] [--rapid RAPID] [--shutter-s SHUTTER_S] [-v] stl
 ```
 
 **Positional arguments**
@@ -1031,22 +1136,26 @@ ajslice min-scale [-h] [--survive SURVIVE] [--nozzle {300,300-NMC,300-LFP,150}] 
 
 | Flag | Argument | Default | Description |
 |---|---|---|---|
-| `--nozzle` | `{300,300-NMC,300-LFP,150}` | — | preset row from config/nozzles.json (default 300): 300 = Optomec AJ300, 300 um nozzle; 300-NMC = Optomec AJ300, 300 um nozzle — NMC, measured 2026-10-28 (0.25 mm/s, FR 2.5); 300-LFP = Optomec AJ300, 300 um nozzle — LFP (typical ink; critical angle 55 deg, gaps / widths borrowed from NMC); 150 = Optomec AJ300, 150 um nozzle |
-| `--droplet` | `DROPLET` | — | deposited droplet/line diameter µm (USER value) |
+| `--nozzle` | `{300,300-LFP,150}` | — | preset row from config/nozzles.json (default 300): 300 = Optomec AJ300, 300 um nozzle; 300-LFP = Optomec AJ300, 300 um nozzle — LFP starter preset; 150 = Optomec AJ300, 150 um nozzle |
+| `--arc-diameter`, `--droplet` | `UM` | — | arc diameter µm: the circle the toolpath draws for one drop, an Arc of half this radius (USER value; --droplet is its old name) |
+| `--deposit-from-bead-width` | flag | `False` | size the deposit uses (thin wall, pillar cutoff, fallback line width, Echem pillar thickness) from the bead width at the layer count instead of the arc diameter (off by default: the arc diameter, as before) |
+| `--width-by-layers-in-checks` | flag | `False` | the clearance checks (CLEARANCE, CONVERGE, the gap check) grow the clearance by the bead width at each layer's stack height instead of the whole part's height (off by default; needs a preset with a bead width table) |
+| `--no-short-stroke-check` | flag | `True` | no SHORT warning for a one-trace stroke shorter than a few bead widths printed on many layers in a row (on by default: such a stroke builds up as a cone, not a wall) |
 | `--layer`, `--dz` | `LAYER` | — | layer height µm — USER ESTIMATE, always labelled; --dz is an alias |
 | `--crit` | `CRIT` | — | critical angle from the substrate, deg (90 = vertical; USER value) |
 | `--min-trace` | `MIN_TRACE` | — | minimum trace width µm |
 | `--clearance` | `CLEARANCE` | — | min edge gap between features µm |
 | `--leaning-clearance` | `LEANING_CLEARANCE` | — | min start spacing (centres) for leaning columns µm |
-| `--pillar-max` | `PILLAR_MAX` | — | largest compact contour diameter µm still made a pillar Arc (default 4 × droplet) |
+| `--pillar-max` | `PILLAR_MAX` | — | largest compact contour diameter µm still made a pillar Arc (default 4 × the arc diameter) |
 | `--speed` | `SPEED` | — | scan speed mm/s |
 | `--focus` | `FOCUS` | — | focus ratio |
 | `--sweep` | `SWEEP` | — | arc sweep deg (group standard 350) |
-| `--pillar-drop` | `PILLAR_DROP` | — | build height of one pillar drop µm (default: the layer height; 300-NMC: 3.59) |
-| `--wall-layer` | `WALL_LAYER` | — | build height per layer of single-trace walls / outlines µm (300-NMC: 2.74) |
-| `--fill-layer` | `FILL_LAYER` | — | build height per layer of filled areas µm (300-NMC: 1.35) |
-| `--lean-step` | `LEAN_STEP` | — | largest lateral step per drop µm that still stands (300-NMC: 1.155); STEP FAIL above it |
-| `--rapid` | `RAPID` | — | rapid (travel) speed mm/s (AJ300: 12, process rule) |
+| `--pillar-drop` | `PILLAR_DROP` | — | build height of one pillar drop µm (default: the layer height; 300-LFP: 3.59) |
+| `--wall-layer` | `WALL_LAYER` | — | build height per layer of single-trace walls / outlines µm (300-LFP: 2.74) |
+| `--fill-layer` | `FILL_LAYER` | — | build height per layer of filled areas µm (300-LFP: 1.35) |
+| `--lean-step` | `LEAN_STEP` | — | largest lateral step per drop µm that still stands (300-LFP: 1.155); STEP FAIL above it |
+| `--growth-margin` | `FRACTION` | — | judge and design leans at a growth lower again by this fraction (e.g. 0.1): below the low end of a fitted preset's measured growth range, else below the layer height (default 0: none) |
+| `--rapid` | `RAPID` | — | rapid (travel) speed mm/s (AJ300: 12) |
 | `--shutter-s` | `SHUTTER_S` | — | time per shutter cycle s (unknown by default — not counted in the print time) |
 
 ### `ajslice prg-check`
@@ -1079,7 +1188,7 @@ ajslice prg-check [-h] [--expect EXPECT] [--cal-box-kept] [--out OUT] [--overwri
 redesign an unprintable STL into 2-3 printable candidates (v1.0 optimizer)
 
 ```text
-ajslice optimize [-h] --intent {solid,preserve} [--height HEIGHT] [--max-width MAX_WIDTH] [--preset {300,300-NMC,300-LFP,150}] [--crit CRIT] [--layer LAYER] [--droplet DROPLET] [--allow-removal] [--candidates CANDIDATES] [--no-time-limit] [--write-as-scored] [--budget {time,work}] [--infill CELL:DENSITY] [--deposit-support] --out OUT [--overwrite] [--name NAME] [-v] stl
+ajslice optimize [-h] --intent {solid,preserve} [--height HEIGHT] [--max-width MAX_WIDTH] [--preset {300,300-LFP,150}] [--crit CRIT] [--layer LAYER] [--arc-diameter UM] [--deposit-from-bead-width] [--width-by-layers-in-checks] [--growth-margin FRACTION] [--no-short-stroke-check] [--allow-removal] [--keep-every-element] [--candidates CANDIDATES] [--no-time-limit] [--write-as-scored] [--budget {time,work}] [--infill CELL:DENSITY] [--deposit-support] [--deposit-support-fast] --out OUT [--overwrite] [--name NAME] [-v] stl
 ```
 
 **Positional arguments**
@@ -1093,19 +1202,25 @@ ajslice optimize [-h] --intent {solid,preserve} [--height HEIGHT] [--max-width M
 | Flag | Argument | Default | Description |
 |---|---|---|---|
 | `--intent` | `{solid,preserve}` | `required` | solid = Solid / max infill; preserve = Preserve design |
-| `--height` | `HEIGHT` | — | target height µm (default 500 — process rule of thumb) |
+| `--height` | `HEIGHT` | — | target height µm (default 500 — a rule of thumb) |
 | `--max-width` | `MAX_WIDTH` | — | largest XY width µm (default 8000) |
-| `--preset` | `{300,300-NMC,300-LFP,150}` | — | preset row from config/nozzles.json (default 300-LFP) |
+| `--preset` | `{300,300-LFP,150}` | — | preset row from config/nozzles.json (default 300-LFP) |
 | `--crit` | `CRIT` | — | critical angle from the substrate, deg (default: the preset's) |
 | `--layer`, `--dz` | `LAYER` | — | layer height µm — USER ESTIMATE (default: the preset's) |
-| `--droplet` | `DROPLET` | — | droplet / dot diameter µm (default: the preset's) |
-| `--allow-removal` | flag | `False` | also offer cutting away what cannot be built (off: maintainer — no detail removal) |
+| `--arc-diameter`, `--droplet` | `UM` | — | arc diameter µm: the circle the toolpath draws for one drop (default: the preset's; --droplet is its old name) |
+| `--deposit-from-bead-width` | flag | `False` | size the deposit uses (thin wall, pillar cutoff, fallback line width) from the bead width instead of the arc diameter (off by default) |
+| `--width-by-layers-in-checks` | flag | `False` | the clearance checks grow the clearance by the bead width at each layer's stack height instead of the whole part's height (off by default) |
+| `--growth-margin` | `FRACTION` | — | judge and design leans at a growth lower again by this fraction (e.g. 0.1): below the low end of a fitted preset's measured growth range, else below the layer height (default 0: none) |
+| `--no-short-stroke-check` | flag | `True` | no SHORT warning for a one-trace stroke shorter than a few bead widths printed on many layers in a row (on by default) |
+| `--allow-removal` | flag | `False` | also offer cutting away what cannot be built (off: details are redesigned, never removed) |
+| `--keep-every-element` | flag | `True` | never offer a design that loses a design element (a hole, bore, opening or room), even when no design that keeps them all prints. Default: when none does, the designs that print and lose the fewest elements are offered, each naming what it loses, and a repair may close a gap inside one body (never between bodies) — the app's "Allow elements that cannot print to be lost" (on) |
 | `--candidates` | `CANDIDATES` | `3` | how many candidates to write (1-3, default 3) |
 | `--no-time-limit` | flag | `False` | no time budget for any redesign chain (the memory budget still holds); may take minutes |
 | `--write-as-scored` | flag | `False` | also write each design to <out>/scored_so_far/ as soon as it is scored (removed when the run ends). Costs about one extra save per design. It protects the designs scored so far against a killed process or a machine that goes down; Ctrl-C or a stop signal keeps them without it |
 | `--budget` | `{time,work}` | `'time'` | how the redesign limits are measured: time (CPU seconds, the default) or work (the same on every machine: the designs do not depend on its speed or load) |
 | `--infill` | `CELL:DENSITY` | — | also offer the design filled with a lattice inside a 2-line skin, e.g. node:15 (cells: node, diamond, x; density in %) — v1.2 |
 | `--deposit-support` | flag | — | also warn where a printed piece starts over nothing or mostly over nothing, judged on what prints (beads and drops), not on the sliced sections — a warning only (default off); for each design written, said under the table and in optimize_summary.json (the designs are not changed) |
+| `--deposit-support-fast` | flag | — | with --deposit-support: draw that check's beads and drops with finer round ends (8 segments per quarter circle instead of the deposit model's 4) — several times faster on long beads; a piece's area can differ slightly from the deposit model's, so a share near the 50 % line can fall on the other side (default off) |
 | `--out` | `OUT` | `required` | output folder: one sub-folder per candidate |
 | `--overwrite` | flag | `False` | allow writing into a non-empty --out (same-name files are replaced) |
 | `--name` | `NAME` | — | command / file stem (default from the STL name) |
@@ -1116,7 +1231,7 @@ ajslice optimize [-h] --intent {solid,preserve} [--height HEIGHT] [--max-width M
 slice or optimize a folder / list of STLs with one profile and size: each file in its own process, resumable, batch_summary.csv + .html (v1.1)
 
 ```text
-ajslice batch [-h] [--mode {slice,optimize}] [--intent INTENT] [--preset PRESET_ALIAS] [--nozzle {300,300-NMC,300-LFP,150}] [--droplet DROPLET] [--layer LAYER] [--crit CRIT] [--min-trace MIN_TRACE] [--clearance CLEARANCE] [--leaning-clearance LEANING_CLEARANCE] [--pillar-max PILLAR_MAX] [--speed SPEED] [--focus FOCUS] [--sweep SWEEP] [--pillar-drop PILLAR_DROP] [--wall-layer WALL_LAYER] [--fill-layer FILL_LAYER] [--lean-step LEAN_STEP] [--rapid RAPID] [--shutter-s SHUTTER_S] [--max-width UM] [--max-depth UM] [--max-height UM] [--separate-height] [--auto-scale] [--height HEIGHT] [--scale SCALE] [--export] [--force] [--timeout S] [--jobs JOBS] --out OUT [-v] inputs [inputs ...]
+ajslice batch [-h] [--mode {slice,optimize}] [--intent INTENT] [--preset PRESET_ALIAS] [--nozzle {300,300-LFP,150}] [--arc-diameter UM] [--deposit-from-bead-width] [--width-by-layers-in-checks] [--no-short-stroke-check] [--layer LAYER] [--crit CRIT] [--min-trace MIN_TRACE] [--clearance CLEARANCE] [--leaning-clearance LEANING_CLEARANCE] [--pillar-max PILLAR_MAX] [--speed SPEED] [--focus FOCUS] [--sweep SWEEP] [--pillar-drop PILLAR_DROP] [--wall-layer WALL_LAYER] [--fill-layer FILL_LAYER] [--lean-step LEAN_STEP] [--growth-margin FRACTION] [--rapid RAPID] [--shutter-s SHUTTER_S] [--max-width UM] [--max-depth UM] [--max-height UM] [--separate-height] [--auto-scale] [--height HEIGHT] [--scale SCALE] [--export] [--force] [--timeout S] [--jobs JOBS] --out OUT [-v] inputs [inputs ...]
 ```
 
 **Positional arguments**
@@ -1143,22 +1258,26 @@ ajslice batch [-h] [--mode {slice,optimize}] [--intent INTENT] [--preset PRESET_
 
 | Flag | Argument | Default | Description |
 |---|---|---|---|
-| `--nozzle` | `{300,300-NMC,300-LFP,150}` | — | preset row from config/nozzles.json (default 300): 300 = Optomec AJ300, 300 um nozzle; 300-NMC = Optomec AJ300, 300 um nozzle — NMC, measured 2026-10-28 (0.25 mm/s, FR 2.5); 300-LFP = Optomec AJ300, 300 um nozzle — LFP (typical ink; critical angle 55 deg, gaps / widths borrowed from NMC); 150 = Optomec AJ300, 150 um nozzle |
-| `--droplet` | `DROPLET` | — | deposited droplet/line diameter µm (USER value) |
+| `--nozzle` | `{300,300-LFP,150}` | — | preset row from config/nozzles.json (default 300): 300 = Optomec AJ300, 300 um nozzle; 300-LFP = Optomec AJ300, 300 um nozzle — LFP starter preset; 150 = Optomec AJ300, 150 um nozzle |
+| `--arc-diameter`, `--droplet` | `UM` | — | arc diameter µm: the circle the toolpath draws for one drop, an Arc of half this radius (USER value; --droplet is its old name) |
+| `--deposit-from-bead-width` | flag | `False` | size the deposit uses (thin wall, pillar cutoff, fallback line width, Echem pillar thickness) from the bead width at the layer count instead of the arc diameter (off by default: the arc diameter, as before) |
+| `--width-by-layers-in-checks` | flag | `False` | the clearance checks (CLEARANCE, CONVERGE, the gap check) grow the clearance by the bead width at each layer's stack height instead of the whole part's height (off by default; needs a preset with a bead width table) |
+| `--no-short-stroke-check` | flag | `True` | no SHORT warning for a one-trace stroke shorter than a few bead widths printed on many layers in a row (on by default: such a stroke builds up as a cone, not a wall) |
 | `--layer`, `--dz` | `LAYER` | — | layer height µm — USER ESTIMATE, always labelled; --dz is an alias |
 | `--crit` | `CRIT` | — | critical angle from the substrate, deg (90 = vertical; USER value) |
 | `--min-trace` | `MIN_TRACE` | — | minimum trace width µm |
 | `--clearance` | `CLEARANCE` | — | min edge gap between features µm |
 | `--leaning-clearance` | `LEANING_CLEARANCE` | — | min start spacing (centres) for leaning columns µm |
-| `--pillar-max` | `PILLAR_MAX` | — | largest compact contour diameter µm still made a pillar Arc (default 4 × droplet) |
+| `--pillar-max` | `PILLAR_MAX` | — | largest compact contour diameter µm still made a pillar Arc (default 4 × the arc diameter) |
 | `--speed` | `SPEED` | — | scan speed mm/s |
 | `--focus` | `FOCUS` | — | focus ratio |
 | `--sweep` | `SWEEP` | — | arc sweep deg (group standard 350) |
-| `--pillar-drop` | `PILLAR_DROP` | — | build height of one pillar drop µm (default: the layer height; 300-NMC: 3.59) |
-| `--wall-layer` | `WALL_LAYER` | — | build height per layer of single-trace walls / outlines µm (300-NMC: 2.74) |
-| `--fill-layer` | `FILL_LAYER` | — | build height per layer of filled areas µm (300-NMC: 1.35) |
-| `--lean-step` | `LEAN_STEP` | — | largest lateral step per drop µm that still stands (300-NMC: 1.155); STEP FAIL above it |
-| `--rapid` | `RAPID` | — | rapid (travel) speed mm/s (AJ300: 12, process rule) |
+| `--pillar-drop` | `PILLAR_DROP` | — | build height of one pillar drop µm (default: the layer height; 300-LFP: 3.59) |
+| `--wall-layer` | `WALL_LAYER` | — | build height per layer of single-trace walls / outlines µm (300-LFP: 2.74) |
+| `--fill-layer` | `FILL_LAYER` | — | build height per layer of filled areas µm (300-LFP: 1.35) |
+| `--lean-step` | `LEAN_STEP` | — | largest lateral step per drop µm that still stands (300-LFP: 1.155); STEP FAIL above it |
+| `--growth-margin` | `FRACTION` | — | judge and design leans at a growth lower again by this fraction (e.g. 0.1): below the low end of a fitted preset's measured growth range, else below the layer height (default 0: none) |
+| `--rapid` | `RAPID` | — | rapid (travel) speed mm/s (AJ300: 12) |
 | `--shutter-s` | `SHUTTER_S` | — | time per shutter cycle s (unknown by default — not counted in the print time) |
 
 **size (the same for every file)**
@@ -1245,7 +1364,7 @@ ajslice baseline record [-h] --out OUT [--only PATTERN] [--slices-only] [--prese
 | `--out` | `OUT` | `required` | output folder (resumable: finished jobs are kept in <out>/work) |
 | `--only` | `PATTERN` | `[]` | only models whose key or name matches (glob, or substring); repeatable |
 | `--slices-only` | flag | `False` | the slices, no optimizer run |
-| `--presets` | `PRESETS` | — | comma-separated presets (default: 300,300-LFP,300-NMC for synthetic; 300 for a folder) |
+| `--presets` | `PRESETS` | — | comma-separated presets (default: 300,300-LFP for synthetic; 300 for a folder) |
 | `--name` | `NAME` | — | a folder set's name (default: the folder's name); keys are <name>/<model>_<height> |
 | `--heights` | `HEIGHTS` | — | a folder set's heights µm: 'stem=470;other=220,400' or a JSON file |
 | `--default-height` | `DEFAULT_HEIGHT` | — | height µm for a folder model taller than 1 mm with no --heights entry (else it is skipped) |
@@ -1272,3 +1391,125 @@ ajslice baseline diff [-h] [--common] old new
 | Flag | Argument | Default | Description |
 |---|---|---|---|
 | `--common` | flag | `False` | compare only the models, presets and optimizer runs both records hold |
+
+### `ajslice inks`
+
+the ink records (built-in and yours), read only: list them or show one; add and edit inks in the app (Presets & inks › Inks)
+
+```text
+ajslice inks [-h] {list,show} ...
+```
+
+#### `ajslice inks list`
+
+every ink record: its class, process preset and whether it is complete
+
+```text
+ajslice inks list [-h] [--data DIR] [--json]
+```
+
+**Options**
+
+| Flag | Argument | Default | Description |
+|---|---|---|---|
+| `--data` | `DIR` | — | the app's data folder (default: the app's own, or $AJSLICE_DATA) |
+| `--json` | flag | `False` | print the records as JSON |
+
+#### `ajslice inks show`
+
+one ink record: its class, its preset's values in three groups (needed to slice / has a default — changes the output / used by the models only), its material values
+
+```text
+ajslice inks show [-h] [--data DIR] [--json] ink_id
+```
+
+**Positional arguments**
+
+| Argument | Syntax | Description |
+|---|---|---|
+| `ink_id` | `INK_ID` | the ink's id (ajslice inks list) |
+
+**Options**
+
+| Flag | Argument | Default | Description |
+|---|---|---|---|
+| `--data` | `DIR` | — | the app's data folder (default: the app's own, or $AJSLICE_DATA) |
+| `--json` | flag | `False` | print the record as JSON |
+
+### `ajslice runs`
+
+a run record per print (the reference set's or a coupon's measured sheet): store one, list them, fit a preset over several
+
+```text
+ajslice runs [-h] {store,list,fit} ...
+```
+
+#### `ajslice runs store`
+
+store one print run from its filled sheet (reference set or coupon)
+
+```text
+ajslice runs store [-h] --runs DIR [--id ID] [--date DATE] [--ink INK] [--speed MM_S] [--file FILE] [--design LSP] [--record PRINT_RECORD] [--outcome OUTCOME] [--notes NOTES] [--synthetic] [--inks-data DIR] [--overwrite] sheet
+```
+
+**Positional arguments**
+
+| Argument | Syntax | Description |
+|---|---|---|
+| `sheet` | `SHEET` | the filled <name>_reference.csv or coupon measurement sheet |
+
+**Options**
+
+| Flag | Argument | Default | Description |
+|---|---|---|---|
+| `--runs` | `DIR` | `required` | the folder of run records |
+| `--id` | `ID` | — | the run's id (default: <date>_<design>[_<file>]) |
+| `--date` | `DATE` | — | the print's date, YYYY-MM-DD (typed; empty when not given) |
+| `--ink` | `INK` | — | the ink's id (one of the ink records: ajslice inks list) |
+| `--speed`, `--stage-speed` | `MM_S` | — | the stage speed used, mm/s |
+| `--file` | `FILE` | — | which file's reference set was printed, when the sheet holds several (whole, B1, S2 …) |
+| `--design` | `LSP` | — | the printed .lsp (its name and SHA-256 are recorded) |
+| `--record` | `PRINT_RECORD` | — | the export's <name>.print_record.json (pointed at) |
+| `--outcome` | `OUTCOME` | — | the print's <print_id>.outcome.json (pointed at) |
+| `--notes` | `NOTES` | `''` | free notes |
+| `--synthetic` | flag | `False` | placeholder values (the id starts with SYNTH_) |
+| `--inks-data` | `DIR` | — | the app's data folder holding the ink records (default: the app's own, or $AJSLICE_DATA) |
+| `--overwrite` | flag | `False` | replace a stored run of the same id |
+
+#### `ajslice runs list`
+
+the stored runs
+
+```text
+ajslice runs list [-h] --runs DIR [--json]
+```
+
+**Options**
+
+| Flag | Argument | Default | Description |
+|---|---|---|---|
+| `--runs` | `DIR` | `required` | — |
+| `--json` | flag | `False` | — |
+
+#### `ajslice runs fit`
+
+fit a preset over stored runs (one ink and stage speed unless pooled)
+
+```text
+ajslice runs fit [-h] --runs DIR [--use ID[,ID…]] [--base BASE] --id ID --out OUT [--layer-from LAYER_FROM] [--date DATE] [--pool-inks] [--pool-speeds] [--overwrite]
+```
+
+**Options**
+
+| Flag | Argument | Default | Description |
+|---|---|---|---|
+| `--runs` | `DIR` | `required` | — |
+| `--use` | `ID[,ID…]` | — | the runs to fit (default: every run) |
+| `--base` | `BASE` | `'300'` | the preset the fitted entry starts from (300) |
+| `--id` | `ID` | `required` | the fitted preset's id |
+| `--out` | `OUT` | `required` | write the preset table (all presets + the fitted one) here |
+| `--layer-from` | `LAYER_FROM` | `'pillars'` | layer height from pillars (default) \| walls \| pads |
+| `--date` | `DATE` | — | date the fitted entry, YYYY-MM-DD (default: the latest run's) |
+| `--pool-inks` | flag | `False` | fit runs of different (or unrecorded) inks together |
+| `--pool-speeds` | flag | `False` | fit runs at different (or unrecorded) stage speeds together |
+| `--overwrite` | flag | `False` | — |

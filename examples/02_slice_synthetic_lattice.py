@@ -28,7 +28,7 @@ def main() -> int:
     stl_path = out_dir / "SYNTH_pillar_60um.stl"
     mesh.export(stl_path)
 
-    profile = ProcessProfile.from_nozzle(300, droplet_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
+    profile = ProcessProfile.from_nozzle(300, arc_diameter_um=30.0, layer_height_um=2.0, critical_angle_deg=40.0)
     est = estimate_slice(mesh, profile, scale=1.0)
     print(f"Estimated layers: {est.n_layers} | height: {est.height_mm * 1000:.1f} um | est. slice time: {est.est_seconds:.2f} s")
 
