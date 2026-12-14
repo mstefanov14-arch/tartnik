@@ -1,0 +1,23 @@
+{
+  "is_synthetic": true,
+  "note": "SYNTHETIC TEST FIXTURES (work-package) — designs ajslice made from synthetic models; not data, never a print or a measurement",
+  "generator": "work-package scratch tools (optimizer runs of the synthetic models named; ours)",
+  "units": "mm",
+  "files": {
+    "SYNTH_x_held_and_hooked_nmc225_jointed_plan.json.gz": {
+      "what": "the design plan (gzip JSON) of the Jointed · 1 pin, 1 separate design of QA's SYNTHETIC held_and_hooked model at preset 300-NMC / 225 µm, as work-package writes it (v17-x before the work-package merge): 41 of 62 layers hold parts on the 0.1 µm grid",
+      "sha256": "72890fab8f7d3a5a0a3fcf31dbe508b425ff25ffa53fb683d157f04c4a09b03e",
+      "is_synthetic": true
+    },
+    "SYNTH_x_j5_hooked_sep_layers0-2.json": {
+      "what": "layers 0-2 of the Separate parts design of fixtures/synthetic_v170_j5/SYNTH_j5_hooked.stl at preset 300 / 220 µm, as a design plan block",
+      "sha256": "25d81db6e1a8a278a381bcb916007b302c54f07ad7261959626f47d5bc22a231",
+      "is_synthetic": true
+    },
+    "SYNTH_x_chain3_loose_layers2-4.json.gz": {
+      "what": "layers 2-4 of the Jointed · 3 loose parts design of fixtures/synthetic_v160/SYNTH_v160_chain3.stl at preset 300 / 300 µm (crit 40), as a design plan block (gzip JSON)",
+      "sha256": "3258e110d7f1f501f388266442c4a8fe9e0b1b86d70ba8cde0d178645998e256",
+      "is_synthetic": true
+    }
+  }
+}

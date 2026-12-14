@@ -1,0 +1,429 @@
+{
+  "is_synthetic": true,
+  "note": "SYNTHETIC TEST FIXTURES for ajslice tests — not prints, not measurements, never data",
+  "generator": "fixtures/make_synthetic_v160.py",
+  "units": "mm",
+  "_doc": "SYNTHETIC TEST FIXTURES for v1.6 (fixtures/make_synthetic_v160.py), from the 2026-11-10 outside review's models. Not data, never a print. Units mm as loaded.",
+  "files": {
+    "SYNTH_v160_bracket.stl": {
+      "is_synthetic": true,
+      "construction": "post 4 × 4 × 20 + arm 16 × 4 × 3 at the top (a cantilever); slice at 300 µm",
+      "tests": "F3 / F4 / A1: written design reopens; repair adds least; turning helps",
+      "extents_mm": [
+        20.0,
+        4.0,
+        20.0
+      ],
+      "faces": 24,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "72ef0586680082e6b65a7156821bd918b5c161556f7efb843433b205a5effa4d"
+    },
+    "SYNTH_v160_table.stl": {
+      "is_synthetic": true,
+      "construction": "4 legs 3 × 3 × 12 + top 19 × 19 × 2 (a ceiling); slice at 300 µm",
+      "tests": "F3, A3: struts under a ceiling; upside down prints",
+      "extents_mm": [
+        19.0,
+        19.0,
+        14.0
+      ],
+      "faces": 70,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "4e03c73ce6b022670a1741ce09cfd5ca80e9f050802d306a10db9b884aa3f6d5"
+    },
+    "SYNTH_v160_mug.stl": {
+      "is_synthetic": true,
+      "construction": "Ø 80 × 90 cup, 4 mm wall, 5 mm floor, a torus handle; slice at 400 µm",
+      "tests": "F3",
+      "extents_mm": [
+        109.0,
+        80.0,
+        90.0
+      ],
+      "faces": 1428,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "2c9d2eeb2a36932456e6f6e65e737ba6c994b0ed37bc7acaca06421d8def32ca"
+    },
+    "SYNTH_v160_window_wall.stl": {
+      "is_synthetic": true,
+      "construction": "30 × 4 × 20 wall with a 10 × 8 see-through window",
+      "tests": "a kept opening",
+      "extents_mm": [
+        30.0,
+        4.0,
+        20.0
+      ],
+      "faces": 32,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "9b7fe390094d734e2f050b1eb450dd93ea354038b77285127d489f8184c839f5"
+    },
+    "SYNTH_v160_mushroom.stl": {
+      "is_synthetic": true,
+      "construction": "Ø 6 × 12 stem under a Ø 16 ball",
+      "tests": "F1 (pillar widening), the deviation map",
+      "extents_mm": [
+        16.0,
+        16.0,
+        24.0
+      ],
+      "faces": 1492,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "4cd71759ebd52b7bacc8c36d76b730e777b58e4f9fce5e4d6cc0564282a32326"
+    },
+    "SYNTH_v160_arch.stl": {
+      "is_synthetic": true,
+      "construction": "semicircular arch R 8–12 on two posts, 4 mm deep",
+      "tests": "a pointed-arch repair",
+      "extents_mm": [
+        24.0,
+        4.0,
+        22.0
+      ],
+      "faces": 1044,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "2bcaca601287071796cce8364bef14eba2fe9831f9ce4f8afcefd4b7c380aafc"
+    },
+    "SYNTH_v160_sphere.stl": {
+      "is_synthetic": true,
+      "construction": "Ø 20 sphere on a Ø 8 × 2 base",
+      "tests": "overhang below the equator",
+      "extents_mm": [
+        20.0,
+        20.0,
+        20.0
+      ],
+      "faces": 5250,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "bf8530e176e3767df52a3e93a50de44737345c2c10fd36b20a5c5d29ba654f94"
+    },
+    "SYNTH_v160_vase.stl": {
+      "is_synthetic": true,
+      "construction": "bulging thin-walled vase, 100 tall, 1 mm wall; slice at 400 µm",
+      "tests": "F2 (thin wall)",
+      "extents_mm": [
+        59.9955,
+        59.9955,
+        100.0
+      ],
+      "faces": 17280,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "61cfc86c8327132b65941005dc46978ba3a4aacf02ccf07d1e5cd04f7d22ab63"
+    },
+    "SYNTH_v160_chain3.stl": {
+      "is_synthetic": true,
+      "construction": "three interlocking tori (R 10, r 2.2), alternating planes; slice at 300 µm",
+      "tests": "F8: two outputs or a note per dropped chain",
+      "extents_mm": [
+        53.4,
+        23.1897,
+        24.4
+      ],
+      "faces": 4608,
+      "watertight": true,
+      "bodies": 3,
+      "sha256": "6f3715be13104bc2b22ca58fa43590402ee689e4c65f2a44c2f2ae6c8e21337f"
+    },
+    "SYNTH_v160_gear.stl": {
+      "is_synthetic": true,
+      "construction": "16-tooth spur gear Ø 20 × 4 with a Ø 5 bore; slice at 200 µm",
+      "tests": "F10: already prints",
+      "extents_mm": [
+        19.964,
+        19.964,
+        4.0
+      ],
+      "faces": 768,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "43cd47c091c371cf478dfbc8ec8c7d6e96de1e28c6077c665e1fa192121e288e"
+    },
+    "SYNTH_v160_plate_holes.stl": {
+      "is_synthetic": true,
+      "construction": "40 × 20 × 5 plate with holes Ø 0.6–5 mm",
+      "tests": "a detail ladder",
+      "extents_mm": [
+        40.0,
+        20.0,
+        5.0
+      ],
+      "faces": 3108,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "0a616aa867f977c40d42c03d5a22f5861c95528f20e98f6d10e96c240a6fc87b"
+    },
+    "SYNTH_v160_nail30_60.stl": {
+      "is_synthetic": true,
+      "construction": "µm-scale: Ø 30 stem 60 tall under a Ø 60 × 40 head (scale 1)",
+      "tests": "F1: SUPPORT through slice_sections — at 1.7.0 (measured 2026-11-23, ours; manual row U) one SUPPORT WARN at the stem-to-head step (slice_sections at 300; slice_stl at 300, 300-LFP and 300-NMC) (was \"SUPPORT FAIL\"); slice_stl adds the mesh OVERHANG FAIL (the model's flag; its layers stay WARN, OVERHANG_LAYER_MAX_RANK)",
+      "extents_mm": [
+        0.06,
+        0.06,
+        0.1002
+      ],
+      "faces": 768,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "f6dc11ca61dd8817db7eb7cf5b8410dbe535c9dd6282184bc66a19c691e5c65f"
+    },
+    "SYNTH_v160_nail60_90.stl": {
+      "is_synthetic": true,
+      "construction": "µm-scale: Ø 60 stem 60 tall under a Ø 90 × 40 head (scale 1)",
+      "tests": "F1",
+      "extents_mm": [
+        0.09,
+        0.09,
+        0.1002
+      ],
+      "faces": 768,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "3b2edd94d87b5c2d6854fa66ebe6c603e3dc06ddffa5d230156e77c6b6e97e68"
+    },
+    "SYNTH_v160_tee.stl": {
+      "is_synthetic": true,
+      "construction": "µm-scale: Ø 30 stem flaring to Ø 90 at 20° (scale 1)",
+      "tests": "F1: SUPPORT FAIL",
+      "extents_mm": [
+        0.09,
+        0.09,
+        0.1111
+      ],
+      "faces": 1120,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "e960c177a893b22e8f246166cf3bf060bc8efd84199ac9dc9687060ba4186f56"
+    },
+    "SYNTH_v160_tube200_10.stl": {
+      "is_synthetic": true,
+      "construction": "µm-scale: Ø 200 tube, 10 µm wall, 40 tall (scale 1)",
+      "tests": "F2: one closed wall path, not one drop",
+      "extents_mm": [
+        0.2,
+        0.2,
+        0.04
+      ],
+      "faces": 2048,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "f9e9d6ef58d67f242784f4ef8c2ff49b1c4a1fc80f018d71e3b2d98c0249ca97"
+    },
+    "SYNTH_v160_tube400_4.stl": {
+      "is_synthetic": true,
+      "construction": "µm-scale: Ø 400 tube, 4 µm wall, 40 tall (scale 1)",
+      "tests": "F2",
+      "extents_mm": [
+        0.4,
+        0.4,
+        0.04
+      ],
+      "faces": 2048,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "249f6e2c7c97ecc4e6fab6abbbb3fba663b7d1e44a3d131a96a01c07083f8f74"
+    },
+    "SYNTH_v160_frustum_out30.stl": {
+      "is_synthetic": true,
+      "construction": "wall leaning out at 30° from the substrate, 0.5 mm tall, base r 0.2",
+      "tests": "T01: FAIL exactly below the critical angle",
+      "extents_mm": [
+        2.1321,
+        2.1321,
+        0.5
+      ],
+      "faces": 384,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "bca4bb18c45d6cc473fbe94513a725e372ec7c23a5493d80e5a68184cafbf816"
+    },
+    "SYNTH_v160_frustum_out38.stl": {
+      "is_synthetic": true,
+      "construction": "wall leaning out at 38° from the substrate, 0.5 mm tall, base r 0.2",
+      "tests": "T01: FAIL exactly below the critical angle",
+      "extents_mm": [
+        1.6799,
+        1.6799,
+        0.5
+      ],
+      "faces": 384,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "777061405bffcffeed82c273840822433294ef9d5d53af0df61b45c8238bcc91"
+    },
+    "SYNTH_v160_frustum_out39.stl": {
+      "is_synthetic": true,
+      "construction": "wall leaning out at 39° from the substrate, 0.5 mm tall, base r 0.2",
+      "tests": "T01: FAIL exactly below the critical angle",
+      "extents_mm": [
+        1.6349,
+        1.6349,
+        0.5
+      ],
+      "faces": 384,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "e9731621d1c12f75774a3cc098675de85694d19a413e3ca57b0495a9a8db248a"
+    },
+    "SYNTH_v160_frustum_out40.stl": {
+      "is_synthetic": true,
+      "construction": "wall leaning out at 40° from the substrate, 0.5 mm tall, base r 0.2",
+      "tests": "T01: FAIL exactly below the critical angle",
+      "extents_mm": [
+        1.5918,
+        1.5918,
+        0.5
+      ],
+      "faces": 384,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "1d3809d58283b256c838e5f94224093853e8c6dad2c58d774d64f0474ee2dd69"
+    },
+    "SYNTH_v160_frustum_out41.stl": {
+      "is_synthetic": true,
+      "construction": "wall leaning out at 41° from the substrate, 0.5 mm tall, base r 0.2",
+      "tests": "T01: FAIL exactly below the critical angle",
+      "extents_mm": [
+        1.5504,
+        1.5504,
+        0.5
+      ],
+      "faces": 384,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "cf1c95d20edbb645e91399382798160e784461ac68e6d5ba38a1200a64edd123"
+    },
+    "SYNTH_v160_frustum_out42.stl": {
+      "is_synthetic": true,
+      "construction": "wall leaning out at 42° from the substrate, 0.5 mm tall, base r 0.2",
+      "tests": "T01: FAIL exactly below the critical angle",
+      "extents_mm": [
+        1.5106,
+        1.5106,
+        0.5
+      ],
+      "faces": 384,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "91ed29eaecd432110dcfb2ef00d748ff31e72aaee6b5cb46c1612c89bcc44108"
+    },
+    "SYNTH_v160_frustum_out45.stl": {
+      "is_synthetic": true,
+      "construction": "wall leaning out at 45° from the substrate, 0.5 mm tall, base r 0.2",
+      "tests": "T01: FAIL exactly below the critical angle",
+      "extents_mm": [
+        1.4,
+        1.4,
+        0.5
+      ],
+      "faces": 384,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "4504cc1bb701d9f68cbbe1c8e7e76279273a4a75f8d23ec2906409c52061caf6"
+    },
+    "SYNTH_v160_frustum_out55.stl": {
+      "is_synthetic": true,
+      "construction": "wall leaning out at 55° from the substrate, 0.5 mm tall, base r 0.2",
+      "tests": "T01: FAIL exactly below the critical angle",
+      "extents_mm": [
+        1.1002,
+        1.1002,
+        0.5
+      ],
+      "faces": 384,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "93f6e83bd6214b9049182abe1cdf805b8028bb061f2123baa89e650a8595c900"
+    },
+    "SYNTH_v160_frustum_out60.stl": {
+      "is_synthetic": true,
+      "construction": "wall leaning out at 60° from the substrate, 0.5 mm tall, base r 0.2",
+      "tests": "T01: FAIL exactly below the critical angle",
+      "extents_mm": [
+        0.9774,
+        0.9774,
+        0.5
+      ],
+      "faces": 384,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "ec0025c8a1617ddd6030d37240995296c1bcf883e7680880db3ec6adf3cdd0aa"
+    },
+    "SYNTH_v160_frustum_out68.stl": {
+      "is_synthetic": true,
+      "construction": "wall leaning out at 68° from the substrate, 0.5 mm tall, base r 0.2",
+      "tests": "T01: FAIL exactly below the critical angle",
+      "extents_mm": [
+        0.804,
+        0.804,
+        0.5
+      ],
+      "faces": 384,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "7e060f57afcf8fe89516db5969296099ab801aafd37b81a808bfe066636e29f1"
+    },
+    "SYNTH_v160_frustum_out69.stl": {
+      "is_synthetic": true,
+      "construction": "wall leaning out at 69° from the substrate, 0.5 mm tall, base r 0.2",
+      "tests": "T01: FAIL exactly below the critical angle",
+      "extents_mm": [
+        0.7839,
+        0.7839,
+        0.5
+      ],
+      "faces": 384,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "2c584f91ee44c4e929efff2454578b2f9d8d8905942b567e285c07c2b0a4f819"
+    },
+    "SYNTH_v160_frustum_out70.stl": {
+      "is_synthetic": true,
+      "construction": "wall leaning out at 70° from the substrate, 0.5 mm tall, base r 0.2",
+      "tests": "T01: FAIL exactly below the critical angle",
+      "extents_mm": [
+        0.764,
+        0.764,
+        0.5
+      ],
+      "faces": 384,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "b97fca9260481c0a353a7833e95aac064ef7f26bb1c4591cfd598489268d61a1"
+    },
+    "SYNTH_v160_frustum_out71.stl": {
+      "is_synthetic": true,
+      "construction": "wall leaning out at 71° from the substrate, 0.5 mm tall, base r 0.2",
+      "tests": "T01: FAIL exactly below the critical angle",
+      "extents_mm": [
+        0.7443,
+        0.7443,
+        0.5
+      ],
+      "faces": 384,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "6481ee0381692e644d438a02fc2bc4f1fc831a3373cde3f2d041c1973c17dff0"
+    },
+    "SYNTH_v160_frustum_out80.stl": {
+      "is_synthetic": true,
+      "construction": "wall leaning out at 80° from the substrate, 0.5 mm tall, base r 0.2",
+      "tests": "T01: FAIL exactly below the critical angle",
+      "extents_mm": [
+        0.5763,
+        0.5763,
+        0.5
+      ],
+      "faces": 384,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "7f3691448e2b3a93a1c56b58dfe4499c75c23aa8a03528cdb8b81fad7e552c37"
+    }
+  }
+}

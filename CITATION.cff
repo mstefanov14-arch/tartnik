@@ -1,0 +1,29 @@
+cff-version: 1.2.0
+message: "If you use Tartnik in your research, please cite it using the metadata below."
+title: "Tartnik: Mesh-to-AutoLISP Slicer, Printability Checker, and Geometry Optimizer for Aerosol-Jet 3D Printing"
+type: software
+authors:
+  - family-names: "Stefanov"
+    given-names: "Michael"
+    email: "mastefan@andrew.cmu.edu"
+    affiliation: "Carnegie Mellon University"
+    orcid: "https://orcid.org/0009-0007-1136-6154"
+version: "1.8.3"
+date-released: "2026-12-04"
+license: "Apache-2.0"
+repository-code: "https://github.com/mstefanov14-arch/tartnik"
+url: "https://mstefanov14-arch.github.io/tartnik/"
+keywords:
+  - "aerosol jet printing"
+  - "additive manufacturing"
+  - "slicer"
+  - "AutoLISP"
+  - "microfabrication"
+  - "battery electrodes"
+  - "geometry optimization"
+abstract: >-
+  Tartnik (Python package tartnik, CLI/import ajslice) converts 3D meshes and parametric
+  micro-architectures into AutoLISP (.lsp) toolpath programs for Optomec AJ300 aerosol-jet
+  printing via AutoCAD and VMTools, enforces per-layer printability checks against
+  user-supplied process limits, and offers design-preserving geometry adaptations when parts
+  fail overhang or resolution checks.

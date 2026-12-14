@@ -1,0 +1,21 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+/out/
+/library/
+*.egg-info/
+/build/
+/dist/
+.streamlit/
+# never commit lab data
+/data/
+# user test models (third-party, licence unknown) — never commit or publish
+/test_inputs/
+# model outputs (ours) of the research runs: tables, not data files, in the repo (test_b13: no tracked .csv / .xlsx / .tif / .h5)
+research/**/*.csv
+research/**/*.tif
+research/**/*.tiff
+# documentation build and runnable example outputs
+docs/_build/
+examples/out/
+.venv/

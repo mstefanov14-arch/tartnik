@@ -1,0 +1,56 @@
+name: Bug report
+description: Report a crash, incorrect printability flag, or packaging/installation defect.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Thank you for reporting a bug in Tartnik. Please avoid attaching proprietary or third-party
+        meshes unless you have permission to share them publicly.
+  - type: input
+    id: version
+    attributes:
+      label: Tartnik / ajslice version
+      description: Output of `python -c "import ajslice; print(ajslice.__version__)"` or Help -> About.
+      placeholder: "1.8.3"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system & install method
+      options:
+        - Windows (portable zip / installer)
+        - Windows (pip install)
+        - Linux (pip install)
+        - macOS (pip install)
+    validations:
+      required: true
+  - type: input
+    id: process_values
+    attributes:
+      label: Process parameters used
+      description: Critical angle (deg), droplet / arc diameter (um), and layer height (um).
+      placeholder: "nozzle 300, droplet 30 um, layer 2 um, crit 40 deg"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Command or desktop steps to reproduce
+      description: Paste the exact CLI command or app sequence, plus full error output.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs. actual behavior
+    validations:
+      required: true
+  - type: checkboxes
+    id: mesh_shareable
+    attributes:
+      label: Geometry sharing
+      options:
+        - label: If a geometry is attached, it is program-made or openly licensed and safe to publish.

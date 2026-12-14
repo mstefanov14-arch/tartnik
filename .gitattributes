@@ -1,0 +1,23 @@
+* text=auto eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.csv text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.toml text eol=lf
+*.cff text eol=lf
+*.lsp text eol=lf
+*.prg text eol=lf
+*.sh text eol=lf
+*.svg text eol=lf
+*.css text eol=lf
+*.bib text eol=lf
+*.txt text eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.nsi text eol=crlf
+*.png binary
+*.ico binary
+*.stl binary
+*.ttf binary

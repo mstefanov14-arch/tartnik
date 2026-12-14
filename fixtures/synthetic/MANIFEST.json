@@ -1,0 +1,350 @@
+{
+  "is_synthetic": true,
+  "note": "SYNTHETIC TEST FIXTURES for ajslice tests \u2014 not prints, not measurements, never data",
+  "generator": "fixtures/make_synthetic.py",
+  "units": "mm",
+  "files": {
+    "SYNTH_cyl_vertical_d60_h400.stl": {
+      "construction": "vertical circular cylinder \u00d860 \u00b5m \u00d7 400 \u00b5m, 64 sections, base on z = 0",
+      "expected": "1 column, 200 arcs at 2 \u00b5m, lean 90\u00b0, no FAIL",
+      "faces": 256,
+      "watertight": true,
+      "bounds_mm": [
+        [
+          -0.03,
+          -0.03,
+          0.0
+        ],
+        [
+          0.03,
+          0.03,
+          0.4
+        ]
+      ],
+      "sha256": "f81794f23679ea5673d9f9c6193591e26e2e61c09884927249b59e7025044393"
+    },
+    "SYNTH_cyl_tilt60_d60_h400.stl": {
+      "construction": "right circular cylinder \u00d860 \u00b5m rotated to 60\u00b0 from the substrate, trimmed by z = 0 and z = 400 \u00b5m (horizontal sections: ellipses 69.3 \u00d7 60 \u00b5m)",
+      "expected": "1 column, lean = 60\u00b0 \u00b1 1\u00b0, no ANGLE, no OVERHANG",
+      "faces": 256,
+      "watertight": true,
+      "bounds_mm": [
+        [
+          -0.034641016,
+          -0.03,
+          0.0
+        ],
+        [
+          0.265581124,
+          0.03,
+          0.4
+        ]
+      ],
+      "sha256": "3bb5989b1f83fdba9f59a2a90e25009eeaba99a503c7878caf8cf557e0c9bd2e"
+    },
+    "SYNTH_cyl_oblique60_d60_h400.stl": {
+      "construction": "oblique cylinder: horizontal \u00d860 \u00b5m circles, centre shifted 400 \u00b5m\u00b7cot(60\u00b0) over 400 \u00b5m",
+      "expected": "1 column, lean = 60\u00b0 \u00b1 1\u00b0, no ANGLE, no OVERHANG",
+      "faces": 256,
+      "watertight": true,
+      "bounds_mm": [
+        [
+          -0.03,
+          -0.03,
+          0.0
+        ],
+        [
+          0.260940108,
+          0.03,
+          0.4
+        ]
+      ],
+      "sha256": "7363b4bd8abc0263709617d588af79bb56d6743b2d873061a88c07d93fd6051f"
+    },
+    "SYNTH_cyl_tilt30_d60_h400.stl": {
+      "construction": "right circular cylinder \u00d860 \u00b5m rotated to 30\u00b0 from the substrate, trimmed by z = 0 and z = 400 \u00b5m (horizontal sections: ellipses 120.0 \u00d7 60 \u00b5m)",
+      "expected": "1 column, lean = 30\u00b0 \u00b1 1\u00b0, ANGLE + OVERHANG FAIL",
+      "faces": 256,
+      "watertight": true,
+      "bounds_mm": [
+        [
+          -0.06,
+          -0.03,
+          0.0
+        ],
+        [
+          0.752820323,
+          0.03,
+          0.4
+        ]
+      ],
+      "sha256": "e681dbac74077d05582c0974aa2d78c8df96afe33aeeb3300ee3515c20942fef"
+    },
+    "SYNTH_cyl_oblique30_d60_h400.stl": {
+      "construction": "oblique cylinder: horizontal \u00d860 \u00b5m circles, centre shifted 400 \u00b5m\u00b7cot(30\u00b0) over 400 \u00b5m",
+      "expected": "1 column, lean = 30\u00b0 \u00b1 1\u00b0, ANGLE + OVERHANG FAIL",
+      "faces": 256,
+      "watertight": true,
+      "bounds_mm": [
+        [
+          -0.03,
+          -0.03,
+          0.0
+        ],
+        [
+          0.722820323,
+          0.03,
+          0.4
+        ]
+      ],
+      "sha256": "a7d0a1beccd947c4717182f8b7bb48bc8cb094b25632162679a525b2fe6dfa66"
+    },
+    "SYNTH_wall_w100_l1000_h100.stl": {
+      "construction": "box 1000 \u00d7 100 \u00d7 100 \u00b5m on z = 0",
+      "expected": "thick wall (2\u20134 droplets): ONE chained concentric polyline per layer, no column",
+      "faces": 12,
+      "watertight": true,
+      "bounds_mm": [
+        [
+          -0.5,
+          -0.05,
+          0.0
+        ],
+        [
+          0.5,
+          0.05,
+          0.1
+        ]
+      ],
+      "sha256": "d7063165c1534ed78d473eae4ac6115578cab2dcda38a99d8e5a11dd705e8b16"
+    },
+    "SYNTH_strut_tilt20_d40_h200.stl": {
+      "construction": "thin strut \u00d840 \u00b5m rotated to 20\u00b0, trimmed by z = 0 and z = 200 \u00b5m (sections 117 \u00d7 40 \u00b5m, aspect 2.9)",
+      "expected": "R1: 1 column (not a wall), lean 20\u00b0 \u00b1 1\u00b0, ANGLE FAIL",
+      "faces": 256,
+      "watertight": true,
+      "bounds_mm": [
+        [
+          -0.058476088,
+          -0.02,
+          0.0
+        ],
+        [
+          0.607971572,
+          0.02,
+          0.2
+        ]
+      ],
+      "sha256": "e18c7571fcff905b6964af44908890288dad9d29c654648e485efb68385de201"
+    },
+    "SYNTH_bowl60_w50_h100.stl": {
+      "construction": "cone/bowl shell: inner radius 200 \u00b5m + z\u00b7cot(60\u00b0), horizontal wall width 50 \u00b5m, 100 \u00b5m tall, 128 sections, open top",
+      "expected": "R2: no SUPPORT flag (radial growth 1.15 \u00b5m per 2 \u00b5m layer vs limit 2.38 \u00b5m)",
+      "faces": 1024,
+      "watertight": true,
+      "bounds_mm": [
+        [
+          -0.307735027,
+          -0.307735027,
+          0.0
+        ],
+        [
+          0.307735027,
+          0.307735027,
+          0.1
+        ]
+      ],
+      "sha256": "fdf7ef49cc85ecbec616e1539f45858bd82e5dd034cd1a3a7c6de621d82074fc"
+    },
+    "SYNTH_bowl30_w50_h100.stl": {
+      "construction": "cone/bowl shell: inner radius 200 \u00b5m + z\u00b7cot(30\u00b0), horizontal wall width 50 \u00b5m, 100 \u00b5m tall, 128 sections, open top",
+      "expected": "R2: SUPPORT FAIL (radial growth 3.46 \u00b5m per 2 \u00b5m layer vs limit 2.38 \u00b5m)",
+      "faces": 1024,
+      "watertight": true,
+      "bounds_mm": [
+        [
+          -0.423205081,
+          -0.423205081,
+          0.0
+        ],
+        [
+          0.423205081,
+          0.423205081,
+          0.1
+        ]
+      ],
+      "sha256": "53bca3f5c457e3a0ca9729889fb48aaf9592dc46f0a395ec86be7f3c674723f9"
+    },
+    "SYNTH_open_cap_cyl_d60_h400.stl": {
+      "construction": "vertical \u00d860 \u00d7 400 \u00b5m cylinder with the top cap removed (open)",
+      "expected": "not watertight; slices are still closed circles \u2192 1 column",
+      "faces": 192,
+      "watertight": false,
+      "bounds_mm": [
+        [
+          -0.03,
+          -0.03,
+          0.0
+        ],
+        [
+          0.03,
+          0.03,
+          0.4
+        ]
+      ],
+      "sha256": "852ddec9141def595c6a0d7066288f93bb4441495efa478d7d3cd109f1d279d8"
+    },
+    "SYNTH_open_strip_cyl_d60_h400.stl": {
+      "construction": "vertical \u00d860 \u00d7 400 \u00b5m cylinder with 12 lateral faces (a ~34\u00b0 strip) removed",
+      "expected": "not watertight, cannot be repaired; every slice is an open arc \u2192 0 features + open-contour note",
+      "faces": 244,
+      "watertight": false,
+      "bounds_mm": [
+        [
+          -0.03,
+          -0.03,
+          0.0
+        ],
+        [
+          0.03,
+          0.03,
+          0.4
+        ]
+      ],
+      "sha256": "aa2ff577c51d74f177272da3a083ed881f22cb6c4ac0aebe0477f19e187d62d4"
+    },
+    "SYNTH_below_z0_cyl_d60_h400.stl": {
+      "construction": "vertical \u00d860 \u00d7 400 \u00b5m cylinder centred on z = 0 (half below)",
+      "expected": "lifted to z = 0 with a note; then as the vertical cylinder",
+      "faces": 256,
+      "watertight": true,
+      "bounds_mm": [
+        [
+          -0.03,
+          -0.03,
+          -0.2
+        ],
+        [
+          0.03,
+          0.03,
+          0.2
+        ]
+      ],
+      "sha256": "5a5a6895508799b05715f408867191d48f9cf453839a989dd8429348271a0b85"
+    },
+    "SYNTH_flat_square_1mm.stl": {
+      "construction": "1 \u00d7 1 mm square sheet, two triangles at z = 0 (zero height)",
+      "expected": "no layers, 0 features, zero-height note, no exception",
+      "faces": 2,
+      "watertight": false,
+      "bounds_mm": [
+        [
+          -0.5,
+          -0.5,
+          0.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.0
+        ]
+      ],
+      "sha256": "330d4247fe1801339653f3e7ea1f24a7daee6742f46a2fe754346a1e665b8dd3"
+    },
+    "SYNTH_tiny_cyl_d6_h40.stl": {
+      "construction": "vertical cylinder \u00d86 \u00b5m \u00d7 40 \u00b5m",
+      "expected": "every contour below the 30 \u00b5m min trace \u2192 0 features + sub-trace note",
+      "faces": 256,
+      "watertight": true,
+      "bounds_mm": [
+        [
+          -0.003,
+          -0.003,
+          0.0
+        ],
+        [
+          0.003,
+          0.003,
+          0.04
+        ]
+      ],
+      "sha256": "ba5582488748a6917f0c258ebff49d481943f0de3bb454a275b7844701364032"
+    },
+    "SYNTH_minscale_two_prisms.stl": {
+      "construction": "100 \u00d7 100 \u00b5m square prism at x = \u2212500 \u00b5m + 20 \u00d7 1000 \u00b5m slab at x = +500 \u00b5m, both 200 \u00b5m tall",
+      "expected": "min-scale (30 \u00b5m trace): threshold 0.3 for target \u2264 1/3 (prism only), 1.5 for target > 1/3 (both)",
+      "faces": 32,
+      "watertight": true,
+      "bounds_mm": [
+        [
+          -0.55,
+          -0.5,
+          0.0
+        ],
+        [
+          0.51,
+          0.5,
+          0.2
+        ]
+      ],
+      "sha256": "6e400a22a50ebd92b491c70f34d793d12a46f8dcce25bb021e1118dc97ac0cd4"
+    },
+    "SYNTH_strut_drop_L140_h100.stl": {
+      "construction": "v1.1 S2: L post (arms 140 \u00b5m, 40 \u00b5m thick, 100 \u00b5m tall; corner at (\u2212550, \u221270) \u00b5m) + vertical \u00d8110 \u00b5m cylinder at (0, 0) + \u00d860 \u00b5m cylinder tilted 60\u00b0 at (350, 0) \u00b5m (both 200 \u00b5m tall) + 400 \u00d7 40 \u00d7 60 \u00b5m wall at y = 350 \u00b5m",
+      "expected": "At 1.7.0 (measured 2026-11-23, ours; manual row U): 2 drop columns (the \u00d8110 \u00b5m vertical cylinder and the \u00d860 \u00b5m one tilted 60\u00b0, both all 100 layers) + the L post and the wall as traced paths (the L post is a wall / fill since v1.6 work-package, D1) = 280 features at preset 300 and 300-LFP; no STRUT_DROP flag at any preset (at 300-NMC the tilted cylinder FAILs ANGLE). Was (v1.1 S2): 4 features: 3 columns + 1 wall path; WARN STRUT_DROP on the L post's layers only (one drop, a \u00d8120 \u00b5m disc, covers 65.5 % of its section: the flag says 66 %); the two cylinders are covered in full by their drop: no STRUT_DROP",
+      "faces": 548,
+      "watertight": true,
+      "bounds_mm": [
+        [
+          -0.55,
+          -0.07,
+          0.0
+        ],
+        [
+          0.50011107,
+          0.37,
+          0.2
+        ]
+      ],
+      "sha256": "cc137c0ad31d0e04370ebcaa6028da82bfae59a25af36d16596664c4d3a7e176"
+    },
+    "SYNTH_strut_drop_lean45_h100.stl": {
+      "construction": "v1.6 work-package: round \u00d890 \u00b5m strut leaning 45\u00b0 along +x, 100 \u00b5m tall, base centred at (\u2212500, 0) \u00b5m + vertical \u00d8110 \u00b5m cylinder at (0, 0) + \u00d860 \u00b5m cylinder tilted 75\u00b0 at (350, 0) \u00b5m (both 200 \u00b5m tall) + 400 \u00d7 40 \u00d7 60 \u00b5m wall at y = 350 \u00b5m",
+      "expected": "at preset 300: 4 features, 3 columns + 1 wall path; WARN STRUT_DROP on the leaning strut's layers only (k 0\u201349): its one drop (ArcR 32.5 \u00b5m, a \u00d890 \u00b5m disc: its width) covers its true section and 71 % of its sliced one; 0 FAIL, 0 drops off the material.  At 300-LFP (55\u00b0) and 300-NMC (69.1\u00b0) 45\u00b0 is under the critical angle: the strut FAILs ANGLE and SUPPORT on k 1\u201349 / 1\u201327 (and the mesh overhang once), its WARN on k 0\u201349 / 0\u201327; the cylinders and the wall print (ours, 2026-11-10)",
+      "faces": 784,
+      "watertight": true,
+      "bounds_mm": [
+        [
+          -0.56363961,
+          -0.055,
+          0.0
+        ],
+        [
+          0.434648124,
+          0.37,
+          0.2
+        ]
+      ],
+      "sha256": "6aee3fc89a02aab30abcf80c4cae753d6f7473868ed679c8aa6d6844195f802f"
+    },
+    "SYNTH_strut_cross_lean75_h100.stl": {
+      "construction": "v1.6 work-package: '+' strut (arms 150 \u00b5m tip to tip, 34 \u00b5m thick) leaning 75\u00b0 along +x (one arm), 100 \u00b5m tall, base centred at (0, 0)",
+      "expected": "at presets 300, 300-LFP and 300-NMC: no column and no STRUT_DROP \u2014 its drop would cover 67 % of its true section (work-package), so it prints as a wall, one bead wide on its 34 \u00b5m arms (2 paths a layer), every layer covered; 0 FAIL (ours, 2026-11-10)",
+      "faces": 48,
+      "watertight": true,
+      "bounds_mm": [
+        [
+          -0.077645714,
+          -0.075,
+          0.0
+        ],
+        [
+          0.104440633,
+          0.075,
+          0.1
+        ]
+      ],
+      "sha256": "04b3722c9d30570af16b00651900fa990e9671fdfeeeb5154ceb3d185cfeedb6"
+    }
+  }
+}

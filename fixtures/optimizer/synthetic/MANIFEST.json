@@ -1,0 +1,209 @@
+{
+  "_doc": "SYNTHETIC TEST FIXTURES for the v1.0 shape optimizer (fixtures/make_synthetic_v100.py). Not data, never a print. Units mm as loaded.",
+  "files": {
+    "SYNTH_scalloped_cup.stl": {
+      "is_synthetic": true,
+      "construction": "thin cup, rim r(θ) = 10 + cos(24θ) mm, wall 0.6, 20 tall, 1 mm floor",
+      "optimizer_expectation": "F1 contour_harmonics: fewer, larger scallops stay visible at ~0.5 mm tall",
+      "extents_mm": [
+        22.0,
+        22.0,
+        20.0
+      ],
+      "faces": 3782,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "59ac3032eb28fe36828daf3401c62232f60e55bab9e5849fe25cf9ebddb47e36"
+    },
+    "SYNTH_hex_lattice_disc.stl": {
+      "is_synthetic": true,
+      "construction": "hexagon R 20 mm × 2 mm, hex grid of Ø 1.9 holes at 2 mm pitch",
+      "optimizer_expectation": "F2 lattice_coarsen: utilization (fewer cells, thick struts) and fine variants",
+      "extents_mm": [
+        40.0,
+        34.641,
+        2.0
+      ],
+      "faces": 14776,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "2d3751f6f94ad5cca66a1abf8d7b02817acdafc3d01c196a9eca447e4b7fed3c"
+    },
+    "SYNTH_mushroom.stl": {
+      "is_synthetic": true,
+      "construction": "Ø 6 × 10 mm stem under a Ø 20 × 4 mm cap (flat overhang)",
+      "optimizer_expectation": "G1 widen_below: a 55° skirt from the stem to the cap",
+      "extents_mm": [
+        20.0,
+        20.0,
+        14.0
+      ],
+      "faces": 1276,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "801155b4c2f131945d29903d7d4b10ea9e59572592eff3cbf06f521484efdd0a"
+    },
+    "SYNTH_truss_tower.stl": {
+      "is_synthetic": true,
+      "construction": "4 Ø 1 legs 20 → 6 mm square over 40 mm, X braces, platform, Ø 2 → 0 spire",
+      "optimizer_expectation": "G3 abstract_members: solid legs at θc + a tapered pillar spire; no leg deleted",
+      "extents_mm": [
+        20.9707,
+        20.9753,
+        56.1186
+      ],
+      "faces": 7160,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "51f0e31444d55b0d852dacddf644bd42a3ecc693b58168866b3c1a527cc60b28"
+    },
+    "SYNTH_link_pair.stl": {
+      "is_synthetic": true,
+      "construction": "two separate bodies: B's tongue passes under A's wall-and-beam bridge",
+      "optimizer_expectation": "G5 articulate_chevron: two bodies kept, a chevron arch, no contact at any layer",
+      "extents_mm": [
+        22.0,
+        6.0,
+        3.0
+      ],
+      "faces": 80,
+      "watertight": true,
+      "bodies": 2,
+      "sha256": "13e2a39aeca1631c80a369a87e693277aa242a7530a6e6f048f1f12535f2179e"
+    },
+    "SYNTH_hull.stl": {
+      "is_synthetic": true,
+      "construction": "convex hull 26 × 2 keel → 30 × 18 deck over 8 mm (45° sides) + lip + cabin",
+      "optimizer_expectation": "G1 widen_below / G4 lowpoly_rigid",
+      "extents_mm": [
+        32.0,
+        20.0,
+        14.0
+      ],
+      "faces": 50,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "dbb1c76e606be4ff2d4267b56150e6bc0e86d7f087b8d39e93a9710f1fe7f3a4"
+    },
+    "SYNTH_room_window_door.stl": {
+      "is_synthetic": true,
+      "construction": "box room 400 × 280 µm in 60 µm walls, 40 µm floor and flat roof; one window in the front wall, one door in the right wall (not see-through)",
+      "optimizer_expectation": "E1: the room kept open (a column with corbelled capitals), 0 FAIL, window and door open",
+      "generator": "fixtures/make_synthetic_v110_e1.py",
+      "extents_mm": [
+        0.52,
+        0.4,
+        0.34
+      ],
+      "faces": 70,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "6ccb43c83c299844ba743a31d6dedcfbcfaf2558fac7bfaa620cfea9939c629b"
+    },
+    "SYNTH_lettered_slab.stl": {
+      "is_synthetic": true,
+      "construction": "slab 600 × 300 × 60 µm, strokes of 'E', '1', 'L' 40 µm wide engraved 6 µm into the underside",
+      "optimizer_expectation": "E1: three recesses (lettering) filled, said in one line",
+      "generator": "fixtures/make_synthetic_v110_e1.py",
+      "extents_mm": [
+        0.6,
+        0.3,
+        0.06
+      ],
+      "faces": 112,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "423f0efbcc2c98548c0968504b668f37aabf1d429e674aff2b27aacb3882e34e"
+    },
+    "SYNTH_block_hole.stl": {
+      "is_synthetic": true,
+      "construction": "block 300 × 300 × 100 µm under a 360 × 360 × 20 µm cap, vertical hole Ø 24 µm through both",
+      "optimizer_expectation": "E1: the hole (printed over in the original) widened to 1.15 × the min trace, kept, 0 FAIL",
+      "generator": "fixtures/make_synthetic_v110_e1.py",
+      "extents_mm": [
+        0.36,
+        0.36,
+        0.12
+      ],
+      "faces": 224,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "3a11c63c321ecbec1b1b62e158e4205ec2f5a3eb691e75344783e5ba7347287f"
+    },
+    "SYNTH_twin_holes.stl": {
+      "is_synthetic": true,
+      "construction": "plate 300 × 300 × 60 µm under a 360 × 360 × 20 µm cap, two vertical holes Ø 20 µm 26 µm apart",
+      "optimizer_expectation": "E1: no room to widen either: filled, with the numbers",
+      "generator": "fixtures/make_synthetic_v110_e1.py",
+      "extents_mm": [
+        0.36,
+        0.36,
+        0.08
+      ],
+      "faces": 420,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "88b62a73f1b5cd9621e1fb8db5e4a33ff6c2994a55150552b06b881e22d8ef2d"
+    },
+    "SYNTH_pocket_block.stl": {
+      "is_synthetic": true,
+      "construction": "block 400 × 400 × 200 µm with a 280 × 280 × 140 µm pocket open to the substrate, no opening",
+      "optimizer_expectation": "E1: neither clearly a recess nor a room: kept",
+      "generator": "fixtures/make_synthetic_v110_e1.py",
+      "extents_mm": [
+        0.4,
+        0.4,
+        0.2
+      ],
+      "faces": 28,
+      "watertight": true,
+      "bodies": 1,
+      "sha256": "092f4c9ee123447dbb1182704dc37c02d9863be7a260c6dfb68c8c2047efe2e3"
+    },
+    "SYNTH_pin_hinge.stl": {
+      "is_synthetic": true,
+      "construction": "part A: block 1050 × 1000 × 250 µm, a bar and a loop (square tube 300 × 300 µm, bore 140 µm) on its edge; part B: plate 1050 × 1200 × 500 µm, two knuckles 460 × 300 × 300 µm and a pin Ø 80 µm through A's loop (30 µm clear) — two parts that hold as designed",
+      "optimizer_expectation": "FIX11: locked in the original; the jointed version still holds (a hook from below over a lip at preset 300), 0 FAIL",
+      "generator": "fixtures/make_synthetic_v111_fix11.py",
+      "extents_mm": [
+        2.7,
+        1.2,
+        0.5
+      ],
+      "faces": 310,
+      "watertight": true,
+      "bodies": 2,
+      "sha256": "5418f474b1b55f3fbf48ed342ae004fd861c79fdf06bb1d040101c3781bbe7d3"
+    },
+    "SYNTH_arch_tongue.stl": {
+      "is_synthetic": true,
+      "construction": "an arch (legs 100 µm, roof 50 µm, 600 × 400 × 300 µm) over a bar 160 × 1200 × 150 µm on the substrate",
+      "optimizer_expectation": "FIX11: loose — the bar's part drops out downward (and slides out along the bar)",
+      "generator": "fixtures/make_synthetic_v111_fix11.py",
+      "extents_mm": [
+        0.6,
+        1.2,
+        0.3
+      ],
+      "faces": 60,
+      "watertight": true,
+      "bodies": 2,
+      "sha256": "ab8823c962d03c182434e9d0938321a85415beedf580e7f6a615a3de5cc9ceaa"
+    },
+    "SYNTH_parts_apart.stl": {
+      "is_synthetic": true,
+      "construction": "two blocks 475 × 500 × 200 µm, 50 µm apart",
+      "optimizer_expectation": "FIX11: separate parts in the original — left apart, labelled as such, never 'moves'",
+      "generator": "fixtures/make_synthetic_v111_fix11.py",
+      "extents_mm": [
+        1.0,
+        0.5,
+        0.2
+      ],
+      "faces": 24,
+      "watertight": true,
+      "bodies": 2,
+      "sha256": "b23b808e33592860ecaf01a32bbf463bad5b805b2db0e6fc72e3af22ed90bfa9"
+    }
+  }
+}

@@ -1,0 +1,3614 @@
+{
+ "is_synthetic": true,
+ "note": "SYNTHETIC TEST FIXTURES for ajslice tests — not prints, not measurements",
+ "generator": "fixtures/make_qa4_v17a.py",
+ "source": "blind QA wave 4 (docs/qa/QA_v1.7_wave4.md)",
+ "units": "mm (drawn at µm scale)",
+ "pin_need_um": 90.0,
+ "missed_runs": 35,
+ "files": {
+  "SYNTH_qa4_eye_pin.stl": {
+   "is_synthetic": true,
+   "bodies": 2,
+   "gaps_um": {
+    "0-1": 49.9
+   },
+   "volumes_um3": [
+    6842977,
+    5840125
+   ],
+   "split_counts": [
+    1,
+    1
+   ],
+   "bounds_um": [
+    [
+     -270.0,
+     -150.0,
+     0.0
+    ],
+    [
+     420.0,
+     150.0,
+     320.0
+    ]
+   ],
+   "height_um": 320.0,
+   "shells": 2,
+   "watertight": true,
+   "sha256": "8f4d861b4697ba09253d364b92af7f0bb7b6f257696a4ba2f955fc04dc6d89be"
+  },
+  "SYNTH_qa4_eye_tight.stl": {
+   "is_synthetic": true,
+   "bodies": 2,
+   "gaps_um": {
+    "0-1": 20.9
+   },
+   "volumes_um3": [
+    4923190,
+    5012476
+   ],
+   "split_counts": [
+    1,
+    1
+   ],
+   "bounds_um": [
+    [
+     -233.0,
+     -103.0,
+     0.0
+    ],
+    [
+     326.0,
+     103.0,
+     275.0
+    ]
+   ],
+   "height_um": 275.0,
+   "shells": 2,
+   "watertight": true,
+   "sha256": "4a2911a9ea160d2edc356c5c74b589e7a80b9c4ea6860a912e7de238ee954971"
+  },
+  "SYNTH_qa4_dovetail.stl": {
+   "is_synthetic": true,
+   "bodies": 2,
+   "gaps_um": {
+    "0-1": 19.2
+   },
+   "volumes_um3": [
+    37645085,
+    1622400
+   ],
+   "split_counts": [
+    1,
+    1
+   ],
+   "bounds_um": [
+    [
+     -200.0,
+     -200.0,
+     0.0
+    ],
+    [
+     200.0,
+     200.0,
+     341.7
+    ]
+   ],
+   "height_um": 341.7,
+   "shells": 2,
+   "watertight": true,
+   "sha256": "4a205577ffc781df8b936456cfcd644ad8ae7c17ae4f76b7ae955ab7e1468943"
+  },
+  "SYNTH_qa4_trapped.stl": {
+   "is_synthetic": true,
+   "bodies": 2,
+   "gaps_um": {
+    "0-1": 25.0
+   },
+   "volumes_um3": [
+    4652690,
+    1987003
+   ],
+   "split_counts": [
+    1,
+    1
+   ],
+   "bounds_um": [
+    [
+     -190.0,
+     -110.0,
+     0.0
+    ],
+    [
+     190.0,
+     110.0,
+     300.0
+    ]
+   ],
+   "height_um": 300.0,
+   "shells": 2,
+   "watertight": true,
+   "sha256": "7b5474f8ef8040866ce6e815ab4500f146c6e3d9554fd062d26a612bea98943e"
+  },
+  "SYNTH_qa4_hook.stl": {
+   "is_synthetic": true,
+   "bodies": 2,
+   "gaps_um": {
+    "0-1": 20.0
+   },
+   "volumes_um3": [
+    8320000,
+    1440000
+   ],
+   "split_counts": [
+    1,
+    1
+   ],
+   "bounds_um": [
+    [
+     -120.0,
+     -150.0,
+     0.0
+    ],
+    [
+     120.0,
+     150.0,
+     240.0
+    ]
+   ],
+   "height_um": 240.0,
+   "shells": 2,
+   "watertight": true,
+   "sha256": "1150dfd28784af0bbc48144b664e433d2757b0b3dcc894eb184684ccc5f2d529"
+  },
+  "SYNTH_qa4_fused_pair.stl": {
+   "is_synthetic": true,
+   "bodies": 2,
+   "gaps_um": {
+    "0-1": 25.0
+   },
+   "volumes_um3": [
+    4573088,
+    3528000
+   ],
+   "split_counts": [
+    1,
+    1
+   ],
+   "bounds_um": [
+    [
+     -180.0,
+     -90.0,
+     0.0
+    ],
+    [
+     205.0,
+     90.0,
+     180.0
+    ]
+   ],
+   "height_um": 180.0,
+   "shells": 2,
+   "watertight": true,
+   "sha256": "e4869366d4b1586854e32be6d352ffc49c0fa3f52382ec858e164a5d44b70905"
+  },
+  "SYNTH_qa4_three_unlike.stl": {
+   "is_synthetic": true,
+   "bodies": 3,
+   "gaps_um": {
+    "0-1": 30.0,
+    "0-2": 210.0,
+    "1-2": 30.0
+   },
+   "volumes_um3": [
+    3211826,
+    1620000,
+    3200000
+   ],
+   "split_counts": [
+    1,
+    1,
+    1
+   ],
+   "bounds_um": [
+    [
+     -230.0,
+     -100.0,
+     0.0
+    ],
+    [
+     300.0,
+     100.0,
+     200.0
+    ]
+   ],
+   "height_um": 200.0,
+   "shells": 3,
+   "watertight": true,
+   "sha256": "e295b7f626cd478ff5c2325df606e575aa46f68185dd62b1e7f0fe993ac726b5"
+  },
+  "SYNTH_qa4_pattern.stl": {
+   "is_synthetic": true,
+   "bodies": 9,
+   "gaps_um": {
+    "0-1": 40.0,
+    "0-2": 200.0,
+    "0-3": 40.0,
+    "0-4": 56.6,
+    "0-5": 204.0,
+    "0-6": 200.0,
+    "0-7": 204.0,
+    "0-8": 282.8,
+    "1-2": 40.0,
+    "1-3": 56.6,
+    "1-4": 40.0,
+    "1-5": 56.6,
+    "1-6": 204.0,
+    "1-7": 200.0,
+    "1-8": 204.0,
+    "2-3": 204.0,
+    "2-4": 56.6,
+    "2-5": 40.0,
+    "2-6": 282.8,
+    "2-7": 204.0,
+    "2-8": 200.0,
+    "3-4": 40.0,
+    "3-5": 200.0,
+    "3-6": 40.0,
+    "3-7": 56.6,
+    "3-8": 204.0,
+    "4-5": 40.0,
+    "4-6": 56.6,
+    "4-7": 40.0,
+    "4-8": 56.6,
+    "5-6": 204.0,
+    "5-7": 56.6,
+    "5-8": 40.0,
+    "6-7": 40.0,
+    "6-8": 200.0,
+    "7-8": 40.0
+   },
+   "volumes_um3": [
+    864000,
+    864000,
+    864000,
+    864000,
+    864000,
+    864000,
+    864000,
+    864000,
+    864000
+   ],
+   "split_counts": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "bounds_um": [
+    [
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     440.0,
+     440.0,
+     60.0
+    ]
+   ],
+   "height_um": 60.0,
+   "shells": 9,
+   "watertight": true,
+   "sha256": "25b7e5017062c359050d633fa739898eeaa5e2c357c4ec78d05292fdc30da29b"
+  },
+  "SYNTH_qa4_slot_body.stl": {
+   "is_synthetic": true,
+   "bodies": 1,
+   "gaps_um": {},
+   "volumes_um3": [
+    14058000
+   ],
+   "split_counts": [
+    1
+   ],
+   "bounds_um": [
+    [
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     420.0,
+     220.0,
+     160.0
+    ]
+   ],
+   "height_um": 160.0,
+   "shells": 1,
+   "watertight": true,
+   "sha256": "d107591edd6abf7799aa5364cd587e59c7cb843ee4aec617a029b32974273b0a"
+  },
+  "SYNTH_qa4_rings_round.stl": {
+   "is_synthetic": true,
+   "bodies": 2,
+   "gaps_um": {
+    "0-1": 20.9
+   },
+   "volumes_um3": [
+    616022,
+    616022
+   ],
+   "split_counts": [
+    1,
+    1
+   ],
+   "bounds_um": [
+    [
+     -87.0,
+     -87.0,
+     0.0
+    ],
+    [
+     152.0,
+     87.0,
+     174.0
+    ]
+   ],
+   "height_um": 174.0,
+   "shells": 2,
+   "watertight": true,
+   "sha256": "6aa60e06858d0039dc18a709c2f4fada46e469c62307ea7c381f5006d76f2774"
+  },
+  "SYNTH_qa4_rings_oval.stl": {
+   "is_synthetic": true,
+   "bodies": 2,
+   "gaps_um": {
+    "0-1": 10.0
+   },
+   "volumes_um3": [
+    591867,
+    591867
+   ],
+   "split_counts": [
+    1,
+    1
+   ],
+   "bounds_um": [
+    [
+     -110.0,
+     -70.0,
+     0.0
+    ],
+    [
+     240.0,
+     70.0,
+     140.0
+    ]
+   ],
+   "height_um": 140.0,
+   "shells": 2,
+   "watertight": true,
+   "sha256": "aa91cc1f96120693832d47a7047ab4a4e0c522c8968a4437d1f43871d1a7ce51"
+  },
+  "SYNTH_qa4_chain4.stl": {
+   "is_synthetic": true,
+   "bodies": 4,
+   "gaps_um": {
+    "0-1": 15.0,
+    "0-2": 80.0,
+    "0-3": 255.0,
+    "1-2": 15.0,
+    "1-3": 80.0,
+    "2-3": 15.0
+   },
+   "volumes_um3": [
+    730963,
+    730963,
+    730963,
+    730963
+   ],
+   "split_counts": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "bounds_um": [
+    [
+     -135.0,
+     -75.0,
+     0.0
+    ],
+    [
+     660.0,
+     75.0,
+     150.0
+    ]
+   ],
+   "height_um": 150.0,
+   "shells": 4,
+   "watertight": true,
+   "sha256": "54b4462a0f295387c2c2269a0290209d4a155680c310a444b67259fb71e14aec"
+  },
+  "SYNTH_qa4_held_hooked.stl": {
+   "is_synthetic": true,
+   "bodies": 3,
+   "gaps_um": {
+    "0-1": 49.9,
+    "0-2": 135.3,
+    "1-2": 20.0
+   },
+   "volumes_um3": [
+    6842977,
+    6094186,
+    1913295
+   ],
+   "split_counts": [
+    1,
+    1,
+    1
+   ],
+   "bounds_um": [
+    [
+     -270.0,
+     -150.0,
+     0.0
+    ],
+    [
+     440.0,
+     150.0,
+     370.0
+    ]
+   ],
+   "height_um": 370.0,
+   "shells": 3,
+   "watertight": true,
+   "sha256": "90635e3ac75db29b1a2b11a552cdcb924eaa14584c3a394db06ad9d4ebda7ec5"
+  },
+  "SYNTH_qa4_keyring_body.stl": {
+   "is_synthetic": true,
+   "bodies": 2,
+   "gaps_um": {
+    "0-1": 17.0
+   },
+   "volumes_um3": [
+    8668353,
+    469947
+   ],
+   "split_counts": [
+    1,
+    1
+   ],
+   "bounds_um": [
+    [
+     -300.0,
+     -80.0,
+     0.0
+    ],
+    [
+     110.0,
+     80.0,
+     273.0
+    ]
+   ],
+   "height_um": 273.0,
+   "shells": 2,
+   "watertight": true,
+   "sha256": "a8b9d290856697a72dc58b718ed67350825692a9cb99d9d3ab3438ab65762573"
+  }
+ },
+ "runs": [
+  {
+   "id": "eye_pin__S1__n",
+   "model": "SYNTH_qa4_eye_pin",
+   "setting": "S1",
+   "flags": [
+    "--preset",
+    "300"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 320.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "B-8 + row C: the hole takes a pin as designed (180 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 180.0,
+    "pin": true,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "eye_pin__S1__s2",
+   "model": "SYNTH_qa4_eye_pin",
+   "setting": "S1",
+   "flags": [
+    "--preset",
+    "300"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 144.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 81.0,
+    "pin": false,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "eye_pin__S2__n",
+   "model": "SYNTH_qa4_eye_pin",
+   "setting": "S2",
+   "flags": [
+    "--preset",
+    "300-LFP"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 320.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "B-8 + row C: the hole takes a pin as designed (180 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 180.0,
+    "pin": true,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "eye_pin__S2__s2",
+   "model": "SYNTH_qa4_eye_pin",
+   "setting": "S2",
+   "flags": [
+    "--preset",
+    "300-LFP"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 144.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 81.0,
+    "pin": false,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "eye_pin__S3__n",
+   "model": "SYNTH_qa4_eye_pin",
+   "setting": "S3",
+   "flags": [
+    "--preset",
+    "300",
+    "--layer",
+    "2",
+    "--droplet",
+    "30",
+    "--crit",
+    "65"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 320.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "B-8 + row C: the hole takes a pin as designed (180 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 180.0,
+    "pin": true,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "eye_pin__S3__s2",
+   "model": "SYNTH_qa4_eye_pin",
+   "setting": "S3",
+   "flags": [
+    "--preset",
+    "300",
+    "--layer",
+    "2",
+    "--droplet",
+    "30",
+    "--crit",
+    "65"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 144.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 81.0,
+    "pin": false,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "eye_tight__S1__n",
+   "model": "SYNTH_qa4_eye_tight",
+   "setting": "S1",
+   "flags": [
+    "--preset",
+    "300"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 275.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 86.0,
+    "pin": false,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "Solid body: 2 STL shells for 1 body"
+   }
+  },
+  {
+   "id": "eye_tight__S1__s2",
+   "model": "SYNTH_qa4_eye_tight",
+   "setting": "S1",
+   "flags": [
+    "--preset",
+    "300"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 316.2,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "B-8 + row C: the hole takes a pin as designed (98.9 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 98.9,
+    "pin": true,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "eye_tight__S2__n",
+   "model": "SYNTH_qa4_eye_tight",
+   "setting": "S2",
+   "flags": [
+    "--preset",
+    "300-LFP"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 275.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 86.0,
+    "pin": false,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "eye_tight__S2__s2",
+   "model": "SYNTH_qa4_eye_tight",
+   "setting": "S2",
+   "flags": [
+    "--preset",
+    "300-LFP"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 316.2,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "B-8 + row C: the hole takes a pin as designed (98.9 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 98.9,
+    "pin": true,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "timeout at 1,200 s"
+   }
+  },
+  {
+   "id": "eye_tight__S3__n",
+   "model": "SYNTH_qa4_eye_tight",
+   "setting": "S3",
+   "flags": [
+    "--preset",
+    "300",
+    "--layer",
+    "2",
+    "--droplet",
+    "30",
+    "--crit",
+    "65"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 275.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 86.0,
+    "pin": false,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "eye_tight__S3__s2",
+   "model": "SYNTH_qa4_eye_tight",
+   "setting": "S3",
+   "flags": [
+    "--preset",
+    "300",
+    "--layer",
+    "2",
+    "--droplet",
+    "30",
+    "--crit",
+    "65"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 316.2,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "B-8 + row C: the hole takes a pin as designed (98.9 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 98.9,
+    "pin": true,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "dovetail__S1__n",
+   "model": "SYNTH_qa4_dovetail",
+   "setting": "S1",
+   "flags": [
+    "--preset",
+    "300"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "separate",
+    "parts": 2,
+    "height_um": 341.7,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "held by nothing (or only hooked): one design, Separate parts, no Solid body"
+    ],
+    "designs_named": [
+     "Separate parts"
+    ],
+    "jointed_bodies": null,
+    "design_bodies": 2
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "dovetail__S1__s2",
+   "model": "SYNTH_qa4_dovetail",
+   "setting": "S1",
+   "flags": [
+    "--preset",
+    "300"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "separate",
+    "parts": 2,
+    "height_um": 1196.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "held by nothing (or only hooked): one design, Separate parts, no Solid body"
+    ],
+    "designs_named": [
+     "Separate parts"
+    ],
+    "jointed_bodies": null,
+    "design_bodies": 2
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "dovetail__S2__n",
+   "model": "SYNTH_qa4_dovetail",
+   "setting": "S2",
+   "flags": [
+    "--preset",
+    "300-LFP"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "separate",
+    "parts": 2,
+    "height_um": 341.7,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "held by nothing (or only hooked): one design, Separate parts, no Solid body"
+    ],
+    "designs_named": [
+     "Separate parts"
+    ],
+    "jointed_bodies": null,
+    "design_bodies": 2
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "dovetail__S2__s2",
+   "model": "SYNTH_qa4_dovetail",
+   "setting": "S2",
+   "flags": [
+    "--preset",
+    "300-LFP"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "separate",
+    "parts": 2,
+    "height_um": 1196.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "held by nothing (or only hooked): one design, Separate parts, no Solid body"
+    ],
+    "designs_named": [
+     "Separate parts"
+    ],
+    "jointed_bodies": null,
+    "design_bodies": 2
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "dovetail__S3__n",
+   "model": "SYNTH_qa4_dovetail",
+   "setting": "S3",
+   "flags": [
+    "--preset",
+    "300",
+    "--layer",
+    "2",
+    "--droplet",
+    "30",
+    "--crit",
+    "65"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "separate",
+    "parts": 2,
+    "height_um": 341.7,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "held by nothing (or only hooked): one design, Separate parts, no Solid body"
+    ],
+    "designs_named": [
+     "Separate parts"
+    ],
+    "jointed_bodies": null,
+    "design_bodies": 2
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "dovetail__S3__s2",
+   "model": "SYNTH_qa4_dovetail",
+   "setting": "S3",
+   "flags": [
+    "--preset",
+    "300",
+    "--layer",
+    "2",
+    "--droplet",
+    "30",
+    "--crit",
+    "65"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "separate",
+    "parts": 2,
+    "height_um": 1196.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "held by nothing (or only hooked): one design, Separate parts, no Solid body"
+    ],
+    "designs_named": [
+     "Separate parts"
+    ],
+    "jointed_bodies": null,
+    "design_bodies": 2
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "Separate parts: 4 STL shells for 2 bodies"
+   }
+  },
+  {
+   "id": "trapped__S1__n",
+   "model": "SYNTH_qa4_trapped",
+   "setting": "S1",
+   "flags": [
+    "--preset",
+    "300"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 300.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "the hole is a horizontal bore: no round pin; the link says what it is instead"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 100.0,
+    "pin": false,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "no design (held pair not seen as two bodies)"
+   }
+  },
+  {
+   "id": "trapped__S1__s2",
+   "model": "SYNTH_qa4_trapped",
+   "setting": "S1",
+   "flags": [
+    "--preset",
+    "300"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 780.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "the hole is a horizontal bore: no round pin; the link says what it is instead"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 260.0,
+    "pin": false,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "Hollow support designs, one shell: the locked dumbbell fused to its post"
+   }
+  },
+  {
+   "id": "trapped__S2__n",
+   "model": "SYNTH_qa4_trapped",
+   "setting": "S2",
+   "flags": [
+    "--preset",
+    "300-LFP"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 300.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "the hole is a horizontal bore: no round pin; the link says what it is instead"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 100.0,
+    "pin": false,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "no design (held pair not seen as two bodies)"
+   }
+  },
+  {
+   "id": "trapped__S2__s2",
+   "model": "SYNTH_qa4_trapped",
+   "setting": "S2",
+   "flags": [
+    "--preset",
+    "300-LFP"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 780.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "the hole is a horizontal bore: no round pin; the link says what it is instead"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 260.0,
+    "pin": false,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "no design (held pair not seen as two bodies)"
+   }
+  },
+  {
+   "id": "trapped__S3__n",
+   "model": "SYNTH_qa4_trapped",
+   "setting": "S3",
+   "flags": [
+    "--preset",
+    "300",
+    "--layer",
+    "2",
+    "--droplet",
+    "30",
+    "--crit",
+    "65"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 300.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "the hole is a horizontal bore: no round pin; the link says what it is instead"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 100.0,
+    "pin": false,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "no design (held pair not seen as two bodies)"
+   }
+  },
+  {
+   "id": "trapped__S3__s2",
+   "model": "SYNTH_qa4_trapped",
+   "setting": "S3",
+   "flags": [
+    "--preset",
+    "300",
+    "--layer",
+    "2",
+    "--droplet",
+    "30",
+    "--crit",
+    "65"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 780.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "the hole is a horizontal bore: no round pin; the link says what it is instead"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 260.0,
+    "pin": false,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "no design (held pair not seen as two bodies)"
+   }
+  },
+  {
+   "id": "hook__S1__n",
+   "model": "SYNTH_qa4_hook",
+   "setting": "S1",
+   "flags": [
+    "--preset",
+    "300"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "separate",
+    "parts": 2,
+    "height_um": 240.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "held by nothing (or only hooked): one design, Separate parts, no Solid body"
+    ],
+    "designs_named": [
+     "Separate parts"
+    ],
+    "jointed_bodies": null,
+    "design_bodies": 2
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "hook__S1__s2",
+   "model": "SYNTH_qa4_hook",
+   "setting": "S1",
+   "flags": [
+    "--preset",
+    "300"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "separate",
+    "parts": 2,
+    "height_um": 768.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "held by nothing (or only hooked): one design, Separate parts, no Solid body"
+    ],
+    "designs_named": [
+     "Separate parts"
+    ],
+    "jointed_bodies": null,
+    "design_bodies": 2
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "hook__S2__n",
+   "model": "SYNTH_qa4_hook",
+   "setting": "S2",
+   "flags": [
+    "--preset",
+    "300-LFP"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "separate",
+    "parts": 2,
+    "height_um": 240.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "held by nothing (or only hooked): one design, Separate parts, no Solid body"
+    ],
+    "designs_named": [
+     "Separate parts"
+    ],
+    "jointed_bodies": null,
+    "design_bodies": 2
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "hook__S2__s2",
+   "model": "SYNTH_qa4_hook",
+   "setting": "S2",
+   "flags": [
+    "--preset",
+    "300-LFP"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "separate",
+    "parts": 2,
+    "height_um": 768.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "held by nothing (or only hooked): one design, Separate parts, no Solid body"
+    ],
+    "designs_named": [
+     "Separate parts"
+    ],
+    "jointed_bodies": null,
+    "design_bodies": 2
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "hook__S3__n",
+   "model": "SYNTH_qa4_hook",
+   "setting": "S3",
+   "flags": [
+    "--preset",
+    "300",
+    "--layer",
+    "2",
+    "--droplet",
+    "30",
+    "--crit",
+    "65"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "separate",
+    "parts": 2,
+    "height_um": 240.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "held by nothing (or only hooked): one design, Separate parts, no Solid body"
+    ],
+    "designs_named": [
+     "Separate parts"
+    ],
+    "jointed_bodies": null,
+    "design_bodies": 2
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "hook__S3__s2",
+   "model": "SYNTH_qa4_hook",
+   "setting": "S3",
+   "flags": [
+    "--preset",
+    "300",
+    "--layer",
+    "2",
+    "--droplet",
+    "30",
+    "--crit",
+    "65"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "separate",
+    "parts": 2,
+    "height_um": 768.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "held by nothing (or only hooked): one design, Separate parts, no Solid body"
+    ],
+    "designs_named": [
+     "Separate parts"
+    ],
+    "jointed_bodies": null,
+    "design_bodies": 2
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "fused_pair__S1__n",
+   "model": "SYNTH_qa4_fused_pair",
+   "setting": "S1",
+   "flags": [
+    "--preset",
+    "300"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "separate",
+    "parts": 2,
+    "height_um": 180.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "held by nothing (or only hooked): one design, Separate parts, no Solid body"
+    ],
+    "designs_named": [
+     "Separate parts"
+    ],
+    "jointed_bodies": null,
+    "design_bodies": 2
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "fused_pair__S1__s2",
+   "model": "SYNTH_qa4_fused_pair",
+   "setting": "S1",
+   "flags": [
+    "--preset",
+    "300"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "separate",
+    "parts": 2,
+    "height_um": 468.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "held by nothing (or only hooked): one design, Separate parts, no Solid body"
+    ],
+    "designs_named": [
+     "Separate parts"
+    ],
+    "jointed_bodies": null,
+    "design_bodies": 2
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "fused_pair__S2__n",
+   "model": "SYNTH_qa4_fused_pair",
+   "setting": "S2",
+   "flags": [
+    "--preset",
+    "300-LFP"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "separate",
+    "parts": 2,
+    "height_um": 180.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "held by nothing (or only hooked): one design, Separate parts, no Solid body"
+    ],
+    "designs_named": [
+     "Separate parts"
+    ],
+    "jointed_bodies": null,
+    "design_bodies": 2
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "fused_pair__S2__s2",
+   "model": "SYNTH_qa4_fused_pair",
+   "setting": "S2",
+   "flags": [
+    "--preset",
+    "300-LFP"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "separate",
+    "parts": 2,
+    "height_um": 468.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "held by nothing (or only hooked): one design, Separate parts, no Solid body"
+    ],
+    "designs_named": [
+     "Separate parts"
+    ],
+    "jointed_bodies": null,
+    "design_bodies": 2
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "fused_pair__S3__n",
+   "model": "SYNTH_qa4_fused_pair",
+   "setting": "S3",
+   "flags": [
+    "--preset",
+    "300",
+    "--layer",
+    "2",
+    "--droplet",
+    "30",
+    "--crit",
+    "65"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "separate",
+    "parts": 2,
+    "height_um": 180.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "held by nothing (or only hooked): one design, Separate parts, no Solid body"
+    ],
+    "designs_named": [
+     "Separate parts"
+    ],
+    "jointed_bodies": null,
+    "design_bodies": 2
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "fused_pair__S3__s2",
+   "model": "SYNTH_qa4_fused_pair",
+   "setting": "S3",
+   "flags": [
+    "--preset",
+    "300",
+    "--layer",
+    "2",
+    "--droplet",
+    "30",
+    "--crit",
+    "65"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "separate",
+    "parts": 2,
+    "height_um": 468.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "held by nothing (or only hooked): one design, Separate parts, no Solid body"
+    ],
+    "designs_named": [
+     "Separate parts"
+    ],
+    "jointed_bodies": null,
+    "design_bodies": 2
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "three_unlike__S1__n",
+   "model": "SYNTH_qa4_three_unlike",
+   "setting": "S1",
+   "flags": [
+    "--preset",
+    "300"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "separate",
+    "parts": 3,
+    "height_um": 200.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "held by nothing (or only hooked): one design, Separate parts, no Solid body"
+    ],
+    "designs_named": [
+     "Separate parts"
+    ],
+    "jointed_bodies": null,
+    "design_bodies": 3
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "three_unlike__S1__s2",
+   "model": "SYNTH_qa4_three_unlike",
+   "setting": "S1",
+   "flags": [
+    "--preset",
+    "300"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "separate",
+    "parts": 3,
+    "height_um": 440.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "held by nothing (or only hooked): one design, Separate parts, no Solid body"
+    ],
+    "designs_named": [
+     "Separate parts"
+    ],
+    "jointed_bodies": null,
+    "design_bodies": 3
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "three_unlike__S2__n",
+   "model": "SYNTH_qa4_three_unlike",
+   "setting": "S2",
+   "flags": [
+    "--preset",
+    "300-LFP"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "separate",
+    "parts": 3,
+    "height_um": 200.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "held by nothing (or only hooked): one design, Separate parts, no Solid body"
+    ],
+    "designs_named": [
+     "Separate parts"
+    ],
+    "jointed_bodies": null,
+    "design_bodies": 3
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "three_unlike__S2__s2",
+   "model": "SYNTH_qa4_three_unlike",
+   "setting": "S2",
+   "flags": [
+    "--preset",
+    "300-LFP"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "separate",
+    "parts": 3,
+    "height_um": 440.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "held by nothing (or only hooked): one design, Separate parts, no Solid body"
+    ],
+    "designs_named": [
+     "Separate parts"
+    ],
+    "jointed_bodies": null,
+    "design_bodies": 3
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "three_unlike__S3__n",
+   "model": "SYNTH_qa4_three_unlike",
+   "setting": "S3",
+   "flags": [
+    "--preset",
+    "300",
+    "--layer",
+    "2",
+    "--droplet",
+    "30",
+    "--crit",
+    "65"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "separate",
+    "parts": 3,
+    "height_um": 200.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "held by nothing (or only hooked): one design, Separate parts, no Solid body"
+    ],
+    "designs_named": [
+     "Separate parts"
+    ],
+    "jointed_bodies": null,
+    "design_bodies": 3
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "three_unlike__S3__s2",
+   "model": "SYNTH_qa4_three_unlike",
+   "setting": "S3",
+   "flags": [
+    "--preset",
+    "300",
+    "--layer",
+    "2",
+    "--droplet",
+    "30",
+    "--crit",
+    "65"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "separate",
+    "parts": 3,
+    "height_um": 440.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "held by nothing (or only hooked): one design, Separate parts, no Solid body"
+    ],
+    "designs_named": [
+     "Separate parts"
+    ],
+    "jointed_bodies": null,
+    "design_bodies": 3
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "pattern__S1__n",
+   "model": "SYNTH_qa4_pattern",
+   "setting": "S1",
+   "flags": [
+    "--preset",
+    "300"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "pattern",
+    "parts": 9,
+    "height_um": 60.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "a static pattern / one body: never split, no Separate parts / Jointed / Solid body design"
+    ],
+    "designs_named": [],
+    "jointed_bodies": null
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "pattern__S1__s2",
+   "model": "SYNTH_qa4_pattern",
+   "setting": "S1",
+   "flags": [
+    "--preset",
+    "300"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "pattern",
+    "parts": 9,
+    "height_um": 96.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "a static pattern / one body: never split, no Separate parts / Jointed / Solid body design"
+    ],
+    "designs_named": [],
+    "jointed_bodies": null
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "pattern__S2__n",
+   "model": "SYNTH_qa4_pattern",
+   "setting": "S2",
+   "flags": [
+    "--preset",
+    "300-LFP"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "pattern",
+    "parts": 9,
+    "height_um": 60.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "a static pattern / one body: never split, no Separate parts / Jointed / Solid body design"
+    ],
+    "designs_named": [],
+    "jointed_bodies": null
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "pattern__S2__s2",
+   "model": "SYNTH_qa4_pattern",
+   "setting": "S2",
+   "flags": [
+    "--preset",
+    "300-LFP"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "pattern",
+    "parts": 9,
+    "height_um": 96.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "a static pattern / one body: never split, no Separate parts / Jointed / Solid body design"
+    ],
+    "designs_named": [],
+    "jointed_bodies": null
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "pattern__S3__n",
+   "model": "SYNTH_qa4_pattern",
+   "setting": "S3",
+   "flags": [
+    "--preset",
+    "300",
+    "--layer",
+    "2",
+    "--droplet",
+    "30",
+    "--crit",
+    "65"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "pattern",
+    "parts": 9,
+    "height_um": 60.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "a static pattern / one body: never split, no Separate parts / Jointed / Solid body design"
+    ],
+    "designs_named": [],
+    "jointed_bodies": null
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "pattern__S3__s2",
+   "model": "SYNTH_qa4_pattern",
+   "setting": "S3",
+   "flags": [
+    "--preset",
+    "300",
+    "--layer",
+    "2",
+    "--droplet",
+    "30",
+    "--crit",
+    "65"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "pattern",
+    "parts": 9,
+    "height_um": 96.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "a static pattern / one body: never split, no Separate parts / Jointed / Solid body design"
+    ],
+    "designs_named": [],
+    "jointed_bodies": null
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "slot_body__S1__n",
+   "model": "SYNTH_qa4_slot_body",
+   "setting": "S1",
+   "flags": [
+    "--preset",
+    "300"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "one_body",
+    "parts": 1,
+    "height_um": 160.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "a static pattern / one body: never split, no Separate parts / Jointed / Solid body design"
+    ],
+    "designs_named": [],
+    "jointed_bodies": null
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "slot_body__S1__s2",
+   "model": "SYNTH_qa4_slot_body",
+   "setting": "S1",
+   "flags": [
+    "--preset",
+    "300"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "one_body",
+    "parts": 1,
+    "height_um": 352.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "a static pattern / one body: never split, no Separate parts / Jointed / Solid body design"
+    ],
+    "designs_named": [],
+    "jointed_bodies": null
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "slot_body__S2__n",
+   "model": "SYNTH_qa4_slot_body",
+   "setting": "S2",
+   "flags": [
+    "--preset",
+    "300-LFP"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "one_body",
+    "parts": 1,
+    "height_um": 160.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "a static pattern / one body: never split, no Separate parts / Jointed / Solid body design"
+    ],
+    "designs_named": [],
+    "jointed_bodies": null
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "slot_body__S2__s2",
+   "model": "SYNTH_qa4_slot_body",
+   "setting": "S2",
+   "flags": [
+    "--preset",
+    "300-LFP"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "one_body",
+    "parts": 1,
+    "height_um": 352.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "a static pattern / one body: never split, no Separate parts / Jointed / Solid body design"
+    ],
+    "designs_named": [],
+    "jointed_bodies": null
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "slot_body__S3__n",
+   "model": "SYNTH_qa4_slot_body",
+   "setting": "S3",
+   "flags": [
+    "--preset",
+    "300",
+    "--layer",
+    "2",
+    "--droplet",
+    "30",
+    "--crit",
+    "65"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "one_body",
+    "parts": 1,
+    "height_um": 160.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "a static pattern / one body: never split, no Separate parts / Jointed / Solid body design"
+    ],
+    "designs_named": [],
+    "jointed_bodies": null
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "slot_body__S3__s2",
+   "model": "SYNTH_qa4_slot_body",
+   "setting": "S3",
+   "flags": [
+    "--preset",
+    "300",
+    "--layer",
+    "2",
+    "--droplet",
+    "30",
+    "--crit",
+    "65"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "one_body",
+    "parts": 1,
+    "height_um": 352.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "a static pattern / one body: never split, no Separate parts / Jointed / Solid body design"
+    ],
+    "designs_named": [],
+    "jointed_bodies": null
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "rings_round__S1__n",
+   "model": "SYNTH_qa4_rings_round",
+   "setting": "S1",
+   "flags": [
+    "--preset",
+    "300"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 174.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 86.0,
+    "pin": false,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "no design (held pair not seen as two bodies); the repeat run the same"
+   }
+  },
+  {
+   "id": "rings_round__S1__s2",
+   "model": "SYNTH_qa4_rings_round",
+   "setting": "S1",
+   "flags": [
+    "--preset",
+    "300"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 200.1,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "B-8 + row C: the hole takes a pin as designed (98.9 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 98.9,
+    "pin": true,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "a pin fits (99 µm), none made, no reason"
+   }
+  },
+  {
+   "id": "rings_round__S2__n",
+   "model": "SYNTH_qa4_rings_round",
+   "setting": "S2",
+   "flags": [
+    "--preset",
+    "300-LFP"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 174.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 86.0,
+    "pin": false,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "no design (held pair not seen as two bodies)"
+   }
+  },
+  {
+   "id": "rings_round__S2__s2",
+   "model": "SYNTH_qa4_rings_round",
+   "setting": "S2",
+   "flags": [
+    "--preset",
+    "300-LFP"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 200.1,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "B-8 + row C: the hole takes a pin as designed (98.9 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 98.9,
+    "pin": true,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "a pin fits (99 µm), none made, no reason; a 27 µm slot for a 52 µm wire"
+   }
+  },
+  {
+   "id": "rings_round__S3__n",
+   "model": "SYNTH_qa4_rings_round",
+   "setting": "S3",
+   "flags": [
+    "--preset",
+    "300",
+    "--layer",
+    "2",
+    "--droplet",
+    "30",
+    "--crit",
+    "65"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 174.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 86.0,
+    "pin": false,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "no design (held pair not seen as two bodies)"
+   }
+  },
+  {
+   "id": "rings_round__S3__s2",
+   "model": "SYNTH_qa4_rings_round",
+   "setting": "S3",
+   "flags": [
+    "--preset",
+    "300",
+    "--layer",
+    "2",
+    "--droplet",
+    "30",
+    "--crit",
+    "65"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 200.1,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "B-8 + row C: the hole takes a pin as designed (98.9 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 98.9,
+    "pin": true,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "a pin fits (99 µm), none made, no reason"
+   }
+  },
+  {
+   "id": "rings_oval__S1__n",
+   "model": "SYNTH_qa4_rings_oval",
+   "setting": "S1",
+   "flags": [
+    "--preset",
+    "300"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 140.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 60.0,
+    "pin": false,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "rings_oval__S1__s2",
+   "model": "SYNTH_qa4_rings_oval",
+   "setting": "S1",
+   "flags": [
+    "--preset",
+    "300"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 224.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "B-8 + row C: the hole takes a pin as designed (96 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 96.0,
+    "pin": true,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "a pin fits (96 µm), none made, no reason; Solid body 8 shells"
+   }
+  },
+  {
+   "id": "rings_oval__S2__n",
+   "model": "SYNTH_qa4_rings_oval",
+   "setting": "S2",
+   "flags": [
+    "--preset",
+    "300-LFP"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 140.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 60.0,
+    "pin": false,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "rings_oval__S2__s2",
+   "model": "SYNTH_qa4_rings_oval",
+   "setting": "S2",
+   "flags": [
+    "--preset",
+    "300-LFP"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 224.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "B-8 + row C: the hole takes a pin as designed (96 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 96.0,
+    "pin": true,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "a pin fits (96 µm), none made, no reason"
+   }
+  },
+  {
+   "id": "rings_oval__S3__n",
+   "model": "SYNTH_qa4_rings_oval",
+   "setting": "S3",
+   "flags": [
+    "--preset",
+    "300",
+    "--layer",
+    "2",
+    "--droplet",
+    "30",
+    "--crit",
+    "65"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 140.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 60.0,
+    "pin": false,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "rings_oval__S3__s2",
+   "model": "SYNTH_qa4_rings_oval",
+   "setting": "S3",
+   "flags": [
+    "--preset",
+    "300",
+    "--layer",
+    "2",
+    "--droplet",
+    "30",
+    "--crit",
+    "65"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 224.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "B-8 + row C: the hole takes a pin as designed (96 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 96.0,
+    "pin": true,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "a pin fits (96 µm), none made, no reason; Solid body 4 shells"
+   }
+  },
+  {
+   "id": "chain4__S1__n",
+   "model": "SYNTH_qa4_chain4",
+   "setting": "S1",
+   "flags": [
+    "--preset",
+    "300"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 4,
+    "height_um": 150.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 4,
+    "hole_um": 70.0,
+    "pin": false,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "no design (held pair not seen as two bodies)"
+   }
+  },
+  {
+   "id": "chain4__S1__s2",
+   "model": "SYNTH_qa4_chain4",
+   "setting": "S1",
+   "flags": [
+    "--preset",
+    "300"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 4,
+    "height_um": 202.5,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "B-8 + row C: the hole takes a pin as designed (94.5 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 4,
+    "hole_um": 94.5,
+    "pin": true,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "pins fit (94.5 µm), none made, no reason; Solid body 4 shells"
+   }
+  },
+  {
+   "id": "chain4__S2__n",
+   "model": "SYNTH_qa4_chain4",
+   "setting": "S2",
+   "flags": [
+    "--preset",
+    "300-LFP"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 4,
+    "height_um": 150.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 4,
+    "hole_um": 70.0,
+    "pin": false,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "no design (held pair not seen as two bodies)"
+   }
+  },
+  {
+   "id": "chain4__S2__s2",
+   "model": "SYNTH_qa4_chain4",
+   "setting": "S2",
+   "flags": [
+    "--preset",
+    "300-LFP"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 4,
+    "height_um": 202.5,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "B-8 + row C: the hole takes a pin as designed (94.5 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 4,
+    "hole_um": 94.5,
+    "pin": true,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "pins fit (94.5 µm), none made, no reason; Solid body 3 shells"
+   }
+  },
+  {
+   "id": "chain4__S3__n",
+   "model": "SYNTH_qa4_chain4",
+   "setting": "S3",
+   "flags": [
+    "--preset",
+    "300",
+    "--layer",
+    "2",
+    "--droplet",
+    "30",
+    "--crit",
+    "65"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 4,
+    "height_um": 150.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 4,
+    "hole_um": 70.0,
+    "pin": false,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "no design (held pair not seen as two bodies)"
+   }
+  },
+  {
+   "id": "chain4__S3__s2",
+   "model": "SYNTH_qa4_chain4",
+   "setting": "S3",
+   "flags": [
+    "--preset",
+    "300",
+    "--layer",
+    "2",
+    "--droplet",
+    "30",
+    "--crit",
+    "65"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 4,
+    "height_um": 202.5,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "B-8 + row C: the hole takes a pin as designed (94.5 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 4,
+    "hole_um": 94.5,
+    "pin": true,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "pins fit (94.5 µm), none made, no reason; Solid body 5 shells"
+   }
+  },
+  {
+   "id": "held_hooked__S1__n",
+   "model": "SYNTH_qa4_held_hooked",
+   "setting": "S1",
+   "flags": [
+    "--preset",
+    "300"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 3,
+    "height_um": 370.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "B-8 + row C: the hole takes a pin as designed (180 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)",
+     "the cup is only hooked (lifts off): a separate part in the Jointed design"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 3,
+    "hole_um": 180.0,
+    "pin": true,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "Jointed: 20 STL shells for 3 bodies; Solid body 2 for 1"
+   }
+  },
+  {
+   "id": "held_hooked__S1__s2",
+   "model": "SYNTH_qa4_held_hooked",
+   "setting": "S1",
+   "flags": [
+    "--preset",
+    "300"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 3,
+    "height_um": 166.5,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "the cup is only hooked (lifts off): a separate part in the Jointed design"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 3,
+    "hole_um": 81.0,
+    "pin": false,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "held_hooked__S2__n",
+   "model": "SYNTH_qa4_held_hooked",
+   "setting": "S2",
+   "flags": [
+    "--preset",
+    "300-LFP"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 3,
+    "height_um": 370.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "B-8 + row C: the hole takes a pin as designed (180 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)",
+     "the cup is only hooked (lifts off): a separate part in the Jointed design"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 3,
+    "hole_um": 180.0,
+    "pin": true,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "Jointed: 5 STL shells for 3 bodies"
+   }
+  },
+  {
+   "id": "held_hooked__S2__s2",
+   "model": "SYNTH_qa4_held_hooked",
+   "setting": "S2",
+   "flags": [
+    "--preset",
+    "300-LFP"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 3,
+    "height_um": 166.5,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "the cup is only hooked (lifts off): a separate part in the Jointed design"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 3,
+    "hole_um": 81.0,
+    "pin": false,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": false,
+    "seen": "agreed"
+   }
+  },
+  {
+   "id": "held_hooked__S3__n",
+   "model": "SYNTH_qa4_held_hooked",
+   "setting": "S3",
+   "flags": [
+    "--preset",
+    "300",
+    "--layer",
+    "2",
+    "--droplet",
+    "30",
+    "--crit",
+    "65"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 3,
+    "height_um": 370.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "B-8 + row C: the hole takes a pin as designed (180 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)",
+     "the cup is only hooked (lifts off): a separate part in the Jointed design"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 3,
+    "hole_um": 180.0,
+    "pin": true,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "Jointed: 5 STL shells for 3 bodies; Solid body 2 for 1"
+   }
+  },
+  {
+   "id": "held_hooked__S3__s2",
+   "model": "SYNTH_qa4_held_hooked",
+   "setting": "S3",
+   "flags": [
+    "--preset",
+    "300",
+    "--layer",
+    "2",
+    "--droplet",
+    "30",
+    "--crit",
+    "65"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 3,
+    "height_um": 166.5,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "the cup is only hooked (lifts off): a separate part in the Jointed design"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 3,
+    "hole_um": 81.0,
+    "pin": false,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "Jointed: 4 STL shells for 3 bodies; Solid body 2 for 1"
+   }
+  },
+  {
+   "id": "keyring_body__S1__n",
+   "model": "SYNTH_qa4_keyring_body",
+   "setting": "S1",
+   "flags": [
+    "--preset",
+    "300"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 273.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 80.0,
+    "pin": false,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "Solid body: 2 STL shells for 1 body"
+   }
+  },
+  {
+   "id": "keyring_body__S1__s2",
+   "model": "SYNTH_qa4_keyring_body",
+   "setting": "S1",
+   "flags": [
+    "--preset",
+    "300"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 327.6,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "B-8 + row C: the hole takes a pin as designed (96 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 96.0,
+    "pin": true,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "a pin fits (96 µm), none made, no reason; Solid body 3 shells"
+   }
+  },
+  {
+   "id": "keyring_body__S2__n",
+   "model": "SYNTH_qa4_keyring_body",
+   "setting": "S2",
+   "flags": [
+    "--preset",
+    "300-LFP"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 273.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 80.0,
+    "pin": false,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "Solid body: 2 STL shells for 1 body"
+   }
+  },
+  {
+   "id": "keyring_body__S2__s2",
+   "model": "SYNTH_qa4_keyring_body",
+   "setting": "S2",
+   "flags": [
+    "--preset",
+    "300-LFP"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 327.6,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "B-8 + row C: the hole takes a pin as designed (96 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 96.0,
+    "pin": true,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "Solid body: 2 STL shells for 1 body"
+   }
+  },
+  {
+   "id": "keyring_body__S3__n",
+   "model": "SYNTH_qa4_keyring_body",
+   "setting": "S3",
+   "flags": [
+    "--preset",
+    "300",
+    "--layer",
+    "2",
+    "--droplet",
+    "30",
+    "--crit",
+    "65"
+   ],
+   "size": "n",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 273.0,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 80.0,
+    "pin": false,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "Solid body: 2 STL shells for 1 body"
+   }
+  },
+  {
+   "id": "keyring_body__S3__s2",
+   "model": "SYNTH_qa4_keyring_body",
+   "setting": "S3",
+   "flags": [
+    "--preset",
+    "300",
+    "--layer",
+    "2",
+    "--droplet",
+    "30",
+    "--crit",
+    "65"
+   ],
+   "size": "s2",
+   "predicted": {
+    "kind": "articulated",
+    "parts": 2,
+    "height_um": 327.6,
+    "every_design": {
+     "fail_layers": 0,
+     "stl_shells_equal_bodies": true
+    },
+    "basis": [
+     "rules card B (Jointed + Solid body), B-7 (parts made = parts found)",
+     "row P (process rule): a Jointed design whose links are all loose is named for what it is ('Loose parts · N, no joint'); it stands in for the Jointed one",
+     "FOLLOWUPS row A (bodies counted wherever the planes fall: a design at native size)",
+     "row E (one STL shell per body)",
+     "B-8 + row C: the hole takes a pin as designed (96 ≥ 90 µm): a pin, or each link without one says why (and points to no design that is not offered)"
+    ],
+    "designs_named": [
+     "Jointed",
+     "Solid body"
+    ],
+    "all_loose_named": "Loose parts",
+    "jointed_bodies": 2,
+    "hole_um": 96.0,
+    "pin": true,
+    "slotted_gap_at_least_wire_plus_fit": true
+   },
+   "wave4": {
+    "missed": true,
+    "seen": "Solid body: 2 STL shells for 1 body"
+   }
+  }
+ ]
+}

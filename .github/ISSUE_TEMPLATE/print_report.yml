@@ -1,0 +1,45 @@
+name: Print report
+description: Share physical AJ300 / AutoCAD / VMTools print results compared against Tartnik predictions.
+title: "[Print Report]: "
+labels: ["print-report"]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Real print feedback helps calibrate and validate Tartnik's rules. Only attach images or
+        `.lsp` files that you have permission to share publicly.
+  - type: input
+    id: version
+    attributes:
+      label: Tartnik version & preset / parameters
+      placeholder: "1.8.3 | 300 um nozzle, droplet 30 um, layer 2 um, crit 40 deg"
+    validations:
+      required: true
+  - type: input
+    id: ink
+    attributes:
+      label: Material / ink class (no proprietary formulation details needed)
+      placeholder: "e.g., LFP cathode ink, Ag nanoparticle ink, polymer"
+    validations:
+      required: true
+  - type: textarea
+    id: predicted
+    attributes:
+      label: What Tartnik predicted
+      description: Predicted features, overhang/lean/clearance flags, and estimated build height or print time.
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: What actually printed (AutoCAD / VMTools / AJ300)
+      description: Did AutoCAD/VMTools feature counts match? Which features stood, slumped, or merged?
+    validations:
+      required: true
+  - type: checkboxes
+    id: consent
+    attributes:
+      label: Public sharing check
+      options:
+        - label: Any attached images or files are cleared for public display on GitHub.
+          required: true

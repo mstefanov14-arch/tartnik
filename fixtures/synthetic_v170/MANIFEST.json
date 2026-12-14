@@ -1,0 +1,2656 @@
+{
+  "is_synthetic": true,
+  "note": "SYNTHETIC TEST FIXTURES for ajslice tests — not prints, not measurements, never data",
+  "generator": "fixtures/make_links_v170.py",
+  "units": "mm",
+  "_doc": "SYNTHETIC TEST FIXTURES for v1.7 (work-package): the procedural link family of fixtures/make_links_v170.py for kit/joint_scorecard.py. Drawn at µm scale; slice at the model's own height (native_height_um) or a multiple of it. Not data, never a print. Every measured_ours value is computed from the mesh (ours).",
+  "sizes_x_native": [
+    0.75,
+    1.0,
+    1.5
+  ],
+  "expected_rule": "Per link, at size s (× the native height) and the profile: droplet d, line width L (line_width_um, else d · 55 / 30), fit f = joint_fit_um, else d / 2 (pins.pin_clearance_mm), cap = pins.CUT_MAX_SHARE. (1) The original holds neither part (hold 'none') → separate parts, not articulated (B-7 as process rule: 'Separate, not articulated'); so does an original that only hooks them (hold 'hooked': one way off, process rule: 'separate parts'). (2) Pin: the widest top-view hole of one part that the other reaches into is at least 2 · (d + f) across (inscribed, s · the mesh's), the knob (the other part inside the hole part's filled top view grown by f) is at most cap of that part, and no earlier link holds a pin in the same hole. The fit is judged as designed: the preset's estimate of the fit as printed (pins.fit_as_printed) warns and does not decide (process rule: 'As designed, warn if tight'). (3) Slotted loop (§2.3, after pins): a vertical and a horizontal loop; channel k = max(s · wire, L) + 2 f; the vertical loop at least k + 2 L wide where it is cut (or it may grow to that, reading 3 [VERIFY]); the horizontal loop's hole at least max(s · arm, L) + 2 f across; one channel per vertical loop. (3b) v1.7 work-package: not where the horizontal loop's part already holds a pin of an earlier link, and not where its contour does not reach the plate as its part prints apart (rests_on_plate false: reading 4, a case for maintainer). (4) Otherwise loose, with the smallest size s at which (2) or (3) holds. Not expected yet at 1.6.0: slotted loops (work-package), 'separate, not articulated' (work-package item 8), one pin per hole (work-package item 7).",
+  "files": {
+    "SYNTH_v170_kr_base.stl": {
+      "is_synthetic": true,
+      "construction": "keyring pair: V 240 × 300 µm (posts 60 µm, wire 40 µm thick) threaded with H 400 µm long (wire 60 × 60 µm, hole 88 µm across), 20 µm clear; bodies 300 × 300 µm on arms",
+      "steps": "base",
+      "hold": "locked",
+      "params": {
+        "w_v": 60.0,
+        "t_v": 40.0,
+        "W_v": 240.0,
+        "H_v": 300.0,
+        "w_h": 60.0,
+        "t_h": 60.0,
+        "hh": 88.0,
+        "L_h": 400.0,
+        "c": 20.0,
+        "tilt": 0.0,
+        "hooked": false,
+        "bodies": true,
+        "apart_um": null
+      },
+      "generator": "fixtures/make_links_v170.py",
+      "native_height_um": 300.0,
+      "parts": 2,
+      "part_volumes_um3": [
+        21455799.0,
+        23191801.0
+      ],
+      "part_centroids_um": [
+        [
+          -177.2,
+          0.0,
+          119.1
+        ],
+        [
+          601.9,
+          -0.0,
+          122.1
+        ]
+      ],
+      "links": [
+        {
+          "parts": [
+            1,
+            2
+          ],
+          "hold": "locked",
+          "vertical": {
+            "part": 1,
+            "width_at_cut_um": 240.0,
+            "arm_um": 40.0
+          },
+          "horizontal": {
+            "part": 2,
+            "hole_across_um": 88.0,
+            "wire_um": 60.0,
+            "rests_on_plate": false
+          },
+          "shares_hole_with": null
+        }
+      ],
+      "measured_ours": {
+        "closest": [
+          {
+            "parts": [
+              1,
+              2
+            ],
+            "closest_um": 20.0
+          }
+        ],
+        "top_view_holes": [
+          {
+            "C": 2,
+            "P": 1,
+            "inscribed_diameter_um": 88.0,
+            "area_um2": 24640.0
+          }
+        ],
+        "h_wire_runs_um": [
+          60.0,
+          60.0
+        ],
+        "h_hole_across_um": 88.0,
+        "h_end_bar_um": 60.0,
+        "v_post_runs_um": [
+          60.0,
+          60.0
+        ],
+        "v_outer_width_um": 240.0,
+        "v_hole_across_um": 120.0,
+        "v_wire_thickness_um": 40.0
+      },
+      "stated": {
+        "h_hole_across_um": 88.0,
+        "h_wire_runs_um": [
+          60.0,
+          60.0
+        ],
+        "h_end_bar_um": 60.0,
+        "v_outer_width_um": 240.0,
+        "v_hole_across_um": 120.0,
+        "v_post_runs_um": [
+          60.0,
+          60.0
+        ],
+        "v_wire_thickness_um": 40.0
+      },
+      "parts_overlap_um3": 0.0,
+      "expected": "per link: pin, else slotted loop, else loose — formulas in the manifest's expected_rule",
+      "extents_mm": [
+        1.38,
+        0.3,
+        0.3
+      ],
+      "faces": 132,
+      "watertight": true,
+      "bodies": 2,
+      "sha256": "70e48fcf16c967e80826fd82414ee4c5a7b3092fa46c0a93b3c19f3fc74dc382"
+    },
+    "SYNTH_v170_kr_hole60.stl": {
+      "is_synthetic": true,
+      "construction": "keyring pair: V 240 × 300 µm (posts 60 µm, wire 20 µm thick) threaded with H 400 µm long (wire 60 × 60 µm, hole 60 µm across), 20 µm clear; bodies 300 × 300 µm on arms",
+      "steps": "H's hole across",
+      "hold": "locked",
+      "params": {
+        "w_v": 60.0,
+        "t_v": 20.0,
+        "W_v": 240.0,
+        "H_v": 300.0,
+        "w_h": 60.0,
+        "t_h": 60.0,
+        "hh": 60.0,
+        "L_h": 400.0,
+        "c": 20.0,
+        "tilt": 0.0,
+        "hooked": false,
+        "bodies": true,
+        "apart_um": null
+      },
+      "generator": "fixtures/make_links_v170.py",
+      "native_height_um": 300.0,
+      "parts": 2,
+      "part_volumes_um3": [
+        20209399.0,
+        22990201.0
+      ],
+      "part_centroids_um": [
+        [
+          -194.5,
+          0.0,
+          117.2
+        ],
+        [
+          608.2,
+          -0.0,
+          121.6
+        ]
+      ],
+      "links": [
+        {
+          "parts": [
+            1,
+            2
+          ],
+          "hold": "locked",
+          "vertical": {
+            "part": 1,
+            "width_at_cut_um": 240.0,
+            "arm_um": 20.0
+          },
+          "horizontal": {
+            "part": 2,
+            "hole_across_um": 60.0,
+            "wire_um": 60.0,
+            "rests_on_plate": false
+          },
+          "shares_hole_with": null
+        }
+      ],
+      "measured_ours": {
+        "closest": [
+          {
+            "parts": [
+              1,
+              2
+            ],
+            "closest_um": 20.0
+          }
+        ],
+        "top_view_holes": [
+          {
+            "C": 2,
+            "P": 1,
+            "inscribed_diameter_um": 60.0,
+            "area_um2": 16800.0
+          }
+        ],
+        "h_wire_runs_um": [
+          60.0,
+          60.0
+        ],
+        "h_hole_across_um": 60.0,
+        "h_end_bar_um": 60.0,
+        "v_post_runs_um": [
+          60.0,
+          60.0
+        ],
+        "v_outer_width_um": 240.0,
+        "v_hole_across_um": 120.0,
+        "v_wire_thickness_um": 20.0
+      },
+      "stated": {
+        "h_hole_across_um": 60.0,
+        "h_wire_runs_um": [
+          60.0,
+          60.0
+        ],
+        "h_end_bar_um": 60.0,
+        "v_outer_width_um": 240.0,
+        "v_hole_across_um": 120.0,
+        "v_post_runs_um": [
+          60.0,
+          60.0
+        ],
+        "v_wire_thickness_um": 20.0
+      },
+      "parts_overlap_um3": 0.0,
+      "expected": "per link: pin, else slotted loop, else loose — formulas in the manifest's expected_rule",
+      "extents_mm": [
+        1.38,
+        0.3,
+        0.3
+      ],
+      "faces": 132,
+      "watertight": true,
+      "bodies": 2,
+      "sha256": "1b2acd7e5b5af5a5c9f0a0fe0114392f169340c41585709bb3119cd0a6358f76"
+    },
+    "SYNTH_v170_kr_hole80.stl": {
+      "is_synthetic": true,
+      "construction": "keyring pair: V 240 × 300 µm (posts 60 µm, wire 40 µm thick) threaded with H 400 µm long (wire 60 × 60 µm, hole 80 µm across), 20 µm clear; bodies 300 × 300 µm on arms",
+      "steps": "H's hole across",
+      "hold": "locked",
+      "params": {
+        "w_v": 60.0,
+        "t_v": 40.0,
+        "W_v": 240.0,
+        "H_v": 300.0,
+        "w_h": 60.0,
+        "t_h": 60.0,
+        "hh": 80.0,
+        "L_h": 400.0,
+        "c": 20.0,
+        "tilt": 0.0,
+        "hooked": false,
+        "bodies": true,
+        "apart_um": null
+      },
+      "generator": "fixtures/make_links_v170.py",
+      "native_height_um": 300.0,
+      "parts": 2,
+      "part_volumes_um3": [
+        21455799.0,
+        23134201.0
+      ],
+      "part_centroids_um": [
+        [
+          -177.2,
+          0.0,
+          119.1
+        ],
+        [
+          603.6,
+          -0.0,
+          122.0
+        ]
+      ],
+      "links": [
+        {
+          "parts": [
+            1,
+            2
+          ],
+          "hold": "locked",
+          "vertical": {
+            "part": 1,
+            "width_at_cut_um": 240.0,
+            "arm_um": 40.0
+          },
+          "horizontal": {
+            "part": 2,
+            "hole_across_um": 80.0,
+            "wire_um": 60.0,
+            "rests_on_plate": false
+          },
+          "shares_hole_with": null
+        }
+      ],
+      "measured_ours": {
+        "closest": [
+          {
+            "parts": [
+              1,
+              2
+            ],
+            "closest_um": 20.0
+          }
+        ],
+        "top_view_holes": [
+          {
+            "C": 2,
+            "P": 1,
+            "inscribed_diameter_um": 80.0,
+            "area_um2": 22400.0
+          }
+        ],
+        "h_wire_runs_um": [
+          60.0,
+          60.0
+        ],
+        "h_hole_across_um": 80.0,
+        "h_end_bar_um": 60.0,
+        "v_post_runs_um": [
+          60.0,
+          60.0
+        ],
+        "v_outer_width_um": 240.0,
+        "v_hole_across_um": 120.0,
+        "v_wire_thickness_um": 40.0
+      },
+      "stated": {
+        "h_hole_across_um": 80.0,
+        "h_wire_runs_um": [
+          60.0,
+          60.0
+        ],
+        "h_end_bar_um": 60.0,
+        "v_outer_width_um": 240.0,
+        "v_hole_across_um": 120.0,
+        "v_post_runs_um": [
+          60.0,
+          60.0
+        ],
+        "v_wire_thickness_um": 40.0
+      },
+      "parts_overlap_um3": 0.0,
+      "expected": "per link: pin, else slotted loop, else loose — formulas in the manifest's expected_rule",
+      "extents_mm": [
+        1.38,
+        0.3,
+        0.3
+      ],
+      "faces": 132,
+      "watertight": true,
+      "bodies": 2,
+      "sha256": "03d50851d25587f3b6afba3c20cad7a7721bebc88796fc226af8ac0cf20cd827"
+    },
+    "SYNTH_v170_kr_hole95.stl": {
+      "is_synthetic": true,
+      "construction": "keyring pair: V 240 × 300 µm (posts 60 µm, wire 40 µm thick) threaded with H 400 µm long (wire 60 × 60 µm, hole 95 µm across), 20 µm clear; bodies 300 × 300 µm on arms",
+      "steps": "H's hole across",
+      "hold": "locked",
+      "params": {
+        "w_v": 60.0,
+        "t_v": 40.0,
+        "W_v": 240.0,
+        "H_v": 300.0,
+        "w_h": 60.0,
+        "t_h": 60.0,
+        "hh": 95.0,
+        "L_h": 400.0,
+        "c": 20.0,
+        "tilt": 0.0,
+        "hooked": false,
+        "bodies": true,
+        "apart_um": null
+      },
+      "generator": "fixtures/make_links_v170.py",
+      "native_height_um": 300.0,
+      "parts": 2,
+      "part_volumes_um3": [
+        21455799.0,
+        23242201.0
+      ],
+      "part_centroids_um": [
+        [
+          -177.2,
+          0.0,
+          119.1
+        ],
+        [
+          600.3,
+          -0.0,
+          122.3
+        ]
+      ],
+      "links": [
+        {
+          "parts": [
+            1,
+            2
+          ],
+          "hold": "locked",
+          "vertical": {
+            "part": 1,
+            "width_at_cut_um": 240.0,
+            "arm_um": 40.0
+          },
+          "horizontal": {
+            "part": 2,
+            "hole_across_um": 95.0,
+            "wire_um": 60.0,
+            "rests_on_plate": false
+          },
+          "shares_hole_with": null
+        }
+      ],
+      "measured_ours": {
+        "closest": [
+          {
+            "parts": [
+              1,
+              2
+            ],
+            "closest_um": 20.0
+          }
+        ],
+        "top_view_holes": [
+          {
+            "C": 2,
+            "P": 1,
+            "inscribed_diameter_um": 95.0,
+            "area_um2": 26600.0
+          }
+        ],
+        "h_wire_runs_um": [
+          60.0,
+          60.0
+        ],
+        "h_hole_across_um": 95.0,
+        "h_end_bar_um": 60.0,
+        "v_post_runs_um": [
+          60.0,
+          60.0
+        ],
+        "v_outer_width_um": 240.0,
+        "v_hole_across_um": 120.0,
+        "v_wire_thickness_um": 40.0
+      },
+      "stated": {
+        "h_hole_across_um": 95.0,
+        "h_wire_runs_um": [
+          60.0,
+          60.0
+        ],
+        "h_end_bar_um": 60.0,
+        "v_outer_width_um": 240.0,
+        "v_hole_across_um": 120.0,
+        "v_post_runs_um": [
+          60.0,
+          60.0
+        ],
+        "v_wire_thickness_um": 40.0
+      },
+      "parts_overlap_um3": 0.0,
+      "expected": "per link: pin, else slotted loop, else loose — formulas in the manifest's expected_rule",
+      "extents_mm": [
+        1.38,
+        0.3,
+        0.3
+      ],
+      "faces": 132,
+      "watertight": true,
+      "bodies": 2,
+      "sha256": "2c67d2613ce6bb6cf71e7f7535843341abee2bfa56d1a22abd2970e0336134a3"
+    },
+    "SYNTH_v170_kr_hole140.stl": {
+      "is_synthetic": true,
+      "construction": "keyring pair: V 240 × 300 µm (posts 60 µm, wire 40 µm thick) threaded with H 400 µm long (wire 60 × 60 µm, hole 140 µm across), 20 µm clear; bodies 300 × 300 µm on arms",
+      "steps": "H's hole across",
+      "hold": "locked",
+      "params": {
+        "w_v": 60.0,
+        "t_v": 40.0,
+        "W_v": 240.0,
+        "H_v": 300.0,
+        "w_h": 60.0,
+        "t_h": 60.0,
+        "hh": 140.0,
+        "L_h": 400.0,
+        "c": 20.0,
+        "tilt": 0.0,
+        "hooked": false,
+        "bodies": true,
+        "apart_um": null
+      },
+      "generator": "fixtures/make_links_v170.py",
+      "native_height_um": 300.0,
+      "parts": 2,
+      "part_volumes_um3": [
+        21455799.0,
+        23566201.0
+      ],
+      "part_centroids_um": [
+        [
+          -177.2,
+          0.0,
+          119.1
+        ],
+        [
+          590.8,
+          -0.0,
+          123.1
+        ]
+      ],
+      "links": [
+        {
+          "parts": [
+            1,
+            2
+          ],
+          "hold": "locked",
+          "vertical": {
+            "part": 1,
+            "width_at_cut_um": 240.0,
+            "arm_um": 40.0
+          },
+          "horizontal": {
+            "part": 2,
+            "hole_across_um": 140.0,
+            "wire_um": 60.0,
+            "rests_on_plate": false
+          },
+          "shares_hole_with": null
+        }
+      ],
+      "measured_ours": {
+        "closest": [
+          {
+            "parts": [
+              1,
+              2
+            ],
+            "closest_um": 20.0
+          }
+        ],
+        "top_view_holes": [
+          {
+            "C": 2,
+            "P": 1,
+            "inscribed_diameter_um": 140.0,
+            "area_um2": 39200.0
+          }
+        ],
+        "h_wire_runs_um": [
+          60.0,
+          60.0
+        ],
+        "h_hole_across_um": 140.0,
+        "h_end_bar_um": 60.0,
+        "v_post_runs_um": [
+          60.0,
+          60.0
+        ],
+        "v_outer_width_um": 240.0,
+        "v_hole_across_um": 120.0,
+        "v_wire_thickness_um": 40.0
+      },
+      "stated": {
+        "h_hole_across_um": 140.0,
+        "h_wire_runs_um": [
+          60.0,
+          60.0
+        ],
+        "h_end_bar_um": 60.0,
+        "v_outer_width_um": 240.0,
+        "v_hole_across_um": 120.0,
+        "v_post_runs_um": [
+          60.0,
+          60.0
+        ],
+        "v_wire_thickness_um": 40.0
+      },
+      "parts_overlap_um3": 0.0,
+      "expected": "per link: pin, else slotted loop, else loose — formulas in the manifest's expected_rule",
+      "extents_mm": [
+        1.38,
+        0.3,
+        0.3
+      ],
+      "faces": 132,
+      "watertight": true,
+      "bodies": 2,
+      "sha256": "d0f5099ceb2c9f109a3aaf008b1e1757a56bdcb65bfa6d0d5ca0b02b6fecec0d"
+    },
+    "SYNTH_v170_kr_wire40.stl": {
+      "is_synthetic": true,
+      "construction": "keyring pair: V 240 × 300 µm (posts 60 µm, wire 40 µm thick) threaded with H 400 µm long (wire 40 × 60 µm, hole 88 µm across), 20 µm clear; bodies 300 × 300 µm on arms",
+      "steps": "H's wire width",
+      "hold": "locked",
+      "params": {
+        "w_v": 60.0,
+        "t_v": 40.0,
+        "W_v": 240.0,
+        "H_v": 300.0,
+        "w_h": 40.0,
+        "t_h": 60.0,
+        "hh": 88.0,
+        "L_h": 400.0,
+        "c": 20.0,
+        "tilt": 0.0,
+        "hooked": false,
+        "bodies": true,
+        "apart_um": null
+      },
+      "generator": "fixtures/make_links_v170.py",
+      "native_height_um": 300.0,
+      "parts": 2,
+      "part_volumes_um3": [
+        21455799.0,
+        22020601.0
+      ],
+      "part_centroids_um": [
+        [
+          -177.2,
+          0.0,
+          119.1
+        ],
+        [
+          620.9,
+          -0.0,
+          120.5
+        ]
+      ],
+      "links": [
+        {
+          "parts": [
+            1,
+            2
+          ],
+          "hold": "locked",
+          "vertical": {
+            "part": 1,
+            "width_at_cut_um": 240.0,
+            "arm_um": 40.0
+          },
+          "horizontal": {
+            "part": 2,
+            "hole_across_um": 88.0,
+            "wire_um": 40.0,
+            "rests_on_plate": false
+          },
+          "shares_hole_with": null
+        }
+      ],
+      "measured_ours": {
+        "closest": [
+          {
+            "parts": [
+              1,
+              2
+            ],
+            "closest_um": 20.0
+          }
+        ],
+        "top_view_holes": [
+          {
+            "C": 2,
+            "P": 1,
+            "inscribed_diameter_um": 88.0,
+            "area_um2": 28160.0
+          }
+        ],
+        "h_wire_runs_um": [
+          40.0,
+          40.0
+        ],
+        "h_hole_across_um": 88.0,
+        "h_end_bar_um": 40.0,
+        "v_post_runs_um": [
+          60.0,
+          60.0
+        ],
+        "v_outer_width_um": 240.0,
+        "v_hole_across_um": 120.0,
+        "v_wire_thickness_um": 40.0
+      },
+      "stated": {
+        "h_hole_across_um": 88.0,
+        "h_wire_runs_um": [
+          40.0,
+          40.0
+        ],
+        "h_end_bar_um": 40.0,
+        "v_outer_width_um": 240.0,
+        "v_hole_across_um": 120.0,
+        "v_post_runs_um": [
+          60.0,
+          60.0
+        ],
+        "v_wire_thickness_um": 40.0
+      },
+      "parts_overlap_um3": 0.0,
+      "expected": "per link: pin, else slotted loop, else loose — formulas in the manifest's expected_rule",
+      "extents_mm": [
+        1.38,
+        0.3,
+        0.3
+      ],
+      "faces": 132,
+      "watertight": true,
+      "bodies": 2,
+      "sha256": "f10188d67ddde9a42584d5f8d885eb76a7b303bbaed507ed5f8222db55224c73"
+    },
+    "SYNTH_v170_kr_wire55.stl": {
+      "is_synthetic": true,
+      "construction": "keyring pair: V 240 × 300 µm (posts 60 µm, wire 40 µm thick) threaded with H 400 µm long (wire 55 × 60 µm, hole 88 µm across), 20 µm clear; bodies 300 × 300 µm on arms",
+      "steps": "H's wire width",
+      "hold": "locked",
+      "params": {
+        "w_v": 60.0,
+        "t_v": 40.0,
+        "W_v": 240.0,
+        "H_v": 300.0,
+        "w_h": 55.0,
+        "t_h": 60.0,
+        "hh": 88.0,
+        "L_h": 400.0,
+        "c": 20.0,
+        "tilt": 0.0,
+        "hooked": false,
+        "bodies": true,
+        "apart_um": null
+      },
+      "generator": "fixtures/make_links_v170.py",
+      "native_height_um": 300.0,
+      "parts": 2,
+      "part_volumes_um3": [
+        21455799.0,
+        22899001.0
+      ],
+      "part_centroids_um": [
+        [
+          -177.2,
+          0.0,
+          119.1
+        ],
+        [
+          606.4,
+          -0.0,
+          121.7
+        ]
+      ],
+      "links": [
+        {
+          "parts": [
+            1,
+            2
+          ],
+          "hold": "locked",
+          "vertical": {
+            "part": 1,
+            "width_at_cut_um": 240.0,
+            "arm_um": 40.0
+          },
+          "horizontal": {
+            "part": 2,
+            "hole_across_um": 88.0,
+            "wire_um": 55.0,
+            "rests_on_plate": false
+          },
+          "shares_hole_with": null
+        }
+      ],
+      "measured_ours": {
+        "closest": [
+          {
+            "parts": [
+              1,
+              2
+            ],
+            "closest_um": 20.0
+          }
+        ],
+        "top_view_holes": [
+          {
+            "C": 2,
+            "P": 1,
+            "inscribed_diameter_um": 88.0,
+            "area_um2": 25520.0
+          }
+        ],
+        "h_wire_runs_um": [
+          55.0,
+          55.0
+        ],
+        "h_hole_across_um": 88.0,
+        "h_end_bar_um": 55.0,
+        "v_post_runs_um": [
+          60.0,
+          60.0
+        ],
+        "v_outer_width_um": 240.0,
+        "v_hole_across_um": 120.0,
+        "v_wire_thickness_um": 40.0
+      },
+      "stated": {
+        "h_hole_across_um": 88.0,
+        "h_wire_runs_um": [
+          55.0,
+          55.0
+        ],
+        "h_end_bar_um": 55.0,
+        "v_outer_width_um": 240.0,
+        "v_hole_across_um": 120.0,
+        "v_post_runs_um": [
+          60.0,
+          60.0
+        ],
+        "v_wire_thickness_um": 40.0
+      },
+      "parts_overlap_um3": 0.0,
+      "expected": "per link: pin, else slotted loop, else loose — formulas in the manifest's expected_rule",
+      "extents_mm": [
+        1.38,
+        0.3,
+        0.3
+      ],
+      "faces": 132,
+      "watertight": true,
+      "bodies": 2,
+      "sha256": "dbf96cdc6e15e43f43ed452ca3f479d71852333985cbdc6512608c07b0605039"
+    },
+    "SYNTH_v170_kr_wire80.stl": {
+      "is_synthetic": true,
+      "construction": "keyring pair: V 240 × 300 µm (posts 60 µm, wire 40 µm thick) threaded with H 400 µm long (wire 80 × 60 µm, hole 88 µm across), 20 µm clear; bodies 300 × 300 µm on arms",
+      "steps": "H's wire width",
+      "hold": "locked",
+      "params": {
+        "w_v": 60.0,
+        "t_v": 40.0,
+        "W_v": 240.0,
+        "H_v": 300.0,
+        "w_h": 80.0,
+        "t_h": 60.0,
+        "hh": 88.0,
+        "L_h": 400.0,
+        "c": 20.0,
+        "tilt": 0.0,
+        "hooked": false,
+        "bodies": true,
+        "apart_um": null
+      },
+      "generator": "fixtures/make_links_v170.py",
+      "native_height_um": 300.0,
+      "parts": 2,
+      "part_volumes_um3": [
+        21455799.0,
+        24363001.0
+      ],
+      "part_centroids_um": [
+        [
+          -177.2,
+          0.0,
+          119.1
+        ],
+        [
+          584.9,
+          -0.0,
+          123.6
+        ]
+      ],
+      "links": [
+        {
+          "parts": [
+            1,
+            2
+          ],
+          "hold": "locked",
+          "vertical": {
+            "part": 1,
+            "width_at_cut_um": 240.0,
+            "arm_um": 40.0
+          },
+          "horizontal": {
+            "part": 2,
+            "hole_across_um": 88.0,
+            "wire_um": 80.0,
+            "rests_on_plate": false
+          },
+          "shares_hole_with": null
+        }
+      ],
+      "measured_ours": {
+        "closest": [
+          {
+            "parts": [
+              1,
+              2
+            ],
+            "closest_um": 20.0
+          }
+        ],
+        "top_view_holes": [
+          {
+            "C": 2,
+            "P": 1,
+            "inscribed_diameter_um": 88.0,
+            "area_um2": 21120.0
+          }
+        ],
+        "h_wire_runs_um": [
+          80.0,
+          80.0
+        ],
+        "h_hole_across_um": 88.0,
+        "h_end_bar_um": 80.0,
+        "v_post_runs_um": [
+          60.0,
+          60.0
+        ],
+        "v_outer_width_um": 240.0,
+        "v_hole_across_um": 120.0,
+        "v_wire_thickness_um": 40.0
+      },
+      "stated": {
+        "h_hole_across_um": 88.0,
+        "h_wire_runs_um": [
+          80.0,
+          80.0
+        ],
+        "h_end_bar_um": 80.0,
+        "v_outer_width_um": 240.0,
+        "v_hole_across_um": 120.0,
+        "v_post_runs_um": [
+          60.0,
+          60.0
+        ],
+        "v_wire_thickness_um": 40.0
+      },
+      "parts_overlap_um3": 0.0,
+      "expected": "per link: pin, else slotted loop, else loose — formulas in the manifest's expected_rule",
+      "extents_mm": [
+        1.38,
+        0.3,
+        0.3
+      ],
+      "faces": 130,
+      "watertight": true,
+      "bodies": 2,
+      "sha256": "3a5f4825654742cfb52b866b761089db7c5a31a7418fb049ace4b1868bb33b9b"
+    },
+    "SYNTH_v170_kr_vwidth160.stl": {
+      "is_synthetic": true,
+      "construction": "keyring pair: V 160 × 300 µm (posts 30 µm, wire 40 µm thick) threaded with H 400 µm long (wire 60 × 60 µm, hole 88 µm across), 20 µm clear; bodies 300 × 300 µm on arms",
+      "steps": "V's width where it is cut",
+      "hold": "locked",
+      "params": {
+        "w_v": 30.0,
+        "t_v": 40.0,
+        "W_v": 160.0,
+        "H_v": 300.0,
+        "w_h": 60.0,
+        "t_h": 60.0,
+        "hh": 88.0,
+        "L_h": 400.0,
+        "c": 20.0,
+        "tilt": 0.0,
+        "hooked": false,
+        "bodies": true,
+        "apart_um": null
+      },
+      "generator": "fixtures/make_links_v170.py",
+      "native_height_um": 300.0,
+      "parts": 2,
+      "part_volumes_um3": [
+        20399799.0,
+        23191801.0
+      ],
+      "part_centroids_um": [
+        [
+          -214.0,
+          0.0,
+          116.1
+        ],
+        [
+          571.9,
+          -0.0,
+          122.1
+        ]
+      ],
+      "links": [
+        {
+          "parts": [
+            1,
+            2
+          ],
+          "hold": "locked",
+          "vertical": {
+            "part": 1,
+            "width_at_cut_um": 160.0,
+            "arm_um": 40.0
+          },
+          "horizontal": {
+            "part": 2,
+            "hole_across_um": 88.0,
+            "wire_um": 60.0,
+            "rests_on_plate": false
+          },
+          "shares_hole_with": null
+        }
+      ],
+      "measured_ours": {
+        "closest": [
+          {
+            "parts": [
+              1,
+              2
+            ],
+            "closest_um": 20.0
+          }
+        ],
+        "top_view_holes": [
+          {
+            "C": 2,
+            "P": 1,
+            "inscribed_diameter_um": 88.0,
+            "area_um2": 24640.0
+          }
+        ],
+        "h_wire_runs_um": [
+          60.0,
+          60.0
+        ],
+        "h_hole_across_um": 88.0,
+        "h_end_bar_um": 60.0,
+        "v_post_runs_um": [
+          30.0,
+          30.0
+        ],
+        "v_outer_width_um": 160.0,
+        "v_hole_across_um": 100.0,
+        "v_wire_thickness_um": 40.0
+      },
+      "stated": {
+        "h_hole_across_um": 88.0,
+        "h_wire_runs_um": [
+          60.0,
+          60.0
+        ],
+        "h_end_bar_um": 60.0,
+        "v_outer_width_um": 160.0,
+        "v_hole_across_um": 100.0,
+        "v_post_runs_um": [
+          30.0,
+          30.0
+        ],
+        "v_wire_thickness_um": 40.0
+      },
+      "parts_overlap_um3": 0.0,
+      "expected": "per link: pin, else slotted loop, else loose — formulas in the manifest's expected_rule",
+      "extents_mm": [
+        1.35,
+        0.3,
+        0.3
+      ],
+      "faces": 132,
+      "watertight": true,
+      "bodies": 2,
+      "sha256": "bcf2d0e3c9744d2aab186fd08f3280f1a49569709d82ce009b09089dd90fd292"
+    },
+    "SYNTH_v170_kr_vwidth195.stl": {
+      "is_synthetic": true,
+      "construction": "keyring pair: V 195 × 300 µm (posts 47.5 µm, wire 40 µm thick) threaded with H 400 µm long (wire 60 × 60 µm, hole 88 µm across), 20 µm clear; bodies 300 × 300 µm on arms",
+      "steps": "V's width where it is cut",
+      "hold": "locked",
+      "params": {
+        "w_v": 47.5,
+        "t_v": 40.0,
+        "W_v": 195.0,
+        "H_v": 300.0,
+        "w_h": 60.0,
+        "t_h": 60.0,
+        "hh": 88.0,
+        "L_h": 400.0,
+        "c": 20.0,
+        "tilt": 0.0,
+        "hooked": false,
+        "bodies": true,
+        "apart_um": null
+      },
+      "generator": "fixtures/make_links_v170.py",
+      "native_height_um": 300.0,
+      "parts": 2,
+      "part_volumes_um3": [
+        20959799.0,
+        23191801.0
+      ],
+      "part_centroids_um": [
+        [
+          -196.3,
+          0.0,
+          117.7
+        ],
+        [
+          589.4,
+          -0.0,
+          122.1
+        ]
+      ],
+      "links": [
+        {
+          "parts": [
+            1,
+            2
+          ],
+          "hold": "locked",
+          "vertical": {
+            "part": 1,
+            "width_at_cut_um": 195.0,
+            "arm_um": 40.0
+          },
+          "horizontal": {
+            "part": 2,
+            "hole_across_um": 88.0,
+            "wire_um": 60.0,
+            "rests_on_plate": false
+          },
+          "shares_hole_with": null
+        }
+      ],
+      "measured_ours": {
+        "closest": [
+          {
+            "parts": [
+              1,
+              2
+            ],
+            "closest_um": 20.0
+          }
+        ],
+        "top_view_holes": [
+          {
+            "C": 2,
+            "P": 1,
+            "inscribed_diameter_um": 88.0,
+            "area_um2": 24640.0
+          }
+        ],
+        "h_wire_runs_um": [
+          60.0,
+          60.0
+        ],
+        "h_hole_across_um": 88.0,
+        "h_end_bar_um": 60.0,
+        "v_post_runs_um": [
+          47.5,
+          47.5
+        ],
+        "v_outer_width_um": 195.0,
+        "v_hole_across_um": 100.0,
+        "v_wire_thickness_um": 40.0
+      },
+      "stated": {
+        "h_hole_across_um": 88.0,
+        "h_wire_runs_um": [
+          60.0,
+          60.0
+        ],
+        "h_end_bar_um": 60.0,
+        "v_outer_width_um": 195.0,
+        "v_hole_across_um": 100.0,
+        "v_post_runs_um": [
+          47.5,
+          47.5
+        ],
+        "v_wire_thickness_um": 40.0
+      },
+      "parts_overlap_um3": 0.0,
+      "expected": "per link: pin, else slotted loop, else loose — formulas in the manifest's expected_rule",
+      "extents_mm": [
+        1.3675,
+        0.3,
+        0.3
+      ],
+      "faces": 132,
+      "watertight": true,
+      "bodies": 2,
+      "sha256": "6662b1a4c3d7df1718e82b8bc8167704a81f49a669a8fbbff30712aec7dec05e"
+    },
+    "SYNTH_v170_kr_vwidth300.stl": {
+      "is_synthetic": true,
+      "construction": "keyring pair: V 300 × 300 µm (posts 60 µm, wire 40 µm thick) threaded with H 400 µm long (wire 60 × 60 µm, hole 88 µm across), 20 µm clear; bodies 300 × 300 µm on arms",
+      "steps": "V's width where it is cut",
+      "hold": "locked",
+      "params": {
+        "w_v": 60.0,
+        "t_v": 40.0,
+        "W_v": 300.0,
+        "H_v": 300.0,
+        "w_h": 60.0,
+        "t_h": 60.0,
+        "hh": 88.0,
+        "L_h": 400.0,
+        "c": 20.0,
+        "tilt": 0.0,
+        "hooked": false,
+        "bodies": true,
+        "apart_um": null
+      },
+      "generator": "fixtures/make_links_v170.py",
+      "native_height_um": 300.0,
+      "parts": 2,
+      "part_volumes_um3": [
+        21743799.0,
+        23191801.0
+      ],
+      "part_centroids_um": [
+        [
+          -157.5,
+          0.0,
+          120.2
+        ],
+        [
+          601.9,
+          -0.0,
+          122.1
+        ]
+      ],
+      "links": [
+        {
+          "parts": [
+            1,
+            2
+          ],
+          "hold": "locked",
+          "vertical": {
+            "part": 1,
+            "width_at_cut_um": 300.0,
+            "arm_um": 40.0
+          },
+          "horizontal": {
+            "part": 2,
+            "hole_across_um": 88.0,
+            "wire_um": 60.0,
+            "rests_on_plate": false
+          },
+          "shares_hole_with": null
+        }
+      ],
+      "measured_ours": {
+        "closest": [
+          {
+            "parts": [
+              1,
+              2
+            ],
+            "closest_um": 20.0
+          }
+        ],
+        "top_view_holes": [
+          {
+            "C": 2,
+            "P": 1,
+            "inscribed_diameter_um": 88.0,
+            "area_um2": 24640.0
+          }
+        ],
+        "h_wire_runs_um": [
+          60.0,
+          60.0
+        ],
+        "h_hole_across_um": 88.0,
+        "h_end_bar_um": 60.0,
+        "v_post_runs_um": [
+          60.0,
+          60.0
+        ],
+        "v_outer_width_um": 300.0,
+        "v_hole_across_um": 180.0,
+        "v_wire_thickness_um": 40.0
+      },
+      "stated": {
+        "h_hole_across_um": 88.0,
+        "h_wire_runs_um": [
+          60.0,
+          60.0
+        ],
+        "h_end_bar_um": 60.0,
+        "v_outer_width_um": 300.0,
+        "v_hole_across_um": 180.0,
+        "v_post_runs_um": [
+          60.0,
+          60.0
+        ],
+        "v_wire_thickness_um": 40.0
+      },
+      "parts_overlap_um3": 0.0,
+      "expected": "per link: pin, else slotted loop, else loose — formulas in the manifest's expected_rule",
+      "extents_mm": [
+        1.38,
+        0.3,
+        0.3
+      ],
+      "faces": 132,
+      "watertight": true,
+      "bodies": 2,
+      "sha256": "24317f4c31118fd2fb34ac41e4305959cf04fb0bc3be7fadef40391334a1a7ad"
+    },
+    "SYNTH_v170_tilt20.stl": {
+      "is_synthetic": true,
+      "construction": "keyring pair: V 240 × 300 µm (posts 60 µm, wire 40 µm thick) threaded with H 400 µm long (wire 60 × 60 µm, hole 140 µm across), 20 µm clear; bodies 300 × 300 µm on arms, turned 20° about the link's axis",
+      "steps": "crossing angle",
+      "hold": "locked",
+      "params": {
+        "w_v": 60.0,
+        "t_v": 40.0,
+        "W_v": 240.0,
+        "H_v": 300.0,
+        "w_h": 60.0,
+        "t_h": 60.0,
+        "hh": 140.0,
+        "L_h": 400.0,
+        "c": 20.0,
+        "tilt": 20.0,
+        "hooked": false,
+        "bodies": true,
+        "apart_um": null
+      },
+      "generator": "fixtures/make_links_v170.py",
+      "native_height_um": 295.59,
+      "parts": 2,
+      "part_volumes_um3": [
+        21256624.0,
+        23367025.0
+      ],
+      "part_centroids_um": [
+        [
+          -176.7,
+          -0.0,
+          117.7
+        ],
+        [
+          590.1,
+          -0.0,
+          121.6
+        ]
+      ],
+      "links": [
+        {
+          "parts": [
+            1,
+            2
+          ],
+          "hold": "locked",
+          "vertical": {
+            "part": 1,
+            "width_at_cut_um": 240.0,
+            "arm_um": 40.0
+          },
+          "horizontal": {
+            "part": 2,
+            "hole_across_um": 140.0,
+            "wire_um": 60.0,
+            "rests_on_plate": false
+          },
+          "shares_hole_with": null
+        }
+      ],
+      "measured_ours": {
+        "closest": [
+          {
+            "parts": [
+              1,
+              2
+            ],
+            "closest_um": 20.0
+          }
+        ],
+        "top_view_holes": [
+          {
+            "C": 1,
+            "P": 2,
+            "inscribed_diameter_um": 23.98,
+            "area_um2": 2877.1
+          },
+          {
+            "C": 2,
+            "P": 1,
+            "inscribed_diameter_um": 111.04,
+            "area_um2": 31090.0
+          }
+        ]
+      },
+      "stated": {},
+      "parts_overlap_um3": 0.0,
+      "expected": "per link: pin, else slotted loop, else loose — formulas in the manifest's expected_rule",
+      "extents_mm": [
+        1.38,
+        0.3,
+        0.2956
+      ],
+      "faces": 132,
+      "watertight": true,
+      "bodies": 2,
+      "sha256": "ef9ea1883716494ded6d98a2512b579ed6a99f2c18413b4bb52d811d423cbd4a"
+    },
+    "SYNTH_v170_tilt45.stl": {
+      "is_synthetic": true,
+      "construction": "keyring pair: V 240 × 300 µm (posts 60 µm, wire 40 µm thick) threaded with H 400 µm long (wire 60 × 60 µm, hole 140 µm across), 20 µm clear; bodies 300 × 300 µm on arms, turned 45° about the link's axis",
+      "steps": "crossing angle",
+      "hold": "locked",
+      "params": {
+        "w_v": 60.0,
+        "t_v": 40.0,
+        "W_v": 240.0,
+        "H_v": 300.0,
+        "w_h": 60.0,
+        "t_h": 60.0,
+        "hh": 140.0,
+        "L_h": 400.0,
+        "c": 20.0,
+        "tilt": 45.0,
+        "hooked": false,
+        "bodies": true,
+        "apart_um": null
+      },
+      "generator": "fixtures/make_links_v170.py",
+      "native_height_um": 240.42,
+      "parts": 2,
+      "part_volumes_um3": [
+        18765595.0,
+        20875996.0
+      ],
+      "part_centroids_um": [
+        [
+          -169.9,
+          0.0,
+          100.1
+        ],
+        [
+          581.0,
+          -0.0,
+          102.8
+        ]
+      ],
+      "links": [
+        {
+          "parts": [
+            1,
+            2
+          ],
+          "hold": "locked",
+          "vertical": {
+            "part": 1,
+            "width_at_cut_um": 240.0,
+            "arm_um": 40.0
+          },
+          "horizontal": {
+            "part": 2,
+            "hole_across_um": 140.0,
+            "wire_um": 60.0,
+            "rests_on_plate": false
+          },
+          "shares_hole_with": null
+        }
+      ],
+      "measured_ours": {
+        "closest": [
+          {
+            "parts": [
+              1,
+              2
+            ],
+            "closest_um": 20.0
+          }
+        ],
+        "top_view_holes": [
+          {
+            "C": 1,
+            "P": 2,
+            "inscribed_diameter_um": 98.99,
+            "area_um2": 11879.4
+          },
+          {
+            "C": 2,
+            "P": 1,
+            "inscribed_diameter_um": 56.57,
+            "area_um2": 15839.2
+          }
+        ]
+      },
+      "stated": {},
+      "parts_overlap_um3": 0.0,
+      "expected": "per link: pin, else slotted loop, else loose — formulas in the manifest's expected_rule",
+      "extents_mm": [
+        1.38,
+        0.3,
+        0.2404
+      ],
+      "faces": 132,
+      "watertight": true,
+      "bodies": 2,
+      "sha256": "426e047337900bc69fa3590a6cdb1ad139103f9cd92051064648caf94783cf22"
+    },
+    "SYNTH_v170_tilt90.stl": {
+      "is_synthetic": true,
+      "construction": "keyring pair: V 240 × 300 µm (posts 60 µm, wire 40 µm thick) threaded with H 400 µm long (wire 60 × 60 µm, hole 140 µm across), 20 µm clear; bodies 300 × 300 µm on arms, turned 90° about the link's axis",
+      "steps": "crossing angle",
+      "hold": "locked",
+      "params": {
+        "w_v": 60.0,
+        "t_v": 40.0,
+        "W_v": 240.0,
+        "H_v": 300.0,
+        "w_h": 60.0,
+        "t_h": 60.0,
+        "hh": 140.0,
+        "L_h": 400.0,
+        "c": 20.0,
+        "tilt": 90.0,
+        "hooked": false,
+        "bodies": true,
+        "apart_um": null
+      },
+      "generator": "fixtures/make_links_v170.py",
+      "native_height_um": 260.0,
+      "parts": 2,
+      "part_volumes_um3": [
+        19649800.0,
+        21760200.0
+      ],
+      "part_centroids_um": [
+        [
+          -172.4,
+          0.0,
+          106.4
+        ],
+        [
+          584.3,
+          0.0,
+          109.6
+        ]
+      ],
+      "links": [
+        {
+          "parts": [
+            1,
+            2
+          ],
+          "hold": "locked",
+          "vertical": {
+            "part": 2,
+            "width_at_cut_um": 400.0,
+            "arm_um": 60.0
+          },
+          "horizontal": {
+            "part": 1,
+            "hole_across_um": 120.0,
+            "wire_um": 60.0,
+            "rests_on_plate": false
+          },
+          "shares_hole_with": null
+        }
+      ],
+      "measured_ours": {
+        "closest": [
+          {
+            "parts": [
+              1,
+              2
+            ],
+            "closest_um": 20.0
+          }
+        ],
+        "top_view_holes": [
+          {
+            "C": 1,
+            "P": 2,
+            "inscribed_diameter_um": 120.0,
+            "area_um2": 21600.0
+          }
+        ]
+      },
+      "stated": {},
+      "parts_overlap_um3": 0.0,
+      "expected": "per link: pin, else slotted loop, else loose — formulas in the manifest's expected_rule",
+      "extents_mm": [
+        1.38,
+        0.3,
+        0.26
+      ],
+      "faces": 132,
+      "watertight": true,
+      "bodies": 2,
+      "sha256": "8ab81ec3f3df55f1d023f8126a0707329ead25623d6b18f5bf3435d369d9e86e"
+    },
+    "SYNTH_v170_hooked.stl": {
+      "is_synthetic": true,
+      "construction": "keyring pair: V 240 × 300 µm (posts 60 µm, wire 40 µm thick) threaded with H 400 µm long (wire 60 × 60 µm, hole 140 µm across), 20 µm clear; bodies 300 × 300 µm on arms; V has no top bar (a U, open upward): H lifts straight out",
+      "steps": "how the original holds",
+      "hold": "hooked",
+      "params": {
+        "w_v": 60.0,
+        "t_v": 40.0,
+        "W_v": 240.0,
+        "H_v": 300.0,
+        "w_h": 60.0,
+        "t_h": 60.0,
+        "hh": 140.0,
+        "L_h": 400.0,
+        "c": 20.0,
+        "tilt": 0.0,
+        "hooked": true,
+        "bodies": true,
+        "apart_um": null
+      },
+      "generator": "fixtures/make_links_v170.py",
+      "native_height_um": 300.0,
+      "parts": 2,
+      "part_volumes_um3": [
+        21167799.0,
+        23566201.0
+      ],
+      "part_centroids_um": [
+        [
+          -186.6,
+          0.0,
+          114.3
+        ],
+        [
+          590.8,
+          -0.0,
+          123.1
+        ]
+      ],
+      "links": [
+        {
+          "parts": [
+            1,
+            2
+          ],
+          "hold": "hooked",
+          "vertical": {
+            "part": 1,
+            "width_at_cut_um": 240.0,
+            "arm_um": 40.0
+          },
+          "horizontal": {
+            "part": 2,
+            "hole_across_um": 140.0,
+            "wire_um": 60.0,
+            "rests_on_plate": false
+          },
+          "shares_hole_with": null
+        }
+      ],
+      "measured_ours": {
+        "closest": [
+          {
+            "parts": [
+              1,
+              2
+            ],
+            "closest_um": 20.0
+          }
+        ],
+        "top_view_holes": [
+          {
+            "C": 2,
+            "P": 1,
+            "inscribed_diameter_um": 140.0,
+            "area_um2": 39200.0
+          }
+        ],
+        "h_wire_runs_um": [
+          60.0,
+          60.0
+        ],
+        "h_hole_across_um": 140.0,
+        "h_end_bar_um": 60.0,
+        "v_post_runs_um": [
+          60.0,
+          60.0
+        ],
+        "v_outer_width_um": 240.0,
+        "v_hole_across_um": 120.0,
+        "v_wire_thickness_um": 40.0
+      },
+      "stated": {
+        "h_hole_across_um": 140.0,
+        "h_wire_runs_um": [
+          60.0,
+          60.0
+        ],
+        "h_end_bar_um": 60.0,
+        "v_outer_width_um": 240.0,
+        "v_post_runs_um": [
+          60.0,
+          60.0
+        ],
+        "v_wire_thickness_um": 40.0
+      },
+      "parts_overlap_um3": 0.0,
+      "expected": "separate parts, not articulated",
+      "extents_mm": [
+        1.38,
+        0.3,
+        0.3
+      ],
+      "faces": 136,
+      "watertight": true,
+      "bodies": 2,
+      "sha256": "90ff547c037965dfae186fd9d5eed9a9c66960720cca626095d4a6d2916ddea3"
+    },
+    "SYNTH_v170_no_bodies.stl": {
+      "is_synthetic": true,
+      "construction": "keyring pair, loops only: V 240 × 300 µm, H 400 µm, hole 140 µm across, 20 µm clear",
+      "steps": "the cut cap (loops only, no bodies)",
+      "hold": "locked",
+      "params": {
+        "w_v": 60.0,
+        "t_v": 40.0,
+        "W_v": 240.0,
+        "H_v": 300.0,
+        "w_h": 60.0,
+        "t_h": 60.0,
+        "hh": 140.0,
+        "L_h": 400.0,
+        "c": 20.0,
+        "tilt": 0.0,
+        "hooked": false,
+        "bodies": false,
+        "apart_um": null
+      },
+      "generator": "fixtures/make_links_v170.py",
+      "native_height_um": 300.0,
+      "parts": 2,
+      "part_volumes_um3": [
+        2016000.0,
+        3888000.0
+      ],
+      "part_centroids_um": [
+        [
+          120.0,
+          0.0,
+          150.0
+        ],
+        [
+          280.0,
+          0.0,
+          150.0
+        ]
+      ],
+      "links": [
+        {
+          "parts": [
+            1,
+            2
+          ],
+          "hold": "locked",
+          "vertical": {
+            "part": 1,
+            "width_at_cut_um": 240.0,
+            "arm_um": 40.0
+          },
+          "horizontal": {
+            "part": 2,
+            "hole_across_um": 140.0,
+            "wire_um": 60.0,
+            "rests_on_plate": true
+          },
+          "shares_hole_with": null
+        }
+      ],
+      "measured_ours": {
+        "closest": [
+          {
+            "parts": [
+              1,
+              2
+            ],
+            "closest_um": 20.0
+          }
+        ],
+        "top_view_holes": [
+          {
+            "C": 2,
+            "P": 1,
+            "inscribed_diameter_um": 140.0,
+            "area_um2": 39200.0
+          }
+        ],
+        "h_wire_runs_um": [
+          60.0,
+          60.0
+        ],
+        "h_hole_across_um": 140.0,
+        "h_end_bar_um": 60.0,
+        "v_post_runs_um": [
+          60.0,
+          60.0
+        ],
+        "v_outer_width_um": 240.0,
+        "v_hole_across_um": 120.0,
+        "v_wire_thickness_um": 40.0
+      },
+      "stated": {
+        "h_hole_across_um": 140.0,
+        "h_wire_runs_um": [
+          60.0,
+          60.0
+        ],
+        "h_end_bar_um": 60.0,
+        "v_outer_width_um": 240.0,
+        "v_hole_across_um": 120.0,
+        "v_post_runs_um": [
+          60.0,
+          60.0
+        ],
+        "v_wire_thickness_um": 40.0
+      },
+      "parts_overlap_um3": 0.0,
+      "expected": "per link: pin, else slotted loop, else loose — formulas in the manifest's expected_rule",
+      "extents_mm": [
+        0.48,
+        0.26,
+        0.3
+      ],
+      "faces": 64,
+      "watertight": true,
+      "bodies": 2,
+      "sha256": "b1d3f7aaaa73b9582578f2f323d9e670724cb96977273c8c6a1093a59635ad1c"
+    },
+    "SYNTH_v170_neighbours40.stl": {
+      "is_synthetic": true,
+      "construction": "the keyring pair's two parts side by side, not threaded: H starts 40 µm past V",
+      "steps": "held by nothing",
+      "hold": "none",
+      "params": {
+        "w_v": 60.0,
+        "t_v": 40.0,
+        "W_v": 240.0,
+        "H_v": 300.0,
+        "w_h": 60.0,
+        "t_h": 60.0,
+        "hh": 140.0,
+        "L_h": 400.0,
+        "c": 20.0,
+        "tilt": 0.0,
+        "hooked": false,
+        "bodies": true,
+        "apart_um": 40.0
+      },
+      "generator": "fixtures/make_links_v170.py",
+      "native_height_um": 300.0,
+      "parts": 2,
+      "part_volumes_um3": [
+        21455799.0,
+        23566201.0
+      ],
+      "part_centroids_um": [
+        [
+          -177.2,
+          0.0,
+          119.1
+        ],
+        [
+          790.8,
+          -0.0,
+          123.1
+        ]
+      ],
+      "links": [
+        {
+          "parts": [
+            1,
+            2
+          ],
+          "hold": "none",
+          "vertical": {
+            "part": 1,
+            "width_at_cut_um": 240.0,
+            "arm_um": 40.0
+          },
+          "horizontal": {
+            "part": 2,
+            "hole_across_um": 140.0,
+            "wire_um": 60.0,
+            "rests_on_plate": false
+          },
+          "shares_hole_with": null
+        }
+      ],
+      "measured_ours": {
+        "closest": [
+          {
+            "parts": [
+              1,
+              2
+            ],
+            "closest_um": 40.0
+          }
+        ],
+        "top_view_holes": []
+      },
+      "stated": {},
+      "parts_overlap_um3": 0.0,
+      "expected": "separate parts, not articulated",
+      "extents_mm": [
+        1.58,
+        0.3,
+        0.3
+      ],
+      "faces": 132,
+      "watertight": true,
+      "bodies": 2,
+      "sha256": "1ce5851d10a57de68b98bd6a429b629888165b4535fbf244d660e32534b42769"
+    },
+    "SYNTH_v170_neighbours150.stl": {
+      "is_synthetic": true,
+      "construction": "the keyring pair's two parts side by side, not threaded: H starts 150 µm past V",
+      "steps": "held by nothing",
+      "hold": "none",
+      "params": {
+        "w_v": 60.0,
+        "t_v": 40.0,
+        "W_v": 240.0,
+        "H_v": 300.0,
+        "w_h": 60.0,
+        "t_h": 60.0,
+        "hh": 140.0,
+        "L_h": 400.0,
+        "c": 20.0,
+        "tilt": 0.0,
+        "hooked": false,
+        "bodies": true,
+        "apart_um": 150.0
+      },
+      "generator": "fixtures/make_links_v170.py",
+      "native_height_um": 300.0,
+      "parts": 2,
+      "part_volumes_um3": [
+        21455799.0,
+        23566201.0
+      ],
+      "part_centroids_um": [
+        [
+          -177.2,
+          0.0,
+          119.1
+        ],
+        [
+          900.8,
+          -0.0,
+          123.1
+        ]
+      ],
+      "links": [
+        {
+          "parts": [
+            1,
+            2
+          ],
+          "hold": "none",
+          "vertical": {
+            "part": 1,
+            "width_at_cut_um": 240.0,
+            "arm_um": 40.0
+          },
+          "horizontal": {
+            "part": 2,
+            "hole_across_um": 140.0,
+            "wire_um": 60.0,
+            "rests_on_plate": false
+          },
+          "shares_hole_with": null
+        }
+      ],
+      "measured_ours": {
+        "closest": [
+          {
+            "parts": [
+              1,
+              2
+            ],
+            "closest_um": 150.0
+          }
+        ],
+        "top_view_holes": []
+      },
+      "stated": {},
+      "parts_overlap_um3": 0.0,
+      "expected": "separate parts, not articulated",
+      "extents_mm": [
+        1.69,
+        0.3,
+        0.3
+      ],
+      "faces": 132,
+      "watertight": true,
+      "bodies": 2,
+      "sha256": "d44332c9a1d935d442d03b0ddad77bb4ffa74b4bff5ce485a8e98697496cb4b1"
+    },
+    "SYNTH_v170_corner.stl": {
+      "is_synthetic": true,
+      "construction": "V 240 × 300 µm upright in x-z and a second upright loop in y-z (hole 140 µm across, wire 60 µm), crossing at 90° in plan",
+      "steps": "the hole's axis (both sideways)",
+      "hold": "locked",
+      "params": {
+        "w_v": 60.0,
+        "t_v": 40.0,
+        "W_v": 240.0,
+        "H_v": 300.0,
+        "w_h": 60.0,
+        "t_h": 60.0,
+        "hh": 140.0,
+        "L_h": 400.0,
+        "c": 20.0,
+        "tilt": 0.0,
+        "hooked": false,
+        "bodies": true,
+        "apart_um": null
+      },
+      "generator": "fixtures/make_links_v170.py",
+      "native_height_um": 380.0,
+      "parts": 2,
+      "part_volumes_um3": [
+        21455799.0,
+        21764399.0
+      ],
+      "part_centroids_um": [
+        [
+          -177.2,
+          0.0,
+          119.1
+        ],
+        [
+          120.0,
+          282.5,
+          142.0
+        ]
+      ],
+      "links": [
+        {
+          "parts": [
+            1,
+            2
+          ],
+          "hold": "locked",
+          "vertical": {
+            "part": 1,
+            "width_at_cut_um": 240.0,
+            "arm_um": 40.0
+          },
+          "horizontal": {
+            "part": 2,
+            "hole_across_um": 140.0,
+            "wire_um": 60.0,
+            "rests_on_plate": false
+          },
+          "shares_hole_with": null
+        }
+      ],
+      "measured_ours": {
+        "closest": [
+          {
+            "parts": [
+              1,
+              2
+            ],
+            "closest_um": 20.0
+          }
+        ],
+        "top_view_holes": []
+      },
+      "stated": {},
+      "parts_overlap_um3": 0.0,
+      "expected": "per link: pin, else slotted loop, else loose — formulas in the manifest's expected_rule",
+      "extents_mm": [
+        0.72,
+        0.73,
+        0.38
+      ],
+      "faces": 138,
+      "watertight": true,
+      "bodies": 2,
+      "sha256": "be4169f5a0e6fff480f7776f5785c240b16150420fe3b5a675bec159e1666236"
+    },
+    "SYNTH_v170_two_wires_one_loop.stl": {
+      "is_synthetic": true,
+      "construction": "V – H – V: H 520 µm long (hole 140 µm across) carries the posts of two V's in its one hole",
+      "steps": "two wires in one loop",
+      "hold": "locked",
+      "params": {
+        "w_v": 60.0,
+        "t_v": 40.0,
+        "W_v": 240.0,
+        "H_v": 300.0,
+        "w_h": 60.0,
+        "t_h": 60.0,
+        "hh": 140.0,
+        "L_h": 520.0,
+        "c": 20.0,
+        "tilt": 0.0,
+        "hooked": false,
+        "bodies": true,
+        "apart_um": null
+      },
+      "generator": "fixtures/make_links_v170.py",
+      "native_height_um": 300.0,
+      "parts": 3,
+      "part_volumes_um3": [
+        21455799.0,
+        24430199.0,
+        21455800.0
+      ],
+      "part_centroids_um": [
+        [
+          -177.2,
+          0.0,
+          119.1
+        ],
+        [
+          340.0,
+          246.2,
+          125.1
+        ],
+        [
+          877.2,
+          -0.0,
+          119.1
+        ]
+      ],
+      "links": [
+        {
+          "parts": [
+            1,
+            2
+          ],
+          "hold": "locked",
+          "vertical": {
+            "part": 1,
+            "width_at_cut_um": 240.0,
+            "arm_um": 40.0
+          },
+          "horizontal": {
+            "part": 2,
+            "hole_across_um": 140.0,
+            "wire_um": 60.0,
+            "rests_on_plate": false
+          },
+          "shares_hole_with": null
+        },
+        {
+          "parts": [
+            3,
+            2
+          ],
+          "hold": "locked",
+          "vertical": {
+            "part": 3,
+            "width_at_cut_um": 240.0,
+            "arm_um": 40.0
+          },
+          "horizontal": {
+            "part": 2,
+            "hole_across_um": 140.0,
+            "wire_um": 60.0,
+            "rests_on_plate": false
+          },
+          "shares_hole_with": 0
+        }
+      ],
+      "measured_ours": {
+        "closest": [
+          {
+            "parts": [
+              1,
+              2
+            ],
+            "closest_um": 20.0
+          },
+          {
+            "parts": [
+              1,
+              3
+            ],
+            "closest_um": 220.0
+          },
+          {
+            "parts": [
+              2,
+              3
+            ],
+            "closest_um": 20.0
+          }
+        ],
+        "top_view_holes": [
+          {
+            "C": 2,
+            "P": 1,
+            "inscribed_diameter_um": 140.0,
+            "area_um2": 56000.0
+          },
+          {
+            "C": 2,
+            "P": 3,
+            "inscribed_diameter_um": 140.0,
+            "area_um2": 56000.0
+          }
+        ]
+      },
+      "stated": {},
+      "parts_overlap_um3": 0.0,
+      "expected": "per link: pin, else slotted loop, else loose — formulas in the manifest's expected_rule",
+      "extents_mm": [
+        1.6,
+        0.73,
+        0.3
+      ],
+      "faces": 214,
+      "watertight": true,
+      "bodies": 3,
+      "sha256": "d523d6a2b3b1d7f45c3c936880d10a498124250a02466370223e781a58fef465"
+    },
+    "SYNTH_v170_keyring_two_rings.stl": {
+      "is_synthetic": true,
+      "construction": "H – V – H: V 300 µm wide holds the end bars of two H's (hole 140 µm across), one from each side",
+      "steps": "a vertical loop holding two",
+      "hold": "locked",
+      "params": {
+        "w_v": 60.0,
+        "t_v": 40.0,
+        "W_v": 300.0,
+        "H_v": 300.0,
+        "w_h": 60.0,
+        "t_h": 60.0,
+        "hh": 140.0,
+        "L_h": 400.0,
+        "c": 20.0,
+        "tilt": 0.0,
+        "hooked": false,
+        "bodies": true,
+        "apart_um": null
+      },
+      "generator": "fixtures/make_links_v170.py",
+      "native_height_um": 300.0,
+      "parts": 3,
+      "part_volumes_um3": [
+        23566199.0,
+        14383199.0,
+        23566201.0
+      ],
+      "part_centroids_um": [
+        [
+          -370.8,
+          0.0,
+          123.1
+        ],
+        [
+          150.0,
+          -256.9,
+          86.5
+        ],
+        [
+          670.8,
+          -0.0,
+          123.1
+        ]
+      ],
+      "links": [
+        {
+          "parts": [
+            2,
+            1
+          ],
+          "hold": "locked",
+          "vertical": {
+            "part": 2,
+            "width_at_cut_um": 300.0,
+            "arm_um": 40.0
+          },
+          "horizontal": {
+            "part": 1,
+            "hole_across_um": 140.0,
+            "wire_um": 60.0,
+            "rests_on_plate": false
+          },
+          "shares_hole_with": null,
+          "shares_channel_with": null
+        },
+        {
+          "parts": [
+            2,
+            3
+          ],
+          "hold": "locked",
+          "vertical": {
+            "part": 2,
+            "width_at_cut_um": 300.0,
+            "arm_um": 40.0
+          },
+          "horizontal": {
+            "part": 3,
+            "hole_across_um": 140.0,
+            "wire_um": 60.0,
+            "rests_on_plate": false
+          },
+          "shares_hole_with": null,
+          "shares_channel_with": 0
+        }
+      ],
+      "measured_ours": {
+        "closest": [
+          {
+            "parts": [
+              1,
+              2
+            ],
+            "closest_um": 20.0
+          },
+          {
+            "parts": [
+              1,
+              3
+            ],
+            "closest_um": 20.0
+          },
+          {
+            "parts": [
+              2,
+              3
+            ],
+            "closest_um": 20.0
+          }
+        ],
+        "top_view_holes": [
+          {
+            "C": 1,
+            "P": 2,
+            "inscribed_diameter_um": 140.0,
+            "area_um2": 39200.0
+          },
+          {
+            "C": 3,
+            "P": 2,
+            "inscribed_diameter_um": 140.0,
+            "area_um2": 39200.0
+          }
+        ]
+      },
+      "stated": {},
+      "parts_overlap_um3": 0.0,
+      "expected": "per link: pin, else slotted loop, else loose — formulas in the manifest's expected_rule",
+      "extents_mm": [
+        1.72,
+        0.73,
+        0.3
+      ],
+      "faces": 204,
+      "watertight": true,
+      "bodies": 3,
+      "sha256": "04a22dafb3af9bee367e56e633d381911958ee5514d156206ff65e2795bcea86"
+    },
+    "SYNTH_v170_chain3_tilt20.stl": {
+      "is_synthetic": true,
+      "construction": "H – V – H with both H's turned 20° about the chain's axis (as SYNTH_v160_chain3's rings)",
+      "steps": "a chain of three",
+      "hold": "locked",
+      "params": {
+        "w_v": 60.0,
+        "t_v": 40.0,
+        "W_v": 300.0,
+        "H_v": 300.0,
+        "w_h": 60.0,
+        "t_h": 60.0,
+        "hh": 140.0,
+        "L_h": 400.0,
+        "c": 20.0,
+        "tilt": 20.0,
+        "hooked": false,
+        "bodies": true,
+        "apart_um": null
+      },
+      "generator": "fixtures/make_links_v170.py",
+      "native_height_um": 300.0,
+      "parts": 3,
+      "part_volumes_um3": [
+        23566199.0,
+        14383199.0,
+        23566200.0
+      ],
+      "part_centroids_um": [
+        [
+          -370.8,
+          0.0,
+          123.1
+        ],
+        [
+          150.0,
+          -256.9,
+          86.5
+        ],
+        [
+          670.8,
+          0.0,
+          123.1
+        ]
+      ],
+      "links": [
+        {
+          "parts": [
+            2,
+            1
+          ],
+          "hold": "locked",
+          "vertical": {
+            "part": 2,
+            "width_at_cut_um": 300.0,
+            "arm_um": 40.0
+          },
+          "horizontal": {
+            "part": 1,
+            "hole_across_um": 140.0,
+            "wire_um": 60.0,
+            "rests_on_plate": false
+          },
+          "shares_hole_with": null,
+          "shares_channel_with": null
+        },
+        {
+          "parts": [
+            2,
+            3
+          ],
+          "hold": "locked",
+          "vertical": {
+            "part": 2,
+            "width_at_cut_um": 300.0,
+            "arm_um": 40.0
+          },
+          "horizontal": {
+            "part": 3,
+            "hole_across_um": 140.0,
+            "wire_um": 60.0,
+            "rests_on_plate": false
+          },
+          "shares_hole_with": null,
+          "shares_channel_with": 0
+        }
+      ],
+      "measured_ours": {
+        "closest": [
+          {
+            "parts": [
+              1,
+              2
+            ],
+            "closest_um": 17.35
+          },
+          {
+            "parts": [
+              1,
+              3
+            ],
+            "closest_um": 20.0
+          },
+          {
+            "parts": [
+              2,
+              3
+            ],
+            "closest_um": 17.35
+          }
+        ],
+        "top_view_holes": [
+          {
+            "C": 1,
+            "P": 2,
+            "inscribed_diameter_um": 111.04,
+            "area_um2": 31090.0
+          },
+          {
+            "C": 3,
+            "P": 2,
+            "inscribed_diameter_um": 111.04,
+            "area_um2": 31090.0
+          }
+        ]
+      },
+      "stated": {},
+      "parts_overlap_um3": 0.0,
+      "expected": "per link: pin, else slotted loop, else loose — formulas in the manifest's expected_rule",
+      "extents_mm": [
+        1.72,
+        0.73,
+        0.3
+      ],
+      "faces": 204,
+      "watertight": true,
+      "bodies": 3,
+      "sha256": "3af6579ce974175b6a99fb3f5ba3644e8f2394d1d70bee697f9377ee7e0fb40b"
+    },
+    "SYNTH_v170_ball_socket.stl": {
+      "is_synthetic": true,
+      "construction": "a ball R 100 µm on a stalk R 40 µm in a socket R 180 µm, 20 µm clear, opening R 70 µm (narrower than the ball)",
+      "steps": "a ball in a socket",
+      "hold": "locked",
+      "params": {
+        "ball_r": 100.0,
+        "c": 20.0,
+        "socket_r": 180.0,
+        "open_r": 70.0,
+        "stalk_r": 40.0
+      },
+      "generator": "fixtures/make_links_v170.py",
+      "native_height_um": 360.0,
+      "parts": 2,
+      "part_volumes_um3": [
+        27007858.0,
+        38759786.0
+      ],
+      "part_centroids_um": [
+        [
+          -365.5,
+          0.0,
+          136.3
+        ],
+        [
+          215.6,
+          0.0,
+          154.2
+        ]
+      ],
+      "links": [
+        {
+          "parts": [
+            1,
+            2
+          ],
+          "hold": "locked",
+          "vertical": null,
+          "horizontal": null,
+          "shares_hole_with": null
+        }
+      ],
+      "measured_ours": {
+        "closest": [
+          {
+            "parts": [
+              1,
+              2
+            ],
+            "closest_um": 19.94
+          }
+        ],
+        "top_view_holes": []
+      },
+      "stated": {},
+      "parts_overlap_um3": 0.0,
+      "expected": "per link: pin, else slotted loop, else loose — formulas in the manifest's expected_rule",
+      "extents_mm": [
+        1.26,
+        0.36,
+        0.36
+      ],
+      "faces": 6604,
+      "watertight": true,
+      "bodies": 2,
+      "sha256": "5240ef4c8a5da4447c2eca5793d77a2e8bdef62d20a070d50bb8c9ad72df34da"
+    },
+    "SYNTH_v170_tilted_bore.stl": {
+      "is_synthetic": true,
+      "construction": "a peg R 40 µm in a blind bore R 60 µm, 200 µm deep (20 µm clear at its bottom) of a block; the bore's axis 72° above the plate toward azimuth 20°: the peg's part leaves only along it",
+      "steps": "a peg in a tilted blind bore",
+      "hold": "hooked",
+      "params": {
+        "peg_r": 40.0,
+        "bore_r": 60.0,
+        "depth": 200.0,
+        "bottom_um": 20.0,
+        "az": 20.0,
+        "el": 72.0
+      },
+      "generator": "fixtures/make_links_v170.py",
+      "native_height_um": 439.13,
+      "parts": 2,
+      "part_volumes_um3": [
+        33690805.0,
+        36621690.0
+      ],
+      "part_centroids_um": [
+        [
+          420.8,
+          10.9,
+          246.8
+        ],
+        [
+          -3.4,
+          -1.3,
+          152.4
+        ]
+      ],
+      "links": [
+        {
+          "parts": [
+            1,
+            2
+          ],
+          "hold": "hooked",
+          "vertical": null,
+          "horizontal": null,
+          "shares_hole_with": null
+        }
+      ],
+      "measured_ours": {
+        "closest": [
+          {
+            "parts": [
+              1,
+              2
+            ],
+            "closest_um": 19.98
+          }
+        ],
+        "top_view_holes": []
+      },
+      "stated": {},
+      "parts_overlap_um3": 0.0,
+      "expected": "separate parts, not articulated",
+      "extents_mm": [
+        0.85,
+        0.36,
+        0.4391
+      ],
+      "faces": 1016,
+      "watertight": true,
+      "bodies": 2,
+      "sha256": "3e9e1a7f557c42aac1a649aa845b54642239fe832eb7da462cfa8d3d5eef1bbd"
+    }
+  }
+}

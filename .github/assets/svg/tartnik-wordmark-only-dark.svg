@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 180" width="900" height="180" role="img" aria-labelledby="tartnik-wm-dark-only">
+  <title id="tartnik-wm-dark-only">Tartnik Wordmark (Dark Background)</title>
+  <g transform="translate(146, 40)">
+    <path d="M 113 64 H 151 L 155 79 H 109 Z" fill="#C41230"/>
+    <g fill="#FFFFFF">
+      <path d="M 0 0 H 76 V 16 H 46 V 100 H 30 V 16 H 0 Z"/>
+      <path d="M 90 100 L 123 0 H 140.4 L 107.4 100 Z"/>
+      <path d="M 174 100 L 141 0 H 123.6 L 156.6 100 Z"/>
+      <path fill-rule="evenodd" d="M 196 0 H 242 A 28 28 0 0 1 242 56 H 212 V 100 H 196 Z M 212 16 V 40 H 242 A 12 12 0 0 0 242 16 Z"/>
+      <path d="M 227 52 H 246 L 274 100 H 255 Z"/>
+      <path d="M 286 0 H 362 V 16 H 332 V 100 H 316 V 16 H 286 Z"/>
+      <path d="M 384 0 H 401 L 446 71 V 0 H 462 V 100 H 445 L 400 29 V 100 H 384 Z"/>
+      <path d="M 488 0 H 504 V 100 H 488 Z"/>
+      <path d="M 530 0 H 546 V 45 L 587 0 H 608 L 560 52 L 609 100 H 587 L 546 58 V 100 H 530 Z"/>
+    </g>
+  </g>
+</svg>

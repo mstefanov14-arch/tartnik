@@ -1,0 +1,38 @@
+{
+  "is_synthetic": true,
+  "generator": "docs/multimaterial/make_synthetic_mm.py",
+  "units": "mm",
+  "note": "SYNTHETIC TEST FIXTURES (AJ-MM2) - not data, not a print",
+  "files": {
+    "SYNTH_mm_gap.stl": {
+      "what": "two blocks side by side, 200 µm apart",
+      "tests": "clearance between bodies (moved closer by --move)",
+      "bodies": 2,
+      "sha256": "d63b53dced86de12a9d9fec927a87572fb8cb68bdac5cda75f385afbd450eea5"
+    },
+    "SYNTH_mm_stack.stl": {
+      "what": "a block standing on a wider block",
+      "tests": "resting dependency and the interface check",
+      "bodies": 2,
+      "sha256": "8740eb37c0532abea4b3fb24adc9e3b3fd585925693dcb131478c6ff8d047dd5"
+    },
+    "SYNTH_mm_bar_posts.stl": {
+      "what": "a bar resting across two posts that stand against each other",
+      "tests": "three bodies; the bar depends on both posts; schedule with two inks",
+      "bodies": 3,
+      "sha256": "bb7c35a21a2e5addf3171e5d1bd680e1ac53ebe5fb408de4725630d70f366ef3"
+    },
+    "SYNTH_mm_hooks.stl": {
+      "what": "two interlocking hooks (an L turned over and a C)",
+      "tests": "the inks must alternate: three runs for two inks",
+      "bodies": 2,
+      "sha256": "d0bcdd63dd41fa6945e9c2e890fd2c0720b3052ecdd660f4ece5ec5c604ebd22"
+    },
+    "SYNTH_mm_README.md": {
+      "what": "this folder's README",
+      "tests": "-",
+      "bodies": 0,
+      "sha256": "78aa0a36a384d769b9c253b684b3bb2738d75d1dab4a00f68eddfa488b44601a"
+    }
+  }
+}

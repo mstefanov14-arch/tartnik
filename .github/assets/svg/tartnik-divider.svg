@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 40" width="1200" height="40" role="img" aria-label="Tartnik Section Divider">
+  <!-- Left & Right Hairlines -->
+  <line x1="20" y1="20" x2="512" y2="20" stroke="#C0C5CE" stroke-opacity="0.55" stroke-width="2" stroke-linecap="round"/>
+  <line x1="688" y1="20" x2="1180" y2="20" stroke="#C0C5CE" stroke-opacity="0.55" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Left Aerosol Droplet Taper -->
+  <circle cx="530" cy="20" r="2.8" fill="#C0C5CE"/>
+  <circle cx="548" cy="20" r="3.4" fill="#C41230"/>
+  <circle cx="568" cy="20" r="4.0" fill="#C0C5CE"/>
+
+  <!-- Center 4-Point Sputnik Star -->
+  <path d="M 600 6 Q 602 18 614 20 Q 602 22 600 34 Q 598 22 586 20 Q 598 18 600 6 Z" fill="#C41230"/>
+
+  <!-- Right Aerosol Droplet Taper -->
+  <circle cx="632" cy="20" r="4.0" fill="#C0C5CE"/>
+  <circle cx="652" cy="20" r="3.4" fill="#C41230"/>
+  <circle cx="670" cy="20" r="2.8" fill="#C0C5CE"/>
+</svg>
