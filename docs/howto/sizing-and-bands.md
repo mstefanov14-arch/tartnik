@@ -5,7 +5,7 @@
 CAD exports from SolidWorks or general 3D repositories are typically authored in millimeters (`60` mm tall = `30,000` layers at `2` µm/layer). Always run `estimate` first to inspect the layer count, minimum printable scale, orientation check, and estimated deposition time:
 
 ```bash
-ajslice estimate part.stl --nozzle 300 --droplet 30 --layer 2 --crit 40 --height 750
+ajslice estimate part.stl --nozzle 300 --arc-diameter 30 --layer 2 --crit 40 --height 750
 ```
 
 Useful `estimate` and scaling helpers:
@@ -16,7 +16,7 @@ Useful `estimate` and scaling helpers:
 To slice directly at the suggested minimum printable scale when neither `--height` nor `--scale` is specified, pass `--auto-scale`:
 
 ```bash
-ajslice slice part.stl --nozzle 300 --droplet 30 --layer 2 --crit 40 --auto-scale --out out/auto
+ajslice slice part.stl --nozzle 300 --arc-diameter 30 --layer 2 --crit 40 --auto-scale --out out/auto
 ```
 
 ## 2. Fit Inside a Target Envelope
@@ -25,11 +25,11 @@ Constrain a part to a microfabrication envelope in micrometers using `--max-widt
 
 ```bash
 # Uniform scaling to fit within 5 mm x 5 mm x 300 um
-ajslice slice part.stl --nozzle 300 --droplet 30 --layer 2 --crit 40 \
+ajslice slice part.stl --nozzle 300 --arc-diameter 30 --layer 2 --crit 40 \
   --max-width 5000 --max-depth 5000 --max-height 300 --out out/fit
 
 # Flat patterns: keep X=Y aspect ratio while scaling Z independently
-ajslice slice flat_pattern.stl --nozzle 300 --droplet 30 --layer 2 --crit 40 \
+ajslice slice flat_pattern.stl --nozzle 300 --arc-diameter 30 --layer 2 --crit 40 \
   --max-width 5000 --max-depth 5000 --max-height 200 --separate-height --out out/flat
 ```
 
@@ -46,11 +46,11 @@ Long aerosol-jet prints accumulate nozzle overspray and require periodic cleanin
 - `--budget FEATURES`: cap each band at `N` predicted `.prg` features.
 
 ```bash
-ajslice slice part.stl --nozzle 300 --droplet 30 --layer 2 --crit 40 \
+ajslice slice part.stl --nozzle 300 --arc-diameter 30 --layer 2 --crit 40 \
   --height 750 --bands 4 --summary-json --sheet --out out/banded
 ```
 
-You can also sweep per-band scan speed (`--speeds 0.15,0.2,0.25,0.3`), per-band droplet diameter (`--droplets 30,27,24,21`, keeping `dx` constant), or disable Z raises (`--no-z-raise`).
+You can also sweep per-band scan speed (`--speeds 0.15,0.2,0.25,0.3`), per-band arc diameter (`--arc-diameters 30,27,24,21`, keeping `dx` constant), or disable Z raises (`--no-z-raise`).
 
 Tartnik outputs `part_B1.lsp` through `part_B4.lsp` and `part_runsheet.md`:
 - Every band shares the `(0, 0)` XY origin and preserves the global `0`-based layer index `k`.

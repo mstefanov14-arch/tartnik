@@ -2,14 +2,14 @@
 
 Tartnik supports multi-ink builds via `ajslice multi` on the command line and **Tools → Multi-material…** (`Ctrl+Shift+M`) in the desktop application. Every ink references a preset ID in `ajslice/config/nozzles.json`, an override file set via `$AJSLICE_NOZZLES`, or `<table.json>#<id>` from a fitted calibration table.
 
-> **Important:** `ajslice multi` takes process values from the referenced preset entries rather than standalone `--droplet` / `--layer` / `--crit` flags. For custom inks, calibrate or save a preset JSON entry first (see [Tutorial: Calibration Coupon to Custom Preset](../tutorials/calibration-coupon.md)).
+> **Important:** `ajslice multi` takes process values from the referenced preset entries and in Tartnik 1.9.0 also accepts optional `--arc-diameter`, `--layer`, `--crit`, `--alternate-starts`, `--lead-in`, and `--reference-set` overrides. For custom inks, calibrate or save a preset JSON entry first (see [Tutorial: Calibration Coupon to Custom Preset](../tutorials/calibration-coupon.md)).
 
 ## 1. Slice by Z-Height Segments (`--segments`)
 
 Stack inks upward from the build plate using `<profile>:<layers | <x>um | top>`:
 
 ```bash
-ajslice multi part.stl --segments "300-NMC:20,300-LFP:top" --height 500 --out out/multi_z
+ajslice multi part.stl --segments "300:20,300-LFP:top" --height 500 --out out/multi_z
 ```
 
 You can also specify a segment height in micrometers (rounded to whole layers of that ink, with rounding reported) or reference a custom preset JSON file directly:
@@ -36,7 +36,7 @@ ajslice multi assembly.stl --list-bodies --height 500 --out out/bodies_preview
 Next, assign inks to numbered bodies (using `--default` for any unlisted bodies, and optionally `--move N:DX,DY[,DZ]` in µm before slicing):
 
 ```bash
-ajslice multi assembly.stl --bodies "1:300-NMC,2:300-LFP" --default 300-LFP \
+ajslice multi assembly.stl --bodies "1:300,2:300-LFP" --default 300-LFP \
   --move "2:500,0" --height 500 --out out/multi_body
 ```
 
@@ -50,3 +50,5 @@ Because the Optomec AJ300 prints one ink per run (no simultaneous or alternating
   - Alternating `A / B / A` vertical re-entry where ink `A` both supports and rests on ink `B` (impossible to print in one run per ink without collision).
 - **Flagged:** gaps between different-ink bodies narrower than the larger ink's clearance (`BODY_GAP`), plus `INTERFACE` / `SUPPORT` checks where an upper body rests on a lower body. Separate bodies across intentional gaps are never bridged or joined.
 - **Not decided by software:** chemical wetting between inks, shared sintering survival, and physical re-registration accuracy after an ink change remain the operator's responsibility.
+
+For the desktop interactive body-picking **Material Map**, per-ink colored 2D/3D views, and layer-slider **Split here** workflow, see [How-To: Material Map and Per-Ink Plans](material-map-and-inks.md).

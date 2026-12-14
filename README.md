@@ -10,7 +10,7 @@
   <img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-0F1115?style=flat-square&labelColor=C41230" />
   <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-C0C5CE?style=flat-square&labelColor=0F1115" />
   <img alt="Domain" src="https://img.shields.io/badge/additive-aerosol_jet_printing-C41230?style=flat-square&labelColor=0F1115" />
-  <img alt="Status" src="https://img.shields.io/badge/version-1.8.3-0F1115?style=flat-square&labelColor=C0C5CE" />
+  <img alt="Status" src="https://img.shields.io/badge/version-1.9.0-0F1115?style=flat-square&labelColor=C0C5CE" />
 </p>
 
 <p align="center">
@@ -63,14 +63,14 @@ For multi-band prints (nozzle cleaning breaks between bands), load each band fil
 - Does **not** control printer hardware or stream live machine commands.
 - Does **not** write `.prg` files directly (AutoCAD + VMTools perform that proprietary conversion).
 - Is **not** a general-purpose slicer for FDM, SLA, or SLS printers, and does **not** open `.3mf` files.
-- **Never assumes your process parameters:** you supply the critical build angle (degrees from substrate), deposited droplet/arc diameter (µm), and layer height (µm).
+- **Never assumes your process parameters:** you supply the critical build angle (degrees from substrate), arc diameter (µm), and layer height (µm).
 
 ## Status
 
-This is **1.8.3** — active research software in ongoing development.
+This is **1.9.0** — active research software in ongoing development.
 
 - **Linux:** Automated fast test tier (`pytest -m tier0`) configured for Python `3.10` and `3.13` with headless Qt.
-- **Windows:** Daily lab execution via the desktop app (`Tartnik.exe`) and portable package (`Tartnik_windows_v1.8.3.zip`).
+- **Windows:** Daily lab execution via the desktop app (`Tartnik.exe`) and portable package (`Tartnik_windows_v1.9.0.zip`).
 - **macOS:** Core package installation smoke-tested in CI.
 
 ## Install
@@ -94,7 +94,7 @@ python -m pip install ".[gui]"
 | `pip install ".[battery]"` | Optional porous-electrode electrochemical transport module (PyBaMM / CasADi) |
 | `pip install ".[dev]"` | Test runner (`pytest`) and packaging/font utilities |
 
-On Windows without a local Python environment, download `Tartnik_windows_v1.8.3.zip` (or the per-user Windows installer) from **Releases** and run `Tartnik.exe` or `ajslice-cli.exe`.
+On Windows without a local Python environment, download `Tartnik_windows_v1.9.0.zip` (or the per-user Windows installer) from **Releases** and run `Tartnik.exe` or `ajslice-cli.exe`.
 
 ## Quick start
 
@@ -102,10 +102,10 @@ Generate a parametric electrode `.lsp`, slice a program-made lattice, or inspect
 
 ```bash
 # 1. Generate a 4 mm wavy-wall electrode (.lsp + provenance JSON)
-ajslice gen wavy --dia 4 --passes 5 --droplet 30 --layer 2 --crit 40 --out out/wavy
+ajslice gen wavy --dia 4 --passes 5 --arc-diameter 30 --layer 2 --crit 40 --out out/wavy
 
 # 2. Generate a printable 3D micro-lattice (.lsp + contact sheet)
-ajslice gen lattice --kind pillar_strut --cell 250 --nx 4 --ny 4 --height 300 --droplet 30 --layer 2 --crit 40 --sheet --out out/lattice
+ajslice gen lattice --kind pillar_strut --cell 250 --nx 4 --ny 4 --height 300 --arc-diameter 30 --layer 2 --crit 40 --sheet --out out/lattice
 
 # 3. Run the end-to-end synthetic STL slice example
 python examples/02_slice_synthetic_lattice.py
@@ -144,11 +144,11 @@ See the [First `.lsp` Tutorial](docs/tutorials/first-lsp.md) and [Reading Failur
 | Guide | Contents |
 |---|---|
 | [Tutorials](docs/tutorials/first-lsp.md) | First `.lsp` generation and calibration coupon preset fitting |
-| [How-to guides](docs/howto/sizing-and-bands.md) | Sizing, multi-band splitting, multi-material slicing, and optimization |
+| [How-to guides](docs/howto/sizing-and-bands.md) | Sizing, multi-material maps, design adaptation, calibration, run records, Settings, and Echem |
 | [CLI & API reference](docs/reference/cli.md) | Subcommands, preset schema, Python API, and aerosol-jet glossary |
 | [Design & architecture](docs/design/decisions.md) | Slicing rules, optimizer trade-offs, and engineering decision log |
 | [Validation & known limits](docs/validation.md) | Reproducible test benchmarks, print validation scope, and known limits |
-| [Changelog](CHANGELOG.md) | User-facing release history |
+| [Release notes & changelog](docs/releases/v1.9.0.md) | 1.9.0 release notes and [`CHANGELOG.md`](CHANGELOG.md) |
 
 ## Citing
 

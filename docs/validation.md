@@ -4,7 +4,7 @@ Every quantity in Tartnik carries an explicit source category: **set by user** (
 
 ## 1. Automated Software Verification
 
-Tartnik's deterministic core is verified across `209` test files (`4,372` collected tests total, including `1,143` fast-tier tests marked `tier0`):
+Tartnik's deterministic core (`v1.9.0`) is verified across `261` test files (`4,853` collected tests total, including `1,433` fast-tier tests marked `tier0`):
 
 - **Fast CI tier (`pytest -m tier0`):** runs on Linux (`Python 3.10` and `3.13`) on every push and pull request with headless Qt, covering mesh slicing, AutoLISP syntax and command-name sanitization, banded Z-raise continuity, calibration fitting, multi-material segment/body scheduling, linked-part joint generation, and parallel-vs-serial equivalence.
 - **Worked synthetic benchmarks (estimated by Tartnik):**

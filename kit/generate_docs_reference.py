@@ -65,6 +65,8 @@ _SANITIZE_SUBS: tuple[tuple[str, str], ...] = (
     (r"\bdocs/v1\.8/WORK_BUDGET_CALIBRATION\.md\b", "v1.8 work-budget calibration"),
     (r"\bdocs/v1\.8/DEPOSIT_SUPPORT\.md\b", "v1.8 deposit-support study"),
     (r"\bdocs/classify_rules\.md\s*§\d+\b", "classification rules"),
+    (r"\s*\(docs/CALIBRATION_IMAGES\.md\s*§\d+\)", ""),
+    (r"\bdocs/CALIBRATION_IMAGES\.md\b", "calibration-images guide"),
     (r"\s*\(review\s*§\d+\)", ""),
     (r"\(review\s+[A-Z]\d+:\s*", "("),
     (r"\s+\([SM]\d+\)", ""),
@@ -78,6 +80,12 @@ _SANITIZE_SUBS: tuple[tuple[str, str], ...] = (
     (r"\bBenchy\b", "complex bridge benchmark"),
     (r"\bring_angle\b", "tilted-ring test"),
     (r"\bthe\s+SYNTH\s+bracket's\b", "a reference bracket's"),
+    (r",\s*300-NMC\b", ""),
+    (r"\b300-NMC,\s*", ""),
+    (r"\b300-NMC\b", "300-LFP"),
+    (r"\(300-LFP,\s*300-LFP\)", "(300-LFP)"),
+    (r"\b300-LFP\s*/\s*300-LFP\b", "300-LFP"),
+    (r"\b300-LFP\s+and\s+300-LFP\b", "300-LFP"),
 )
 
 
